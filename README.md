@@ -130,6 +130,8 @@ Use `/brewdoc:publish` to prepare a local draft, publish supplied content, creat
 
 You can publish without an account. Use the returned reader link for sharing. Anyone with an unlisted link can open the publication unless it is password-protected.
 
+Prefer a plain MCP server? Add `https://brewpage.app/mcp` to Claude Code, Cursor, Codex or OpenCode: [BrewPage MCP setup](mcp/brewpage/).
+
 ### More
 
 | Command | What you get |
@@ -276,3 +278,5 @@ bash .claude/scripts/bump-version.sh X.Y.Z      # Bump version everywhere
 MIT, see [LICENSE](LICENSE). Copyright (c) 2025-2026 Maksim Kochetkov ([kochetkov-ma](https://github.com/kochetkov-ma)).
 
 Reuse keeps the copyright notice from the license file and credits the project: [claude-brewcode](https://github.com/kochetkov-ma/claude-brewcode).
+
+Also by the author: [BrewPage](https://brewpage.app), free hosting for pages and files shared by AI agents; [Yasna](https://yasna.bot), a personal AI assistant for everyday tasks and family life in Telegram and MAX (in Russian).
