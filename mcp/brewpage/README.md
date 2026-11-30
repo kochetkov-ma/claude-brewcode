@@ -54,17 +54,26 @@ url = "https://brewpage.app/mcp"
 opencode mcp add brewpage --url https://brewpage.app/mcp
 ```
 
-Or add a remote server to `opencode.json`:
+Add `--global` to use it in every project. Or configure it by hand in `opencode.jsonc`. OpenCode V2 keeps servers under `mcp.servers`:
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "brewpage": {
-      "type": "remote",
-      "url": "https://brewpage.app/mcp",
-      "enabled": true
+    "servers": {
+      "brewpage": { "type": "remote", "url": "https://brewpage.app/mcp" }
     }
+  }
+}
+```
+
+OpenCode V1 puts the server name directly under `mcp`:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "brewpage": { "type": "remote", "url": "https://brewpage.app/mcp", "enabled": true }
   }
 }
 ```
