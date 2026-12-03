@@ -109,7 +109,7 @@ Production runs behind a shared Caddy reverse proxy on the VPS; the docs contain
 
 | VPS path | Source in repo | Role |
 |----------|----------------|------|
-| `/opt/brewcode-docs/docker-compose.yml` | `web/docs/deploy/docker-compose.yml` | `docs` service, container `brewcode-docs`, external network `vps-proxy`, `expose: 80`, `mem_limit: 80m`, `cpus: 0.25` |
+| `/opt/brewcode-docs/docker-compose.yml` | `web/docs/deploy/docker-compose.yml` | `docs` service, container `brewcode-docs`, external network `vps-proxy`, `expose: 80`, `mem_limit: 96m`, `cpus: 0.25` |
 | `/opt/brewcode-docs/docs.Caddyfile` | `web/docs/deploy/docs.Caddyfile` | In-container `:80` file server, security headers, `/404.html` |
 | `/opt/brewcode-docs/.env` | written by CI | `DOCS_TAG=<exact tag>` |
 | `/opt/caddy/sites/brewcode-docs.caddy` | `web/docs/deploy/brewcode-docs.caddy` | Shared proxy site: TLS for `doc-claude.brewcode.app`, `reverse_proxy brewcode-docs:80`, HSTS |

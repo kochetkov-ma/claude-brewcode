@@ -9,7 +9,7 @@ services:
       - ./docs.Caddyfile:/etc/caddy/Caddyfile:ro
     networks:
       - vps-proxy
-    mem_limit: 80m
+    mem_limit: 96m
     cpus: 0.25
 
 networks:
