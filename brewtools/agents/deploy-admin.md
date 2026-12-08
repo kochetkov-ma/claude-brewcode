@@ -5,10 +5,10 @@ model: inherit
 maxTurns: 80
 tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
 doc_type: llm
-version: "6.13.9"
+version: "6.13.10"
 content_version: "6.12.2"
 generated_by: "brewtools"
-last_updated: "2026-11-23"
+last_updated: "2026-12-08"
 ---
 
 # Deploy Admin

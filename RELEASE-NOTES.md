@@ -2,6 +2,17 @@
 
 ---
 
+## v6.13.10 (2026-12-08)
+
+> Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)
+
+**What changed for you**
+
+- The placeholders and reminders mods no longer load their tool schemas into every session: their tools now wait behind tool search, like MCP tools, so their schemas take context only in sessions that use them.
+- Claude still finds them when you ask: the reminder tool names "remind me" and "напомни" up front, and the placeholder tools name the `++` prefix up front.
+
+---
+
 ## v6.13.9 (2026-11-23)
 
 > Docs: [MD to PDF](https://doc-claude.brewcode.app/brewdoc/skills/md-to-pdf/) · [Context Slim](https://doc-claude.brewcode.app/brewtools/skills/context-slim/) · [Provider Switch](https://doc-claude.brewcode.app/brewtools/skills/provider-switch/) · [semble-setup](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/)
