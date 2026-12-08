@@ -2,6 +2,17 @@
 
 ---
 
+## v6.13.12 (2026-12-08)
+
+> Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Plan Effort](https://doc-claude.brewcode.app/mods/plan-effort/)
+
+**What changed for you**
+
+- When the placeholders band cannot read its saved state, it now steps aside on its own and the prompt area draws as usual. Claude Code 2.1.327 and later no longer report this as a skipped hook.
+- Plan effort works as before. On Claude Code 2.1.327 and later, the band's row budget can no longer be changed by a mod, so the plan-mode row no longer gives up one row to the band beneath it.
+
+---
+
 ## v6.13.11 (2026-12-08)
 
 > Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)

@@ -14,8 +14,9 @@ const BODY_ERROR = 'CORE_FALLBACK_BODY_FAILED:'
 const ERROR = 'brewmod-placeholders: HooksError: brewmod-placeholders: $.state.get: state down'
 const SKIPPED = `brewmod-placeholders's ui.render hook was skipped: ${ERROR}`
 const POLICY = [ERROR, "in brewmod-placeholders's ui.render hook", 'the engine reported:', SKIPPED].join('\n')
-const COMPLETION = [`Error: ${DONE}`, 'the engine reported:', SKIPPED].join('\n')
-const EXPECTED = { '2.1.310': { status: 0, pass: 454, fail: 0 }, '2.1.327': { status: 1, pass: 453, fail: 1 } }
+const COMPLETION = `Error: ${DONE}`
+// The band hook fails open itself, so no era reports a skipped hook
+const EXPECTED = { '2.1.310': { status: 0, pass: 454, fail: 0 }, '2.1.327': { status: 0, pass: 454, fail: 0 } }
 const fail = (message) => { throw new Error(`UI compatibility gate: ${message}`) }
 const requireThat = (condition, message) => { if (!condition) fail(message) }
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -75,7 +76,7 @@ function selfTest() {
   const proof = fixture(0, 1, COMPLETION)
   const pinned = fixture(454, 0)
   assert.deepEqual(validate('2.1.310', pinned, proof).native, { status: 0, pass: 454, fail: 0 }, 'old native era accepts only the complete passing suite')
-  assert.deepEqual(validate('2.1.327', full, proof).native, { status: 1, pass: 453, fail: 1 }, 'new native era retains its one expected policy failure')
+  assert.deepEqual(validate('2.1.327', pinned, proof).native, { status: 0, pass: 454, fail: 0 }, 'new native era accepts only the complete passing suite too')
   const cases = [
     ['body assertion failure', '2.1.327', { ...full, output: full.output.replace(POLICY, `${BODY_ERROR} AssertionError`) }, proof],
     ['another test failure', '2.1.327', { ...full, output: full.output.replace(CASE, 'another test') }, proof],

@@ -1,6 +1,6 @@
 ---
 doc_type: llm
-version: "6.13.11"
+version: "6.13.12"
 content_version: "6.11.0"
 generated_by: "brewcode"
 last_updated: "2026-12-08"

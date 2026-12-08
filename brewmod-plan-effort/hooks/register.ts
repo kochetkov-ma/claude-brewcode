@@ -131,7 +131,7 @@ export const register: Register = (on, options) => {
   })
 
   // Persistent plan-mode row above whatever the plugins beneath draw; yields to a survey
-  // The row takes one of maxRows: hooks beneath get one fewer, so a band sized to it never scrolls under the row
+  // The row takes one of maxRows: hooks beneath get one fewer (engines before 2.1.327; later ones keep maxRows read-only)
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     const seen = (await $.state.get(plan).catch(() => undefined))?.value

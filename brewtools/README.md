@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 6.13.11 |
+| Version | 6.13.12 |
 | Skills | 13 |
 | Agents | 3 |
 | Hooks | 1 |
