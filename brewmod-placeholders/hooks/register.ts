@@ -308,8 +308,10 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // An emptied box (Esc Esc, submit) draws no band: the box is read, as the atoms may still hold the last draft. Other surfaces answer '', so only the terminal is asked.
     const draft = e.surface === 'terminal' ? (await $.prompt.read()).text : null
-    const view = await read($, viewAtom)
-    const focus = await read($, focusAtom)
+    // A failed state read draws the engine's tree: fail open here, as 2.1.327+ reports a throwing render hook
+    const atoms = await Promise.all([read($, viewAtom), read($, focusAtom)]).catch(() => null)
+    if (atoms === null) return next(e)
+    const [view, focus] = atoms
     const mode = bandState({ hasSurvey: e.props.hasSurvey, draft, view, focus: focus.name })
     if (mode === 'hidden') return next(e)
     // The exact text per token, from the draft (terminal) or the token texts; before the first registry load the entries' bodies stand.
