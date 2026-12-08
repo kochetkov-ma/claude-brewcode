@@ -2,6 +2,17 @@
 
 ---
 
+## v6.13.11 (2026-12-08)
+
+> Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)
+
+**What changed for you**
+
+- The placeholders and reminders tools are less than half their old size when Claude loads them: each description is one or two sentences with its trigger words, and parameter hints are short.
+- The detailed rules now come back in the first tool result: the save and remove dialog rules after `list_placeholders`, the time-question rule when `add_reminder` is called without a time. Saving, removing and reminding work as before.
+
+---
+
 ## v6.13.10 (2026-12-08)
 
 > Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)
