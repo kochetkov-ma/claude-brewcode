@@ -5,10 +5,10 @@ model: haiku
 maxTurns: 60
 tools: Read, Write, Edit, Glob, Grep, Bash
 doc_type: llm
-version: "6.13.9"
+version: "6.13.10"
 content_version: "6.12.2"
 generated_by: "brewcode"
-last_updated: "2026-11-23"
+last_updated: "2026-12-08"
 ---
 
 # Rules Organizer

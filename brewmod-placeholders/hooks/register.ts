@@ -87,7 +87,8 @@ export const register: Register = (on, options) => {
       .catch(() => undefined)
     // Older builds have no $.tool (the call throws): hasTools stays false and the command answers with the status only.
     try {
-      for (const t of tools(prefix)) await $.tool.register({ name: t.name, description: t.description, inputSchema: t.inputSchema, isDeferred: false })
+      // isDeferred left out: schemas wait behind ToolSearch instead of loading into every session.
+      for (const t of tools(prefix)) await $.tool.register({ name: t.name, description: t.description, inputSchema: t.inputSchema })
       hasTools = true
       // A band drawn while the tools were registering lacks the `P<name>?` hand-off: draw it again.
       $.ui.invalidate('ui.render')

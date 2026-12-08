@@ -311,7 +311,7 @@ test('GIVEN a started session WHEN session.start runs THEN the command and the f
 
   expect([ops.cmds, ops.tools.map((t: any) => [t.name, t.isDeferred])], 'command and tools').toEqual([
     [{ name: 'placeholders', description: 'Show, list or explain your placeholders; or say in any words what to add, change or remove', argumentHint: '[show ++<names> | list | help | any words]' }],
-    [['list_placeholders', false], ['save_placeholder', false], ['remove_placeholder', false], ['placeholders_help', false]],
+    [['list_placeholders', undefined], ['save_placeholder', undefined], ['remove_placeholder', undefined], ['placeholders_help', undefined]],
   ])
 })
 
@@ -329,7 +329,7 @@ test('GIVEN prefix @@ WHEN session.start registers the command and the tools THE
     'prefixed specs',
   ).toEqual({
     hint: '[show @@<names> | list | help | any words]',
-    counts: [['list_placeholders', 0, 1], ['save_placeholder', 0, 3], ['remove_placeholder', 0, 4], ['placeholders_help', 0, 4]],
+    counts: [['list_placeholders', 0, 2], ['save_placeholder', 0, 4], ['remove_placeholder', 0, 5], ['placeholders_help', 0, 4]],
     questions: [null, '"Save @@<name> as drafted?"', null, null],
   })
 })

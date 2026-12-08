@@ -6,10 +6,10 @@ maxTurns: 80
 color: orange
 tools: Read, Write, Edit, Glob, Grep, Bash, Skill, WebFetch, WebSearch
 doc_type: llm
-version: "6.13.9"
+version: "6.13.10"
 content_version: "6.12.2"
 generated_by: "brewcode"
-last_updated: "2026-11-23"
+last_updated: "2026-12-08"
 ---
 
 [DICT: CC=Claude Code, PLG=plugin, TF=live types file]
