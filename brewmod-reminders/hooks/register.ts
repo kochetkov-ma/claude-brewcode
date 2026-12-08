@@ -421,28 +421,28 @@ const TOOLS = [
   {
     name: 'list_reminders',
     description:
-      "List the user's durable reminders: files in this project's .claude/scheduled and the global ~/.claude/reminders, with ids and times in the user's zone. Fired ones are numbered like the band. state: active = fired (due) only, with an 'N someday' count line; all (default) = Fired, Waiting and Someday sections by trigger time; someday = the undated ones only (never fire); done = closed: done, shown notes and cancelled. For 'anything to remind me?', 'what's pending?', 'any reminders?', 'есть ли чем мне напомнить?' call state active and show the fired ones, then mention the someday count and offer them. from/to filter by trigger time, so 'reminders that fire this week in this project' = scope project, from 'week' (or from 'week' alone: now until Sunday 23:59). Call it before answering a question about reminders or when an id for update_reminder is unclear.",
+      "List the user's durable reminders (project and global) with ids, times and state; call it before answering about reminders or when an id is unclear. For 'any reminders?', 'есть напоминания?' use state active, show the fired ones, then mention the someday count and offer them.",
     inputSchema: {
       type: 'object',
       properties: {
         scope: { type: 'string', enum: ['project', 'global'], description: 'omit for both' },
-        state: { type: 'string', enum: ['active', 'all', 'someday', 'done'], description: 'default all' },
-        from: { type: 'string', description: 'earliest trigger: ISO, "YYYY-MM-DD" (00:00 local) or today|tomorrow|week|+Nd|+Nw|until YYYY-MM-DD (the window start)' },
-        to: { type: 'string', description: 'latest trigger, exclusive: ISO, "YYYY-MM-DD" (through that day) or a window word (the window end)' },
+        state: { type: 'string', enum: ['active', 'all', 'someday', 'done'], description: 'active = fired; all (default); someday = undated; done = closed' },
+        from: { type: 'string', description: 'earliest trigger: ISO, YYYY-MM-DD, today|tomorrow|week|+Nd|+Nw|until YYYY-MM-DD' },
+        to: { type: 'string', description: 'latest trigger, exclusive: ISO, YYYY-MM-DD or a window word' },
       },
     },
   },
   {
     name: 'add_reminder',
-    description: `Add a durable reminder ('remind me ...', 'напомни ...'): a file that survives sessions and is offered at the first prompt of a later session once due. Unlike CronCreate or /loop (session-only, lost when the session ends), use it for EVERY 'remind me ...' request, short ones too ('in 2 minutes', 'tomorrow 9:00 check prod'); CronCreate only for repeating in-session polling. It saves at once (no preview, no confirm) and returns a confirmation line with the id; show it to the user. Every reminder MUST have a trigger time (or the explicit 'someday' = no date, never fires) and a kind. When the request names no time, FIRST call this tool without when: it saves nothing and returns today's date with the weekdays of the next days and the ask rule; then ask. ${WHEN_RULE} kind: action = Claude does the work when the user runs it (check the logs, run a migration dry run); note = only tells the user, closes once shown (build the CSV export, reply to Ana); infer it from context and ask only when unclear, in the same single AskUserQuestion as the time. scope: project (this repo) unless the user says global, everywhere or in every project; ask only when unclear, in that same question. text: what to do when due, in the user's words, self-contained. slug: 2-5 lowercase ASCII words. when: ISO with offset or Z, local 'YYYY-MM-DD HH:MM' in the user's zone (or tz), 'YYYY-MM-DD' (09:00 local), 'today|tomorrow [HH:MM]' (default 09:00), a weekday 'fri 14:00' (next such day, default 09:00), +<n>m|h|d|w, or 'someday'; a past time is rejected. Take the date and zone from the Now line of the helper text or the current date.`,
+    description: `Add a durable reminder for every 'remind me' / 'напомни' request, short ones too: unlike CronCreate or /loop it survives sessions (CronCreate only for repeating in-session polling). It saves at once, so show its confirmation line; when the request names no time, FIRST call it without when: it saves nothing and returns the calendar and the ask rule.`,
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', enum: ['project', 'global'], description: 'project (this repo, default) or global (all projects)' },
-        kind: { type: 'string', enum: ['action', 'note'], description: 'action = Claude does it when run; note = just a reminder, closes once shown' },
-        when: { type: 'string', description: 'ISO with offset/Z, "YYYY-MM-DD HH:MM" local, "YYYY-MM-DD" (09:00 local), "tomorrow 9:00", "fri 14:00" (next Friday), +2h, +1w or "someday" (no date); needed to save: when the user named none, call without it first to get the calendar, then ask' },
-        text: { type: 'string', description: 'what to do when it is due' },
-        slug: { type: 'string', description: 'short ascii file name part' },
+        scope: { type: 'string', enum: ['project', 'global'], description: 'project unless the user says global or everywhere' },
+        kind: { type: 'string', enum: ['action', 'note'], description: 'action: Claude does it when run; note: only shown' },
+        when: { type: 'string', description: "'tomorrow 9:00', 'fri 14:00', +2h, ISO or 'someday'; omit if unnamed" },
+        text: { type: 'string', description: "what to do when due, user's words, self-contained" },
+        slug: { type: 'string', description: '2-5 lowercase ASCII words' },
         tz: { type: 'string', description: 'IANA zone for a local time; default the user zone' },
       },
       required: ['scope', 'kind', 'text', 'slug'],
@@ -451,19 +451,19 @@ const TOOLS = [
   {
     name: 'update_reminder',
     description:
-      'Change a reminder by id (file name, slug or unique prefix). Never run a due reminder unasked: offer it, then act on the answer. start: claim it before running its text (refused while another live session runs it; returns the text). done: after running (or after showing a note), result = one-line outcome. snooze: until = +2h, "tomorrow 9:00", a weekday "fri 14:00" (next such day, default 09:00), "YYYY-MM-DD HH:MM" or ISO; gives a someday item a date. cancel: drop it. reopen: bring a closed one back, until = optional new time. edit: change any of text, kind (action|note), when (a time in the snooze forms, or "someday" for no date), scope (the folder to MOVE it to; from_scope names where it is now); returns the old and new lines, show them, plus an Undo call and the old file: when the user says undo, make that call. scope (other actions) or from_scope only when the id exists in both project and global.',
+      'Start, finish, snooze, cancel, reopen or edit a reminder by id; never run a due reminder unasked: offer it, then act on the answer. start claims it and returns the text to run, then call done; edit returns old and new lines to show and an Undo call to make when the user says undo.',
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'reminder id from list_reminders or the offer' },
+        id: { type: 'string', description: 'file name, slug or unique prefix' },
         action: { type: 'string', enum: ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen'] },
-        until: { type: 'string', description: 'snooze: the new time (+2h, "tomorrow 9:00", "fri 14:00", "YYYY-MM-DD HH:MM", ISO); reopen: optional new time' },
+        until: { type: 'string', description: "snooze: new time (+2h, 'fri 14:00', ISO); reopen: optional" },
         result: { type: 'string', description: 'done only: one-line outcome' },
         text: { type: 'string', description: 'edit only: the new body' },
         kind: { type: 'string', enum: ['action', 'note'], description: 'edit only' },
-        when: { type: 'string', description: 'edit only: a time (+2h, "tomorrow 9:00", "fri 14:00", "YYYY-MM-DD HH:MM", ISO), or "someday" for no date' },
-        scope: { type: 'string', enum: ['project', 'global'], description: 'edit: the folder to move it to; other actions: only when the id exists in both' },
-        from_scope: { type: 'string', enum: ['project', 'global'], description: 'only when the id exists in both (edit: where it is now)' },
+        when: { type: 'string', description: "edit only: a time or 'someday'" },
+        scope: { type: 'string', enum: ['project', 'global'], description: 'edit: folder to move it to; else only if id in both' },
+        from_scope: { type: 'string', enum: ['project', 'global'], description: 'only when the id exists in both' },
       },
       required: ['id', 'action'],
     },

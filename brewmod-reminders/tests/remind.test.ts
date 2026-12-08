@@ -88,9 +88,9 @@ test('GIVEN an interactive start WHEN add_reminder registers THEN when is option
   await start($)
 
   const add = ops.defs.find((d) => d.name === 'add_reminder')
-  expect({ required: add?.inputSchema.required, noTime: add?.description.split('. ').find((x) => x.startsWith('When the request names no time')) }, 'add_reminder schema').toEqual({
+  expect({ required: add?.inputSchema.required, noTime: add?.description.split('; ').find((x) => x.startsWith('when the request names no time')) }, 'add_reminder schema').toEqual({
     required: ['scope', 'kind', 'text', 'slug'],
-    noTime: "When the request names no time, FIRST call this tool without when: it saves nothing and returns today's date with the weekdays of the next days and the ask rule; then ask",
+    noTime: 'when the request names no time, FIRST call it without when: it saves nothing and returns the calendar and the ask rule.',
   })
 })
 

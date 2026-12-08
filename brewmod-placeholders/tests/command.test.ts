@@ -319,18 +319,19 @@ test('GIVEN prefix @@ WHEN session.start registers the command and the tools THE
   const ops = wireAll(on, { ...defaults() })
 
   await boot($)
+  const rules = ((await $.tool.call({ tool: `${TOOL}list_placeholders` } as never)).text ?? '').split('\n\n').at(-1) ?? ''
 
   expect(
     {
       hint: (ops.cmds[0] as any)?.argumentHint,
-      counts: ops.tools.map((t: any) => [t.name, t.description.split('++').length - 1, t.description.split('@@').length - 1]),
-      questions: ops.tools.map((t: any) => t.description.match(/"Save \S+ as drafted\?"/)?.[0] ?? null),
+      counts: [...ops.tools.map((t: any) => [t.name, t.description]), ['list rules', rules]].map(([n, d]) => [n, d.split('++').length - 1, d.split('@@').length - 1]),
+      question: rules.match(/"Save \S+ as drafted\?"/)?.[0] ?? null,
     },
     'prefixed specs',
   ).toEqual({
     hint: '[show @@<names> | list | help | any words]',
-    counts: [['list_placeholders', 0, 2], ['save_placeholder', 0, 4], ['remove_placeholder', 0, 5], ['placeholders_help', 0, 4]],
-    questions: [null, '"Save @@<name> as drafted?"', null, null],
+    counts: [['list_placeholders', 0, 2], ['save_placeholder', 0, 1], ['remove_placeholder', 0, 1], ['placeholders_help', 0, 4], ['list rules', 0, 7]],
+    question: '"Save @@<name> as drafted?"',
   })
 })
 

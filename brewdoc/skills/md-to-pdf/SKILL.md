@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, Glob, Grep, AskUserQuestion]
 model: sonnet
 license: MIT
 ---
-<!-- brewcode-meta: version=6.13.10 content_version=6.13.9 generated_by=brewdoc:md-to-pdf -->
+<!-- brewcode-meta: version=6.13.11 content_version=6.13.9 generated_by=brewdoc:md-to-pdf -->
 
 # MD to PDF
 

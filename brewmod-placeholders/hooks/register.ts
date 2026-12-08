@@ -11,7 +11,7 @@ import { FILES_GONE, PluginFilesGone, configDirOf, issuesMessage, loadRegistry, 
 import { modeStatePath, planFromState } from './lib/mode'
 import { bandRows, bandState, budgets, renderBand, treeRows } from './lib/band'
 import { assembleDraft, planParts } from './lib/sent'
-import { NEEDS_NEW_CC, TOOL_PREFIX, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
+import { NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
 import { fillText, fullText, helpText, parseArgs, queryDrop, queryNames, shownDirs, statusText } from './lib/show'
 import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type SubmitLike } from './lib/inline'
 
@@ -393,7 +393,7 @@ export const register: Register = (on, options) => {
         ? await saveTool(io, roots, input, prefix, home)
         : e.tool === `${TOOL_PREFIX}remove_placeholder`
           ? await removeTool(io, roots, input, prefix, home)
-          : await listTool(io, roots, reg, prefix)
+          : await listTool(io, roots, reg, prefix).then((l) => ({ ...l, text: `${l.text}\n\n${changeRules(prefix)}` }))
     if (out.registry !== null) adopt(out.registry)
     return out.isError === true ? { result: out.text, text: out.text, isError: true } : { result: out.text, text: out.text }
   }).catch((_$, _e, next) => {

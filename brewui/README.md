@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 6.13.10 |
+| Version | 6.13.11 |
 | Skills | 0 |
 
 ## Install
