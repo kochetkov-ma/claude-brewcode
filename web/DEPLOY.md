@@ -71,7 +71,7 @@ docker buildx build --platform linux/amd64 \
 | Stable tag `vX.Y.Z` | `X.Y.Z` (no `v`) | `sha-<40-char sha>-<run id>-<run attempt>` |
 | Manual dispatch on `main`, `publish=true` | `<base X.Y.Z>-manual-<run id>` | `sha-<40-char sha>-<run id>-<run attempt>` |
 
-The manual base version comes from `brewcode/.claude-plugin/plugin.json`; docs-only publication does not bump product versions or create a release tag. Manual dispatch without `publish=true` builds and verifies the image without publishing or deploying it, on `main` or another selected ref.
+The manual base version comes from `brewcode/.claude-plugin/plugin.json`; docs-only publication does not bump product versions or create a release tag. Do not dispatch build-only runs; verify locally with `bash .claude/scripts/test-full.sh docs-csp`.
 
 The image carries labels `org.opencontainers.image.version`, `org.opencontainers.image.revision`, `io.brewcode.docs.build-run-id`, `io.brewcode.docs.build-attempt`, and `/srv/build-info.json` (`{"version","sha","buildRunId"}`).
 
@@ -165,8 +165,8 @@ Verify a candidate locally, never with a CI dispatch (CI is smoke only): `bash .
 |---------|-------|----------|
 | TLS cert not obtained | DNS not pointing to VPS | Verify A-record resolves: `dig doc-claude.brewcode.app` |
 | `required variable DOCS_TAG is missing a value` | `DOCS_TAG` unset | Set it to an exact `X.Y.Z` or `sha-...` tag (CI writes it to `.env`) |
-| Branch push not deployed | Branch pushes do not trigger Docs | For an authorized docs-only update, dispatch Docs on `main` with `publish=true`; ordinary manual runs remain build-only |
-| Manual publication fails authorization | `publish=true` was requested on a ref other than `main` | Publish reviewed changes from `main`; use the default build-only dispatch to verify other refs |
+| Branch push not deployed | Branch pushes do not trigger Docs | For an authorized docs-only update, dispatch Docs on `main` with `publish=true` |
+| Manual publication fails authorization | `publish=true` was requested on a ref other than `main` | Publish reviewed changes from `main`; verify other refs locally with `bash .claude/scripts/test-full.sh docs-csp` |
 | Deploy Docs fails provenance check | Image does not match a successful same-repo stable-tag or authorized manual `main` Docs build | Use an exact tag from a qualifying successful build; never retag images by hand |
 | Port 80/443 conflict | Another service using ports | `sudo lsof -i :80` / `sudo lsof -i :443` to find conflicting process |
 | Image exec format error | Built on ARM, run on amd64 | Rebuild with `--platform linux/amd64` |

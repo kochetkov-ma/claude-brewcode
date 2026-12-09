@@ -39,7 +39,7 @@ Before work, read each rule whose condition matches (`paths` metadata does not e
 
 ## Validation and release
 
-- CI is super-short smoke only, run on stable `vX.Y.Z` tags: Validate (2 parallel smoke jobs), Gitleaks, Release, Docs build/deploy. No branch-push, PR, or scheduled runs. Only manual dispatches: smoke `gh workflow run validate.yml --ref <branch>`, docs `publish=true`, and Deploy Docs redeploy. Do not create a release tag to test CI.
+- CI is super-short smoke only, run on stable `vX.Y.Z` tags: Validate (2 parallel smoke jobs), Gitleaks, Release, Docs build/deploy. No branch-push, PR, or scheduled runs. Only manual dispatches: smoke `gh workflow run validate.yml --ref <branch>`, Gitleaks, docs `publish=true` on `main`, and Deploy Docs redeploy. Do not create a release tag to test CI.
 - Forbidden: adding test suites, `full` inputs, matrices, CodeQL, or Semgrep to Actions, and dispatching tests in CI. Full tests run only locally.
 - Merge gate for behavior, generator, hook, or workflow changes: `bash .claude/scripts/test-full.sh` on a clean tree at the candidate SHA prints a `FULL SUITE GREEN sha=<SHA>` footer (record it) and CI smoke is green. Text-only changes: smoke plus the relevant local check.
 - New suites go into `.claude/scripts/test-full.sh`; smoke `check-shards.sh` fails on a suite missing there. Before a release that touches scripts, also run `bash .claude/scripts/test-full.sh security`.

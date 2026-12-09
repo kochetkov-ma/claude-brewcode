@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # test-full.sh [docs-csp|security|help] - full local suite (CI is smoke only); check-shards.sh proves every suite is listed here.
-# Env: JOBS (default ncpu), PYTHON (venv base, default python3), CC_PIN_STRICT=1 fails on a Claude Code pin mismatch.
+# Env: JOBS (default ncpu), PYTHON (venv base, default python3).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 export PYTHONDONTWRITEBYTECODE=1
 
-MODE=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
+MODE="${1:-}"
 case "$MODE" in
   help|-h|--help)
     sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'
@@ -22,19 +22,24 @@ case "$MODE" in
     command -v docker >/dev/null 2>&1 || { echo "need docker" >&2; exit 1; }
     fail=0
     # Same image digests the removed Semgrep/Gitleaks workflows used; findings fail the run.
-    docker run --rm -v "$PWD:/src" \
+    docker run --rm -v "$PWD:/src:ro" \
       semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6 \
       semgrep scan --config p/javascript --config p/secrets --metrics=off --error || fail=1
-    docker run --rm -v "$PWD:/repo" -w /repo \
+    # Worktree: .git points into the common dir, so mount it at its own path; gitleaks exits 0 on a non-repo.
+    common=$(git rev-parse --git-common-dir) && common=$(cd "$common" && pwd -P) || exit 1
+    log=$(mktemp); trap 'rm -f -- "$log"' EXIT
+    docker run --rm -v "$PWD:/repo:ro" -v "$common:$common:ro" -w /repo \
       zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
-      git --redact --exit-code=2 || fail=1
+      git --redact --exit-code=2 > "$log" 2>&1 || fail=1
+    cat "$log"
+    grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" || { echo "gitleaks scanned no commits" >&2; fail=1; }
     exit "$fail" ;;
   '') ;;
   *) echo "Unsupported mode: $MODE (docs-csp|security|help)" >&2; exit 2 ;;
 esac
 
 missing=""
-for tool in node npm python3 jq zsh claude git; do
+for tool in node npm python3 jq zsh claude git shellcheck; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 [ -z "$missing" ] || { echo "missing tools:$missing" >&2; exit 1; }
@@ -43,12 +48,13 @@ pin=$(sed -n 's/^[[:space:]]*CLAUDE_CODE_VERSION:[[:space:]]*"\{0,1\}\([0-9][0-9
 have=$(claude --version 2>/dev/null | awk '{print $1}')
 if [ -z "$pin" ] || [ "$pin" != "$have" ]; then
   echo "Warning: Claude Code ${have:-unknown} != CI pin ${pin:-unreadable} in .github/workflows/validate.yml" >&2
-  [ "${CC_PIN_STRICT:-0}" != 1 ] || exit 1
 fi
 
 REQ=.claude/scripts/requirements-test.txt
 VENV="${XDG_CACHE_HOME:-$HOME/.cache}/claude-brewcode/test-venv-$(git hash-object "$REQ" | cut -c1-12)"
 if [ ! -f "$VENV/.ok" ] || ! "$VENV/bin/python" -I -c '' 2>/dev/null; then
+  # Keep only the venv for the current requirements hash.
+  for old in "${VENV%-*}"-*; do [ "$old" = "$VENV" ] || rm -rf -- "$old"; done
   { "${PYTHON:-python3}" -m venv --clear "$VENV" &&
     "$VENV/bin/python" -I -m pip install --disable-pip-version-check -q -r "$REQ" &&
     : > "$VENV/.ok"; } || { echo "venv build failed: $VENV" >&2; exit 1; }

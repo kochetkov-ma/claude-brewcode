@@ -5,6 +5,7 @@ set -uo pipefail
 
 JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}"
 LOGS="$(mktemp -d)"
+trap 'rm -rf -- "$LOGS"' EXIT
 # Read loop, not mapfile: macOS /bin/bash 3.2 has no mapfile; keeps an unterminated last line.
 LINES=()
 while IFS= read -r line || [ -n "$line" ]; do LINES+=("$line"); done < <(grep -vE '^[[:space:]]*(#|$)' || true)

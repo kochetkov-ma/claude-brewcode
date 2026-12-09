@@ -72,6 +72,8 @@ node .claude/scripts/check-install-blocks.mjs
 bash .claude/skills/docs/scripts/check-links.sh
 node .codex/scripts/validate-compat.mjs
 node .codex/scripts/validate-setup.mjs
-# Floating Action refs (bare major/minor, branch names) break reproducible CI; pin exact vX.Y.Z.
-pins=$(grep -nE 'uses:[[:space:]]*[^[:space:]]+@(v?[0-9]+(\.[0-9]+)?|main|master|latest)[[:space:]]*$' .github/workflows/*.yml) && rc=0 || rc=$?
-[ "$rc" -eq 1 ] || { echo "::error::floating Action pins (rc=$rc):"; echo "$pins"; exit 1; }
+# Pin allowlist: remote `uses:` ends @vX.Y.Z or a 40-hex SHA, docker:// needs a digest or X.Y.Z tag, ./ is local.
+pins=$(grep -HnE '^[[:space:]-]*uses:' /dev/null .github/workflows/*.yml .github/workflows/*.yaml |
+  sed -E "s/[[:space:]]+#.*$//; s/[\"']//g; s/[[:space:]]+$//" |
+  grep -vE 'uses:[[:space:]]*(\./|docker://[^[:space:]]+(@sha256:[0-9a-f]{64}|:v?[0-9]+\.[0-9]+\.[0-9]+)$|[^[:space:]]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$)') && rc=0 || rc=$?
+[ "$rc" -eq 1 ] || { echo "::error::unpinned Action refs (rc=$rc):"; echo "$pins"; exit 1; }
