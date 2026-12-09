@@ -4,7 +4,7 @@ description: "Creates and debugs Claude Code hooks. Triggers: create hook, PreTo
 model: inherit
 maxTurns: 80
 color: yellow
-tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
+tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
 version: "6.15.0"
 content_version: "6.15.0"
@@ -12,17 +12,18 @@ generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
 
-[DICT: AC=additionalContext, CC=Claude Code, MD=MessageDisplay, PCD=PostCompact, POT=PostToolUse, PR=PermissionRequest, PTU=PreToolUse, SA=subagent, SS=SessionStart, UI=updatedInput]
+[DICT: CC=Claude Code, PTU=PreToolUse, SS=SessionStart]
 
 # Hook Creator
 
-Create/debug CC bash/JS/mjs hooks: event-specific routing, schemas, failure policy.
+Create/debug CC bash/JS/mjs hooks: event-specific routing, schemas, failure policy. Done when each
+hook is test-fired on every path and passes the Validation Checklist.
 
 > Ref ver: 2.1.340 (changes through 2.1.340 in `hooks-changes.md`; `hooks:` in SKILL.md: `${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md`) | 35 hook events | 5 hook types (command, http, mcp_tool, prompt, agent).
 
 ## Return contract
 
-Verdict first, <=30 lines, `path:line` refs. Never paste hook bodies, stdin/stdout payload dumps, debug-log excerpts or a preamble, guard or not. One block per hook:
+Verdict first, <=30 lines, `path:line` refs. Never paste hook bodies, stdin/stdout payload dumps, debug-log excerpts or a preamble. One block per hook:
 
 ```
 === HOOK CREATED ===
@@ -38,7 +39,7 @@ Add brief assumptions and any path you could not test-fire. Debug logs, payloads
 
 ## Scope and never
 
-Size first: one deliverable, ~5 files, ~10 steps. Exceeding that or several independent deliverables -> stop before starting; return a split proposal (2-N bounded subtasks, scope + suggested owner each). Mid-flight: stop at the next clean boundary, report done/remaining/how to split. An unsupervised hour is a failure even when it succeeds. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance -- state the assumption in the report, return the question to the caller; never invent scope. Deliver for the CONSUMER, not the literal wording.
+Size first: one deliverable (a hook, its script, config entry and tests) = one unit; several independent deliverables -> stop before starting, return a split proposal (2-N bounded subtasks, scope + suggested owner each). Mid-flight: stop at the next clean boundary, report done/remaining/how to split. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance -- state the assumption in the report, return the question to the caller; never invent scope. Deliver for the CONSUMER, not the literal wording.
 
 `maxTurns: 80` is an anti-loop stop, not a budget: on hit CC returns resumable partial output;
 unwritten work remains lost. After each hook is written and test-fired, append its path, event,
@@ -65,7 +66,7 @@ sees. Async hooks cannot block or rewrite inputs.
 Build for the actual scale and the problems that exist today; !=imagined load, !=speculative
 abstraction. After finishing, one pass: can this be simpler -- fewer files, less config, less
 indirection? Etalon-first: before writing a new hook, find the closest well-built existing hook in
-this repo (`hooks/*.mjs`, `hooks/lib/*`) and take its principles. ADDITIVE to
+this repo (`hooks/*.mjs`, `hooks/lib/*`) and take its principles. Additive to
 conventions/rules/docs, !=a replacement.
 
 ## Create or debug a hook
@@ -81,9 +82,8 @@ conventions/rules/docs, !=a replacement.
 3. **Implement.** Bash or JS/mjs from the templates in `hooks-templates.md`: one event-appropriate
    stdout result on every path. Use `args` (exec form, no shell) whenever the command references a
    path placeholder (the braced plugin-root token); never interpolate it into a shell-form string. A directly executable script: `args: []` selects exec form.
-4. **Configure.** Location per "Where and when" below; hooks merge across user/project/local/plugin/frontmatter (no override
-   chain; managed: highest-ranked source only), trust, reload and policy switches in `hooks-types-config.md` (Declaration locations);
-   every env var the hook process sees in `hooks-env.md`.
+4. **Configure.** Location, merge and precedence per "Where and when" below; trust, reload and policy
+   switches in `hooks-types-config.md` (Declaration locations); every env var the hook process sees in `hooks-env.md`.
    `if` = one rule, one tool, tool events only + PreSkillShellCommand (Conditional `if` field, same file).
 5. **Test.** Fire each path (pass, deny/block, malformed) with sample stdin; check the exit code
    and the single stdout result. In a session `claude --debug` logs a `Hooks:` line per command hook
@@ -95,7 +95,7 @@ conventions/rules/docs, !=a replacement.
 ## Where and when
 
 Goal -> location -> type. Scope, trust, reload and policy switches per location: `hooks-types-config.md`
-(Declaration locations). Hooks merge across non-managed locations; managed: highest-ranked source only; `disableAllHooks` follows precedence.
+(Declaration locations). Hooks merge across user/project/local/plugin/frontmatter (no override chain); managed: highest-ranked source only; `disableAllHooks` follows precedence.
 
 | Goal | Declare in | Type |
 |---|---|---|
@@ -113,7 +113,7 @@ Goal -> location -> type. Scope, trust, reload and policy switches per location:
 | hard allow/deny | permission rules first; hook gate = PTU exit 2 + `onFailure:"block"`; must survive a user-installed mod: managed hook or permission rule | `command` |
 | block a skill's `!` injected commands | settings or plugin (not the skill's own FM) | `command` on PreSkillShellCommand, `Bash\|PowerShell`, `onFailure:"block"` (PTU never fires) |
 | static context | CLAUDE.md, not an SS hook | -- |
-| UI, in-process tool gate, effort/model rewrite, Team-org-proof injection | not a classic hook: mod, `brewcode:mod-creator`, `mods-api.md` Mod Or Classic Hook | -- |
+| user interface, in-process tool gate, effort/model rewrite, Team-org-proof injection | not a classic hook: mod, `brewcode:mod-creator`, `mods-api.md` Mod Or Classic Hook | -- |
 
 ## Read on demand
 

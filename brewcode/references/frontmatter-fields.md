@@ -22,7 +22,7 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | dir name | Slash-command id. <=64 chars, lowercase/numbers/hyphens (spec: no leading/trailing hyphen, no `--`), **BARE, == dir name (brewcode house rule)**, enforced by `validate-skill.sh`. A `<plg>:` prefix is a defect by convention only: CC prepends the plugin name itself and, on >= 2.1.246, does not double a prefix already written (`name: brewcode:e2e` renders `/brewcode:e2e`). One spelling per skill keeps `name` == dir checkable — do not relax the validator. CC refuses (2.1.299+) hidden, direction-changing or blank-like chars, `<`/`>`, >256 chars, names holding a Bamum letter (2.1.321): refused FM `name` -> ignored, SK loads under the dir name; refused folder/file name -> not loaded (plugin `skills/` folder: chars become hyphens). Find: `claude --debug`, search `[names]` |
-| `description` | string | first non-empty body line | What + when + 3-5 distinct triggers, no filler. Upload/spec cap **1024** chars; in the skill listing sent to the model each entry is cut at **1536** chars, `description` + `when_to_use` COMBINED (`skillListingMaxDescChars`); brewcode default target <=400 chars. ALWAYS quote it — an unquoted `: ` or ` #` breaks strict YAML parsers (claude.ai upload, Skills API; CC 2.1.309 tolerates `: `); `--` mid-text is valid; `validate-skill.sh` warns |
+| `description` | string | first non-empty body line | What + when + triggers (count, language: `activation-and-troubleshooting.md` Description budget), no filler. Upload/spec cap **1024** chars; in the skill listing sent to the model each entry is cut at **1536** chars, `description` + `when_to_use` COMBINED (`skillListingMaxDescChars`); brewcode default target <=400 chars. ALWAYS quote it — an unquoted `: ` or ` #` breaks strict YAML parsers (claude.ai upload, Skills API; CC 2.1.309 tolerates `: `); `--` mid-text is valid; `validate-skill.sh` warns |
 
 > **Command name.** Personal/project SK: `name` sets the command (unless another command already
 > uses it) and the DIR name invokes it too; a SK is found by `name` even when the folder differs
@@ -51,7 +51,8 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 
 Config matrix: `(default)` = user+Claude invocable, DESC counted in listing budget. `DMI: true` =
 user only, Claude never on its own initiative (a user-typed mid-message `/name` permits it; 0 budget). `UI-F: false` = Claude only, DESC still counted. `DMI: true` +
-`UI-F: false` = inaccessible — never combine. Both fields `true` is the REQUIRED house setting.
+`UI-F: false` = inaccessible — never combine. House setting for distributed SKs: both fields `true`;
+exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human` (`DMI: false`, user ruling) — the one list other refs point to.
 
 ## Execution Control
 
@@ -62,7 +63,7 @@ user only, Claude never on its own initiative (a user-typed mid-message `/name` 
 | `model` | string | session model | `/model` values including aliases (`opus`, `sonnet`, `haiku`, `fable` -> `claude-fable-5-1`; Fable 5 in Claude apps gateway sessions, `ANTHROPIC_DEFAULT_FABLE_MODEL` overrides), full IDs, or `inherit`. Applies only when the USER runs `/name` (that turn). When Claude runs the SK the session keeps its model, and since 2.1.330 its SAs, forks, compaction and `/recap` stay on it too; the same happens in plan/auto mode or under model restrictions (excluded `availableModels` values). With `context: fork`, selects the SA model; excluded values follow SA override rules |
 | `effort` | enum | inherit | `low, medium, high, xhigh, max` (available levels depend on the model) — no `auto`. Overrides the session level, NOT `CLAUDE_CODE_EFFORT_LEVEL`; `maxEffortLevel`/org cap still limit it |
 | `context` | enum(`fork`) | inline | `fork` = isolated SA, the only documented value (docs state no behavior for others) |
-| `background` | bool | true | Fork-only, v2.1.218+. `false` = wait for the result in the invoking turn instead of backgrounding |
+| `background` | bool | true | Fork: backgrounded by default (v2.1.218+); `false` = wait for the result in the invoking turn. Any SK (2.1.337+): `false` also keeps it in the conversation, no Desktop/cloud/RC "Run in background" (not on third-party providers) |
 | `agent` | string | general-purpose | With `context: fork`: `Explore`, `Plan`, `general-purpose` or a discoverable custom agent — roster and caveats in `execution-model.md` Agent field |
 | `hooks` | object | none | Registered on invocation and retained for the session; `if:` runs only on tool events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `PreSkillShellCommand` (2.1.332)), else the hook never runs. A SK's own `PreSkillShellCommand` misses its first load, SA and fork loads: `execution-model.md` `!` Permission row. See Hooks below |
 

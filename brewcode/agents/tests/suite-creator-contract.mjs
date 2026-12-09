@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pins the Claude Code 2.1.340 facts the three creator agents teach. A fact that lives in a reference
+// Pins the Claude Code 2.1.340 facts the creator agents teach (hook/skill/agent; mod-creator in block 13). A fact that lives in a reference
 // is TWO asserts: the reference states it, the body cites that reference. Run: node <this file>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -208,6 +208,15 @@ function runHookTemplate(source, stdin) {
   });
   check('fm.toolsBash', noBash, [], 'every creator agent frontmatter `tools:` must include `Bash`');
 
+  // GIVEN macOS/Linux drop Glob/Grep next to Bash WHEN a creator lists all three THEN two entries are dead.
+  const deadSearch = [...FILES, 'mod-creator.md'].filter((f) => {
+    const fm = readFileSync(join(AGENTS, f), 'utf8').split(/^---$/m)[1] || '';
+    const toolsLine = fm.split('\n').find((l) => l.startsWith('tools:')) || '';
+    return /\bBash\b/.test(toolsLine) && /\b(Glob|Grep)\b/.test(toolsLine);
+  });
+  check('fm.noGlobGrepWithBash', deadSearch, [],
+    'no creator may list Glob/Grep next to Bash: agent-scope-and-tools.md says both are dropped there');
+
   for (const [file, refs] of Object.entries(REQUIRED_CITES)) {
     const missingCite = refs.filter((r) => !cites(file, r));
     check(`cite.${file}`, missingCite, [],
@@ -229,14 +238,11 @@ function runHookTemplate(source, stdin) {
   for (const file of ['agent-creator.md', 'skill-creator.md']) {
     // WHEN: the main caller consumes the creator final handoff.
     const handoff = section(file, '### Optimization handoff', '## Read on demand').join('\n');
-    const required = ['`Skill(skill: "brewtools:text-optimize", args: "<created paths> medium --allow-dirty")`',
-      'not a hand-run copy of its Medium workflow', 'snapshots targets',
-      'exit 0 + `RUN_DIR`', 'inventories', 'default\nEMPTY',
-      'GOAL/ROLE/SCOPE/CONTEXT/CONSUMER/DONE', 'known-owned `checkpoint --run-dir`',
-      '`verify --no-restore`', 'fresh independent read-only verifier',
-      'without writer reports', '100% meaning',
-      'preserving concurrent bytes', 'never spawns optimizers/verifiers',
-      'Brewtools absent -> report skipped', 'requested/pending'];
+    // Main-side detail (writer reports, concurrent bytes) lives in the docs page Optimization handoff.
+    const required = ['`OPTIMIZE: Skill(skill: "brewtools:text-optimize", args: "<created paths> medium --allow-dirty")`',
+      'not a hand-run copy of its Medium workflow', 'snapshot (`RUN_DIR`)',
+      '`verify --no-restore`', 'fresh independent read-only verifier', '100% meaning',
+      'never spawns optimizers/verifiers', 'Brewtools absent -> report skipped', 'requested/pending'];
 
     // THEN: no bare call bypasses the consumer prerequisites or falsely claims acceptance.
     check(`optimizer.handoff.${file}`, required.filter(token => !handoff.includes(token)), [],
@@ -507,7 +513,7 @@ function runHookTemplate(source, stdin) {
     /Distributed Brewcode skills require `UI-F: true` \+ `DMI: true`/.test(text['skill-creator.md']), true,
     'skill creator must retain the distributed explicit-invocation policy');
   check('skill.invocation.modelInvocableExceptions',
-    /\(exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`: `DMI: false`,\nscoped `AT`, user ruling\)/.test(text['skill-creator.md']), true,
+    /\(exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`: `DMI: false`,\s+scoped `AT`, user ruling\)/.test(text['skill-creator.md']), true,
     'GIVEN the user ruling WHEN skill creator states the policy THEN publish, text-optimize and text-human are its only model-invocable exceptions');
   check('agent.skillsPreload.exceptions',
     /only\n  `brewdoc:publish`, `brewtools:text-optimize` and `brewtools:text-human`: for any other/.test(text['agent-creator.md']), true,

@@ -98,6 +98,7 @@ claude --agents '{
 |------|-------------|
 | SK with `context: fork` from SA | Same `AgentTool` path -- avoid in BC, spawn from main |
 | `claude -p` via Bash | Technically runs but not recommended: OOM crashes, ctx loss, unmanageable |
+| Bounded eval/gate `claude -p` (skill Quick eval, mod live gate) | Sanctioned: `unset CLAUDECODE`, one prompt, `timeout`, capture rc unpiped |
 
 **Recommended patterns:**
 

@@ -118,6 +118,10 @@ rule 3 = steps 5-6.
    records the literal `Skipped (--noask)`; it never suppresses a ground-truth STOP (missing
    target, several candidates, destructive confirmation).
 
+A `context: fork` skill runs as a regular SA without `AskUserQuestion`: wherever steps 4-6 would
+ask, it takes the read-only or default branch (never the destructive one) and puts the question in
+its return; its rule 1 replaces the canonical `AskUserQuestion` clause accordingly.
+
 > Arguments that do not parse as a mode/id/path are **prose, not an error**. Extract the id, path or
 > target from the prose; never treat the first word of a sentence as a positional id.
 

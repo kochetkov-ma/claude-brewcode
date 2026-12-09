@@ -8,9 +8,9 @@ The single description policy: the `description` row in FM Reference (`agent-fro
 |------------|-------|
 | Total | <= 150 tokens (~600 chars) |
 | Lead sentence | <= 160 chars, plain EN prose |
-| TRGs | comma-list, EN only, 3-7 keywords |
+| TRGs | comma-list, 3-7 keywords |
 | EXs | at most 1, commentary <= 15 words |
-| Language | EN only in FM |
+| Language | Lead EN; non-EN trigger tokens allowed where users write that language |
 
 > Exceed only if user explicitly asks. Frequent-use AGs: up to ~200 tokens + 1-2 EXs.
 > Session-wide: combined descriptions of all non-built-in AGs over 15,000 tokens -> startup warning with the total (every AG still loads); move detail into the SP.
@@ -24,7 +24,7 @@ The single description policy: the `description` row in FM Reference (`agent-fro
 |------------|--------|-----|
 | Clear domain (developer, tester) | Single-line: action + TRGs | 0 |
 | Some overlap with other AGs | Single-line + detailed `Triggers:` list | 0-1 |
-| Ambiguous (creator AGs) | Block scalar (`description: \|`) + `<example>` with `<commentary>` -- the example-block exception | 1-2 |
+| Ambiguous (requests often land on the wrong AG) | Block scalar (`description: \|`) + `<example>` with `<commentary>` -- the example-block exception | 1-2 |
 
 EX (ambiguous case; the other two use the same one-line lead without `<example>` blocks):
 
@@ -63,7 +63,7 @@ Order: role -> Return Contract -> Scope/Never (Scope Fit, Delegation) -> Ctx/Pat
 
 | # | Section header | Content | Format |
 |---|-----------------|---------|--------|
-| 1 | `# AG Name` | `**Role:**` one sentence; `**Scope:**` READ-ONLY / Write access / Full access | 2 bold lines |
+| 1 | `# AG Name` | `**Role:**` one sentence; `**Scope:**` READ-ONLY / Write access / Full access; `**Done when:**` the end state that stops the run | 3 bold lines |
 | 2 | `## Return Contract` | From Guardrails below, placed right after role/scope -- not at the end | verbatim block |
 | 3 | `## Scope Fit` (code-writing AGs) / `## Delegation` (AGs with `Agent` in `tools:`) | From Guardrails below, whichever applies | verbatim block(s) |
 | 4 | `## Ctx` | Stack/Auth/Build facts, EX: `**Stack:** React 17 \| TypeScript 5.7 \| MUI v5` | table + one `>` constraint line |
@@ -73,7 +73,7 @@ Order: role -> Return Contract -> Scope/Never (Scope Fit, Delegation) -> Ctx/Pat
 
 ### teams-setup compact exception
 
-A brief citing `brewcode/skills/teams-setup/references/agent-template.md` overrides the generic SP structure and guardrails. Generate one domain profile <=3200 bytes (~800 est-tokens) with exactly these ordered body headings and no others: `## Mission`, `## Owned surfaces`, `## Exclusions`, `## Must-load references`, `## Unique invariants`, `## Unique verification`. Load `.claude/teams/{TEAM_NAME}/team.md` first. Keep acceptance, routing, tracing, return, colleague, scope-fit, and etalon rules only in that shared file; !=restore `Task Acceptance Protocol`, `Return Contract`, `Trace Instructions`, `Colleagues`, or `Scope Fit` sections. Preserve frontmatter metadata specified by the teams brief. `intent-guard` remains exempt and only its three emitted seeded blocks may be adapted.
+A brief citing `brewcode/skills/teams-setup/references/agent-template.md` overrides the generic SP structure and guardrails. Generate one domain profile <=3200 bytes (~800 est-tokens) with exactly these ordered body headings and no others: `## Mission`, `## Owned surfaces`, `## Exclusions`, `## Must-load references`, `## Unique invariants`, `## Unique verification`. Load `.claude/teams/{TEAM_NAME}/team.md` first. Keep acceptance, routing, tracing, return, checkpoint, colleague, scope-fit, and etalon rules only in that shared file (domain-specific persistence goes under `Unique invariants` or `Unique verification`); !=restore `Task Acceptance Protocol`, `Return Contract`, `Trace Instructions`, `Colleagues`, or `Scope Fit` sections. Preserve frontmatter metadata specified by the teams brief. `intent-guard` remains exempt and only its three emitted seeded blocks may be adapted.
 
 ### 6. Guardrails (non-team AGs; emit verbatim)
 
@@ -144,7 +144,7 @@ Bulk material (long logs, full diffs, dumps, long reports) -> file under `.claud
 - [ ] `disallowedTools`: no conflict with `tools` if both specified
 - [ ] `model`: matches task complexity (fable=hardest/longest-running, opus=complex, sonnet=standard, haiku=light); `effort:` only when the role needs a fixed level (unset resolves per the `effort` row, `agent-frontmatter-fields.md`)
 - [ ] Project-specific knowledge included (stack, conventions, cmds)
-- [ ] SP contract: generic AG -> Checklist at end + one `## Return Contract`; teams-setup domain AG -> exact six ordered headings, <=3200 bytes (~800 est-tokens), shared `team.md` loaded first, no duplicated shared-contract section
+- [ ] SP contract: generic AG -> `**Done when:**` under the role, Checklist at end + one `## Return Contract`; teams-setup domain AG -> exact six ordered headings, <=3200 bytes (~800 est-tokens), shared `team.md` loaded first, no duplicated shared-contract section
 - [ ] Generic code-writing AG -> `## Scope Fit` incl. etalon-first; teams-setup keeps both only in `team.md`
 - [ ] AG with `Agent` in `tools:` -> `## Delegation` states an explicit large/independent/parallelizable criterion and caps spawn counts (R7); absent for AGs that never delegate
 - [ ] READ-ONLY AGs have no Write/Edit TLs
