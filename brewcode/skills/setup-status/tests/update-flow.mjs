@@ -567,7 +567,7 @@ ${AUTO}
 test('GIVEN project rows whose directory is gone and a retired brewui WHEN `report` renders THEN orphans show "orphan install", never failed or updatable, brewui only its uninstall line', t => {
   const gone = '/nonexistent/update-flow-orphan';
   const suite = (brewcode, orphan) => [row('brewmod-placeholders', '6.9.6'), row('brewmod-plan-effort', '6.9.6'), row('brewmod-reminders', '6.9.6'), row('brewcode', brewcode), row('brewcode', orphan, 'project', gone),
-    row('brewdoc', '6.9.6'), row('brewtools', '6.9.6'), row('brewui', '6.9.6')];
+    row('brewdoc', '6.9.6'), row('brewtools', '6.9.6'), row('brewui', '6.9.6'), row('brewui', '6.9.6', 'project', gone)];
   const update = scenario(t, { before: suite('6.7.1', '6.7.1'), after: suite('6.9.6', '6.7.1') });
   const check = scenario(t, { before: suite('6.7.1', '6.7.1') });
   assert.deepEqual({ update, check: { rc: check.rc, text: check.stdout.split('\n').slice(0, 11).join('\n') } }, {
@@ -583,7 +583,7 @@ test('GIVEN project rows whose directory is gone and a retired brewui WHEN `repo
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.9.6 | 6.9.6 | ⚪ already current |
 
-🔵 **brewui** was removed from the suite: \`claude plugin uninstall brewui@claude-brewcode\` (once per scope it is installed in).
+🔵 **brewui** was removed from the suite: \`claude plugin uninstall brewui@claude-brewcode\`; \`(mkdir -p "${gone}" && cd "${gone}" && claude plugin uninstall brewui@claude-brewcode --scope project)\`.
 
 ${WHAT_CHANGED}
 

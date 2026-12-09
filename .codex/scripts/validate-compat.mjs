@@ -257,6 +257,9 @@ for (const [plugin, [skillCount, agentCount]] of Object.entries(EXPECTED)) {
   }
   if (JSON.stringify(canonicalManifest) !== JSON.stringify(manifest)) fail(`${plugin}: dist manifest differs from canonical .codex/package/plugin.json`);
   if (fs.existsSync(path.join(pluginRoot, '.codex-plugin'))) fail(`${plugin}: source-root .codex-plugin shim must not exist`);
+  // In-place shim (brewcode only: its canonical skill scripts self-locate it) must mirror the canonical manifest.
+  const inPlaceManifest = path.join(pluginRoot, '.codex', '.codex-plugin', 'plugin.json');
+  if (fs.existsSync(inPlaceManifest) && JSON.stringify(json(inPlaceManifest)) !== JSON.stringify(canonicalManifest)) fail(`${plugin}: .codex/.codex-plugin/plugin.json differs from canonical .codex/package/plugin.json`);
   if (!fs.lstatSync(distRoot).isDirectory() || fs.lstatSync(distRoot).isSymbolicLink()) fail(`${plugin}: dist root must be a real directory`);
   const distLicense = path.join(distRoot, 'LICENSE');
   if (!fs.existsSync(distLicense) || !fs.readFileSync(distLicense).equals(fs.readFileSync(path.join(ROOT, 'LICENSE')))) fail(`${plugin}: dist LICENSE missing or differs from the repo root LICENSE`);

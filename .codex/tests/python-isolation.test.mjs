@@ -77,8 +77,8 @@ test('every tracked Python -c, stdin and -m call ignores modules in the working 
   assert.equal(listed.status, 0, `git ls-files must list the tracked tree: ${listed.stderr}`);
   const files = listed.stdout.split('\0').filter(file => file && !SKIP.some(rule => rule.test(file)));
   const found = files.flatMap(file => {
-    // Symlinks name files already scanned at their real path.
-    if (!lstatSync(join(ROOT, file)).isFile()) return [];
+    // Symlinks name files already scanned at their real path; a tracked file deleted in the tree holds no call.
+    if (!lstatSync(join(ROOT, file), { throwIfNoEntry: false })?.isFile()) return [];
     const bytes = readFileSync(join(ROOT, file));
     if (bytes.includes(0)) return [];
     return calls(bytes.toString('utf8')).filter(call => !DATA.has(`${file}\0${call.text}`)).map(call => ({ ...call, file }));

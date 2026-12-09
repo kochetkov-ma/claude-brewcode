@@ -34,6 +34,8 @@ for (const root of [path.join(ROOT, 'brewcode', '.codex'), brewcodeRoot]) {
   for (const rel of ['hooks/forced-eval.mjs', 'hooks/lib/prompt-cadence.mjs']) assert.equal(fs.existsSync(path.join(root, rel)), false, `${root}/${rel} must stay deleted`);
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'hooks.json'), 'utf8')).hooks), ['SessionStart'], 'brewcode registers SessionStart only');
 }
+// Manager prompt hook removed: brewtools ships no Codex hooks in canonical or dist tree.
+for (const root of [path.join(ROOT, 'brewtools', '.codex'), path.join(ROOT, '.codex', 'plugins', 'brewtools')]) assert.equal(fs.existsSync(path.join(root, 'hooks')), false, `${root}/hooks must stay deleted`);
 
 const hookDefinition = fs.readFileSync(path.join(brewcodeRoot, 'hooks', 'hooks.json'));
 const originalHash = crypto.createHash('sha256').update(hookDefinition).digest('hex');
@@ -55,4 +57,4 @@ await new Promise((resolve, reject) => {
   });
 });
 
-process.stdout.write('Codex and Claude hook fixtures passed for SessionStart, UserPromptSubmit, and PreToolUse, including malformed input, timeout, and trust-hash change.\n');
+process.stdout.write('Codex hook fixtures passed for brewcode SessionStart, including malformed input, timeout, trust-hash change and absent brewtools hooks.\n');

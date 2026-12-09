@@ -120,6 +120,7 @@ function fixture() {
         { id: ID('brewcode'), version: '6.7.1', scope: 'project', enabled: true, projectPath: fx.other },
         { id: ID('brewdoc'), version: '6.9.6', scope: 'user', enabled: true },
         { id: ID('brewui'), version: '6.7.1', scope: 'user', enabled: true },
+        { id: ID('brewui'), version: '6.7.1', scope: 'project', enabled: true, projectPath: fx.proj },
         { id: 'other@mkt', version: '1.0.0', scope: 'user', enabled: true },
         { id: 'scratch@inline', version: 'unknown', scope: 'session', enabled: true },
     ]);
@@ -184,7 +185,7 @@ const WHAT_CHANGED = `### What changed for you (6.7.1 → 6.9.6)
 - **v6.8.0:** Codewords live in brewmod-placeholders.
 - **v6.8.0:** Plan mode raises effort.
 - *+1 more:* [release notes](${NOTES_URL})`;
-const RETIRED = '🔵 **brewui** was removed from the suite: `claude plugin uninstall brewui@claude-brewcode` (once per scope it is installed in).';
+const RETIRED = '🔵 **brewui** was removed from the suite: `claude plugin uninstall brewui@claude-brewcode`; `(cd "<base>/proj" && claude plugin uninstall brewui@claude-brewcode --scope project)`.';
 const AUTO = '🔵 Auto-update is off for claude-brewcode: `/plugin` -> Marketplaces -> claude-brewcode -> **Enable auto-update**.';
 
 // GIVEN outdated rows in 2 projects, missing mods and a retired brewui WHEN `update` runs and the user picks placeholders THEN the golden report holds.

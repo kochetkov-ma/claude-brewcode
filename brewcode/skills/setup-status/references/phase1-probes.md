@@ -153,7 +153,7 @@ A deliberately disabled setup is neither broken nor stale; every row leaves a pr
 
 | Mechanism | What `disable` does | Why it is probeable | Rows |
 |-----------|---------------------|---------------------|------|
-| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook, or the guard) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 10, 11 |
+| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 10, 11 |
 | **entry-file parking** | renames the one filename discovery keys on to `<name>.disabled`; the body is byte-identical and nothing is deleted | Claude Code discovers a project agent only as `.claude/agents/<n>.md`, a project skill only as `<dir>/SKILL.md`, and auto-loads a rule only as `.claude/rules/*.md` | 1, 3, 4, 9, 12 |
 
 **EXECUTE** using Bash tool — config flags, every scope. Each arm prints a line, so `ABSENT` is

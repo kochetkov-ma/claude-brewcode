@@ -272,6 +272,10 @@ function tableOf(rows, variant) {
 
 // A project/local row whose directory is gone cannot be updated: never a failure, never "can be updated".
 const orphaned = r => ['project', 'local'].includes(r.scope) && !isDir(r.projectPath);
+// Uninstall per install place: project/local run from projectPath (created if gone, as the orphan route).
+const uninstallOf = (id, r) => (['project', 'local'].includes(r.scope) && r.projectPath
+  ? `(${orphaned(r) ? `mkdir -p "${r.projectPath}" && ` : ''}cd "${r.projectPath}" && claude plugin uninstall ${id} --scope ${r.scope})`
+  : `claude plugin uninstall ${id}${r.scope && r.scope !== 'user' ? ` --scope ${r.scope}` : ''}`);
 
 // `notes` covers (range.from, range.to]: an empty or unknown range yields no notes, so no block.
 function changes(range, notes) {
@@ -338,8 +342,10 @@ function report(dir, env, cwd, data) {
     blocks.push([`🔵 Mods need Claude Code **${data.ccMin}** or newer (you have **${off.cc ?? 'unknown'}**): run \`claude update\`, restart Claude Code, then run \`/brewtools:plugin-update\` again.`]);
   }
   for (const { migration: m } of fired(snap, inp.versions, data)) blocks.push([`🔵 **Moved:** ${m.message} ([docs](${m.docsUrl}))`]);
-  for (const n of [...new Set(raw.filter(r => isRetired(r, data)).map(r => split(r.id)[0]))]) {
-    blocks.push([`🔵 **${n}** was removed from the suite: \`claude plugin uninstall ${n}@${MARKET}\` (once per scope it is installed in).`]);
+  const retired = raw.filter(r => isRetired(r, data));
+  for (const n of [...new Set(retired.map(r => split(r.id)[0]))]) {
+    const at = [...new Map(retired.filter(r => split(r.id)[0] === n).map(r => [keyOf(r), r])).values()].sort(byPlace);
+    blocks.push([`🔵 **${n}** was removed from the suite: ${at.map(r => `\`${uninstallOf(`${n}@${MARKET}`, r)}\``).join('; ')}.`]);
   }
   for (const o of [...off.mods, ...off.plugins]) blocks.push([`🔵 **${o.name}** is not installed (${o.value}): \`claude plugin install ${o.name}@${MARKET}\``]);
   const { range, notes } = notesFor(before, inp, data);

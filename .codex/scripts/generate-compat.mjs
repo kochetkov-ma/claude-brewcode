@@ -262,12 +262,11 @@ function nativeWorkflowText(value, options = {}) {
   const shell = options.shell === true;
   return codexAgentExtension(transformText(value, options)
     .replaceAll('$code:', '$brewcode:')
-    .replaceAll('$doc:', '$brewdoc:')
     .replaceAll('$tools:', '$brewtools:')
     .replace(/\.codex\/agents\/([^\s'"`]+)\.md\b/g, '.codex/agents/$1.toml')
     .replace(/~\/\.codex\/agents\/([^\s'"`]+)\.md\b/g, '~/.codex/agents/$1.toml'))
-    .replace(/\b(?:BC|BD|BT)_PLUGIN_ROOT\b/g, '<plugin-root>')
-    .replace(/\b(?:BC|BD|BT)_ROOT\b/g, '<plugin-root>')
+    .replace(/\b(?:BC|BT)_PLUGIN_ROOT\b/g, '<plugin-root>')
+    .replace(/\b(?:BC|BT)_ROOT\b/g, '<plugin-root>')
     .replaceAll('CLAUDE_MD', 'AGENTS_FILE')
     .replaceAll('claude_md', 'agents_md')
     // Mirrors copyTransformedTree's `claude-md` -> `agents-md` filename rename (`input-claude-md.md` cited by old name).

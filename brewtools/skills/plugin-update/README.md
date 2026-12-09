@@ -47,7 +47,7 @@ A mode word can sit anywhere in a free-form prompt. The prompt never narrows wha
 2. 🔵 **`/brewcode:setup-status upgrade`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
 ```
 
-Versions and bullet text are illustrative. An install of the removed `brewui` plugin is never updated: the report prints its `claude plugin uninstall brewui@claude-brewcode` line instead.
+Versions and bullet text are illustrative. An install of the removed `brewui` plugin is never updated: the report prints its `claude plugin uninstall brewui@claude-brewcode` command instead, one per install place (project and local installs run from their project with `--scope`).
 
 The report is printed exactly as the skill's script produces it, then the temporary working directory is removed. The titles and cells you meet most often:
 

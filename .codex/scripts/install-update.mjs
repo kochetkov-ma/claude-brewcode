@@ -401,7 +401,7 @@ try {
   for (const entry of staged) fs.rmSync(entry.old, { recursive: true, force: true });
 
   const summary = targets.map(item => `${item.pluginId} ${item.targetVersion} ${item.enabled ? 'enabled' : 'disabled'}`).join('\n');
-  const markets = new Set([MARKETPLACE, ...pluginsBefore.map(item => item.marketplaceName)]);
+  const markets = new Set([MARKETPLACE, REMOTE_MARKETPLACE, ...pluginsBefore.map(item => item.marketplaceName)]);
   const retired = pluginState().filter(item => RETIRED_PLUGINS.includes(item.name) && markets.has(item.marketplaceName))
     .map(item => `Retired plugin still installed, remove it: codex plugin remove ${item.pluginId}\n`).join('');
   process.stdout.write(`Codex ${action} complete; enabled flags kept, user agent keys kept, retired agents removed:\n${summary}\n${retired}Review hook definitions with /hooks, then start a new session.\n`);

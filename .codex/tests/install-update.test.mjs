@@ -352,18 +352,20 @@ test('GIVEN an empty Codex home WHEN install THEN both repo plugins are installe
   cleanup(value);
 });
 
-test('GIVEN a leftover retired brewdoc install WHEN update THEN it stays untouched and the output names its removal command', () => {
-  const value = repoInstall();
-  const state = readJson(value.stateFile);
-  state.plugins.push({ pluginId: `brewdoc@${LOCAL_MARKETPLACE}`, name: 'brewdoc', marketplaceName: LOCAL_MARKETPLACE, version: '4.0.6' });
-  fs.writeFileSync(value.stateFile, JSON.stringify(state));
-  const result = invoke(value, 'update');
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual({ brewdoc: pluginRows(value).find(row => row[0].startsWith('brewdoc@')), hints: result.stdout.split('\n').filter(line => line.startsWith('Retired plugin')) },
-    { brewdoc: [`brewdoc@${LOCAL_MARKETPLACE}`, '4.0.6', false], hints: [`Retired plugin still installed, remove it: codex plugin remove brewdoc@${LOCAL_MARKETPLACE}`] },
-    'retired plugin never updated or removed by the script, only named');
-  cleanup(value);
-});
+for (const market of [LOCAL_MARKETPLACE, REMOTE_MARKETPLACE]) {
+  test(`GIVEN a leftover retired brewdoc install from ${market} WHEN update THEN it stays untouched and the output names its removal command`, () => {
+    const value = repoInstall();
+    const state = readJson(value.stateFile);
+    state.plugins.push({ pluginId: `brewdoc@${market}`, name: 'brewdoc', marketplaceName: market, version: '4.0.6' });
+    fs.writeFileSync(value.stateFile, JSON.stringify(state));
+    const result = invoke(value, 'update');
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual({ brewdoc: pluginRows(value).find(row => row[0].startsWith('brewdoc@')), hints: result.stdout.split('\n').filter(line => line.startsWith('Retired plugin')) },
+      { brewdoc: [`brewdoc@${market}`, '4.0.6', false], hints: [`Retired plugin still installed, remove it: codex plugin remove brewdoc@${market}`] },
+      'retired plugin never updated or removed by the script, only named');
+    cleanup(value);
+  });
+}
 
 for (const [name, body] of tests) {
   body();

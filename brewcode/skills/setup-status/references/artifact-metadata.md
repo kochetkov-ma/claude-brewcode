@@ -1,9 +1,9 @@
 ---
 doc_type: llm
-version: "6.13.12"
-content_version: "6.11.0"
+version: "6.14.0"
+content_version: "6.14.0"
 generated_by: "brewcode"
-last_updated: "2026-12-08"
+last_updated: "2026-12-09"
 ---
 
 # Artifact metadata and versioning
@@ -544,9 +544,10 @@ AND some reader compares its version.
 
 ### The `.codex/` mirror version is NOT the plugin version
 
-Six manifests carry the compatibility mirror's own version, for each of brewcode and
-brewtools: `<plugin>/.codex/.codex-plugin/plugin.json`, `<plugin>/.codex/package/plugin.json`
-and `.codex/plugins/<plugin>/.codex-plugin/plugin.json` (brewdoc has no mirror).
+Five manifests carry the compatibility mirror's own version: for each of brewcode and
+brewtools, `<plugin>/.codex/package/plugin.json` and `.codex/plugins/<plugin>/.codex-plugin/plugin.json`,
+plus brewcode's in-place `brewcode/.codex/.codex-plugin/plugin.json`, which its canonical skill
+scripts self-locate (brewdoc has no mirror).
 `.codex/scripts/validate-compat.mjs` pins it as `const VERSION = '4.0.6'` and accepts only
 that value or `4.0.6+codex.<cachebuster>`, so `bump-version.sh` deliberately does not move it.
 `4.0.6` is the one literal in this document meant to be literal.
