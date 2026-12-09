@@ -73,14 +73,13 @@
     },
     {
       "name": "brewtools",
-      "description": "Brewtools - Claude Code utilities: text optimization and humanization, secrets scanning, SSH and GitHub Actions deploy, manager hard-wall guard, subagent deadline/return-size/routing guards, task board, context slimming, plugin updates, alternative API providers",
+      "description": "Brewtools - Claude Code utilities: text optimization and humanization, SSH and GitHub Actions deploy, subagent deadline/return-size/routing guards, task board, plugin updates",
       "version": "6.13.12",
       "category": "productivity",
       "keywords": [
         "brewtools",
         "text-optimization",
         "humanize",
-        "secrets-scan",
         "deploy",
         "ssh",
         "subagents",
@@ -88,7 +87,6 @@
       ],
       "tags": [
         "text-optimization",
-        "secrets-scan",
         "humanize",
         "devops",
         "subagent-guards",

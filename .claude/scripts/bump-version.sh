@@ -31,8 +31,6 @@ brewtools/skills/agent-return-setup/assets/agent-return-budget.mjs|mjs|brewtools
 brewtools/skills/agent-return-setup/assets/agent-return-contract.mjs|mjs|brewtools:agent-return-setup
 brewtools/skills/agent-return-setup/assets/agent-return-guard.mjs|mjs|brewtools:agent-return-setup
 brewtools/skills/agent-router-setup/assets/agent-router.mjs|mjs|brewtools:agent-router-setup
-brewtools/hooks/hardmode-guard.mjs|mjs|brewtools:manager-setup
-brewtools/hooks/lib/manager-state.mjs|mjs|brewtools:manager-setup
 brewtools/agents/ssh-admin.md|fmd|brewtools
 brewtools/agents/deploy-admin.md|fmd|brewtools
 brewtools/agents/text-optimizer.md|fmd|brewtools

@@ -1,6 +1,6 @@
 ---
 title: "Brewtools Overview"
-description: "Universal utilities plugin for Claude Code: token optimization, AI artifact removal, secrets scanning, SSH management, deployment"
+description: "Universal utilities plugin for Claude Code: token optimization, AI artifact removal, SSH management, deployment"
 order: 30
 ---
 
@@ -8,9 +8,9 @@ import { Card, CardGrid, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '
 
 # Brewtools Overview
 
-Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, secrets scanning, SSH management, GitHub Actions deployment, and opt-in guards for subagents. The utility skills work with no setup; the `-setup` skills install their mechanism first.
+Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, SSH management, GitHub Actions deployment, and opt-in guards for subagents. The utility skills work with no setup; the `-setup` skills install their mechanism first.
 
-**13 skills · 3 agents · 1 registered hook command.**
+**9 skills · 3 agents · no registered hooks.**
 
 ## Install
 
@@ -18,9 +18,9 @@ Brewtools is a utility plugin for Claude Code: token-efficient text optimization
 
 ## What you get
 
-- Text and security: `text-optimize`, `text-human`, `secrets-scan`.
-- Ops: `ssh`, `deploy`, `plugin-update`, `provider-switch`, `context-slim`.
-- Opt-in guards: `manager-setup` (delegation wall), `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` (experimental).
+- Text: `text-optimize`, `text-human`.
+- Ops: `ssh`, `deploy`, `plugin-update`.
+- Opt-in guards: `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` (experimental).
 - Task board: `task-board-setup`, a file-based Kanban with anti-drift timers.
 
 Per-skill detail: [Skills](/brewtools/skills/). Agents: `text-optimizer`, `ssh-admin`, `deploy-admin` ([Agents](/brewtools/agents/)).
@@ -29,11 +29,8 @@ Per-skill detail: [Skills](/brewtools/skills/). Agents: `text-optimizer`, `ssh-a
 
 ```
 /brewtools:text-optimize -s docs/
-/brewtools:secrets-scan --fix
-/brewtools:manager-setup install level strict
+/brewtools:agent-deadline-setup install project 20
 ```
-
-The manager hard wall fails closed: an unparseable payload, a missing or corrupt `state.json` and an unrecognised MCP tool name are denied, and a registered guard script that is missing blocks every tool call (Claude Code 2.1.295 or newer). Leave the wall with `disable` or `uninstall`, never by deleting files.
 
 <ModPromo variant="strip" />
 
@@ -49,16 +46,12 @@ Each skill is self-contained and needs no Brewcode or Brewdoc. Brewtools covers 
 |---------|-------|-----------|
 | [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | sonnet | `[prompt] [-l\|-s\|-d\|-x\|--max] [file\|folder\|path1,path2]` |
 | [`/brewtools:text-human`](/brewtools/skills/text-human/) | sonnet | `[prompt] [path\|commit\|folder\|text] [custom instructions]` |
-| [`/brewtools:secrets-scan`](/brewtools/skills/secrets-scan/) | sonnet | `[prompt] [--fix]` |
 | [`/brewtools:ssh`](/brewtools/skills/ssh/) | opus | `[prompt] [setup\|connect\|configure\|update-agent]` |
 | [`/brewtools:deploy`](/brewtools/skills/deploy/) | opus | `[prompt] [setup\|create\|release\|deploy\|monitor\|update-agent]` |
 | [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | sonnet | `[prompt] [update\|check\|all]` |
-| [`/brewtools:provider-switch`](/brewtools/skills/provider-switch/) | opus | `[prompt] [status\|install\|verify\|model-check\|help\|<provider-name>]` |
-| [`/brewtools:context-slim`](/brewtools/skills/context-slim/) | opus | `[prompt] [measure\|preview\|slim\|hard\|bodies\|restore] [--target=N%] [--global] [--memory] [--noask] [ts]` |
 | [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [minutes]` |
 | [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [pass] [file]` |
 | [`/brewtools:agent-router-setup`](/brewtools/skills/agent-router-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [level fast\|strict]` |
-| [`/brewtools:manager-setup`](/brewtools/skills/manager-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [level strict\|balanced]` |
 | [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | opus | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [repo path] [free-text directive]` |
 
 </Spoiler>
@@ -77,7 +70,7 @@ Shared methodology, hourly anti-drift timers and the `+++` plan hook are describ
 
 <Spoiler id="artifact-metadata-note" title="Artifact metadata">
 
-Every `-setup` skill stamps what it writes with `version`, `content_version` and `generated_by`; the five fields and five carriers are documented once in [Brewcode: Artifact metadata](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads the stamps back across all eleven `-setup` skills and reports installs running on an older brewtools version; the fix is that skill's own `upgrade` mode.
+Every `-setup` skill stamps what it writes with `version`, `content_version` and `generated_by`; the five fields and five carriers are documented once in [Brewcode: Artifact metadata](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads the stamps back across all ten `-setup` skills and reports installs running on an older brewtools version; the fix is that skill's own `upgrade` mode.
 
 </Spoiler>
 
@@ -89,7 +82,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
 
 <Spoiler id="plugin-structure" title="Plugin structure and hooks">
 
-`brewtools/` holds `skills/` (13), `agents/` (3) and `hooks/`. The only registered hook is `session-start.mjs` (SessionStart): it prints the wall notice and the exit (`/brewtools:manager-setup disable`) when armed, otherwise it is silent. `hardmode-guard.mjs` is a template that `manager-setup` copies into a project.
+`brewtools/` holds `skills/` (9) and `agents/` (3). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
 
 </Spoiler>
 
@@ -97,7 +90,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
 
 <CardGrid>
   <Card title="Skills" icon="book" href="/brewtools/skills/">
-    All 13 brewtools skills.
+    All 9 brewtools skills.
   </Card>
   <Card title="Agents" icon="user" href="/brewtools/agents/">
     The three specialist agents and the shared scope guard.

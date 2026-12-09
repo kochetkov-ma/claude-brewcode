@@ -170,7 +170,6 @@ Project-relative, a trailing `/` = a directory, otherwise a path prefix.
 | 4 task-board | `.claude/features/` `.claude/agents/task-tracker.md` `.claude/skills/task-board/` `.claude/skills/task-spec/` `.claude/rules/tasks.md` | - |
 | 6 agent-deadline | `.claude/hooks/agent-deadline-` `.claude/agent-deadline.json` | `hooks/agent-deadline-` `agent-deadline.json` `settings.json` |
 | 7 agent-router | `.claude/hooks/agent-router.mjs` `.claude/brewtools/agent-router.json` | - |
-| 8 manager | `.claude/brewtools/manager/` | - |
 | 9 memory-sync | `.claude/skills/memory-sync/` | - |
 | 10 docsync | `.claude/docsync/` `.claude/hooks/docsync-` | - |
 | 11 agent-return | `.claude/hooks/agent-return-` `.claude/agent-return.json` `.claude/agent-return-state/` | `hooks/agent-return-` `agent-return.json` `agent-return-state/` `settings.json` |
@@ -202,7 +201,7 @@ then the list.
 | 1 | **agent-return-setup** (global) | 6.5.0 | **6.9.0** | 🟢 upgraded, thresholds kept |
 | 2 | **semble-setup** | 6.6.0 | **6.9.2** | 🟢 upgraded |
 | 3 | **agent-router-setup** | 6.4.0 | **6.8.0** | 🟢 upgraded at level `fast` |
-| 4 | **manager-setup** | 6.7.0 | **6.9.5** | 🟢 upgraded, wall stays disarmed |
+| 4 | **agent-deadline-setup** | 6.7.0 | **6.9.5** | 🟢 upgraded, stays disabled |
 | 5 | **superreview-setup** | 6.6.0 | **6.9.5** | 🟢 upgraded, 2 template changes ported, baseline promoted |
 | 6 | **task-board-setup** | 6.5.6 | 6.5.6 | 🔵 partial: 2 edits wait for your OK |
 | 7 | **memory-sync-setup** | 6.6.0 | 6.6.0 | 🔴 failed: `validate` error `<line>`. Stopped here |

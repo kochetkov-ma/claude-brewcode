@@ -2,8 +2,8 @@
 # agent-deadline hooks — install / configure / remove runbook
 
 Self-contained hook assets. The `/brewtools:agent-deadline-setup` skill copies these into a
-target hooks dir and wires `settings.json`. Opt-in: NOT registered in
-`brewtools/hooks/hooks.json`, installing the plugin does nothing on its own.
+target hooks dir and wires `settings.json`. Opt-in: brewtools registers
+no hooks of its own, so installing the plugin does nothing on its own.
 
 | File | Event | Channel |
 |------|-------|---------|
@@ -66,6 +66,9 @@ single 25-minute `Bash` call is never observed in between, so its deadline only
 fires on the *next* tool call. This is a soft deadline, not a timeout. Cap
 long-running commands separately with `BASH_MAX_TIMEOUT_MS` (env var /
 `settings.json` `env`). Same for a single long `WebFetch` or MCP call.
+This holds for a foreground subagent; a background subagent (the default) has
+its shell command moved to the background after 3 min (CC 2.1.318+), so the
+guard samples at its next call.
 
 Second limitation: the clock starts at the agent's FIRST tool call, not at
 spawn. An agent that thinks for 5 minutes before touching a tool gets those 5

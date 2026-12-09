@@ -22,7 +22,7 @@ import { Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } fro
 | Tools | Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch |
 | Output | Agent file path, validation verdict, assumptions |
 
-Describe the role, allowed files and expected result. Agent Creator drafts frontmatter and a system prompt, validates them, and returns paths and a verdict. Its references were checked against Claude Code documentation through 2.1.309.
+Describe the role, allowed files and expected result. Agent Creator drafts frontmatter and a system prompt, validates them, and returns paths and a verdict. Its references were checked against Claude Code documentation through 2.1.340.
 
 ## When to use
 
@@ -129,7 +129,7 @@ House description budget: at most 150 tokens (~600 characters), lead sentence at
 | 1-2 other agents | Single line + detailed Triggers | `"Creates bash scripts. Triggers: create script, bash script, shell script"` |
 | High | Block scalar plus one `<example>` (a second needs the budget exception) | See `agent-template.md` |
 
-Plugin agent paths resolve through `${CLAUDE_PLUGIN_ROOT}`. The [known-issues reference](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/agents/references/agent-known-issues.md) lists changes 2.1.234-2.1.309 and debugging steps.
+Plugin agent paths resolve through `${CLAUDE_PLUGIN_ROOT}`. The [known-issues reference](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/agents/references/agent-known-issues.md) lists changes 2.1.234-2.1.340 and debugging steps.
 
 </Spoiler>
 
@@ -182,7 +182,7 @@ All under `brewcode/skills/agents/references/`:
 | `agent-scope-and-tools.md` | Deciding `tools:`, file location, model precedence, delegation patterns |
 | `agent-context-and-execution.md` | What a subagent inherits, execution modes, turn/token/concurrency limits |
 | `agent-template.md` | Description budget, prompt structure, Guardrails block, Validation Checklist |
-| `agent-known-issues.md` | Changes 2.1.234-2.1.309, architectural limits, debugging |
+| `agent-known-issues.md` | Changes 2.1.234-2.1.340, architectural limits, debugging |
 
 </Spoiler>
 

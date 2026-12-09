@@ -2,8 +2,8 @@
 # agent-router hook — install / configure / remove runbook
 
 Self-contained hook asset. The `/brewtools:agent-router-setup` skill copies it into the
-project hooks dir and wires `settings.json`. Opt-in and EXPERIMENTAL: NOT registered
-in `brewtools/hooks/hooks.json`, installing the plugin does nothing on its own.
+project hooks dir and wires `settings.json`. Opt-in and EXPERIMENTAL: brewtools
+registers no hooks of its own, so installing the plugin does nothing on its own.
 
 **Project scope only.** The agent roster (`.claude/agents/**/*.md`) is inherently
 per-project, so there is no global target here. Never write to `~/.claude/*` —

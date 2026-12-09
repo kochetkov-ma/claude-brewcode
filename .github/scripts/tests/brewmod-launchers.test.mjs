@@ -15,7 +15,6 @@ const hook = (module, timeout) => ({ type: 'command', command: '/bin/sh', args: 
 const brewmodHooks = (module, second, options = {}) => ({ modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook(module, 5)] }], [second]: [{ ...options, hooks: [hook(module, 5)] }] } })
 const HOOKS = {
   brewcode: { hooks: { SessionStart: [{ hooks: [hook('session-start.mjs', 3)] }, { matcher: 'compact', hooks: [hook('compact-recall.mjs', 2)] }] } },
-  brewtools: { hooks: { SessionStart: [{ hooks: [hook('session-start.mjs', 2)] }] } },
   'brewmod-placeholders': brewmodHooks('inject.mjs', 'PostToolBatch'),
   'brewmod-plan-effort': brewmodHooks('mode.mjs', 'PostToolBatch'),
   'brewmod-reminders': brewmodHooks('remind.mjs', 'SessionStart', { matcher: 'compact' }),
@@ -266,7 +265,6 @@ test('GIVEN diagnostics that cannot be written WHEN Node is missing THEN the lau
 const E2E_OUTPUT = (cwd) => ({
   'brewcode session-start.mjs': { out: `${JSON.stringify({ systemMessage: `brewcode: ${cwd} | session: s1 | perm: default\ncheck brewcode updates: https://github.com/kochetkov-ma/claude-brewcode/releases/latest` })}\n`, err: '[session-start] Started: s1 (compact, default)\n' },
   'brewcode compact-recall.mjs': { out: `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '[INTENT] Re-read the user ORIGINAL task and intent from the compact summary and keep executing THAT.\nDo not continue from the most recently remembered fragment, and do not re-scope the work.' } })}\n`, err: '[compact-recall] branch=intent tasks=false\n' },
-  'brewtools session-start.mjs': { out: '{}\n', err: '' },
   'brewmod-placeholders inject.mjs': { out: '{}', err: '' },
   'brewmod-plan-effort mode.mjs': { out: '{}', err: '' },
   'brewmod-reminders remind.mjs': { out: '{}', err: '' },

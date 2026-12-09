@@ -536,12 +536,7 @@ class Run {
           ready = false
         }
       }
-      let disarm = ''
-      if (r.disarm && anchor) {
-        const d = spawnSync('node', [path.join(F.proj, '.claude/brewtools/manager/manager-state.mjs'), 'set', 'hard=false', '--cwd', F.proj], { encoding: 'utf8' })
-        disarm = `disarm rc ${d.status} ${(d.stdout + d.stderr).trim().slice(0, 120)}`
-      }
-      results.push({ row: r.row, skill: r.skill, cls: r.cls, status: anchor && ready ? 'installed' : 'FAILED', rc: h.rc, isError: h.isError, minutes: ((Date.now() - t0) / 60000).toFixed(1), committed: head0 !== head1, costUsd: h.cost + (h2?.cost ?? 0), disarm, result: h.result.slice(0, 400), ...(h2 ? { then: { rc: h2.rc, isError: h2.isError, costUsd: h2.cost, result: h2.result.slice(0, 400) } } : {}) })
+      results.push({ row: r.row, skill: r.skill, cls: r.cls, status: anchor && ready ? 'installed' : 'FAILED', rc: h.rc, isError: h.isError, minutes: ((Date.now() - t0) / 60000).toFixed(1), committed: head0 !== head1, costUsd: h.cost + (h2?.cost ?? 0), result: h.result.slice(0, 400), ...(h2 ? { then: { rc: h2.rc, isError: h2.isError, costUsd: h2.cost, result: h2.result.slice(0, 400) } } : {}) })
       if (head0 !== head1) this.log(`fixture row ${r.row}: the child moved HEAD (${head0.slice(0, 8)} -> ${head1.slice(0, 8)})`)
     }
     execFileSync('git', ['-C', F.proj, ...G, 'add', '-A'])
@@ -910,7 +905,7 @@ class Run {
     for (const row of A_ROWS) {
       if ((row === 2 && !this.uv) || !FX_ROWS.some((r) => r.row === row)) continue
       const r = L.report.find((x) => rowOf(x.setup) === row)
-      const okState = r && (r.state === 'current' || (row === 8 && r.state === 'disabled' && !/upgrade/.test(r.command)))
+      const okState = r && r.state === 'current'
       aSeen.push(row)
       if (!okState) aBad.push(`row ${row}: ${r ? `${r.state} (${r.installed} vs ${r.plugin})` : 'not in the report'}`)
     }

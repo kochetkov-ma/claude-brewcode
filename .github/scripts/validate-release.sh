@@ -48,7 +48,7 @@ for file in brew*/agents/*.md; do
     *) echo "::error file=$file::Missing SPDX license footer"; exit 1 ;;
   esac
 done
-for file in brew*/hooks/*.mjs brewmod-*/hooks/*.ts brew*/skills/*/assets/*.mjs brewtools/hooks/lib/manager-state.mjs; do
+for file in brew*/hooks/*.mjs brewmod-*/hooks/*.ts brew*/skills/*/assets/*.mjs; do
   grep -qxF '// SPDX-License-Identifier: MIT' "$file"
   grep -qxF '// Copyright (c) 2025-2026 Maksim Kochetkov' "$file"
 done

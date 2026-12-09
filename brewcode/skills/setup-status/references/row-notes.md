@@ -13,7 +13,6 @@ it prescribes a mode. `$BC` / `$BT` / `$BD` = the plugin roots from Phase 0.
 | 4 task-board | step `U5b` restamps every emitted carrier, also when every content row is `SKIP`; withheld (`partial`, stamps stay behind) while any content row is declined or unasked | - |
 | 6 agent-deadline | replays the install at the same budget (`defaultMinutes` / `byAgentType` / `hardStopRatio` read back from the config): both hooks, registrations, JSON stamps | the `enabled` value: a disabled setup stays disabled |
 | 7 agent-router | replays the install at the recorded `level`: fresh `agent-router.mjs`, registrations, restamped JSON, no question | behaviour values in the config |
-| 8 manager | `writeState('project', {}, cwd)` restamps `state.json`; guard and helper are overwritten (`install` does the same) | `hard`, `level`, `mode` and unknown keys |
 | 9 memory-sync | `restamp`, the last step of `upgrade`: the anchor's stamp, then `refresh_refs` (table below) | a reference whose content differs |
 | 10 docsync | replays the install with `MODE=upgrade`: hooks, registrations, restamped `config.json` | `threshold_days`, `exclude` |
 | 11 agent-return | reads `passTokens` / `fileTokens` back and replays the install for that scope: three files, three registrations, JSON stamps | the `enabled` value |
@@ -48,7 +47,6 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 | 4 task-board | refused | `/brewtools:task-board-setup enable`, then `/brewtools:task-board-setup upgrade "<what drifted>, keep every task id"`, then `/brewtools:task-board-setup disable` | `$BT/skills/task-board-setup/SKILL.md`: "tell the user to run `enable` first, then `upgrade`" |
 | 6 agent-deadline | keeps | `/brewtools:agent-deadline-setup upgrade <project\|global> "<what drifted>; keep it disabled"` | `$BT/skills/agent-deadline-setup/SKILL.md`: "keeps `defaultMinutes`, `byAgentType`, `hardStopRatio` and a disabled state" |
 | 7 agent-router | keeps | `/brewtools:agent-router-setup upgrade "<what drifted>; keep it disabled"` | `$BT/skills/agent-router-setup/assets/INSTALL.md`: "reinstall must NOT silently re-enable a disabled setup" |
-| 8 manager | keeps | `/brewtools:manager-setup upgrade "<what drifted>; keep the wall disarmed"` | `$BT/skills/manager-setup/SKILL.md`: "re-copy the guard + re-register from the CURRENT plugin version; `hard`/`level` preserved" |
 | 9 memory-sync | refused | `/brewdoc:memory-sync-setup enable`, then `/brewdoc:memory-sync-setup upgrade "<what drifted>"`, then `/brewdoc:memory-sync-setup disable` | `$BD/skills/memory-sync-setup/scripts/generate.sh`: "run 'generate.sh enable' first, then restamp" |
 | 10 docsync | keeps | `/brewdoc:docsync-setup upgrade "<what drifted>; keep it disabled"` | `$BD/skills/docsync-setup/SKILL.md`: "`threshold_days` + `enabled` unchanged" |
 | 11 agent-return | keeps | `/brewtools:agent-return-setup upgrade <project\|global> "<what drifted>; keep it disabled"` | `$BT/skills/agent-return-setup/SKILL.md`: "thresholds + `enabled` preserved" |
@@ -93,15 +91,6 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 
 - Headline = `.claude/brewtools/agent-router.json`, rewritten by `install`, `upgrade`, `enable`, `disable` and `level`; the hook's `// brewcode-meta:` line is the second carrier.
 - `level` in the config records what is wired; only the `level` mode adds or removes the two strict registrations.
-
-## Row 8 manager
-
-- Precedence: `content_version` in the raw `state.json`, then its raw `version`, then the copied guard's `// brewcode-meta:` line. Read the file, never `resolveState`'s merged view: a defaulted key would let an old state file inherit the current version.
-- `writeState` omits a version it cannot resolve instead of stamping `unknown`, so `LEGACY-NONE` on `state.json` beside a `CURRENT` guard line is `current`, and re-running a mode will not put the key back.
-- No state file = `missing`: `DEFAULT_STATE` carries no version on purpose.
-- `state.json` with no guard, no helper and no `REG` line = `missing`, never `disabled`: `uninstall` keeps the state, and a pre-wall `{enabled, mode}` file has no `hard` key. `upgrade` and `enable` refuse a wall never installed (`$BT/skills/manager-setup/SKILL.md`: "A project with no wall installed aborts and is told to run `install`"), so the Command is `install`.
-- The registration carries `onFailure: "block"` (honoured from Claude Code 2.1.295): a `REG` line whose `hardmode-guard.mjs` is a MISS blocks every tool call, armed or not. Say so first; the fix is deleting the `brewtools-manager-guard` entry from `.claude/settings.local.json` by hand, then `install`.
-- `DIFFERS` on the guard or the helper means only that `install`/`upgrade` was not re-run since the plugin update; the wall still works. `hard: false` is a different finding: `disabled`.
 
 ## Row 9 memory-sync
 

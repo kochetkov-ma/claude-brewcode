@@ -99,7 +99,7 @@ Assets live in `$BT_ROOT/skills/agent-return-setup/assets/`: the three hook file
 
 > Global scope goes through the Bash tool only (`cp`/`node`/`rm`): `Write`/`Edit` on `~/.claude/*` prompt for permission and fail headless.
 
-> Opt-in: the hooks are not registered in `brewtools/hooks/hooks.json`, so installing the plugin does nothing until this skill runs.
+> Opt-in: brewtools registers no hooks of its own, so installing the plugin does nothing until this skill runs.
 
 ---
 

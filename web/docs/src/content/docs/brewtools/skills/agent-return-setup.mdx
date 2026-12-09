@@ -65,7 +65,7 @@ Each agent is **blocked at most once**, on either delivery path (`SubagentStop` 
 
 ## Good to know
 
-- Opt-in: the hooks are not in `brewtools/hooks/hooks.json`, so installing the plugin changes nothing until you run this skill.
+- Opt-in: brewtools registers no hooks of its own, so installing the plugin changes nothing until you run this skill.
 - A global install is cheap: the hooks fire only at spawn, stop and hand-back, about 30-53 ms each.
 - `passTokens` must stay below `fileTokens`; the config write aborts on an inversion.
 

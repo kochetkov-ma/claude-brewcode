@@ -87,7 +87,7 @@ import os from "node:os";
 import path from "node:path";
 const G = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 const files = [["project", ".claude/settings.json"], ["local", ".claude/settings.local.json"], ["global", path.join(G, "settings.json")]];
-const want = /(semble-[a-z]+|agent-deadline-[a-z]+|agent-return-[a-z]+|agent-router|hardmode-guard|docsync-[a-z]+)\.mjs/;
+const want = /(semble-[a-z]+|agent-deadline-[a-z]+|agent-return-[a-z]+|agent-router|docsync-[a-z]+)\.mjs/;
 // First word of command, unquoted, basename; not node = a project launcher wraps the hook.
 const launcher = c => { const m = /^\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|(\S+))/.exec(typeof c === "string" ? c : ""); return m ? String(m[1] ?? m[2] ?? m[3]).split(/[\\/]/).pop() : ""; };
 for (const [scope, f] of files) {
@@ -118,9 +118,9 @@ Compare with the roster's registration cell, in the scope where the hook files w
 | Finding | Reading |
 |---------|---------|
 | every listed line present | wired |
-| a line ending in `wrapped=<launcher>` | **custom**: the project runs that script through its own launcher (the first word of `command` is not `node`, e.g. `toolchain_preflight.py exec node -- <hook>.mjs`). Wired, user-owned, report-only. Its shape is never an "older shape" (no `if=`, one `docsync-track.mjs` handler, no `onFailure=block`, a missing sibling handler the fork dropped), and it never prescribes `install` or `upgrade`: the setups keep a wrapped handler and add no unwrapped copy of it, so a re-run only re-copies the hook files over the project's edits. Phase 3 rule 3b |
+| a line ending in `wrapped=<launcher>` | **custom**: the project runs that script through its own launcher (the first word of `command` is not `node`, e.g. `toolchain_preflight.py exec node -- <hook>.mjs`). Wired, user-owned, report-only. Its shape is never an "older shape" (no `if=`, one `docsync-track.mjs` handler, a missing sibling handler the fork dropped), and it never prescribes `install` or `upgrade`: the setups keep a wrapped handler and add no unwrapped copy of it, so a re-run only re-copies the hook files over the project's edits. Phase 3 rule 3b |
 | hook files on disk, no `REG` line for the row | `partial`: nothing fires. Prescribe `install` |
-| fewer lines than listed, or a line of an older shape (row 11 without `SubagentHandback`; row 10 with one `docsync-track.mjs` handler or no `if=`; row 8 without `onFailure=block`) | `stale`: registered by an earlier release. Prescribe `upgrade`, which re-merges the registrations |
+| fewer lines than listed, or a line of an older shape (row 11 without `SubagentHandback`; row 10 with one `docsync-track.mjs` handler or no `if=`) | `stale`: registered by an earlier release. Prescribe `upgrade`, which re-merges the registrations |
 | a line naming `agent-return-budget.mjs` | a defect to name in *Found*: that file is a shared module |
 | `UNPARSABLE` | say which file; that scope's wiring is unknown |
 
@@ -153,7 +153,7 @@ A deliberately disabled setup is neither broken nor stale; every row leaves a pr
 
 | Mechanism | What `disable` does | Why it is probeable | Rows |
 |-----------|---------------------|---------------------|------|
-| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook, or the guard) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 8, 10, 11 |
+| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook, or the guard) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 10, 11 |
 | **entry-file parking** | renames the one filename discovery keys on to `<name>.disabled`; the body is byte-identical and nothing is deleted | Claude Code discovers a project agent only as `.claude/agents/<n>.md`, a project skill only as `<dir>/SKILL.md`, and auto-loads a rule only as `.claude/rules/*.md` | 1, 3, 4, 9, 12 |
 
 **EXECUTE** using Bash tool — config flags, every scope. Each arm prints a line, so `ABSENT` is
@@ -197,9 +197,9 @@ NODE
 gov agent-deadline.json cwd; gov agent-return.json project-root
 flag agent-router .claude/brewtools/agent-router.json
 flag docsync .claude/docsync/config.json
-for f in .claude/semble/state.json .claude/brewtools/manager/state.json; do
+for f in .claude/semble/state.json; do
   if [ -f "$f" ]; then
-    echo "$f: $({ tr -d ' \n' < "$f" | grep -o '"\(enabled\|hard\|phase\)":[^,}]*' || true; } | tr '\n' ' ')"
+    echo "$f: $({ tr -d ' \n' < "$f" | grep -o '"\(enabled\|phase\)":[^,}]*' || true; } | tr '\n' ' ')"
   else echo "$f absent"; fi
 done
 echo "OK"
@@ -210,8 +210,7 @@ echo "OK"
 | 6, 11 (opt-in): read the file the `GOVERNING` line names | live | `disabled` | `disabled`: the guard returns before doing anything. Say *config carries no `enabled` key, the guard treats that as off* in *Found*; the fix is `enable`, not `upgrade` | `GOVERNING none` with the hook files present: `partial`, the guard is wired but has no config to read, so it can never arm |
 | 7, 10 (opt-out) | live | `disabled` | live: never `disabled` on a missing key | a secondary (row 7) or anchor (row 10) MISS for Phase 3 |
 
-Row 2 is `disabled` on `"enabled":false`; row 8 is live only on `"hard":true`, anything else is the
-disarmed wall once installed (guard file or `REG` line; `state.json` alone is Phase 3 rule 3 `missing`). An absent key means opposite things on rows 6/11 and 7/10: read the row, never a
+Row 2 is `disabled` on `"enabled":false`. An absent key means opposite things on rows 6/11 and 7/10: read the row, never a
 house default (a key-less row 6 or 11 reported live claims a deadline is enforced, or a return
 budget applied, when the guard returns on its first line). Rows 6 and 11 read the nearest project
 config first, then `$CLAUDE_CONFIG_DIR`, then `~/.claude`; a malformed (non-object) project config is

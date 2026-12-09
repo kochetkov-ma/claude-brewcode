@@ -1,6 +1,6 @@
 # brewcode
 
-> Claude Code plugin suite (4 plugins, 27 skills, 10 agents) and three mods: `++r`-style prompt placeholders, plan-mode effort and repo-kept reminders.
+> Claude Code plugin suite (4 plugins, 23 skills, 10 agents) and three mods: `++r`-style prompt placeholders, plan-mode effort and repo-kept reminders.
 
 Requirement: the mods need Claude Code 2.1.301 or newer. Run `claude --version`; below that run `claude update` and restart Claude Code.
 

@@ -32,7 +32,6 @@ const ANCHORS = {
   'brewtools/skills/task-board-setup': { heading: '## PU: Upgrade mode  (retrofit onto a deployed board)' },
   'brewtools/skills/agent-deadline-setup': ASKS_NOTHING,
   'brewtools/skills/agent-router-setup': ASKS_NOTHING,
-  'brewtools/skills/manager-setup': { heading: '### upgrade  (re-emit the guard from the current plugin version — arm state kept, provenance restamped)' },
   'brewdoc/skills/memory-sync-setup': { heading: '### Mode: upgrade' },
   'brewdoc/skills/docsync-setup': { heading: '## Mode: upgrade' },
   'brewtools/skills/agent-return-setup': ASKS_NOTHING,

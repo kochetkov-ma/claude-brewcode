@@ -1,6 +1,6 @@
 ---
 title: "Full Setup"
-description: "Install the eleven project setups in dependency order: search, conventions, agents, task methodology and session anti-drift, then documentation sync."
+description: "Install the ten project setups in dependency order: search, conventions, agents, task methodology and session anti-drift, then documentation sync."
 order: 4
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, Callout, Badge, Spoiler, UpdateNotice } from '../../com
 
 # Full Setup
 
-<Badge variant="primary" text="11 setups" /> <Badge variant="secondary" text="27 skills · 10 agents" /> <Badge variant="accent" text="24 of 27 user-only" />
+<Badge variant="primary" text="10 setups" /> <Badge variant="secondary" text="23 skills · 10 agents" /> <Badge variant="accent" text="20 of 23 user-only" />
 
 Install the plugins and the two [brewcode mods](/mods/overview/) first ([Installation](/installation/)). Update Claude Code before the mods: they need 2.1.301 or newer (`claude --version`; if it is lower, run `claude update` and restart Claude Code).
 
@@ -40,16 +40,15 @@ The dashboard groups its run-list into the same seven stages, shown in the Stage
 | 3 | 3 | [convention-setup](/brewcode/skills/convention-setup/) | Architecture and testing patterns that agents and review consume | `/brewcode:convention-setup install` |
 | 4 | 4 | [teams-setup](/brewcode/skills/teams-setup/) | Domain agents and the shared intent-guard | `/brewcode:teams-setup install backend "Kotlin services, Postgres"` |
 | 5 | 5 | [agent-router-setup](/brewtools/skills/agent-router-setup/) | Routes spawns to the new agents | `/brewtools:agent-router-setup install` |
-| 6 | 5 | [manager-setup](/brewtools/skills/manager-setup/) | Opt-in delegation hard wall | `/brewtools:manager-setup install` |
-| 7 | 5 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | Wall-clock budget per subagent | `/brewtools:agent-deadline-setup install` |
-| 8 | 5 | [superreview-setup](/brewcode/skills/superreview-setup/) | Project review skill built on conventions and rules | `/brewcode:superreview-setup install` |
-| 9 | 6 | [task-board-setup](/brewtools/skills/task-board-setup/) | Board, methodology, anti-drift; asks for `SPEC_MODE` | `/brewtools:task-board-setup install .` |
-| 10 | 7 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | Sync auto-loaded context after agents, rules and tasks exist | `/brewdoc:memory-sync-setup install` |
-| 11 | 7 | [docsync-setup](/brewdoc/skills/docsync-setup/) | Track documents for staleness | `/brewdoc:docsync-setup install` |
+| 6 | 5 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | Wall-clock budget per subagent | `/brewtools:agent-deadline-setup install` |
+| 7 | 5 | [superreview-setup](/brewcode/skills/superreview-setup/) | Project review skill built on conventions and rules | `/brewcode:superreview-setup install` |
+| 8 | 6 | [task-board-setup](/brewtools/skills/task-board-setup/) | Board, methodology, anti-drift; asks for `SPEC_MODE` | `/brewtools:task-board-setup install .` |
+| 9 | 7 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | Sync auto-loaded context after agents, rules and tasks exist | `/brewdoc:memory-sync-setup install` |
+| 10 | 7 | [docsync-setup](/brewdoc/skills/docsync-setup/) | Track documents for staleness | `/brewdoc:docsync-setup install` |
 
 The [brewcode mods](/mods/overview/) change Claude Code itself. [`brewmod-placeholders`](/mods/placeholders/) expands `++` tokens such as `++r` into instruction blocks; [`brewmod-plan-effort`](/mods/plan-effort/) raises effort while you plan; [`brewmod-reminders`](/mods/reminders/) keeps reminders in the repo so a later session shows them. Not installed yet? After `claude update` (Claude Code 2.1.301 or newer), run `claude plugin install brewmod-placeholders@claude-brewcode`, `claude plugin install brewmod-plan-effort@claude-brewcode` and `claude plugin install brewmod-reminders@claude-brewcode`, then restart Claude Code.
 
-<Spoiler id="what-the-eleven-setups-install" title="What the eleven setups install">
+<Spoiler id="what-the-ten-setups-install" title="What the ten setups install">
 
 | Skill | Main artifacts |
 |-------|----------------|
@@ -58,14 +57,13 @@ The [brewcode mods](/mods/overview/) change Claude Code itself. [`brewmod-placeh
 | convention-setup | `.claude/convention/{reference-patterns,testing-conventions,project-architecture}.md`, `.claude/rules/convention.md` |
 | teams-setup | Team manifests, trace files, project agents, intent-guard |
 | agent-router-setup | `.claude/hooks/agent-router.mjs`, `.claude/brewtools/agent-router.json` |
-| manager-setup | Hard-wall guard, state and disarm helper in `.claude/brewtools/manager/` |
 | agent-deadline-setup | Deadline hooks, `.claude/agent-deadline.json` |
 | superreview-setup | Project `/superreview` skill, references, template baseline |
 | task-board-setup | Board tree, task-tracker, task-board skill, tasks rule, PROGRESS, METHODOLOGY, ANTI-DRIFT, task-graph; task-spec only with `SPEC_MODE=on` |
 | memory-sync-setup | Project `/memory-sync` skill and references |
 | docsync-setup | Three staleness hooks, `.claude/docsync/` |
 
-Agent-return and agent-deadline also accept global scope under `~/.claude/`. Manager installs only the hard wall; the `++m`/`++a`/`++r`/`++rr`/`+++` codewords come from the [brewmod-placeholders](/mods/placeholders/) mod (Claude Code 2.1.301+, see [mods overview](/mods/overview/)).
+Agent-return and agent-deadline also accept global scope under `~/.claude/`. The `++m`/`++a`/`++r`/`++rr`/`+++` codewords come from the [brewmod-placeholders](/mods/placeholders/) mod (Claude Code 2.1.301+, see [mods overview](/mods/overview/)).
 
 </Spoiler>
 
@@ -82,25 +80,19 @@ Task methodology and the session timer: [Task Board Setup](/brewtools/skills/tas
 | `uninstall` | Remove artifacts or wiring per that setup's ownership boundary |
 | `purge` | Remove the additional owned data |
 
-All eleven accept these seven modes. A bare call picks its own default: semble, manager, agent-deadline, agent-return and agent-router run `status`; convention runs `install`; teams, superreview, task-board, memory-sync and docsync run `status` when installed and `install` when absent. Use explicit modes. Convention setup also accepts `full`, `conventions`, `rules` and `paths`; semble adds `reindex`, `optimize` and `resume`.
+All ten accept these seven modes. A bare call picks its own default: semble, agent-deadline, agent-return and agent-router run `status`; convention runs `install`; teams, superreview, task-board, memory-sync and docsync run `status` when installed and `install` when absent. Use explicit modes. Convention setup also accepts `full`, `conventions`, `rules` and `paths`; semble adds `reindex`, `optimize` and `resume`.
 
 `--unattended` is a flag, not a mode, and only `upgrade` acts on it; `/brewcode:setup-status upgrade` passes it for you ([the unattended flag](/brewcode/skills/setup-status/#the-unattended-flag)).
 
-<Spoiler id="disarm-the-manager-wall" title="Disarm the manager wall">
+<Spoiler id="remove-an-old-manager-wall" title="Remove a manager wall left by an older release">
 
-The installed hard wall can block main-session file and shell tools. Disarm it with:
-
-```text
-/brewtools:manager-setup disable
-```
-
-The skill runs the installed helper in this form:
+Brewtools no longer ships the manager hard wall. A project that installed it keeps the copied guard, which can still block main-session file and shell tools. Disarm it with the helper the install left behind (actual project path, no shell operators):
 
 ```bash
 node /abs/path/to/project/.claude/brewtools/manager/manager-state.mjs set hard=false
 ```
 
-Use the actual project path and call the helper directly: shell operators, expansions and node eval flags invalidate the exemption. If an old installation lacks the helper, have a subagent run `manager-setup upgrade`, then disable the wall.
+Then delete the `brewtools-manager-guard` entry from `.claude/settings.local.json` and the `.claude/brewtools/manager/` directory (keep `prompts/` if you use its codeword overrides).
 
 </Spoiler>
 

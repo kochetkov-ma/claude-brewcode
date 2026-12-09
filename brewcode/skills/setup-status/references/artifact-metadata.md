@@ -119,7 +119,6 @@ last touched by `enable` never reports the version `install` left.
 | `.claude/agent-deadline.json` (and the global twin) | `brewtools/skills/agent-deadline-setup/assets/INSTALL.md`: one config block reused by every mode, verified after write, aborting on an unresolvable version | install, upgrade, enable, disable |
 | `.claude/agent-return.json` (and the global twin, Bash-only) | `brewtools/skills/agent-return-setup/assets/INSTALL.md`: same shape | install, upgrade, enable, disable |
 | `.claude/brewtools/agent-router.json` | `brewtools/skills/agent-router-setup/assets/INSTALL.md`: same shape | install, upgrade, `level` (re-runs the block), enable, disable |
-| `.claude/brewtools/manager/state.json` | `writeState` in `brewtools/hooks/lib/manager-state.mjs` | every call, other keys merged through. `generated_by` and `last_updated` always; `version` / `content_version` only when they resolve (section 4) |
 | `.claude/docsync/config.json` | `brewdoc/skills/docsync-setup/SKILL.md` | install, upgrade; `enable`/`disable` also BACKFILL a config whose value already matches but whose provenance is missing or stale |
 | `.claude/md-to-pdf.config.json` (under `git rev-parse --show-toplevel`, else the cwd) | `brewdoc/skills/md-to-pdf/SKILL.md`: the one Step 1 save block, which merges new keys into the existing config and hard-fails on an unresolvable version | engine choice and styles, both through that block |
 
@@ -310,7 +309,6 @@ reports success, and `status` prints `stale` again forever.
 | `semble-setup` | re-runs `semble-guidance.sh install --part all`, the ONLY writer of the rule's stamp |
 | `superreview-setup` | `_restamp_meta` over every live artifact in an UNCONDITIONAL loop, deliberately not gated on `IDENTICAL`/`DIFFERS`; `intent-guard.md` via `write_intent_guard` |
 | `task-board-setup` | step `U5b` of `brewtools/skills/task-board-setup/references/10-upgrade.md`, never asked, withheld only while a content row is pending (`partial`): the quartet on every stamped control artifact |
-| `manager-setup` | `writeState` stamps `version`, `content_version`, `generated_by`, `last_updated` on every write, an empty partial included, while all other keys merge through |
 | `memory-sync-setup` | `generate.sh restamp`, the last step of every `upgrade`; `refresh_refs` re-copies references whose only delta is the release stamp |
 
 Restamping is metadata-only, and each proves it: `_restamp_meta` compares the body
@@ -358,14 +356,6 @@ shapes are sanctioned, nothing else:
 |-------|--------------------|-----------|
 | ABORT - every generator | `sc_plugin_version` in `brewcode/skills/semble-setup/scripts/lib/semble-common.sh` (caller `sc_state_patch` dies); `_plugin_version` / `_content_version` in `brewcode/skills/superreview-setup/scripts/generate.sh`; `brewcode/skills/teams-setup/scripts/detect-mode.sh`, `brewcode/skills/e2e/scripts/detect-mode.sh`; the config blocks of the `agent-*-setup` `INSTALL.md` runbooks | an `X.Y.Z` shape gate fails, the resolver returns non-zero, the mode exits with nothing written. The two `detect-mode.sh` print `ERROR:cannot resolve plugin version (X.Y.Z) ...`, and both skills treat any Phase 0 `ERROR:` line as STOP |
 | SENTINEL - `unknown` / `null` never leaves the script | `resolve_plugin_version` / `resolve_content_version` in `brewdoc/skills/memory-sync-setup/scripts/generate.sh` | the internal `unknown` is hard-failed on before anything is written |
-| | `pluginVersion` / `resolveContentVersion` in `brewtools/hooks/lib/manager-state.mjs` | return `null`; `writeState` OMITS that key (and deletes one inherited from an older state file) instead of aborting |
-
-`manager-state.mjs` is the one writer that does not fail the run, forced by its role: it is the
-HARD wall's off-switch (`set hard=false`), the one Bash command `hardmode-guard.mjs` allows at
-every level, so aborting would strand the user behind an armed wall. Dropping the key is safe
-because both readers treat its absence as unknown: `setup-status` row 8 falls through to the
-copied guard's `brewcode-meta` line, and `status` in `brewtools/skills/manager-setup/SKILL.md` computes
-`stale: (stateVersion && pluginVersion) ? ... : null`. Do not copy this shape into a generator.
 
 The rest of this section is the WRITER's rule.
 
@@ -548,7 +538,7 @@ defect.
 | File | Why it carries no stamp |
 |------|-------------------------|
 | `.claude/features/specs/SPEC_TEMPLATE.md`, `DESIGN_TEMPLATE.md` (task-board) | TEMPLATES inside the project: `/task-spec` copies each to `specs/<ID>-spec.md` / `<ID>-design.md`, so a stamp in their frontmatter would be inherited by every derived card, and cards carry task DOMAIN data (`created:`/`updated:`/`status:`), exempt by the first row of this section. Same reasoning as `TASK_TEMPLATE.md`; U5b excludes all of them by name (`references/10-upgrade.md`) |
-| `.claude/brewtools/manager/prompts/<mode>.md` and the global twin `<config dir>/manager/prompts/<mode>.md` (`CLAUDE_CONFIG_DIR`, default `~/.claude`) | USER-authored prompt-text overrides, not generated artifacts. Read by the `brewmod-placeholders` mod's legacy layer, which maps `<mode>` to a placeholder (`full`->`m`, `planmode`->`m.plan`, `architect`->`a`, `review-regression`->`rr`, `review-double`->`r`, `cron-plan`->`+`) and overrides the mod's default `placeholders/<name>.md`; `manager-setup` only lists them, and `purge` KEEPS them |
+| `.claude/brewtools/manager/prompts/<mode>.md` and the global twin `<config dir>/manager/prompts/<mode>.md` (`CLAUDE_CONFIG_DIR`, default `~/.claude`) | USER-authored prompt-text overrides, not generated artifacts. Read by the `brewmod-placeholders` mod's legacy layer, which maps `<mode>` to a placeholder (`full`->`m`, `planmode`->`m.plan`, `architect`->`a`, `review-regression`->`rr`, `review-double`->`r`, `cron-plan`->`+`) and overrides the mod's default `placeholders/<name>.md` |
 
 The shared test: a file is stampable only if it is INSTALLED as a durable plugin artifact
 AND some reader compares its version.

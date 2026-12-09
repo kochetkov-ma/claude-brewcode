@@ -10,9 +10,9 @@ times, once per plugin: brewcode / brewtools / brewdoc can sit at different vers
 changes between runs and no version is typed in: `PLUGIN_VER` is re-derived from `PLUGIN_ROOT` with
 Phase 0's precedence.
 
-The heredoc is the complete set, never a sample to expand: all twenty-three carrier lines on every
-run, filtered by the `PLUGIN` tag. `TOTAL` must be 23 and `SEEN` must equal the group's `WANT`
-(7 / 13 / 3); either mismatch is `exit 1`. Adding a roster row means adding its carrier lines, each
+The heredoc is the complete set, never a sample to expand: all twenty-one carrier lines on every
+run, filtered by the `PLUGIN` tag. `TOTAL` must be 21 and `SEEN` must equal the group's `WANT`
+(7 / 11 / 3); either mismatch is `exit 1`. Adding a roster row means adding its carrier lines, each
 with its plugin-side `content_version` source in field 4, and raising both counts in the same edit.
 
 **EXECUTE** using Bash tool:
@@ -140,8 +140,6 @@ brewtools|.claude/agent-deadline.json|brewtools:agent-deadline-setup|skills/agen
 brewtools|GLOBAL/agent-deadline.json|brewtools:agent-deadline-setup|skills/agent-deadline-setup/assets/agent-deadline-guard.mjs
 brewtools|.claude/hooks/agent-router.mjs|brewtools:agent-router-setup|skills/agent-router-setup/assets/agent-router.mjs
 brewtools|.claude/brewtools/agent-router.json|brewtools:agent-router-setup|skills/agent-router-setup/assets/agent-router.mjs
-brewtools|.claude/brewtools/manager/state.json|brewtools:manager-setup|hooks/lib/manager-state.mjs
-brewtools|.claude/brewtools/manager/hardmode-guard.mjs|brewtools:manager-setup|hooks/hardmode-guard.mjs
 brewtools|.claude/hooks/agent-return-guard.mjs|brewtools:agent-return-setup|skills/agent-return-setup/assets/agent-return-guard.mjs
 brewtools|GLOBAL/hooks/agent-return-guard.mjs|brewtools:agent-return-setup|skills/agent-return-setup/assets/agent-return-guard.mjs
 brewtools|.claude/agent-return.json|brewtools:agent-return-setup|skills/agent-return-setup/assets/agent-return-budget.mjs
@@ -152,13 +150,13 @@ brewdoc|.claude/hooks/docsync-track.mjs|brewdoc:docsync-setup|skills/docsync-set
 STAMPS
 case "$PLUGIN" in
   brewcode)  WANT=7 ;;
-  brewtools) WANT=13 ;;
+  brewtools) WANT=11 ;;
   brewdoc)   WANT=3 ;;
   *)         echo "ABORT: PLUGIN must be brewcode, brewtools or brewdoc (got '$PLUGIN')"; exit 1 ;;
 esac
-[ "$TOTAL" = 23 ] || { echo "ABORT: STAMPS holds $TOTAL carrier lines, the roster's eleven setups need 23 - the set drifted from the roster"; exit 1; }
+[ "$TOTAL" = 21 ] || { echo "ABORT: STAMPS holds $TOTAL carrier lines, the roster's ten setups need 21 - the set drifted from the roster"; exit 1; }
 [ "$SEEN" = "$WANT" ] || { echo "ABORT: $SEEN of $WANT $PLUGIN carrier lines reached the loop"; exit 1; }
-echo "ROWS $SEEN/$WANT for $PLUGIN (23 carrier lines over 11 roster rows)"
+echo "ROWS $SEEN/$WANT for $PLUGIN (21 carrier lines over 10 roster rows)"
 echo "OK"
 ```
 
@@ -177,22 +175,19 @@ release on both sides, so comparing it to the release reports a current install 
 `content_version`, the line names no source, or the source's value is absent or placeholder-shaped;
 otherwise the basis is `cv-src`. Every verdict line prints its basis.
 
-How the twenty-three lines map onto the eleven setups (the two assertions enforce it):
+How the twenty-one lines map onto the ten setups (the two assertions enforce it):
 
 | Rows | Lines | Carriers |
 |------|-------|----------|
 | 1, 2, 3, 12 (`PLUGIN=brewcode`, `WANT=7`) | 7 | `team.md` (glob), `semble-first.md`, emitted `superreview/SKILL.md`, convention loading rule + three convention documents |
-| 4 (`PLUGIN=brewtools`, `WANT=13`) | 1 | `board.md` expands to the canonical row-4 anchor + secondaries (12 on / 11 off); no new STAMPS lines |
+| 4 (`PLUGIN=brewtools`, `WANT=11`) | 1 | `board.md` expands to the canonical row-4 anchor + secondaries (12 on / 11 off); no new STAMPS lines |
 | 6 | 4 | `agent-deadline-guard.mjs` + `agent-deadline.json`, in BOTH scopes |
 | 7 | 2 | `agent-router.mjs` + `agent-router.json` (project-only setup, one scope) |
-| 8 | 2 | `state.json` (primary) + the copied `hardmode-guard.mjs` (documented fallback) |
 | 11 | 4 | `agent-return-guard.mjs` + `agent-return.json`, in BOTH scopes |
 | 9, 10 (`PLUGIN=brewdoc`, `WANT=3`) | 3 | the emitted `memory-sync/SKILL.md`, `docsync/config.json`, `docsync-track.mjs` |
 
-Rows 6, 7, 8, 10 and 11 print two lines per installed scope; the first is the headline: the JSON on
-rows 6, 7, 10 and 11; on row 8 `state.json`, with the guard's `brewcode-meta` line answering only
-when `state.json` carries no `version` key. The second line is the fallback, never a contradiction
-to reconcile.
+Rows 6, 7, 10 and 11 print two lines per installed scope; the first is the headline: the JSON. The
+second line is the fallback, never a contradiction to reconcile.
 
 | Verdict | Means | Feeds Phase 3 as |
 |---------|-------|------------------|
@@ -314,8 +309,6 @@ BT|.claude/hooks/agent-deadline-cleanup.mjs|skills/agent-deadline-setup/assets/a
 BT|GLOBAL/hooks/agent-deadline-guard.mjs|skills/agent-deadline-setup/assets/agent-deadline-guard.mjs
 BT|GLOBAL/hooks/agent-deadline-cleanup.mjs|skills/agent-deadline-setup/assets/agent-deadline-cleanup.mjs
 BT|.claude/hooks/agent-router.mjs|skills/agent-router-setup/assets/agent-router.mjs
-BT|.claude/brewtools/manager/hardmode-guard.mjs|hooks/hardmode-guard.mjs
-BT|.claude/brewtools/manager/manager-state.mjs|hooks/lib/manager-state.mjs
 BT|.claude/hooks/agent-return-guard.mjs|skills/agent-return-setup/assets/agent-return-guard.mjs
 BT|.claude/hooks/agent-return-contract.mjs|skills/agent-return-setup/assets/agent-return-contract.mjs
 BT|.claude/hooks/agent-return-budget.mjs|skills/agent-return-setup/assets/agent-return-budget.mjs
