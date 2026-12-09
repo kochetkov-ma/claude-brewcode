@@ -1,6 +1,6 @@
 # Flow: mixed (dispatcher)
 
-Scope is a 7+ hex git commit hash or a folder with more than one file type: split into blocks, route
+Scope is a commit hash verified by `git rev-parse --verify --quiet <hash>^{commit}` or a folder with more than one file type: split into blocks, route
 each file to its flow's rules, run parallel agents, merge. A single file never uses mixed: it takes
 its own flow, processed directly.
 
@@ -43,28 +43,57 @@ Per file, pick the sub-flow whose rules apply inside the block: code extensions,
 article; chat/forum dumps -> social. Rules file: `reference/flows/<flow>.md`.
 
 Model split:
-- haiku (simple): config (`*.properties`, `*.yaml`, `*.toml`, `*.ini`), data (`*.json`, `*.csv`), text (`*.txt`, `*.md`), single-statement SQL, files <50 lines no logic.
-- sonnet (complex): source with logic, tests, complex SQL (CTEs/windows/JOINs), config classes.
+- haiku (simple): config (`*.properties`, `*.yaml`, `*.toml`, `*.ini`), data (`*.json`, `*.csv`), single-statement SQL, source files <50 lines with no logic. Mostly unicode and comment fixes.
+- sonnet (complex): prose (`*.md`, `*.mdx`, `*.rst`, `*.txt` -- rewriting prose without adding content is the hardest task), source with logic, tests, complex SQL (CTEs/windows/JOINs), config classes. Language refs (`java.md`, `python.md`, `typescript.md`) refine the code split.
 
 ## Phase 3 -- block formation
 Group by type and complexity (avoid mixing haiku/sonnet in one block), balance line count, keep related files together (same package/dir). Data-file block (YAML/JSON/CSV with comments) -> haiku for unicode fixes.
 
 ## Phase 4 -- parallel execution
-One brief per block in the SKILL.md Delegation shape, all spawned in one message, `model="haiku"` or
-`model="sonnet"` per Phase 2. Each brief names the block's files, each file's sub-flow, its rule files
-as absolute paths (`reference/flows/<flow>.md`, `ai-patterns.md`, `human-patterns.md` under the skill
-dir SKILL.md Phase 1 gives), the two passes (STRIP, then gated INJECT) and the custom-instructions
-block, if any.
+Main owns every spawn and acceptance; delegates never nest and return open decisions. One delegate =
+one block (~<=5 files, ~<=10 steps); all blocks spawn in one message, `model="haiku"` or
+`model="sonnet"` per Phase 2. A subagent starts with an empty context and cannot resolve relative
+paths, so each brief carries the six labeled fields and absolute rule-file paths under the skill dir
+(the `reference/` next to SKILL.md):
+
+```
+Agent(subagent_type="general-purpose", model="<haiku|sonnet>", prompt="
+GOAL: humanize <commit|folder> block <N>/<M> so it reads as human-written; siblings own the
+  rest and the reports merge into one Humanization Report.
+ROLE: edit only your block's files in place, targeted Edit per passage. Do NOT touch other
+  files, do NOT auto-fix behavior-changing items -- surface them.
+SCOPE: in -- <exact file list>. Out -- every other path, git history, build output.
+CONTEXT: flow per file <path: code|docs|social|article>, PASS 2 inject <ON|OFF> per domain.
+  Before the first edit Read: <abs flows/<flow>.md>, <abs ai-patterns.md>, <abs human-patterns.md>,
+  <abs ru-patterns.md if Cyrillic>, <abs language ref for code>. Invariants (verbatim from
+  SKILL.md): no new content; protected spans byte-identical; RU typography kept; stop rule (no
+  HIGH hit, MED cluster or sec 7 action -> no edit); public docs survive, @param sets complete.
+  Project conventions: <rules found in Phase 0, verbatim>. Custom instructions: <verbatim or none>.
+  Siblings hold blocks <list>; a "helpful" edit outside your list collides with them.
+CONSUMER: main merges each block's JSON; the user acts on 'surfaced' items by hand, so a
+  surfaced item you silently fixed never reaches them.
+DONE: JSON per the schema below -- stripped, injected, surfaced per file; surfaced items listed,
+  never applied.
+")
+```
 
 JSON output per agent:
 ```
 {
   "files_processed": N,
-  "changes": [{"file": "path", "flow": "code|docs|article|social", "stripped": N, "injected": N, "surfaced": N}],
+  "changes": [{"file": "path", "flow": "code|docs|article|social", "stripped": N, "injected": N, "unicode": N, "surfaced": N}],
   "surfaced_for_review": [{"file": "path", "line": N, "issue": "..."}]
 }
 ```
 
 ## Phase 5 -- aggregation
-Merge every agent's JSON into the SKILL.md Humanization Report; list every `surfaced_for_review`
-item, never apply it. Failures follow the SKILL.md error table.
+Merge every agent's JSON into this report; list every `surfaced_for_review` item, never apply it.
+Failures follow the SKILL.md error table.
+
+```
+## Humanization Report
+Flow: mixed (<commit <hash> | folder <path>>), <N> files / <M> blocks, haiku <X> / sonnet <Y>
+| File | Flow | Stripped | Injected | Unicode | Surfaced |
+Surfaced for review (NOT applied): <file:line -- issue>, ...
+Review: git diff --stat -- <paths>
+```

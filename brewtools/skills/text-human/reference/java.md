@@ -35,16 +35,16 @@
 
 ## JavaDoc Cleanup
 
-Remove only redundant JavaDoc, regardless of visibility or test location. Keep useful contracts, logic, security/tool directives and non-obvious behavior; strip only trivial @param/@return.
+Remove only redundant JavaDoc, regardless of visibility or test location. Keep useful contracts, logic, security/tool directives and non-obvious behavior; strip only trivial @param/@return, never leaving a partial @param set (`-Xdoclint` fails on `no @param for x`). Public API doc blocks are rewritten, never deleted (`flows/code.md`).
 
 | Remove | Keep |
 |--------|------|
 | Redundant private/package-private docs | Useful contracts on any visibility, including protected methods |
 | Redundant test/helper docs (`*Test.java`, `*Spec.kt`) | Test invariants, fixture contracts, @DisplayName and GIVEN/WHEN/THEN/AND |
 | Obvious DTOs/Entities, Lombok `@Value`/`@Data`/`@Builder` classes (name describes purpose) | Complex business logic explanation |
-| All @param (restates param name) | `@throws` with specific conditions |
-| All @return (restates method name) | Non-obvious side effects |
-| Class doc when class name is self-explanatory | External API contracts |
+| Every @param, only when all restate names and none carries a contract | The full @param set once any @param carries a contract (rewrite trivial ones plainly) |
+| @return that restates the method name | `@throws` with specific conditions; non-obvious side effects |
+| Non-public class doc when the class name is self-explanatory | Public API class doc: marketing prose -> one plain line from its own facts; external API contracts |
 
 ### Logic vs Parameters Rule
 
