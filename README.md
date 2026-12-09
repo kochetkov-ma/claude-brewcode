@@ -188,7 +188,7 @@ claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools
 
 | Component | Version | Purpose |
 |-----------|---------|---------|
-| Claude Code CLI | 2.1.309 reference for the plugins; mods 2.1.301+ | Plugin runtime |
+| Claude Code CLI | 2.1.340 reference for the plugins; mods 2.1.301+ | Plugin runtime |
 | Node.js | 20+ | Plugin hook runtime; mods use the [runtime discovery](https://doc-claude.brewcode.app/mods/overview/#node-runtime) described above |
 | macOS | 13+ | Supported OS (Linux and Windows planned) |
 

@@ -14,7 +14,7 @@ concurrency:
 
 env:
   PYTHONDONTWRITEBYTECODE: "1"
-  CLAUDE_CODE_VERSION: 2.1.310
+  CLAUDE_CODE_VERSION: 2.1.340
 
 jobs:
   validators:

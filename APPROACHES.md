@@ -530,7 +530,7 @@ The generated families follow other contracts:
 ### What the creator agents teach, and the test that pins it
 
 `agent-creator`, `hook-creator` and `skill-creator` are this suite's copy of the Claude Code runtime
-contract (reference version `2.1.296`, stated in `hook-creator.md`); every generated agent, hook and skill
+contract (reference version `2.1.340`, stated in `hook-creator.md`); every generated agent, hook and skill
 inherits what they claim. The detail lives in `brewcode/skills/agents/references/*.md`, which the creators
 load on demand. A wrong fact here is a wrong artefact in someone else's repo.
 
@@ -758,5 +758,5 @@ also gets a worked example. When this page, `CLAUDE.md` and the code disagree, t
 Runtime facts - the hook-event roster, the subagent tool filters, the spawn limits - are not this page's to
 invent. They live in `brewcode/agents/{agent-creator,hook-creator,skill-creator}.md` and
 `brewcode/skills/agents/references/`, are pinned by `brewcode/agents/tests/suite-creator-contract.mjs`, and
-are stated here against the reference version those files name (`2.1.296`). Change one here without changing
+are stated here against the reference version those files name (`2.1.340`). Change one here without changing
 it there and the test still passes while the page lies.
