@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,4 +112,32 @@ test('restamp refreshes stamps only when installed content_version is within cur
     'newer than content version (6.5.6 case)': [0, 1, true, true],
     'older than content version': [3, 1, meta.content_version === '0.0.1', true],
   }, 'restamp = stamp-only refresh, refuses a content upgrade');
+});
+
+// [seed files, symlinks {link: target}, dest (ROOT -> realpath of the project), stdin, expected]
+const PUT = {
+  'new rule file': [{}, {}, '.claude/rules/java-avoid.md', 'row\n', { status: 0, out: 'PUT .claude/rules/java-avoid.md 4 bytes', body: 'row\n' }],
+  'overwrite convention doc': [{ '.claude/convention/reference-patterns.md': 'old\n' }, {}, '.claude/convention/reference-patterns.md', 'new doc\n',
+    { status: 0, out: 'PUT .claude/convention/reference-patterns.md 8 bytes', body: 'new doc\n' }],
+  'absolute path under the root, nested report': [{}, {}, 'ROOT/.claude/reports/20261209-000000_rules-organizer/report.md', 'cp\n',
+    { status: 0, out: 'PUT .claude/reports/20261209-000000_rules-organizer/report.md 3 bytes', body: 'cp\n' }],
+  'unowned .claude path': [{}, {}, '.claude/settings.json', '{}\n', { status: 2, out: '', body: 'ABSENT' }],
+  'dot-dot escape': [{}, {}, '.claude/rules/../../x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
+  'empty input keeps the file': [{ '.claude/rules/avoid.md': 'keep\n' }, {}, '.claude/rules/avoid.md', '', { status: 2, out: '', body: 'keep\n' }],
+  'symlinked rules dir': [{ 'elsewhere/.keep': '' }, { '.claude/rules': 'elsewhere' }, '.claude/rules/x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
+};
+
+test('put writes only owned .claude/ paths from stdin, refusing escapes, symlinks and empty input', (t) => {
+  for (const [name, [files, links, dest, input, want]] of Object.entries(PUT)) {
+    // GIVEN a project with the row's files and links.
+    const root = realpathSync(project(t, { ...files, '.claude/.keep': '' }));
+    for (const [link, target] of Object.entries(links)) symlinkSync(join(root, target), join(root, link));
+    const arg = dest.replace('ROOT', root);
+    // WHEN put receives the row's stdin.
+    const r = spawnSync('sh', [script, 'put', arg], { cwd: root, encoding: 'utf8', input });
+    const file = join(root, dest.replace('ROOT/', ''));
+    // THEN status, output and the resulting bytes match exactly.
+    assert.deepEqual({ status: r.status, out: r.stdout.trim(), body: existsSync(file) ? readFileSync(file, 'utf8') : 'ABSENT' },
+      want, `${name}: ${r.stderr}`);
+  }
 });

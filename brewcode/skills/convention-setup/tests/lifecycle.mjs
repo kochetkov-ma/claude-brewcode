@@ -225,6 +225,22 @@ test('bc-rules-organizer is a skill-local worker spawned as general-purpose haik
   // THEN only stamp keys remain, no raw tokens, haiku general-purpose spawn, the worker alone scaffolds.
   assert.deepEqual(facts, {
     fm: ['doc_type', 'version', 'content_version', 'generated_by', 'last_updated'], tokens: false, registered: false, spawn: true, router: true,
-    tools: 'TOOLS: Read, Write, Edit, Bash only; no Agent, Skill or WebFetch.', workerScaffolds: true, mainScaffolds: false,
+    tools: 'TOOLS: Read and Bash; every .claude/ write is the worker file\'s PUT heredoc, never Write/Edit', workerScaffolds: true, mainScaffolds: false,
   }, 'organizer worker contract');
+});
+
+test('every .claude/ write of the skill and its workers goes through convention.sh put, never Write/Edit', () => {
+  // GIVEN SKILL.md and the organizer worker (CC denies Write/Edit under .claude/ as sensitive).
+  const skill = readFileSync(fileURLToPath(new URL('../SKILL.md', import.meta.url)), 'utf8');
+  const worker = readFileSync(fileURLToPath(new URL('../agents/bc-rules-organizer.md', import.meta.url)), 'utf8');
+  // WHEN the write routes are read.
+  const routes = {
+    writerPut: skill.includes(`WRITE: one Bash call \`bash "\${CLAUDE_SKILL_DIR}/scripts/convention.sh" put '.claude/convention/{filename}.md'\``),
+    writerEdit: /Edit it in place|whole-file Write/.test(skill),
+    workerPut: worker.includes('`PUT` = `bash "PLUGIN_ROOT/skills/convention-setup/scripts/convention.sh" put`'),
+    workerEdit: /Then Edit in|\bEdit in the table/.test(worker),
+    scriptHasPut: readFileSync(script, 'utf8').includes('  put)          put_file'),
+  };
+  // THEN writers and organizer use put, no Edit route is left.
+  assert.deepEqual(routes, { writerPut: true, writerEdit: false, workerPut: true, workerEdit: false, scriptHasPut: true }, 'sensitive-path write route');
 });

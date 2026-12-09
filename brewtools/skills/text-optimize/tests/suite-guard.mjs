@@ -129,10 +129,10 @@ function snapped(opts = {}) {
   check('snapshot.exit', res.status, 0, 'snapshot of a clean tree exits 0');
   check('snapshot.root', field(res.out, 'ROOT'), repo, 'ROOT is the resolved project root');
   check('snapshot.count', field(res.out, 'SNAPSHOT'), '1 files', 'exactly one file snapshotted');
-  check('snapshot.rundir-prefix', runDir.startsWith(`${repo}/.claude/reports/`), true,
-    'RUN_DIR lives under .claude/reports/');
-  check('snapshot.rundir-suffix', runDir.endsWith('_text-optimize'), true,
-    'RUN_DIR carries the _text-optimize suffix');
+  check('snapshot.rundir', { re: /^\.text-optimize\/\d{8}-\d{6}$/.test(runDir.slice(repo.length + 1)),
+    underRepo: runDir.startsWith(`${repo}/`), underClaude: runDir.includes('/.claude/') },
+  { re: true, underRepo: true, underClaude: false },
+  'default RUN_DIR is <root>/.text-optimize/<YYYYMMDD-HHMMSS>, outside .claude/ (Write there is denied)');
   check('snapshot.copy-bytes', sha(snap), sha(abs), 'the snapshot is byte-identical to the original');
   check('snapshot.modes', ['', 'orig', 'draft', 'pins'].map((d) => statSync(join(runDir, d)).mode & 0o777),
     [0o700, 0o700, 0o700, 0o700], 'umask 077 makes RUN_DIR, orig/, draft/ and pins/ exactly 0700');
@@ -142,15 +142,21 @@ function snapped(opts = {}) {
     { field: '1 lines', file: `${PIN}\n` },
     'exactly the target line a tracked tests/x.mjs contains is pinned');
   check('snapshot.no-draft', existsSync(join(runDir, 'draft', rel)), false, 'snapshot creates no draft file');
-  check('snapshot.gitignore', readFileSync(join(repo, '.gitignore'), 'utf8').split('\n')
-    .filter((l) => l === '.claude/reports/').length, 1,
-    '.claude/reports/ is appended to .gitignore exactly once');
+}
 
-  const res2 = guard(['snapshot', '--run-dir', join(BASE, 'second-snapshot'), abs], repo);
-  check('snapshot.second.exit', res2.status, 0, 'a second snapshot of the same clean file exits 0');
-  check('snapshot.gitignore.idempotent', readFileSync(join(repo, '.gitignore'), 'utf8').split('\n')
-    .filter((l) => l === '.claude/reports/').length, 1,
-    '.gitignore entry is not duplicated on re-run');
+// ── 1b. gitignore: entry appended once, before a missing final newline is fixed ──
+const GITIGNORE_ROWS = [
+  { name: 'absent', seed: [], want: '.text-optimize/\n' },
+  { name: 'no-final-newline', seed: ['node_modules'], want: 'node_modules\n.text-optimize/\n' },
+  { name: 'present', seed: ['dist/\n.text-optimize/\n'], want: 'dist/\n.text-optimize/\n' },
+];
+for (const row of GITIGNORE_ROWS) {
+  const { repo, abs } = makeRepo();
+  for (const body of row.seed) writeFileSync(join(repo, '.gitignore'), body);
+  const first = guard(['snapshot', abs], repo).status;
+  const second = guard(['snapshot', '--run-dir', join(BASE, `gi-${row.name}`), abs], repo).status;
+  check(`snapshot.gitignore.${row.name}`, { first, second, body: readFileSync(join(repo, '.gitignore'), 'utf8') },
+    { first: 0, second: 0, body: row.want }, `${row.name}: .text-optimize/ ends up in .gitignore exactly once`);
 }
 
 // ── 2. clean-tree guard ────────────────────────────────────────────────────
@@ -161,8 +167,8 @@ function snapped(opts = {}) {
   const res = guard(['snapshot', abs], repo);
   check('dirty.exit', res.status, 3, 'a dirty target refuses the run with exit 3');
   check('dirty.names-path', res.err.includes('rules.md'), true, 'the refusal names the dirty path');
-  check('dirty.no-rundir', existsSync(join(repo, '.claude', 'reports')), false,
-    'nothing is written under .claude/reports/ on refusal');
+  check('dirty.no-rundir', existsSync(join(repo, '.text-optimize')), false,
+    'nothing is written under .text-optimize/ on refusal');
   check('dirty.file-untouched', sha(abs), before, 'the target file is untouched by a refused run');
 
   const forced = guard(['snapshot', '--allow-dirty', abs], repo);

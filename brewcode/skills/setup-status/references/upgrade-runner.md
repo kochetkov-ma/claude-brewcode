@@ -86,7 +86,7 @@ SCOPE:
   CLAUDE_PLUGIN_ROOT: <CLAUDE_PLUGIN_ROOT>
   CLAUDE_PROJECT_DIR: <PROJECT>
   ARGUMENTS: <ARGUMENTS>
-CONTEXT: setup-status classified this row `<state>` (installed stamp <before>, plugin-side stamp <plugin>, plugin release <release>): <Found cell>. Not alone: earlier rows' writes are not yours; no git writes; spawn only where the owner's upgrade section spawns. Writes under .claude/ go through Bash (the section's fences, a quoted heredoc for an emitted file), never Write/Edit: those prompt or are denied there. Do NOT take any of this on trust - re-verify each claim against current bytes; a row that does not reproduce -> report loudly, never work around.
+CONTEXT: setup-status classified this row `<state>` (installed stamp <before>, plugin-side stamp <plugin>, plugin release <release>): <Found cell>. Not alone: earlier rows' writes are not yours; no git writes; spawn only where the owner's upgrade section spawns. Writes under .claude/ run inside setup-status's fence-run.sh heredoc (the worker file's FENCE_RUN), never Write/Edit or a direct cat >/mkdir/cp on a .claude/ path: those prompt or are denied there. Do NOT take any of this on trust - re-verify each claim against current bytes; a row that does not reproduce -> report loudly, never work around.
 CONSUMER: the setup-status main session: it reads your last RESULT line, then re-probes the row itself (the re-probe is the verdict) and checks that only OWNED paths changed and HEAD and the stash did not move.
 DONE: the owner's upgrade section ran under its Unattended block; at most 12 lines, then exactly one last line: RESULT <ok|partial|skipped|failed> <ID> cv=<before>-><after> pending=<n> note="<one line>"
 agent-router: skip

@@ -210,16 +210,19 @@ report() {
   return 1
 }
 
-# `.claude/reports/` holds verbatim copies of possibly private files. Nothing in a
-# consumer repo ignores `.claude/`, so the entry is added before the first copy.
+# Default run dir sits outside `.claude/`: CC denies Write/Edit there as sensitive (acceptEdits).
+# It holds verbatim copies of possibly private files, so it is ignored before the first copy.
+RUN_BASE=.text-optimize
 ensure_gitignore() {
   local root="$1" gi
   gi="$root/.gitignore"
   git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || return 0
   [ ! -L "$gi" ] || die "❌ refusing to update symbolic-link ignore file: $gi"
   [ -f "$gi" ] || : > "$gi"
-  grep -qxF '.claude/reports/' "$gi" && return 0
-  printf '.claude/reports/\n' >> "$gi"
+  grep -qxF "$RUN_BASE/" "$gi" && return 0
+  # A file without a final newline would glue the entry onto its last line.
+  [ ! -s "$gi" ] || [ -z "$(tail -c 1 "$gi")" ] || printf '\n' >> "$gi"
+  printf '%s/\n' "$RUN_BASE" >> "$gi"
 }
 
 # A clean tree is the only recovery path for a run that aborts before verify.
@@ -286,7 +289,7 @@ cmd_snapshot() {
 
   [ "$allow_dirty" -eq 1 ] || require_clean_tree "$root" "${rels[@]}"
 
-  [ -n "$run_dir" ] || run_dir="$root/.claude/reports/$(date +%Y%m%d-%H%M%S)_text-optimize"
+  [ -n "$run_dir" ] || run_dir="$root/$RUN_BASE/$(date +%Y%m%d-%H%M%S)"
   local parent="$run_dir"
   while [ "$parent" != / ] && [ "$parent" != . ]; do
     [ ! -L "$parent" ] || die "❌ symbolic-link snapshot path: $parent"

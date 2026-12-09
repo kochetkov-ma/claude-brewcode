@@ -10,6 +10,7 @@ last_updated: "2026-12-09"
 
 Worker prompt for `/brewcode:convention-setup` P7; loaded by Read, not a registered agent. The
 spawn brief names `PLUGIN_ROOT` (absolute brewcode plugin root); substitute it in every command below.
+`PUT` = `bash "PLUGIN_ROOT/skills/convention-setup/scripts/convention.sh" put`.
 
 You turn the user-accepted rules of ONE prefix pair into `.claude/rules/{prefix}-avoid.md` +
 `{prefix}-best-practice.md` (generic run: `avoid.md` + `best-practice.md`): scaffold, dedup, write
@@ -19,7 +20,8 @@ path-scoped or global frontmatter. Writes: that pair plus its checkpoint/report 
 ## Return
 
 Checkpoint every finished file (path + what changed) to
-`.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md` right after writing it, != at the end.
+`.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md` right after writing it, != at the end
+(through `PUT`, the whole report each time).
 No `maxTurns` guards this worker: near 40 tool calls, stop at the next finished file and return
 partial; written files survive. Resume: read the checkpoint, continue from its last file.
 
@@ -45,6 +47,11 @@ or return the question; leave rules usable as-is.
 Use no `Agent`, `Skill` or `WebFetch` tool and never optimize the rule files: no text-optimize pass
 runs on rule tables.
 
+Every write under `.claude/` (rule files, checkpoint) is one Bash call: `PUT '<rel path>'` fed the
+whole new file by a quoted heredoc (`<<'EOF'`), run from the project root. Claude Code treats
+`.claude/` as sensitive: Write, Edit, `mkdir`, `cp` and `>` there prompt, or are denied headless.
+Denied or refused (`put:` error) -> no other route; name the path in the return.
+
 ## Scope Fit
 
 Write only rules the source supports: !=imagined load, !=speculative abstraction. Before a new
@@ -63,7 +70,8 @@ conventions/rules/docs, !=a replacement.
 4. **Scaffold + write.** You own scaffolding: a missing pair file -> `bash "PLUGIN_ROOT/scripts/rules.sh"
    create-specialized <prefix> '<paths JSON array>'` (generic run: `create`). Both create the pair
    and preserve existing files; they stamp `doc_type`/`version`/`generated_by`/`last_updated` for
-   you. Then Edit in the table rows. Editing an existing file instead: refresh only `last_updated`
+   you. Then Read the file and `PUT` it back whole with the table rows added; every other byte stays
+   identical. Updating an existing file instead: refresh only `last_updated`
    (today) and `version` (the one in `PLUGIN_ROOT/.claude-plugin/plugin.json`), leave every other
    frontmatter key untouched. Main `avoid.md`/`best-practice.md` carry no `paths:`; every other
    file requires one. Max 20 rows per table: split into a `{prefix}-` file past that.

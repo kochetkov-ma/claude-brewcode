@@ -49,7 +49,7 @@ MODE:   <report | upgrade> — <explicit | matched keyword: X | default>; <full 
 SCOPE:  <PROJECT path>; <plugin(s)/skill(s) in scope>; upgrade runs only Phase 3b's auto rows, counted before the first spawn
 DO:     <2-5 imperative bullets: probe, read stamps, classify, plan; report: offer the upgrade and/or the task-graph
          tools; upgrade: one setup-upgrader worker per row in stage order, re-probe each, stop on the first 🔴.
-         Warn: workers write .claude/ through Bash; Write/Edit there prompts (default/acceptEdits), denied in dontAsk>
+         Warn: workers write .claude/ inside fence-run.sh; Write/Edit or a direct shell write there prompts, denied headless/dontAsk>
 RESULT: <report: the report, plus what an accepted offer writes; upgrade: the upgrade report and the commands left to you>
 ```
 

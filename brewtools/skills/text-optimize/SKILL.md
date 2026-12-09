@@ -123,7 +123,7 @@ Stop unless exit 0 and `RUN_DIR:` are printed.
 | Recoverable pre-state | Each target is copied byte for byte to `<RUN_DIR>/orig/<rel>` (`rel` = repo-relative path); `draft/` and `pins/` are created beside it |
 | Pins | `<RUN_DIR>/pins/<rel>` lists target lines that tracked tests or scripts match literally; they stay byte-identical |
 | Private by construction | The subtree is created under `umask 077` |
-| Never committed | Git roots gain `.claude/reports/` in `.gitignore` if absent; non-Git roots create no ignore file |
+| Never committed | Default `RUN_DIR` = `<root>/.text-optimize/<YYYYMMDD-HHMMSS>/`; Git roots gain `.text-optimize/` in `.gitignore` if absent; non-Git roots create no ignore file |
 
 Exits: `0` ok, `2` usage or state error, `3` precondition refused (nothing written).
 
@@ -252,4 +252,4 @@ Run dir: <RUN_DIR> (orig/ for diffing; delete when done).
 
 ## Notes
 
-- Permissions: model-invocable, so `allowed-tools` pre-approves only the `text-guard.sh` rule. The skill alone calls the guard; workers never do. A `general-purpose` subagent this skill spawns is covered by the same rule (gate G1, probed live on CC 2.1.340). Draft and ledger writes into `<RUN_DIR>/` follow the session's permission mode by design.
+- Permissions: model-invocable, so `allowed-tools` pre-approves only the `text-guard.sh` rule. The skill alone calls the guard; workers never do. A `general-purpose` subagent this skill spawns is covered by the same rule (gate G1, probed live on CC 2.1.340). Draft and ledger writes into `<RUN_DIR>/` follow the session's permission mode by design; the default `RUN_DIR` sits outside `.claude/` because Claude Code treats every `.claude/` path as sensitive and denies Write/Edit there under acceptEdits even with allow rules (probed on CC 2.1.340). A `--run-dir` under `.claude/` brings that denial back.

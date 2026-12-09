@@ -68,7 +68,7 @@
     },
     {
       "src": "brewcode/skills/semble-setup/SKILL.md",
-      "has": "semble-mcp.sh add --scope user --yes"
+      "has": "add --scope user --yes --json"
     },
     {
       "src": "brewcode/skills/semble-setup/SKILL.md",

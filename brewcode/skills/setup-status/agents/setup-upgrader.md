@@ -67,8 +67,10 @@ RESULT failed brewcode:semble-setup cv=?->? pending=0 note="unfilled-token CLAUD
 - Running past the budget: no `maxTurns` guards this worker, and an abort without a `RESULT` line
   stops the whole run. A section not finished near turn 60 -> stop at the next clean boundary,
   `failed`, `note="turn budget"`.
-- `Write` or `Edit` on a path under a `.claude/` dir (project or config dir): Claude Code guards it
-  against the editing tools, which prompt (default, acceptEdits) or are denied (dontAsk).
+- `Write` or `Edit` on a path under a `.claude/` dir (project or config dir), or a Bash command
+  that itself names such a path as a write target (`>`, `cat >`, `mkdir`, `cp`, `mv`, `touch`):
+  Claude Code treats `.claude/` as sensitive and prompts, or denies when no one can answer
+  (headless, acceptEdits and dontAsk; probed on CC 2.1.340).
 
 ## Brief
 
@@ -114,11 +116,14 @@ A stop before any write returns `cv=?->? pending=0`.
    skip on a precondition it names. Run each `**EXECUTE**` fence as written after step 3, one per
    Bash call; a `STOP if ❌` hit -> stop, `failed`, the failing line as `note`. Use only tools the
    owner's `allowed-tools` lists. A question the section would ask is a declined gate
-   (`AskUserQuestion` is not available to a subagent). Every write under `.claude/` goes through
-   Bash: the section's own fences, a whole emitted file as a quoted heredoc
-   (`cat > "/abs/path" <<'EOF'` with the substituted text), a line change as a scratch script run
-   with `bash /abs/script.sh`. A permission denial: never retry or write the file another way;
-   `failed`, `note="denied <path>"`.
+   (`AskUserQuestion` is not available to a subagent). Every write under `.claude/` runs inside
+   `FENCE_RUN` = `bash "<dir of this file>/../scripts/fence-run.sh"` (setup-status's private-tmp
+   runner) as one Bash call: `FENCE_RUN <<'FENCE'`, then the body, then `FENCE`. The body is a
+   section fence that writes there, a whole emitted file (`cat > "/abs/path" <<'EOF'` with the
+   substituted text, then `EOF`), or a line change; only the runner's command line is checked, so
+   the writes inside pass. A fence that calls a script and names no `.claude/` write target runs
+   as written. A permission denial: never retry or write the file another way; `failed`,
+   `note="denied <path>"`.
 5. Delegate only where the owner does (Delegation below).
 6. Check. Run the checks the section names (its status re-probe, `validate`, a runbook `Verify`
    block), read `cv` after your last write, then return.

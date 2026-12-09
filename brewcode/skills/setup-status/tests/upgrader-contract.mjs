@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pins the setup-upgrader worker (Read-loaded, not registered): stamp-only frontmatter, tokens, bans, fmd stamps, grammar, brief.
 // Run: node <this file>; rc 1 on any failed check.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -121,6 +121,19 @@ check('GIVEN brewcode/agents/*.md and the worker WHEN bump-version.sh STAMPED_FI
   stamped,
   [...readdirSync(AGENTS).filter((f) => f.endsWith('.md')).map((f) => `brewcode/agents/${f}`), WORKER].sort(),
   'an agent or worker without a |fmd|brewcode line keeps a stale version stamp after a release');
+
+const procedure = section(UPGRADER, 'Procedure').join('\n');
+const runnerPath = join(SKILL_DIR, 'agents', '..', 'scripts', 'fence-run.sh');
+check('GIVEN the Procedure WHEN its .claude/ write route read THEN it runs inside fence-run.sh, never a bare heredoc or Write/Edit',
+  {
+    fenceRun: procedure.includes('`FENCE_RUN` = `bash "<dir of this file>/../scripts/fence-run.sh"`'),
+    runnerExists: existsSync(runnerPath),
+    bareHeredocRoute: procedure.includes('a whole emitted file as a quoted heredoc'),
+    brief: SPAWN_FENCE.includes("run inside setup-status's fence-run.sh heredoc"),
+  },
+  { fenceRun: true, runnerExists: true, bareHeredocRoute: false, brief: true },
+  'CC 2.1.340 denies Write/Edit and a direct cat >/mkdir on .claude/ as sensitive; only the runner command line is checked');
+
 
 console.log('\nupgrader-contract (setup-upgrader worker contract)');
 for (const line of results) console.log(line);

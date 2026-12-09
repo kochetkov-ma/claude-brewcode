@@ -73,7 +73,8 @@ external-imports approval, and a path-scoped one never loads. No text-optimize p
 ```
 Agent(subagent_type="general-purpose", model="haiku", description="rules organizer: {prefix}", prompt="
 WORKER: Read WORKER_FILE whole and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.
-TOOLS: Read, Write, Edit, Bash only; no Agent, Skill or WebFetch.
+TOOLS: Read and Bash; every .claude/ write is the worker file's PUT heredoc, never Write/Edit
+      (sensitive path: prompts, or denied headless). No Agent, Skill or WebFetch.
 GOAL: this project's conventions were just extracted into .claude/convention/ docs; the rules the
       user accepted must land in .claude/rules/ so every later session picks them up automatically.
 ROLE: own the briefed prefix pair plus CHECKPOINT_REPORT only. Update PROJECT .claude/rules/ --
