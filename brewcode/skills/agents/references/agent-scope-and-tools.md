@@ -2,18 +2,18 @@
 
 ## Available TLs
 
-A non-fork SA inherits built-ins + MCP TLs, then **two filters** narrow it. Verified against live docs + changelog through CC 2.1.309; generate `tools:` against the actual execution pool, !=a static list.
+A non-fork SA inherits built-ins + MCP TLs, then **two filters** narrow it. Verified against live docs + changelog through CC 2.1.340; generate `tools:` against the actual execution pool, !=a static list.
 
 | Filter | Applies to | Effect |
 |--------|-----------|--------|
-| 1 -- universal | every SA (conversation forks exempt) | Removes `Agent` (at the depth limit only), `AskUserQuestion`, `EndConversation`, `EnterPlanMode`, `ExitPlanMode` (unless `permissionMode: plan`), `ScheduleWakeup`, `WaitForMcpServers`, `Workflow` -- **even when listed in `tools:`** |
+| 1 -- universal | every SA (conversation forks exempt) | Removes `Agent` (at the depth limit only), `AskUserQuestion`, `EndConversation`, `EnterPlanMode`, `ExitPlanMode` (unless `permissionMode: plan`), `propose_skills`, `ScheduleWakeup`, `WaitForMcpServers`, `Workflow` -- **even when listed in `tools:`** |
 | 2 -- background only | background SAs (the DEF) | Keeps every MCP TL + only the built-ins in the table below; removes every other built-in, inherited or declared |
 | forks (`/subtask`; `/fork` when agent view is off) | -- | Skip BOTH filters; get the main conversation's exact pool, history, SP, model + shared prompt cache. A fork can't fork further; `permissions.deny` `Agent(fork)` stops forks only; 2.1.307+ forks launched together each know their own launch |
 
 | Pool | Built-in TLs available |
 |------|------------------------|
 | Foreground SA | Everything the main conversation has, minus filter 1 (incl. `ListAgents` where cross-session messaging is on) |
-| Background SA (DEF) | `Read`, `Grep`, `Glob`, `LSP` (2.1.280+), `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch`, `TodoWrite`, `Skill`, `ToolSearch`, `EnterWorktree`, `ExitWorktree`, `Monitor`, `TaskStop`, `SendMessage`, `Artifact` + all MCP TLs; `Agent` below the depth limit, `ExitPlanMode` when `permissionMode: plan`, `SubagentHandback` for eligible local non-fork auto-mode SAs (2.1.271+). **No `ListAgents`, no Task TLs** |
+| Background SA (DEF) | `Read`, `Grep`, `Glob`, `LSP` (2.1.280+), `Bash`, `PowerShell`, `Edit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch`, `TodoWrite`, `Skill`, `ToolSearch`, `EnterWorktree`, `ExitWorktree` (not for a SA already in its own working dir, `isolation: worktree`), `Monitor`, `TaskStop`, `SendMessage`, `Artifact`, `ListPlugins`, `ListSkills`, `SearchPlugins`, `SearchSkills`, `REPL` (Code Mode only, 2.1.323; an AG with a `tools:` list must name it) + all MCP TLs; `Agent` below the depth limit, `ExitPlanMode` when `permissionMode: plan`, `SubagentHandback` for eligible local non-fork auto-mode SAs (2.1.271+). **No `ListAgents`, no Task TLs** |
 | AG-teams teammate | Background pool + `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `CronCreate`, `CronDelete`, `CronList` |
 | MCP | `mcp__server__tool` -- survives both filters in every pool |
 
@@ -33,7 +33,7 @@ A non-fork SA inherits built-ins + MCP TLs, then **two filters** narrow it. Veri
 | 5 (lowest) | `plugin/agents/` | Where PLG enabled | Installed with PLG |
 
 > Managed definitions use the same FM format and win over a project or user AG of the same name -- never claim a project or CLI AG is authoritative without checking for a managed one. PLG AGs keep their scoped `plugin:subdirs:name` identity and never collide with an unscoped name.
-> Managed `strictPluginOnlyCustomization: ["agents"]` stops loading user, project and `--add-dir` AGs (built-in, managed and PLG AGs stay). A PLG's `settings.json` / manifest `settings` may set `agent` = the default MAIN agent (only `agent` + `subagentStatusLine` take effect there).
+> Managed `strictPluginOnlyCustomization: ["agents"]` stops loading user, project and `--add-dir` AGs (built-in, managed and PLG AGs stay). A PLG's `settings.json` / manifest `settings` may set `agent` = the default MAIN agent (only `agent`, deprecated 2.1.323: still applies, warns at startup / `plugin list` / `plugin validate`; Cowork cloud ignores it. `subagentStatusLine` removed 2.1.323).
 > Write targets: project `.claude/` and `~/.claude/` are protected paths -- a `Write`/`Edit` there is never auto-approved: `default`/`acceptEdits` -> prompt, auto -> classifier, `dontAsk` -> denied, `bypassPermissions` -> allowed, `plan` -> per its own row in the docs; `permissions.allow` rules never pre-approve it. The docs' exceptions ("such as"): `.claude/worktrees/`, the session's own plan files, a background session's `~/.claude/jobs/<id>/tmp/`, and (without `--restricted`) Markdown in auto-memory and `.claude/agent-memory/` dirs -- `agents`/`skills`/`commands` are not named. Writing an AG file unattended -> expect a prompt or a denial.
 
 ### Discovery: walk-up scan (headline fix -- read this before placing a file)
@@ -43,7 +43,7 @@ Project scope (priority 3) is not "repo-root only": CC scans **every `.claude/ag
 | Case | Rule |
 |------|------|
 | Name collision, different dirs on the walk-up path | Definition closest to cwd wins (v2.1.178+) |
-| Name collision, same dir | Undefined filesystem read order -- `/doctor` flags it |
+| Name collision, same dir | One loads; since 2.1.330 the pick no longer depends on file-search order (winner rule undocumented) -- `/doctor` flags it |
 | New or edited file | Hot-reloaded within seconds from `~/.claude/agents/` + `.claude/agents/`; restart for the first file in an `agents` dir created after session start, for `--add-dir` AGs (unwatched), and under `--disable-slash-commands` |
 
 > **Author trap:** an AG at `<repo>/<module>/.claude/agents/x.md` is invisible to a session launched with cwd at `<repo>` root -- that dir is not on the walk-up path (a cwd/launch-location mismatch, not a broken file). Fix: put the AG in the repo-root `.claude/agents/`, or launch/`cd`/`--add-dir` into `<module>`. When creating an AG, infer the intended launch cwd (unknown -> return the question to the caller) and place the file accordingly -- then say where you put it and why.
@@ -92,7 +92,7 @@ claude --agents '{
 ## Spawn From Main Conversation Only (BC workflow)
 
 **CC capability:** SAs can spawn their own SAs. Depth is capped by `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (DEF 3 layers below main, `1` turns nesting off). Verify the live cap, !=hardcode any number.
-**BC workflow stance:** spawn ONLY from main conversation regardless of the cap -- nested spawns bypass session binding + hook context injection, each level multiplies token cost + loses ctx fidelity, and nested-spawn mode differs per surface (Execution Modes case 5 in `agent-context-and-execution.md`: foreground by DEF in `-p`/SDK/desktop/VS Code since 2.1.302; only with fork mode OFF does a `-p`/SDK nested BG SA that outlives its launcher report to MAIN). Give `Agent` TL to an AG only when it genuinely orchestrates.
+**BC workflow stance:** spawn ONLY from main conversation regardless of the cap -- nested spawns bypass session binding + hook context injection, each level multiplies token cost + loses ctx fidelity, and nested-spawn mode differs per surface (Execution Modes case 5 in `agent-context-and-execution.md`: foreground by DEF in `-p`/SDK/desktop/VS Code with fork mode on (2.1.302) or off (2.1.328); a nested SA run in BG that outlives its spawner reports to MAIN). Give `Agent` TL to an AG only when it genuinely orchestrates.
 
 | Case | BC workflow |
 |------|-------------|

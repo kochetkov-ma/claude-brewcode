@@ -1,7 +1,7 @@
 # Frontmatter Field Reference
 
 Complete supported SKILL.md frontmatter set, 20 fields (live [skills docs](https://code.claude.com/docs/en/skills),
-verified CC 2.1.309). Anything else -> the supported
+verified CC 2.1.340). Anything else -> the supported
 `metadata:` map, which CC accepts but ignores. An invented key (`cli:` outside the
 house convention below, `updated:`) is not a feature — CC ignores it silently and claude.ai upload /
 Skills API / `package_skill.py` hard-fail on it (allowed set
@@ -14,12 +14,13 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 | Booleans | `yes/no/on/off/1/0`, any case, besides `true/false` (2.1.218+). House: always `true`/`false` |
 | Field names | Exact, hyphenated (except `when_to_use`); an unknown key is ignored, no error |
 | `.claude/commands/*.md` | Same fields except `name` and `paths` (legacy format) |
+| Size | A project/plugin SK, command or AG whose FM is over 64 KB (or whose YAML aliases expand past it) does not load (2.1.340); `/status` names it; `validate-skill.sh` fails it. Before 2.1.333, CRLF files ignored unquoted `:`/glob header values -> use LF |
 
 ## Core
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | dir name | Slash-command id. <=64 chars, lowercase/numbers/hyphens (spec: no leading/trailing hyphen, no `--`), **BARE, == dir name (brewcode house rule)**, enforced by `validate-skill.sh`. A `<plg>:` prefix is a defect by convention only: CC prepends the plugin name itself and, on >= 2.1.246, does not double a prefix already written (`name: brewcode:e2e` renders `/brewcode:e2e`). One spelling per skill keeps `name` == dir checkable — do not relax the validator. CC refuses (2.1.299+) hidden, direction-changing or blank-like chars, `<`/`>`, >256 chars: refused FM `name` -> ignored, SK loads under the dir name; refused folder/file name -> not loaded (plugin `skills/` folder: chars become hyphens). Find: `claude --debug`, search `[names]` |
+| `name` | string | dir name | Slash-command id. <=64 chars, lowercase/numbers/hyphens (spec: no leading/trailing hyphen, no `--`), **BARE, == dir name (brewcode house rule)**, enforced by `validate-skill.sh`. A `<plg>:` prefix is a defect by convention only: CC prepends the plugin name itself and, on >= 2.1.246, does not double a prefix already written (`name: brewcode:e2e` renders `/brewcode:e2e`). One spelling per skill keeps `name` == dir checkable — do not relax the validator. CC refuses (2.1.299+) hidden, direction-changing or blank-like chars, `<`/`>`, >256 chars, names holding a Bamum letter (2.1.321): refused FM `name` -> ignored, SK loads under the dir name; refused folder/file name -> not loaded (plugin `skills/` folder: chars become hyphens). Find: `claude --debug`, search `[names]` |
 | `description` | string | first non-empty body line | What + when + 3-5 distinct triggers, no filler. Upload/spec cap **1024** chars; in the skill listing sent to the model each entry is cut at **1536** chars, `description` + `when_to_use` COMBINED (`skillListingMaxDescChars`); brewcode default target <=400 chars. ALWAYS quote it — an unquoted `: ` or ` #` breaks strict YAML parsers (claude.ai upload, Skills API; CC 2.1.309 tolerates `: `); `--` mid-text is valid; `validate-skill.sh` warns |
 
 > **Command name.** Personal/project SK: `name` sets the command (unless another command already
@@ -27,14 +28,14 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 > (2.1.290+). PLG SK: `name` sets only the last segment, the plugin prefix stays. Upstream permits
 > `name` != dir; brewcode does NOT.
 
-| Discovery / loading (docs 2.1.309) | Rule |
+| Discovery / loading (docs 2.1.340) | Rule |
 |---|---|
 | Project | `.claude/skills/` in cwd and every parent up to the repo root; `/cd` adds the new dir's (2.1.246+). Worktree: stops at the worktree root; none there -> main checkout's skills (2.1.277+) |
-| Nested `<subdir>/.claude/skills/` | Lazy: loads on the first Read/Edit of a file in `<subdir>` (`/add-dir <subdir>` loads it sooner, 2.1.257+). Name clash -> both stay: `/deploy` = root, `/apps/web:deploy` = nested |
+| Nested `<subdir>/.claude/skills/` | Lazy: loads on the first Read/Edit of a file in `<subdir>` (`/add-dir <subdir>` loads it sooner, 2.1.257+). Name clash -> both stay: `/deploy` = root, `/apps/web:deploy` = nested. Not inside `~/.claude/plugins` (2.1.321), nor in a `--plugin-dir` plugin from a session started above it (2.1.325); with the Bash sandbox on, only when started there or after `/cd` (2.1.319) |
 | `--add-dir` / `/add-dir` / SDK `additionalDirectories` | Loads that dir's `.claude/skills/`; `permissions.additionalDirectories` loads none. Clash -> local wins, the added one runs as `/<folder>:<name>` (2.1.309+); two added dirs: first added wins |
 | Same name | Enterprise > personal > project; your SK replaces a bundled SK (and, in a local terminal, a built-in command) but not its aliases; SK beats a `.claude/commands/` file; plugin SKs are namespaced, both load |
 | Folder rules | A skill folder may be a symlink (shared target loads once). Reserved names: Common mistakes below. Folder holding `.claude-plugin/plugin.json` = plugin `<name>@skills-dir` (project: needs trust) |
-| Session limits | Personal/project SKs are absent from Cowork/cloud sessions and cloud scheduled tasks ("skill not found"): use a plugin or a claude.ai-enabled SK there |
+| Session limits | Personal `~/.claude/skills` SKs are absent from Cowork/cloud sessions and cloud scheduled tasks ("skill not found"). Cloud: commit to the repo `.claude/skills/` or enable on claude.ai; Cowork: claude.ai-enabled only. Plugins enabled only in user settings don't load in cloud |
 | Managed `strictPluginOnlyCustomization` skills lock | Personal, project, `--add-dir`, synced SKs and commands stop loading; bundled, managed-dir and (non skills-directory) plugin SKs load (settings-reference#strictpluginonlycustomization-skills) |
 | Plugin SKs | `<plugin>/skills/<n>/SKILL.md`; manifest `skills` paths ADD to the default scan (`"."` = root, 2.1.221+). Single root `SKILL.md` (no `skills/` dir, no `skills` key): set `name`, else a marketplace install names it after its cache dir. Plugin-root `CLAUDE.md` is NOT loaded. Monitor can start on first run: `"when": "on-skill-invoke:<skill>"` |
 
@@ -55,21 +56,21 @@ user only, Claude never on its own initiative (a user-typed mid-message `/name` 
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `allowed-tools` (AT) | string \| list | none | **Pre-approval, NOT a sandbox.** Grant for the invoking turn; clears on the next user message. Other tools follow permission settings; deny/ask rules still win. Accepts space/comma string or YAML list. Scoped (`Bash(git status *)`) when calls are a fixed set; bare `Bash`/`Write`/`Edit` only in a `disable-model-invocation: true` SK with open-ended shell/write paths (`execution-model.md` Rules). NOT gated by workspace trust (applies in a `-p` run in an untrusted folder). Ignored under managed `allowManagedPermissionRulesOnly` (2.1.282+) for: repo `.claude/`, `~/.claude/skills`+`commands` (incl. synced), `--add-dir`, skills-dir plugins, Desktop `@inline` plugins (2.1.305+); managed + bundled SKs keep it; marketplace/npm plugin SKs lose it too unless the source is official or vouched by managed settings (changelog 2.1.284; docs silent); `/status` lists the ignored ones. Lost under a plugin-only hooks lock: Hooks Policy row |
+| `allowed-tools` (AT) | string \| list | none | **Pre-approval, NOT a sandbox.** Grant for the invoking turn; clears on the next user message. Other tools follow permission settings; deny/ask rules still win. Accepts space/comma string or YAML list. Scoped (`Bash(git status *)`) when calls are a fixed set; bare `Bash`/`Write`/`Edit` only in a `disable-model-invocation: true` SK with open-ended shell/write paths (`execution-model.md` Rules). NOT gated by workspace trust (applies in a `-p` run in an untrusted folder). Ignored under managed `allowManagedPermissionRulesOnly` (2.1.282+) for: repo `.claude/`, `~/.claude/skills`+`commands` (incl. synced), `--add-dir`, skills-dir plugins, Desktop `@inline` plugins (2.1.305+); managed + bundled SKs keep it; marketplace/npm plugin SKs lose it too unless the source is official or vouched by managed settings (changelog 2.1.284; docs silent); `/status` lists the ignored ones. Lost under a plugin-only hooks lock: Hooks Policy row. Scheduled tasks and `/loop` ask before running a SK that declares `allowed-tools` or `hooks` (2.1.325): to run unattended, put `Skill(name)` in `permissions.allow`. A slash command's grant no longer reaches background agents woken during or after its turn (2.1.325) |
 | `disallowed-tools` (DT) | string \| list | none | Removes tools for the invoking turn; clears on the next user message. Cannot fully remove `EndConversation` while any other tool remains. Still applies under `allowManagedPermissionRulesOnly` |
-| `model` | string | session model | `/model` values including aliases (`opus`, `sonnet`, `haiku`, `fable` -> `claude-fable-5-1`; Fable 5 in Claude apps gateway sessions, `ANTHROPIC_DEFAULT_FABLE_MODEL` overrides), full IDs, or `inherit`. Inline override clears next user prompt; excluded `availableModels` values and models unsupported by auto/classifier mode keep the session model. With `context: fork`, selects the SA model; excluded values follow SA override rules |
+| `model` | string | session model | `/model` values including aliases (`opus`, `sonnet`, `haiku`, `fable` -> `claude-fable-5-1`; Fable 5 in Claude apps gateway sessions, `ANTHROPIC_DEFAULT_FABLE_MODEL` overrides), full IDs, or `inherit`. Applies only when the USER runs `/name` (that turn). When Claude runs the SK the session keeps its model, and since 2.1.330 its SAs, forks, compaction and `/recap` stay on it too; the same happens in plan/auto mode or under model restrictions (excluded `availableModels` values). With `context: fork`, selects the SA model; excluded values follow SA override rules |
 | `effort` | enum | inherit | `low, medium, high, xhigh, max` (available levels depend on the model) — no `auto`. Overrides the session level, NOT `CLAUDE_CODE_EFFORT_LEVEL`; `maxEffortLevel`/org cap still limit it |
 | `context` | enum(`fork`) | inline | `fork` = isolated SA, the only documented value (docs state no behavior for others) |
 | `background` | bool | true | Fork-only, v2.1.218+. `false` = wait for the result in the invoking turn instead of backgrounding |
 | `agent` | string | general-purpose | With `context: fork`: `Explore`, `Plan`, `general-purpose` or a discoverable custom agent — roster and caveats in `execution-model.md` Agent field |
-| `hooks` | object | none | Registered on invocation and retained for the session; `if:` runs only on tool events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`), else the hook never runs. See Hooks below |
+| `hooks` | object | none | Registered on invocation and retained for the session; `if:` runs only on tool events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `PreSkillShellCommand` (2.1.332)), else the hook never runs. See Hooks below |
 
 ## Additional supported fields
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `arguments` | string \| list | none | Declares named args -> enables `$name` substitution in the body, in addition to `$0`/`$1`/`$ARGUMENTS`. **Available upstream, NOT required by house convention** — the house prompt-contract keeps one free-form `[prompt]` string (`argument-hint` position 1); use `arguments:` only where a genuinely named, structured arg earns its own slot. Space string or YAML list, mapped by position; only the first 64 names, each <=64 chars, are filled (2.1.301+) |
-| `paths` | string \| list | none | Glob(s) limiting automatic activation to matching files; comma string or YAML list, same format as path-specific rules. Relative to cwd; files outside cwd never match (e.g. a sibling worktree added via `/add-dir`) |
+| `paths` | string \| list | none | Glob(s) limiting automatic activation to matching files; comma string or YAML list, same format as path-specific rules. Relative to the primary working dir (some cases use Claude's current dir: docs skills#skill-paths-dont-match); nested braces expand (2.1.334); files outside it never match (e.g. a sibling worktree added via `/add-dir`) |
 | `shell` | enum | bash | Shell used to run `` !`command` `` dynamic-CTX blocks (bash/powershell). `powershell` acts only with the PowerShell tool on (macOS/Linux/WSL: `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`); `shell: bash` with no bash fails the invocation |
 | `metadata` | map | none | Free-form key/value block for registries/third-party tooling; CC itself ignores it. A non-map value is dropped; never reuse FM field names (`paths`) as keys |
 | `license` | string | none | SPDX identifier — Agent Skills spec field, CC ignores |
@@ -106,7 +107,7 @@ frontmatter; ignored in settings.json and in agent frontmatter. Path: `hooks.<Ev
 
 | Rule | Detail | Source |
 |---|---|---|
-| Lifetime | Outlives the skill: stays registered for the rest of the session, also on turns after the skill's own. Declare only must-always behavior; a one-shot needs `once: true`. `/hooks` lists them only after the invoke | docs verified 2.1.309 (hooks#hooks-in-skills-and-agents; hooks-guide#hook-not-firing) |
+| Lifetime | Outlives the skill: stays registered for the rest of the session, also on turns after the skill's own. Declare only must-always behavior; a one-shot needs `once: true`. `/hooks` lists them only after the invoke | docs verified 2.1.340 (hooks#hooks-in-skills-and-agents; hooks-guide#hook-not-firing) |
 | Events | Same format; docs list no per-event restriction, events before the invoke (SessionStart, Setup, InstructionsLoaded) cannot fire; a skill's own `UserPromptSubmit` first runs on the prompt AFTER the invoking one (2.1.299) | docs verified; changelog 2.1.299 |
 | Typed `/name` | Every `UserPromptSubmit` hook runs BEFORE a SK expands (2.1.299+): it gets the typed line, not the body; a block also stops the SK's `!` commands. `PreToolUse` on `Skill` sees only Claude's calls; a typed `/name` fires `UserPromptExpansion` (`command_name`, `command_args`, `command_source`) | changelog 2.1.299; hooks#userpromptexpansion |
 | Trust | Project-skill frontmatter hooks follow the settings-file workspace-trust rule; registered on invoke, also in `-p` in an untrusted folder. Plugin-skill trust: not stated | docs verified |
@@ -152,6 +153,6 @@ Imperative form: "Do X" (not "You should do X").
 | Tools listed in `allowed-tools` "to restrict" | `AT` only pre-approves, never restricts; restrict via `disallowed-tools` |
 | `argument-hint` starts with a mode token | Prompt is always position 1: `[prompt] [mode1\|mode2]`, never `<mode1\|mode2>` alone |
 | `skill.md` (lowercase) | Must be `SKILL.md` (uppercase) — lowercase silently ignored ([#17417](https://github.com/anthropics/claude-code/issues/17417)) |
-| Reserved names: folder `synced`; `anthropic-skills` or `anthropic-skills:*` | Kept for claude.ai-synced skills — won't load (`anthropic-skills*`: refused with a startup notice since 2.1.282). The words `anthropic`/`claude` in `name` fail only claude.ai upload / Skills API |
+| Reserved names: folder `synced`; `anthropic-skills` or `anthropic-skills:*` | Kept for claude.ai-synced skills — won't load (`anthropic-skills*`: refused with a startup notice since 2.1.282). `computer-use` on Macs with computer use on (2.1.332: own SK/command stops loading, startup notice). The words `anthropic`/`claude` in `name` fail only claude.ai upload / Skills API |
 | Model-invocable non-plugin SK named `verify`/`simplify` | Claude runs it before every commit (2.1.286+); pick another name |
 | `agent:` set to uninstalled `developer`/`tester`/`reviewer` | These are not standard built-in task agents — verify the custom definition is discoverable before naming it |

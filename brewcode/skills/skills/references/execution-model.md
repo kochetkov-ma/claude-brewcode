@@ -17,7 +17,7 @@ Fork/background caveats — decide `background` on these, not on phase count:
 |---|---|
 | Background forks get the **narrower background tool set** — the fork exemption does not widen it | A step needing a tool outside that pool silently has no tool -> set `background: false` |
 | A backgrounded fork's edits land **outside session checkpoints** — `/rewind` does not undo them, only git does | Fork that writes -> `background: false`, or state that git is the only undo |
-| CC waits anyway, whatever `background` says, in 5 cases: `-p`/Agent SDK; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`; a second invocation while the first still runs; a session-scoped scheduled task firing the SK; a dynamic-workflow agent invoking it (2.1.295+: the result returns to that agent, not to main) | Never design a SK around "it returns immediately" |
+| CC waits anyway, whatever `background` says, in these cases: VS Code chat panel, `-p`/Agent SDK; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`; a second invocation while the first still runs; a session-scoped scheduled task firing the SK; a dynamic-workflow agent invoking it (2.1.295+: the result returns to that agent, not to main) | Never design a SK around "it returns immediately" |
 
 ```yaml
 ---
@@ -68,12 +68,12 @@ With `context: fork`, `agent` selects the SA type.
 | `Plan` | Inherit | Read-only | Planning, structured research |
 | `general-purpose` | Inherit | All | Multi-step tasks (default), code changes |
 
-> Usual choices, !=the entire roster: upstream also supplies `claude` (catch-all, default agent of
-> background sessions) and specialized helpers. `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1` (2.1.198+)
-> removes built-in Explore/Plan (same-name custom agents stay); `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1`
-> (`-p`/SDK) removes every built-in incl. `general-purpose` (a call without `subagent_type` then fails).
-> `developer`/`tester`/`reviewer` need custom discoverable definitions (`.claude/agents/` /
-> `~/.claude/agents/`, named as `agent: my-custom-agent`).
+> Usual choices, !=the entire roster: upstream also supplies `claude` (catch-all, default agent of background sessions)
+> and specialized helpers. `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1` (2.1.198+) removes built-in Explore/Plan (same-name
+> custom agents stay); `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1` (`-p`/SDK) removes every built-in incl. `general-purpose`
+> (a call without `subagent_type` then fails). `developer`/`tester`/`reviewer` need custom discoverable definitions
+> (`.claude/agents/` / `~/.claude/agents/`, named as `agent: my-custom-agent`). Built-in `web-fetch`: in sessions that read
+> pages through it, main, forks and teammates have no `WebFetch` of their own; other Agent-tool SAs keep it; `permissions.deny: ["Agent(web-fetch)"]` turns it off.
 
 ## Model selection
 
@@ -124,7 +124,7 @@ FORK body. Multi-line -> a fenced block opened with ` ```! `.
 | Failure ABORTS the whole invocation | Not just the placeholder — Claude never sees the SK content; shows `Shell command failed for pattern "..."` with the output |
 | Non-zero = failure | Carveout: exit 1 from search/comparison commands is normal, output still injected; exit >=2 fails even for those (`shell: powershell`: its own carveout set) |
 | Remedy | Append `\|\| true` to a command expected to exit non-zero |
-| Permission | Never prompts. A deny rule aborts (`Shell command permission check failed for pattern "..."`). Outside auto mode, any non-allow result aborts. In auto mode, a command needing approval can defer to Claude's actual shell call; still aborts for `context: fork` with explicit `agent`, or no shell tool. Deny/ask rules override `allowed-tools`. A `UserPromptSubmit` hook blocking a typed `/name` stops them (2.1.299+) |
+| Permission | Never prompts. A deny rule aborts (`Shell command permission check failed for pattern "..."`). Outside auto mode, any non-allow result aborts. In auto mode, a command needing approval can defer to Claude's actual shell call; still aborts for `context: fork` with explicit `agent`, or no shell tool. Deny/ask rules override `allowed-tools`. A `UserPromptSubmit` hook blocking a typed `/name` stops them (2.1.299+). `PreToolUse` does not fire for `!` commands; a `PreSkillShellCommand` hook (2.1.332) can block those that pass the permission check (`hooks-events.md`) |
 | Output | bash merges stderr into the injected text; output past the Bash inline ceiling arrives as a file path + short preview |
 | Blocked | Raw control char (not tab/newline) in any `!` line -> `No shell command in <name> was run`, none runs. Setting `disableSkillShellExecution: true` -> each command becomes `[shell command execution disabled by policy]` (user/project/plugin/add-dir SKs) |
 | Shell | `shell` key picks the Bash or PowerShell tool (`frontmatter-fields.md` `shell` row) |
@@ -150,7 +150,7 @@ Hooks and agents have no CSD; hook-command path rules (exec form substitutes, sh
 | `${CLAUDE_PROJECT_DIR}` | Project root — same path hooks/MCP get | v2.1.196 |
 | BPR (`${CLAUDE_PLUGIN_ROOT}`) | Plugin install dir, plugin skills only | -- |
 | `${CLAUDE_PLUGIN_DATA}` | Plugin persistent data dir, survives updates, plugin skills only | -- |
-| `${user_config.KEY}` | A plugin `userConfig` value, in plugin SK + agent bodies; non-sensitive only (a sensitive one becomes a placeholder) | -- |
+| `${user_config.KEY}` | A plugin `userConfig` value, in plugin SK + agent bodies; non-sensitive only (a sensitive one becomes a placeholder); unset -> the option's declared default (2.1.334+) | -- |
 
 Arg text is inserted literally (a `$1`/`$ARGUMENTS` typed inside it stays), but a `${CLAUDE_*}` token
 inside it IS expanded afterwards: treat args as untrusted text. Synced (claude.ai) SK in a local
@@ -189,11 +189,11 @@ not `agent`), `model`, `effort` (2.1.292+, non-fork SAs; overrides the agent's o
 `run_in_background` (its schema under fork mode: unverified), `isolation`. Fork mode is ON by default since 2.1.302 everywhere (`-p`, SDK,
 desktop, VS Code; terminal since 2.1.232; `CLAUDE_CODE_FORK_SUBAGENT=0` = off): in terminal, desktop and
 VS Code main's spawns run in the background, Claude can't wait; in `-p`/SDK it can; a SA's own `Agent`
-calls in `-p`, SDK, desktop, VS Code run foreground by default. A `context: fork` SK follows Context modes. Continue a resumable SA with `SendMessage(to: <agent ID/name>, message: ...)`.
+calls in `-p`, SDK, desktop, VS Code run foreground by default (fork mode off too, 2.1.328). A `context: fork` SK follows Context modes. Continue a resumable SA with `SendMessage(to: <agent ID/name>, message: ...)`.
 
 Listing `Agent` in a SA's `tools:` lets it spawn; only a type list inside the parentheses is
 ignored. A read-only SA omits `Agent` from `tools:` or denies it with `disallowedTools`, so a
 delegate cannot bypass its tool restrictions. This alone does not make Bash/MCP read-only; do NOT
 assume nesting is off by default.
 
-> Sources: [skills](https://code.claude.com/docs/en/skills), [subagents](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference); docs checked through CC 2.1.309 (spelling rows observed on 2.1.296).
+> Sources: [skills](https://code.claude.com/docs/en/skills), [subagents](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference); docs checked through CC 2.1.340 (spelling rows observed on 2.1.296).

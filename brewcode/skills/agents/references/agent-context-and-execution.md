@@ -46,7 +46,7 @@ When AG spawns from a SK that uses `references/`, AG does NOT have `skill_base_d
 | <50 lines | Inline into AG prompt | Pass ref content directly via the `Agent` prompt |
 | >50 lines | Use `${CLAUDE_PLUGIN_ROOT}` path | `Read ${CLAUDE_PLUGIN_ROOT}/skills/skill-name/references/mode.md` |
 
-`${CLAUDE_PLUGIN_ROOT}` (exact brace form) is substituted at load to this plugin's root -- PLUGIN AGENTS only; project-local `.claude/agents/*.md` get no substitution (repo-relative paths only). The bare `$CLAUDE_PLUGIN_ROOT` and any `:-fallback` form are NOT substituted; the variable is unset in the Bash TL env. A PLG AG body also gets `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}` and `${user_config.KEY}` substituted anywhere in the Markdown body -- non-sensitive `userConfig` values only, a sensitive one becomes a placeholder.
+`${CLAUDE_PLUGIN_ROOT}` (exact brace form) is substituted at load to this plugin's root -- PLUGIN AGENTS only; project-local `.claude/agents/*.md` get no substitution (repo-relative paths only). The bare `$CLAUDE_PLUGIN_ROOT` and any `:-fallback` form are NOT substituted; the variable is unset in the Bash TL env. A PLG AG body also gets `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}` and `${user_config.KEY}` substituted anywhere in the Markdown body -- non-sensitive `userConfig` values only, a sensitive one becomes a placeholder; unset -> declared default (2.1.334+).
 
 > If SK detects mode BEFORE spawning AG, pass only the relevant ref.
 
@@ -67,7 +67,7 @@ Mode is picked per `Agent` spawn by the first matching case. Fork mode is ON by 
 | 2 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | Foreground, every session kind, fork mode irrelevant (Ctrl+B off too) |
 | 3 | Main's spawn, interactive terminal / VS Code / desktop, fork mode ON | Background -- forks and non-forks alike; Claude cannot wait (desktop + VS Code: always BG since 2.1.302) |
 | 4 | Main's spawn in `-p`/Agent SDK (fork mode either way), or interactive with fork mode OFF | Background by DEF; Claude may wait (foreground) on its own judgment or when asked. `background: true` pins it to BG anyway |
-| 5 | A SA's own (nested) `Agent` call | `-p`/SDK with fork mode ON, desktop, VS Code: foreground by DEF (2.1.302), the spawner waits. Interactive terminal: BG, the spawning SA waits for its children. `-p`/SDK with fork mode OFF: BG, the spawner does not wait, a child that outlives it reports to main |
+| 5 | A SA's own (nested) `Agent` call | `-p`/SDK/desktop/VS Code: foreground by DEF, the spawner waits, fork mode on (2.1.302) or off (2.1.328); a nested SA run in BG that outlives its spawner reports to main (`-p` with fork mode off: the BG chain shares one 10-min wait, `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`). Interactive terminal: BG, the spawning SA waits for its children |
 
 > `background: true` matters in case 4; its effect on case 5 is undocumented. There is no `false` force-foreground switch -- use case 1 or case 2. Skill `context: fork` has its own `background: false` semantics, not this table. A resumed SA runs in BG but keeps its original tool pool. Pool per mode: foreground = filter 1 only, BG = filters 1 + 2.
 
@@ -109,4 +109,4 @@ Auto-mode local non-fork SAs may deliver through `SubagentHandback` (2.1.271+), 
 
 **API errors:** a cut-off with text but no TL calls auto-continues first. Foreground: partial text + a cut-off note, or `Agent terminated early due to an API error` when it produced nothing or only TL calls. BG: marked failed, the end message names the error and keeps the last output. A report opening `⚠ This agent switched to <model> because its earlier model could not be used.` finished on a fallback model. Retry or resume once the error clears.
 
-> Sources: [SA docs](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference), [hooks](https://code.claude.com/docs/en/hooks); verified through CC 2.1.309.
+> Sources: [SA docs](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference), [hooks](https://code.claude.com/docs/en/hooks); verified through CC 2.1.340.

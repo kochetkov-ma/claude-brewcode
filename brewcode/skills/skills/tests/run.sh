@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule.
+# run.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size, reserved name.
 # Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -128,5 +128,19 @@ for shell in sh bash; do
   expect "unquoted-desc-warn" "$UQ" "⚠️  description is unquoted and holds ': ' or ' #' -- strict YAML parsers reject it, quote it" 0 "$shell"
 done
 
-printf '=== validate-skill regression (Cyrillic, standalone, name): %s passed, %s failed ===\n' "$pass" "$fail"
+# 2.1.340 rules: FM padded via metadata: to ~70 KB bytes but ~40K chars (Cyrillic) -> byte count, any locale.
+BIG="$(mk_variant fm-oversize)"
+awk 'NR == 1 { print; print "metadata:"; for (i = 1000; i < 2000; i++) { printf "  k%d: ", i; for (j = 0; j < 30; j++) printf "ж"; print "" }; next } 1' \
+  "$BIG/SKILL.md" > "$BIG/t" && mv "$BIG/t" "$BIG/SKILL.md"
+RSV="$(make_skill computer-use 'проверь' 'исправь')"
+for shell in sh bash; do
+  for loc in "LC_ALL=C" "LC_ALL=C.UTF-8" ""; do
+    set --
+    [ -z "$loc" ] || set -- -u LC_ALL -u LANG "$loc"
+    expect "fm-oversize" "$BIG" '❌ frontmatter 70225 bytes, over 64 KB: CC 2.1.340+ does not load it (/status names it)' 1 "$shell" "$@"
+  done
+  expect "reserved-name-warn" "$RSV" "⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" 0 "$shell"
+done
+
+printf '=== validate-skill regression (Cyrillic, standalone, name, size): %s passed, %s failed ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

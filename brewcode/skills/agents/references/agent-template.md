@@ -143,7 +143,7 @@ If the agent-return guard is installed, a return over ~2500 est-tokens (chars/4)
 - [ ] Body's task-graph steps have a no-Task-TL fallback, or the AG is documented as foreground/teammate-only
 - [ ] `isolation`: `worktree` or absent -- `remote` is invocation-level, never FM
 - [ ] `disallowedTools`: no conflict with `tools` if both specified
-- [ ] `model`: matches task complexity (fable=hardest/longest-running, opus=complex, sonnet=standard, haiku=light); `effort:` only when the role needs other than the session level
+- [ ] `model`: matches task complexity (fable=hardest/longest-running, opus=complex, sonnet=standard, haiku=light); `effort:` only when the role needs a fixed level (unset resolves per the `effort` row, `agent-frontmatter-fields.md`)
 - [ ] Project-specific knowledge included (stack, conventions, cmds)
 - [ ] SP contract: generic AG -> Checklist at end + one `## Return Contract`; teams-setup domain AG -> exact six ordered headings, <=3200 bytes (~800 est-tokens), shared `team.md` loaded first, no duplicated shared-contract section
 - [ ] Generic code-writing AG -> `## Scope Fit` incl. etalon-first; teams-setup keeps both only in `team.md`

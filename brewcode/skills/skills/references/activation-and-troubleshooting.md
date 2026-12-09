@@ -121,6 +121,7 @@ of this loop (evals.json, per-case isolation, grading, A/B): `skill-creator@clau
 | Sometimes activates | Weak keywords | Add explicit "Trigger keywords:" |
 | Was working, stopped | Context compaction | Re-attaches the latest invocation of each SK: first 5K tokens each, 25K combined, newest first; the listing is re-sent (2.1.304+). Re-invoke `/name` if evicted; an identical render adds only an "already loaded" note, a changed one the full text |
 | New/edited SK missing | Not watched | Watched: `~/.claude/skills`, project and `--add-dir` `.claude/skills` (SKILL.md text only; not bare mode). New top-level dir -> `/reload-skills` (2.1.304+: re-sends only new/changed SKs). SK installed by a SessionStart hook -> hook returns `reloadSkills: true` |
+| SK missing entirely | FM over 64 KB or broken file | `/status` lists broken skill files (2.1.327+) and names an oversize one (2.1.340); `validate-skill.sh` fails FM over 64000 bytes |
 | Skill hooks never fire | Not invoked yet, plugin-only lock, cap, or FM not parsed | `/hooks` after invoking; none listed -> move SK into a plugin / see `registers none of its hooks` (debug) / `claude plugin validate`; `frontmatter-fields.md` Hooks |
 | Claude ignores the instruction | Attention competition | Fewer skills, explicit `/name` |
 
@@ -138,7 +139,7 @@ Beyond `validate-skill.sh` (the gate; the tools below never replace it):
 | `/doctor prompt-audit [path]` (alias `/checkup prompt-audit`) | v2.1.283 | Audits skills, agents, commands and CLAUDE.md for prompting patterns written for older models — run it on every new or changed SK |
 | `/skill-doctor` | v2.1.252 (changelog lists 2.1.261), needs feature-flag fetching | Reports unused loaded skills and their context cost, for pruning |
 | `claude plugin eval` | v2.1.269 | Scored plugin eval suite, JSON+HTML report |
-| `claude plugin validate <dir>` (`.claude/skills`, `~/.claude/skills`, a plugin) | v2.1.233 | Finds `SKILL.md` whose frontmatter does not parse (such a SK loads with no fields) |
+| `claude plugin validate <dir>` (`.claude/skills`, `~/.claude/skills`, a plugin) | v2.1.233 | Finds `SKILL.md` whose frontmatter does not parse (such a SK loads with no fields), and a FM over 64 KB ("At runtime this skill does not load", 2.1.340) |
 
 ## Known bugs
 
@@ -154,25 +155,24 @@ Re-check a state: `gh api repos/anthropics/claude-code/issues/<N> --jq '[.state,
 | [#17417](https://github.com/anthropics/claude-code/issues/17417) | `skill.md` lowercase ignored | SK not discovered; uppercase remains required | Closed completed | Use `SKILL.md` uppercase |
 | [#36031](https://github.com/anthropics/claude-code/issues/36031) | User-level skills listed but not invoked in Desktop | Historical Desktop loading report | Closed NOT PLANNED; runtime unverified | Compare installed Desktop/CLI versions |
 
-## Version-dependent behavior (through 2.1.309)
+## Version-dependent behavior (through 2.1.340)
 
-- 2.1.257+: a symlinked command/agent/skill/hooks path that leaves the plugin's own directory is
-  refused with an error.
-- 2.1.269+: skills synced from claude.ai are named `anthropic-skills:<name>` (bare name still
-  works if unclaimed). 2.1.273+: terminal sessions sync them at session start, then check about
-  every 10 minutes (40 when idle); use the reserved synced namespace for permission rules, not an
-  assumed plugin source.
-- 2.1.295 fixed a race that dropped a skill's `allowed-tools`/`effort` in `-p` runs; re-run older
-  headless evals.
+- 2.1.257+: a symlinked command/agent/skill/hooks path that leaves the plugin's own directory is refused with an error.
+- 2.1.269+: skills synced from claude.ai are named `anthropic-skills:<name>` (bare name still works if unclaimed). 2.1.273+: terminal sessions sync them at session start, then check about
+  every 10 minutes (40 when idle); use the reserved synced namespace for permission rules, not an assumed plugin source.
+- 2.1.295 fixed a race that dropped a skill's `allowed-tools`/`effort` in `-p` runs; re-run older headless evals.
 - 2.1.299-2.1.304: skill-frontmatter hooks, see `frontmatter-fields.md` Hooks field detail (first-prompt `UserPromptSubmit`, `[skill]` ask label, per-source caps, `once` isolation, hooks-from-plugins-only policy drops the skill's `allowed-tools`: Policy row).
-- 2.1.299: names with hidden/direction-changing/blank-like chars or `<`/`>` refused; every
-  `UserPromptSubmit` hook runs before a SK expands (a block stops its `!` commands); "Unknown skill"
+- 2.1.299: names with hidden/direction-changing/blank-like chars or `<`/`>` refused; every `UserPromptSubmit` hook runs before a SK expands (a block stops its `!` commands); "Unknown skill"
   suggests the listed name when Claude adds a wrong `anthropic-skills:` prefix.
 - 2.1.301: `arguments` fills only the first 64 names x 64 chars; skills listed again after `/rewind`.
 - 2.1.302: fork mode on by default in `-p`, SDK, desktop, VS Code (`execution-model.md` Agent params).
 - 2.1.304: compaction re-sends the skill listing; `/reload-skills` sends only new or changed skills.
 - 2.1.305: Desktop path-mounted (`@inline`) plugins lose `allowed-tools` under `allowManagedPermissionRulesOnly`.
 - 2.1.309: a same-named `--add-dir` SK is reachable as `/<folder>:<name>`.
+- 2.1.319-2.1.335, `frontmatter-fields.md` rows: nested `.claude/skills` exceptions 2.1.319/321/325 (Nested); Bamum names refused 2.1.321 (`name`); scheduled tasks and `/loop` ask
+  before a SK with `allowed-tools`/`hooks` 2.1.325 (AT); `model` binds only a user-typed `/name` 2.1.330 (`model`); `computer-use` reserved on Macs with computer use on 2.1.332
+  (Common mistakes); CRLF fixed 2.1.333 (Size); `paths` braces expand 2.1.334 (`paths`); repo `.claude/skills` SKs reach cloud 2.1.335 (Session limits).
+- 2.1.332 `PreSkillShellCommand` (`execution-model.md` `!` Permission row); 2.1.334 unset `user_config` -> declared default (`execution-model.md`); 2.1.340 FM over 64 KB not loaded (Size row).
 
 ## Validation checklist (Step 6, alongside `validate-skill.sh`)
 

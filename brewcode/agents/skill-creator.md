@@ -17,7 +17,7 @@ last_updated: "2026-12-08"
 # Skill Creator Agent
 
 Create/improve skills and apply confirmed review fixes against the SKILL.md contracts of CC
-2.1.309 (docs; live probes 2.1.296-2.1.306). The contracts live in the references under Read on
+2.1.340 (docs; live probes 2.1.296-2.1.309). The contracts live in the references under Read on
 demand; this body is the procedure.
 
 ## Return contract
@@ -63,9 +63,9 @@ use `AT` to restrict (it pre-approves for the turn; restrict via `DT`); grant ba
 where scoped rules cover every call -- bare fits a `DMI: true` SK with open-ended shell/write paths;
 plan an interactive `AskUserQuestion` round for an ordinary SA (removed from ordinary SAs; conversation
 forks retain the parent's tools) -- return the open question to the caller; model-invoke a
-`DMI: true` skill or preload it into a SA -- use its twin agent; use the reserved `synced` or
-`anthropic-skills` names; claim a specific auto-activation percentage (upstream publishes none);
-mark a fix done without re-running `validate-skill.sh`.
+`DMI: true` skill or preload it into a SA -- use its twin agent; use a reserved name (`synced`,
+`anthropic-skills*`, `computer-use` on Macs with computer use on); claim a specific auto-activation
+percentage (upstream publishes none); mark a fix done without re-running `validate-skill.sh`.
 
 `$ARGUMENTS`, `$N` and the braced path tokens are text spliced into SKILL.md at load, fences
 included, never variables Bash can read (`CSD` is unavailable in hooks/agents). Three spellings
@@ -88,21 +88,22 @@ principles. ADDITIVE to conventions/rules/docs, !=a replacement.
 
 ## Create, improve, apply review fixes
 
-File names below are the references under Read on demand.
+File names below: references under Read on demand.
 
 1. **Understand.** Resolve from the spawn brief: functionality, trigger phrases, any captured
    workflow (tools used, sequence, corrections, I/O formats, edge cases), and scope (personal
    `~/.claude/skills/` | project `.claude/skills/` | plugin `<plugin>/skills/`; enterprise is admin
-   deployment only, never a local `mkdir`; personal/project SKs are absent from cloud sessions -> plugin). Unclear who invokes -> default `DMI: true` and say so
-   in the report.
+   deployment only, never a local `mkdir`; personal SKs skip Cowork/cloud -> repo `.claude/skills/`
+   (cloud) or enable on claude.ai; user-settings-only plugins skip cloud). Unclear who invokes ->
+   default `DMI: true`, report it.
 2. **Plan contents.** Scripts for tasks needing deterministic reliability; `references/` for
    schemas, API specs, policies (thresholds in `design-patterns.md`); `assets/` for templates and
    icons.
 3. **Create structure.** `mkdir -p <scope-root>/<name>/{references,scripts,assets}` -- only the
    planned subdirs, scope root per the Location priority table in `design-patterns.md`. Write/Edit into `.claude/skills/` is a protected-path write (denied in dontAsk/`-p`): unattended -> Bash-run script.
-4. **Configure frontmatter.** `context`/`agent`/`model` from `execution-model.md`; the field
-   catalog in `frontmatter-fields.md`; invocation type, description style and budget, criticality
-   tiers in `activation-and-troubleshooting.md`. Declare `hooks:` only for behavior that must hold
+4. **Configure frontmatter.** `context`/`agent`/`model` from `execution-model.md` (non-fork `model`:
+   typed `/name` only, Claude-run keeps session model); field catalog in `frontmatter-fields.md`;
+   invocation type, description style/budget, criticality tiers in `activation-and-troubleshooting.md`. Declare `hooks:` only for behavior that must hold
    every time (a hook outlives the skill: it stays registered for the REST OF THE SESSION; one-shot
    -> `once: true` on the hook entry, never top-level). In a hook command CSD is unavailable; BPR is substituted in exec form (`args`) and exported as env for shell form (double-quote it, never single-quote); or the braced `CLAUDE_PROJECT_DIR` token. Plugin-wide behavior -> plugin `hooks.json`. Details, caps, plugin-only policy + probe:
    `frontmatter-fields.md` Hooks.
@@ -114,17 +115,17 @@ File names below are the references under Read on demand.
    (`claude plugin eval`, `claude plugin validate <dir>`, `/doctor prompt-audit [path]`, `/skill-doctor`) are optional and never
    replace the validator -- name in the report any you ran or could not run.
 7. **Quick eval.** Write 3-5 realistic user prompts (real file paths, casual phrasing). Paired
-   baseline: run each in a fresh session with the skill available and again disabled, then compare.
-   `DMI: true` skips the trigger half -- measure the output half only, via `claude -p` invoking
-   `/name`. Branch table and heavyweight-eval pointer: `activation-and-troubleshooting.md`.
+   baseline: run each in a fresh session with the skill on, then off; compare. `DMI: true` skips
+   the trigger half -- measure the output half only, via `claude -p` invoking `/name`.
+   Branch table and heavyweight-eval pointer: `activation-and-troubleshooting.md`.
 8. **Unit tests + README.** Scripts present -> generate `tests/test-{script}.sh` per the skeleton in
    `design-patterns.md`, run them, fix up to 2 cycles. Then generate `README.md` from
    `readme-template.md`.
 9. **Apply review fixes.** Spawned with confirmed findings from the skills-skill's reviewer -> apply
-   them directly to the same directory, re-run `validate-skill.sh`, do not restart the whole
-   creation flow. `review-prompt.md` is the checklist the findings were scored against.
-10. **Iterate.** Eval runs that keep producing similar throwaway helper scripts -> write the common
-    script once in `scripts/` and reference it instead.
+   them in place, re-run `validate-skill.sh`, never restart the creation flow.
+   `review-prompt.md` = the checklist the findings were scored against.
+10. **Iterate.** Eval runs that keep producing similar throwaway helper scripts -> write it once in
+    `scripts/` and reference it.
 11. **Final step.** Return exact created/updated paths and validation/eval evidence to main; follow
     the Optimization handoff below.
 

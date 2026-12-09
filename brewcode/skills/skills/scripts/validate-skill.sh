@@ -91,6 +91,15 @@ else
     FRONTMATTER=""
 fi
 
+# 3b. Frontmatter size: CC 2.1.340+ skips a SK whose FM is over 64 KB. 64000 is conservative (exact
+# boundary unprobed); a false fail costs nothing, a false pass ships a SK that never loads.
+FM_BYTES=$(printf '%s' "$FRONTMATTER" | LC_ALL=C wc -c | tr -d ' ')
+if [ "$FM_BYTES" -gt 64000 ]; then
+    check fail "frontmatter $FM_BYTES bytes, over 64 KB: CC 2.1.340+ does not load it (/status names it)"
+else
+    check ok "Frontmatter $FM_BYTES bytes (max 64000)"
+fi
+
 # 4. name: bare kebab-case (spec: no leading/trailing/double hyphen), <=64 chars, == dir name. House
 # rule: one spelling, no `plugin:` prefix (Claude Code adds it; 2.1.216-2.1.245 doubled a baked one).
 NAME=$(echo "$FRONTMATTER" | grep -E '^name:' | head -1 | sed 's/^name:[[:space:]]*//' | tr -d '"' | tr -d "'" || true)
@@ -108,6 +117,10 @@ elif [ "$NAME" != "$DIR_NAME" ]; then
 else
     check ok "name: '$NAME' (${#NAME} chars)"
 fi
+# Reserved names warn, not fail: `computer-use` is reserved only on Macs with computer use on (2.1.332).
+case "$NAME" in
+    synced|anthropic-skills|computer-use) warn "name '$NAME' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" ;;
+esac
 
 # 5. description field: present, max 1024 chars, not multiline (no | after description:)
 DESC_LINE=$(echo "$FRONTMATTER" | grep -E '^description:' | head -1 || true)
