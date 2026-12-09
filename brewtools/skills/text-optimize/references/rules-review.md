@@ -4,7 +4,7 @@ Contents: C behavior, T tokens, S structure, D dedup, R references, P perception
 
 This file holds 56 numbered rules in 9 categories (C, T, S, D, R, P, L, A, V) plus 12 PQ rewrite rows. Cite IDs in reviews (for example, "violates T.1"). The IDs T.9, L.7 and PQ.11 are unused; never reassign them, so older citations keep their meaning.
 
-Compress by deleting, not by encoding: remove the sentences, sections and words that carry no fact or behavior, and keep the remaining text in full sentences (2508.02053; vendor guides A1, A6, O1).
+Compress by deleting first: remove the sentences, sections and words that carry no fact or behavior (2508.02053; vendor guides A1, A6, O1). Medium and standard keep full sentences; deep, for strong-model readers only, then adds measured dense notation (`deep-compression.md` §4).
 
 Model advice was checked against vendor guidance fetched 2026-12-09: Anthropic Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 (A1); OpenAI GPT-6.2 and GPT-5.6 (O1, O2); Google Gemini 4 (G1). Resolve the consumer model per target (V.4) and apply a row that names a model only to that model/configuration; re-evaluate it on others. Research figures are measurements from the cited study, not guarantees for this artifact: measure the artifact itself.
 
@@ -29,7 +29,7 @@ Model advice was checked against vendor guidance fetched 2026-12-09: Anthropic F
 | T.2 | Bullets over Numbered | `-` (1 character) instead of `1. ` (3 characters). Keep numbers when order matters |
 | T.3 | One-Line Rules | State each rule as one plain imperative line with its reason. A `bad -> good` pair suits an example list. Complex rules still need explanation |
 | T.4 | Inline Code over Blocks | Code blocks add markers and newlines. Use inline `code` for fewer than 3 lines; multi-line code needs a block for readability |
-| T.5 | Well-Known Acronyms Only | Use only acronyms a reader already knows (API, URL, CLI, JSON, CI, PR, TLS). Never invent an abbreviation, a dictionary header or a shorthand label. Common words already cost one token (`cfg`, `impl` and `repo` measured the same as the full word, R1 row 1); an undefined short form gets misread (2410.23866, indirect: code identifiers); vendors advise against made-up terms (A2, O2) |
+| T.5 | Well-Known Acronyms Only | Use only acronyms a reader already knows (API, URL, CLI, JSON, CI, PR, TLS). Never invent an abbreviation or a shorthand label; a dictionary header only at deep, with a measured net saving (`deep-compression.md` §4). Common words already cost one token (`cfg`, `impl` and `repo` measured the same as the full word, R1 row 1); an undefined short form gets misread (2410.23866, indirect: code identifiers); vendors advise against made-up terms (A2, O2) |
 | T.6 | Remove Filler Words | Cut "please note", "it's important", "as mentioned", "basically". Lines written to push older models ("be thorough", "do not be lazy", "make sure you always") are `removed-default` on prompt-shaped targets, because current models overtrigger on them (A6) |
 | T.7 | Comma-Separated Inline Lists | `a, b, c` instead of a bullet list when items are short and order is irrelevant. Use it for 3-7 short items |
 | T.8 | Arrows in Flow Notation Only | `A -> B -> C` replaces a prose description of a sequence in lists, tables and diagrams, never inside a prose sentence. ASCII `->`, `>=`, `<=` and `\|` cost 1 token each; unicode glyphs such as `∵`, `∴`, `⊃` cost 2-3 tokens each (measured, tiktoken cl100k and o200k), so prefer ASCII. The token win comes from deleting words, not from the glyph |
@@ -58,7 +58,7 @@ Merge accidental repetition. Dedup-merged facts count as preserved in verificati
 | D.2 | Near-Duplicate Merge | Same fact reworded: merge into one statement, keeping the more specific variant (numbers, names and qualifiers beat vaguer phrasing) at its best position (S.7). Source: Context Rot |
 | D.3 | Cross-Format Duplicate | Same fact in prose and in a table or list: keep the denser form once and drop the other |
 | D.4 | Output-Constraint End Echo | A deliberate second copy is allowed only for an output-contract or terminal constraint: the full form early plus an echo of one line or less at the end, never in the middle. Collapse any other repeat to one statement, and collapse 3 or more copies of an output constraint to that pair. Never delete the last copy of a constraint. Sources: 2603.23530 (an explicit trailing reminder restores terminal constraints to 90-100%); 2507.11538 (every repeat spends instruction budget) |
-| D.5 | Cross-File Dedup (multi-file runs) | Same rule in several files: keep one canonical location (the most specific version or the topical owner) and replace the others with a pointer plus a one-line inline summary, because a bare pointer costs a context hop. Respect S.8 one-level depth |
+| D.5 | Cross-File Dedup (multi-file runs) | Same rule in several files: keep one canonical location (the most specific version or the topical owner) and replace the others with a pointer plus a one-line inline summary, because a bare pointer costs a context hop. Deep batches may use a bare stable-id reference when the target file is always loaded with the referrer (`deep-compression.md` §6). Respect S.8 one-level depth |
 | D.6 | Wrong-Merge Guard | Before merging near-duplicates, verify they state the same fact. Different scope qualifiers, numbers, versions, conditions or modal strength (L.9) make different facts: keep both. This guards against silent contradiction and loss from over-eager dedup |
 
 ## R - Reference Integrity
@@ -97,13 +97,14 @@ How the model perceives and processes content: comprehension quality, not token 
 
 ## Ledger Labels
 
-Every fact or line that a rewrite drops or changes gets one label in the ledger, and the verifier uses the same labels. Match % = (kept + merged) / (total - removed-default).
+Every fact or line that a rewrite drops or changes gets one label in the ledger, and the verifier uses the same labels. Match % = (kept + merged) / (total - removed-default - stale-date).
 
 | Label | Meaning | Gate effect |
 |-------|---------|-------------|
 | `kept` | Fact present; wording may differ | Preserved |
-| `merged` | Duplicate kept once (D.1-D.5) or fused (A.1) | Preserved |
+| `merged` | Duplicate kept once (D.1-D.5), fused (A.1), an example pruned to the canonical one, or a cross-file copy replaced by a stable-id reference, written `merged (ref <id>)` | Preserved; a reference that does not resolve or is not loaded becomes `lost` |
 | `removed-default` | Standard and deep, prompt-shaped targets only: a line that does not change behavior on the consumer model, such as "think step by step", "be thorough", a generic "double-check your work" or an anti-preamble line (A2, A4, A6; R3 row 16; Wharton reports 2503.04818, 2506.07142, 2508.00614). PQ.6 sets the model scope for verification lines | Outside the fact gate and listed in the report. The verifier confirms each one as default behavior for the consumer model; an unconfirmed one becomes `lost` |
+| `stale-date` | Standard and deep: a date nothing depends on, such as an "added on" stamp on a permanent rule (`deep-compression.md` §5). Never a tracking date, deadline, future date or recent reminder | Outside the fact gate. The verifier confirms each one; an unconfirmed one becomes `lost`. Only this label lets commit ack the date's `num:<date>` finding |
 | `elided-known` | Deep only: an A.4 elision | Counts as loss against the gate |
 | `lost` | Fact absent | Loss |
 | `distorted` | Fact present with changed meaning: scope, number, negation, modal strength or reason | Loss; fails the 100% sub-gate when it touches a guarded item |
@@ -112,24 +113,24 @@ Every fact or line that a rewrite drops or changes gets one label in the ledger,
 
 ## Block Classes
 
-Phase 1 tags every block with one class. Every mode leaves `verbatim` blocks untouched; deep applies the size budgets below and stops at the first budget breach.
+Phase 1 tags every block with one class. Every mode leaves `verbatim` blocks untouched; deep applies the limits below.
 
 | Class | Content | Size cut (deep) | Rules |
-|-------|---------|-----------------|-------|
+|---|---|---|---|
 | `verbatim` | Fenced code, inline code spans, URLs, `<!-- nocompress -->` regions, another tool's marker blocks (`<!-- BEGIN x -->` to `<!-- END x -->`), leading frontmatter, lines that tracked tests or scripts match literally | 0% | No change at all |
-| `light` | Safety, ask-before, irreversible actions, preferences, counter-default rules (2604.07192: counter-default constraints fail 10-100%, conventional ones reach 99%+), output contracts, user-facing templates | 25% or less per block | Full sentences, no fusion, modal kept, reason kept |
-| `normal` | Everything else | Free | Operational protocols (step sequences, tool contracts) keep at least 50% of their tokens |
+| `strict` | Safety, ask-before, irreversible actions, preferences, counter-default rules (2604.07192: counter-default constraints fail 10-100%, conventional ones reach 99%+), output contracts, user-facing templates | No cap | One rule per line, never fused; modal word unchanged; condition, scope and reason kept (a reason may shrink to a short clause); "Never X; Y." only for an absolute original; never `!=` |
+| `normal` | Everything else | Free | Dependent procedures (step sequences, tool contracts) keep every step in its order |
 
 Sources: vidanov/context-compress (R3 row 6, 2026-05-23: a 54% cut of safety bullets dropped asking permission to 1 of 3 runs; n of 3 or fewer on Sonnet 4, weak but the only behavioral data); CompressAgent 2608.01056 (section-based compression held 67.9% success at 50% retention, generic rewriting 37.8%).
 
 ## A - Deep-Mode Deletion (deep only)
 
-Deletion techniques for deep mode only. A.1 and A.3 results count as preserved (kept or merged). A.2 is word-level and gate-neutral: drops go in the loss ledger (`dropped -> reason`) but do not move the fact-level ratio; if an A.2 drop changes a fact's meaning, the verifier labels that fact `distorted`. A.4 elisions count as `elided-known` loss and appear in the loss ledger. D.6, L.8 and L.9 always win over A rules. A.1 never applies to a `light` block, and no A rule touches a `verbatim` block.
+Deletion techniques for deep mode only. A.1 and A.3 results count as preserved (kept or merged). A.2 is word-level and gate-neutral: drops go in the loss ledger (`dropped -> reason`) but do not move the fact-level ratio; if an A.2 drop changes a fact's meaning, the verifier labels that fact `distorted`. A.4 elisions count as `elided-known` loss and appear in the loss ledger. D.6, L.8 and L.9 always win over A rules. A.1 never applies to a `strict` block, and no A rule touches a `verbatim` block.
 
 | ID | Rule | Notes |
 |----|------|-------|
 | A.1 | Line Fusion | Merge related short lines or sentences about one subject into one sentence or a comma list. Never fuse several rules into one line. Fused facts count as preserved |
-| A.2 | Low-Value Word Drop | Drop decorative adjectives and adverbs, politeness and meta-commentary. Keep function words and punctuation inside sentences (2502.15007). Never drop negations, numbers, named entities, scope qualifiers (L.8), modal verbs (L.9) or reason clauses (L.5) |
+| A.2 | Low-Value Word Drop | Drop decorative adjectives and adverbs, politeness and meta-commentary. Keep function words and punctuation inside sentences (2502.15007), except at deep, whose strong readers get the §4 function-word drop on every non-verbatim line (`deep-compression.md`). Never drop negations, numbers, named entities, scope qualifiers (L.8), modal verbs (L.9) or reason clauses (L.5) |
 | A.3 | Syntax Paraphrase | Rewrite a phrase or sentence into a shorter equivalent by changing its syntax. Keep the author's trigger words, domain terms and modal verbs byte-identical and never swap a term for a synonym (2602.17316, 2603.13285). A meaning-preserving paraphrase counts as preserved |
 | A.4 | Explanation Elision | Delete explanations and textbook definitions any current model already knows. Never delete a requirement the output depends on, even a generic-sounding one: models infer unstated requirements only 41.1% of the time (2505.13360), so state it compactly instead. Keep project-specific deltas: names, numbers, paths, versions, prohibitions, deviations from defaults. Every elision goes to the loss ledger. If unsure whether it is generic, keep it |
 
@@ -153,7 +154,7 @@ Report these findings to the owner; never resolve them during optimization.
 
 ## PQ - Prompt-Quality Rewrite
 
-Separate from the 56 numbered rules above: a rewrite pass for prompt-shaped targets (system prompt, agent `.md`, skill `SKILL.md`, hook prompt text, CLAUDE.md), Medium mode and above (never Light, which is wording-only with no restructuring). Lossless per the guard above: PQ governs shape and emphasis, never facts.
+Separate from the 56 numbered rules above: a rewrite pass for prompt-shaped targets (system prompt, agent `.md`, skill `SKILL.md`, hook prompt text, CLAUDE.md), in every mode. Lossless per the guard above: PQ governs shape and emphasis, never facts.
 
 | ID | Basis | Transformation | Bad -> Good |
 |----|-------|-----------------|-------------|
@@ -179,16 +180,16 @@ Separate from the 56 numbered rules above: a rewrite pass for prompt-shaped targ
 | Remove all examples | Claude generalizes better with examples (P.1) |
 | Overload single prompts | Multiple tasks in one prompt divide attention and lead to hallucination |
 | Over-focus on wording | Structure and format matter more than specific word choice |
-| Strip function words or punctuation | Punctuation and function words carry context memory (2502.15007); delete whole words, clauses and sections instead |
+| Strip function words or punctuation | Punctuation and function words carry context memory (2502.15007); delete whole words, clauses and sections instead. Deep telegraph fact-lines for strong readers are the one exception |
 | Blind merge; delete every repeated constraint | D.6: different scope, numbers or conditions are different facts. D.4: keep the end echo of an output constraint; never delete the last copy |
-| Abbreviation lists, dictionary headers, priority labels (IMP, CRIT), `!=` or `bc` as encodings | They cost the same tokens as the full word or more (CRIT costs 2, R1 row 1), add decode ambiguity and leak into output (A2, A3, O2) |
+| Abbreviation lists, priority labels (IMP, CRIT), `!=` or `bc` as encodings, a dictionary header without a measured net saving | They cost the same tokens as the full word or more (CRIT costs 2, R1 row 1), add decode ambiguity and leak into output (A2, A3, O2) |
 | Repeat the whole prompt | Doubles input tokens; the evidence covers non-reasoning models only (2512.14982) |
 | Convert prompt data to TSV or minified JSON | Format rankings come from a single-model test (Improving Agents, GPT-4.1-nano); keep the existing format, with markdown tables as the default for small reference tables |
 | Fixed compression multipliers | In an RCT on Claude Sonnet 4.5, a 0.5 ratio cut total cost by 27.9% while 0.2 raised it by 1.8% (2603.23525); stop at the first budget breach instead |
 
 ## Compression References
 
-Each opens with its target and techniques: `references/standard-compression.md` (Standard), `references/deep-compression.md` (Deep). Max mode is retired: `-x` and `--max` route to deep. Rule sets per mode and the dedup scope per mode (D.5 only by the orchestrator's decision list, never per file): skill `SKILL.md` mode table and dedup pass.
+Each opens with its target and techniques: `references/standard-compression.md` (Standard), `references/deep-compression.md` (Deep). Light and max are retired: `-l` routes to medium, `-x` and `--max` to deep. Rule sets per mode and the dedup scope per mode (D.5 only by the orchestrator's decision list, never per file): skill `SKILL.md` mode table and dedup pass.
 
 ## Sources
 

@@ -51,37 +51,37 @@
     "teams-setup": {
       "gif": {
         "file": "teams-setup.gif",
-        "bytes": 893010,
-        "sha256": "991a7cd59db28f7743293f9d8df102539fc9a84dd0235db4cbd3c8e37d5f532a",
+        "bytes": 902900,
+        "sha256": "e0b2565366e191d1380e76257afd2204049ae30f1b9117b88b74c1da5ca00595",
         "width": 800,
         "seconds": 20.04
       },
       "sources": {
         "brewcode/skills/teams-setup/SKILL.md": "cc5574437911fef89a00c6ffc708b2ae17c3ac0392a7b2c9f3ef7099f0d00b6b",
         "brewcode/skills/teams-setup/references/mode-upgrade.md": "d7df19fa90b768e56377c0c810f073637ae2f136aa153e2bfa43a7cda335a9cb",
-        "brewcode/skills/teams-setup/references/mode-install.md": "c13e612a15300d0195fffef36a23f4874c84f80009e080cbaac2c6183e96682a",
+        "brewcode/skills/teams-setup/references/mode-install.md": "d26d76bc4be7e661802fbc8fff91f681fd1a9de1bb2cd51ee952b2c44933f947",
         "brewcode/skills/teams-setup/references/framework-files.md": "77b1efc47564f566c5fcbbb1f972e82419e7c710971bb3c55c96f272a47c1a0d",
         "brewcode/skills/teams-setup/scripts/verify-team.sh": "78f9083105fd2e110c3da22ceef59d390d4e5700310b2bc775199aec2d193173",
         "brewcode/skills/superreview-setup/scripts/generate.sh": "40d15c152dc4b396d9e1f19d396751e21a1a60fb3239519654ebbb18dd67f45e",
         "brewcode/skills/teams-setup/scripts/trace-ops.sh": "13935f48a28d41b3c09433cefbd4515108646ba4455003d324420f2a68f7d3f3"
       },
       "ccVersion": "2.1.300",
-      "recorded": "2026-12-09T14:35:26.766Z"
+      "recorded": "2026-12-09T15:01:58.189Z"
     },
     "text-optimize": {
       "gif": {
         "file": "text-optimize.gif",
-        "bytes": 833538,
-        "sha256": "13d56aac1827b38465b66ab58ee7e05f8a008ecc08bc1973fce401e88f8bb022",
+        "bytes": 812049,
+        "sha256": "f42cf0ef50404fb55678d0328a2ab7bfd3b16b00924ce40e5e35d3d5931a206d",
         "width": 800,
         "seconds": 18.04
       },
       "sources": {
-        "brewtools/skills/text-optimize/SKILL.md": "65d7c42314f711aecfbd31f0b39bb61aec98745701baec3a8666ccdd70f1840a",
-        "brewtools/skills/text-optimize/scripts/text-guard.sh": "69556d1e0f21ef27d89099e7f3804ea394b58a3541911f9bee726ee108962c38"
+        "brewtools/skills/text-optimize/SKILL.md": "cc97cf53a8b6e8d68aa1e0768b5ec4e4c4bca1e8aedf3a32dc2b9314c0fe8b89",
+        "brewtools/skills/text-optimize/scripts/text-guard.sh": "34adb4dd56fd87c5618e02aa192bc6ec3bf816fcc72638d5d23e572b4bdcf899"
       },
       "ccVersion": "2.1.300",
-      "recorded": "2026-12-09T14:33:04.608Z"
+      "recorded": "2026-12-09T15:01:21.997Z"
     },
     "task-board-setup": {
       "gif": {

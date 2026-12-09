@@ -484,7 +484,7 @@ Codex does not auto-load \`.codex/rules/\`. After install/upgrade/enable, add or
 7. Write compact English convention documents under \`.codex/convention/\`. Preserve unrelated content and do not duplicate full rule bodies in \`AGENTS.md\`.
 8. If the user requests durable rules, extract accepted candidates, deduplicate them against all \`.codex/rules/*.md\` files and applicable \`AGENTS.md\` instructions, and apply them directly without a dedicated organizer agent.
 9. Update the root \`AGENTS.md\` rule-index table so every project rule appears exactly once with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
-10. Invoke \`$brewtools:text-optimize -l\` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
+10. Invoke \`$brewtools:text-optimize -m\` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
 11. Re-run the file inventory, validate every cited path, and report documents changed, rules added or merged, duplicates skipped, and unresolved conflicts.
 
 Use Codex collaboration only when the user or active repository instructions explicitly require delegation. When delegation is allowed, prefer project-specific agents and keep one bounded evidence-gathering surface per agent.`,
@@ -1388,7 +1388,7 @@ Installs evidence-backed project conventions with status/install/upgrade/enable/
 3. Skip semantic duplicates, merge partial overlaps, and keep the higher-priority instruction when guidance conflicts.
 4. Apply accepted English rule text directly to the narrowest existing rule file.
 5. Update the root \`AGENTS.md\` index with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
-6. Invoke \`$brewtools:text-optimize -l\` for each changed rule and index file, compare semantics, then validate the full inventory.
+6. Invoke \`$brewtools:text-optimize -m\` for each changed rule and index file, compare semantics, then validate the full inventory.
 `);
   }
 
@@ -1808,7 +1808,7 @@ const INVOCATION_BODY_REWRITES = {
   'brewtools/text-optimize': [
     [/ The `allowed-tools` rule pre-approves exactly that shape; any\s+other prompts\./, ''],
     // Claude spawns general-purpose + skill-local worker; Codex keeps the native text-optimizer role.
-    [/Agent\(subagent_type: "general-purpose", (model: "\w+", description: "text-optimizer: )/, 'Agent(subagent_type: "text-optimizer", $1'],
+    [/Agent\(subagent_type: "general-purpose", (model: "[^"]+", description: "text-optimizer: )/, 'Agent(subagent_type: "text-optimizer", $1'],
     [/WORKER: Read \$\{CLAUDE_SKILL_DIR\}\/agents\/text-optimizer\.md whole and follow it;/,
       'WORKER: Read <plugin-root>/agents/text-optimizer.toml developer_instructions whole and follow them;'],
   ],

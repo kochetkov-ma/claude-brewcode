@@ -12,6 +12,7 @@ description: Deploy rules for the app.
 | 4 | Run the rollback entry point — REQUIRED before every release. |
 
 Connect timeout 30 s, retries capped at 3.
+Policy added on 2025-03-14.
 
 ## Steps
 

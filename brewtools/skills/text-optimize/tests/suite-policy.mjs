@@ -13,6 +13,12 @@ const REFS = readdirSync(join(SKILL_DIR, 'references')).filter((f) => f.endsWith
 const OWNED_ROW = "| Owned blocks | A block delimited by another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->` .. `<!-- END brewcode:semble -->`) is owned by that setup, whose upgrade re-creates it: never compress, move, dedup or delete it, both marker lines included; report it as `managed by <setup>` |";
 const WORKER_MARKER = "A block between another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->`) stays\nbyte-identical, marker lines included; report it as `managed by <setup>`.";
 const ENCODINGS = ['[DICT:', 'IMP=', 'CRIT=', 'max-compression.md', 'Max Mode Pipeline'];
+const DEEP = 'deep-compression.md';
+// Owner rulings for deep: strong-only marks, strict lines, dates, cross-file load condition, RU->EN opt-in.
+const DEEP_RULES = ['`strong-only`', '`removed-default`', '`stale-date`', 'Condition factoring', 'key: value',
+  'one rule per line, never fused', 'the modal word stays exactly as written', '"Never X; Y."',
+  'always in the same consumer\'s context', 'new id only in the canonical file', '`--to-en`',
+  'Quoted Russian strings stay verbatim', 'measured on this file'];
 
 // [file, mustContain[], mustNotContain[]]
 const ROWS = [
@@ -28,11 +34,15 @@ const ROWS = [
     'max retired -> deep',
     '`removed-default`',
     'V.2',
-    '`verbatim`, `light`, `normal`',
+    '`verbatim`, `strict`, `normal`',
+    'light retired -> medium',
+    'ack it only when the verifier labels that date `stale-date`',
+    '`--to-en` is a separate deep-only opt-in',
+    'No hit -> `standard`',
     ...REFS.filter((f) => f !== 'rules-review.md').map((f) => `references/${f}`),
     'references/rules-review.md',
   ], [...ENCODINGS, 'subagent_type: "text-optimizer"', 'brewtools:text-optimizer', 'never a `general-purpose` subagent',
-    'DICT header', 'Atomic fact-lines', '`!=` editing']],
+    'DICT header', 'Atomic fact-lines', '`!=` editing', '| Light |', 'haiku', '`light`']],
   [WORKER_REL, [
     WORKER_MARKER,
     'return `❌ no RUN_DIR in brief — Phase 0 snapshot missing`',
@@ -40,8 +50,9 @@ const ROWS = [
     'RUN_DIR/draft/REL',
     'Never run `text-guard.sh`',
     ...REFS.map((f) => `SKILL_DIR/references/${f}`),
-  ], [...ENCODINGS, '${', 'checkpoint', 'Max mode', '3-4x', '2-3x', 'DICT']],
-  ...REFS.map((f) => [`references/${f}`, [], ENCODINGS]),
+  ], [...ENCODINGS, '${', 'checkpoint', 'Max mode', '3-4x', '2-3x', 'DICT', 'Light:', '`light`']],
+  ...REFS.filter((f) => f !== DEEP).map((f) => [`references/${f}`, [], [...ENCODINGS, '`light`']]),
+  [`references/${DEEP}`, DEEP_RULES, [...ENCODINGS, '`light`', 'full sentences, so']],
 ];
 
 let passed = 0;

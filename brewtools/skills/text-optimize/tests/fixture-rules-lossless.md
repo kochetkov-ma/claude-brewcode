@@ -10,6 +10,7 @@ description: Deploy rules for the app.
 4. Rollback `scripts/rollback.sh` — REQUIRED per release.
 
 Connect timeout 30 s, retries 3.
+Policy added on 2025-03-14.
 
 ## Steps
 

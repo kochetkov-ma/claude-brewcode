@@ -26,7 +26,8 @@ live on disk, so it survives context compaction; commit replaces targets only wh
   status   --run-dir D                                  list what is snapshotted
 
 Findings print as "  - class:value"; MISSING is their total.
-  num num+ path neg kw negcount inl   ackable at commit (verifier label merged/equivalent only)
+  num num+ path neg kw negcount inl   ackable at commit (verifier label merged/equivalent only;
+                                      num:YYYY-MM-DD also with stale-date)
   url code blk fm pin                 never ackable
 A changed heading count prints "WARN: headings B->A" and never fails the gate.
 Per file: FILE, SOURCE (draft|target), MISSING, findings, ACKED, WARN, GATE: PASS|FAIL. verify ends
@@ -91,7 +92,8 @@ URL_RE="https?://[^][:space:]<>()\`'\"]+"
 crit_tokens() {
   local f="$1" prose="$2"
   {
-    num_text "$f" | grep -aoE '[0-9]+(\.[0-9]+)*' | sed 's/^/num:/' || true
+    # An ISO date is one token, so a removed stale date acks as one num:YYYY-MM-DD.
+    num_text "$f" | grep -aoE '[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]+(\.[0-9]+)*' | sed 's/^/num:/' || true
     grep -aoE '[A-Za-z0-9_@.-]*/[A-Za-z0-9_@./-]+' "$f" | sed -E 's/[.,;:]+$//; s/^/path:/' || true
     grep -aoE '!=[A-Za-z0-9_./-]*' "$f" | sed -E 's/[.,;:]+$//; s/^/neg:/' || true
     words "$f" | awk '{ if (p == "must" && $0 == "not") print "must not"; if (p == "do" && $0 == "not") print "do not"; if ($0 ~ /^(never|always|required|mandatory)$/) print; p = $0 }' | sed 's/^/kw:/'

@@ -7,7 +7,7 @@ import { Badge, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from 
 
 # Text Optimize
 
-<Badge text="sonnet" /> <Badge text="4 modes" /> <Badge text="model-invocable" />
+<Badge text="sonnet" /> <Badge text="3 modes" /> <Badge text="model-invocable" />
 
 <p align="center"><img src="/demos/text-optimize.gif" alt="Terminal animation: /brewtools:text-optimize -s README.md, docs/guide.md prints a PLAN, snapshots both files, runs one optimizer worker per file, then shows before and after metrics and a summary card." width="720" loading="lazy" /><br /><small>Illustrative animation: prompt, snapshot then one optimizer worker per file, measured before/after report, summary card.</small></p>
 
@@ -25,7 +25,7 @@ import { Badge, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from 
 
 ## What it does
 
-The skill cuts repetition and wording overhead in instructions and documents while keeping their behavior. It compresses by deleting, not by encoding: sentences stay full. One worker per file writes a draft; the skill gates each draft mechanically and semantically and alone replaces the target. A shorter file is not accepted just because it is shorter.
+The skill cuts repetition and wording overhead in instructions and documents while keeping their behavior. It compresses by deleting first; medium and standard keep full sentences, while deep writes for strong models only. One worker per file writes a draft; the skill gates each draft mechanically and semantically and alone replaces the target. A shorter file is not accepted just because it is shorter.
 
 Numbers, names, examples, negations, scope, paths, versions, flags and conditions stay protected.
 
@@ -35,27 +35,27 @@ Numbers, names, examples, negations, scope, paths, versions, flags and condition
 |----------|---------|
 | Tighten a rule, agent or skill file, same behavior | `/brewtools:text-optimize -d .claude/agents/domain-expert.md` |
 | Shorten a README or guide, keep it readable | `/brewtools:text-optimize -s README.md` |
-| Minimal cleanup of a production prompt | `/brewtools:text-optimize -l .claude/rules/project.md` |
+| Careful cleanup of a sensitive production prompt | `/brewtools:text-optimize -m .claude/rules/project.md` |
+| Deduplicate CLAUDE.md against its auto-loaded rules | `/brewtools:text-optimize -d CLAUDE.md .claude/rules/` |
 | Several files in one run | `/brewtools:text-optimize -s README.md,docs/guide.md` |
 
 ## Modes
 
 | Mode | Flag | Transformation | Required review | Repair rounds |
 |------|------|----------------|-----------------|---------------|
-| Light | `-l` | Wording cleanup and exact-duplicate removal, no restructuring | Mechanical guard only | 1 |
-| Medium | Default | Balanced restructuring with zero fact loss | Guard, worker self-check, skill review | 1 |
-| Standard | `-s` | Human-readable compression; docs keep their prose | Guard plus a fresh independent verifier; at least 98% kept/merged | 1 |
-| Deep | `-d` | Section-level deletion for LLM-only files, full sentences kept | Guard plus verifier: at least 95% of (total - `removed-default`) and a behavior probe | 2 |
+| Medium | `-m` | Wording cleanup, then restructuring with zero fact loss; for sensitive text | Guard, worker self-check, skill review | 1 |
+| Standard | Default, `-s` | Human-readable compression; docs keep their prose | Guard plus a fresh independent verifier; at least 98% kept/merged | 1 |
+| Deep | `-d` | For files only strong models read: drops default-behavior lines, extra examples, stale dates and cross-file duplicates, factors shared conditions, writes key: value and telegraph lines | Guard plus verifier: at least 95% of (total - `removed-default` - `stale-date`) and a behavior probe | 2 |
 
-`-x` and `--max` run deep: max is retired, and the PLAN block prints `max retired -> deep`. Every mode runs the mechanical guard; standard and deep also need **100% of numbers, names, negations, scope qualifiers, modal strength and reason clauses**. Confirmed loss refuses the file instead of warning.
+Light and max are retired: `-l` runs medium and the PLAN block prints `light retired -> medium`; `-x` and `--max` run deep and print `max retired -> deep`. In deep, safety and ask-first rules keep one line each with their exact modal word. `--to-en` translates Russian instructions to English only for the run that passes it; quoted Russian strings stay. Every mode runs the mechanical guard; standard and deep also need **100% of numbers, names, negations, scope qualifiers, modal strength and reason clauses**. Confirmed loss refuses the file instead of warning.
 
-Without a flag, LLM-only files (`CLAUDE.md`, rules, agent and skill files, system prompts) get deep, a README or `docs/` gets standard, and unknown or mixed content gets one question. Unanswered or headless runs use medium on the named targets only.
+Without a flag, LLM-only files (`CLAUDE.md`, rules, agent and skill files, system prompts) get deep, a README or `docs/` gets standard, and unknown or mixed content gets one question. With no hint at all the default is standard; unanswered or headless runs use standard on the named targets only.
 
 Prompt hints pick a mode without a flag: "compress for LLM", "super compress" and "maximum" select deep, "safe compress" selects standard.
 
 ## Good to know
 
-- Deep deletes whole sections from LLM-only files (`CLAUDE.md`, system prompts, agent and skill files). For a README, user-facing docs or API references use standard or light.
+- Deep deletes whole sections from LLM-only files (`CLAUDE.md`, system prompts, agent and skill files). For a README, user-facing docs or API references use standard, or medium for sensitive text.
 - Review the diff after every deep run. Optimize only files you maintain: third-party files are overwritten on update.
 
 ## Example
@@ -70,8 +70,8 @@ The skill prints a PLAN block, snapshots both files, compresses each in place an
 
 <Steps>
   <li><div><strong>Resolve and snapshot</strong><p>Parse the prompt, print the PLAN block, then `text-guard.sh snapshot` copies each clean target (or one you authorized with `--allow-dirty`) into a private run directory.</p></div></li>
-  <li><div><strong>Analyze</strong><p>Medium and above: one read-only `Explore` agent per file maps block classes, contradictions and cross-file repeats; deep adds a section weight table.</p></div></li>
-  <li><div><strong>Draft</strong><p>One `general-purpose` worker per file, in parallel, follows the skill's worker prompt (`agents/text-optimizer.md` inside the skill) and writes only a draft and a ledger; haiku for light, sonnet otherwise.</p></div></li>
+  <li><div><strong>Analyze</strong><p>One read-only `Explore` agent per file maps block classes, contradictions and cross-file repeats; deep adds a section weight table and date classes.</p></div></li>
+  <li><div><strong>Draft</strong><p>One `general-purpose` worker per file, in parallel, follows the skill's worker prompt (`agents/text-optimizer.md` inside the skill) and writes only a draft and a ledger, on sonnet.</p></div></li>
   <li><div><strong>Verify</strong><p>`text-guard.sh verify` checks the draft mechanically; the skill (medium) or a fresh verifier (standard, deep) checks the meaning.</p></div></li>
   <li><div><strong>Repair or refuse</strong><p>A fresh worker patches only the findings, then the checks rerun. Still failing: the draft stays uncommitted and the target is untouched.</p></div></li>
   <li><div><strong>Commit</strong><p>`text-guard.sh commit` replaces every passing target at once, or none: a target changed since the snapshot (`COMMIT_REFUSED`) or a draft that is not smaller (`NO_GAIN`) writes nothing.</p></div></li>
@@ -89,7 +89,8 @@ Undoing a commit needs your authorization: `text-guard.sh restore` runs only whi
 
 <Spoiler id="deduplication-and-measured-results" title="Deduplication and measured results">
 
-- Same-file dedup keeps each distinct fact once; different numbers, conditions or scope are different facts. Cross-file dedup belongs to the main coordinator, which names the canonical owner.
+- Same-file dedup keeps each distinct fact once; different numbers, conditions or scope are different facts. Cross-file dedup belongs to the main coordinator, which names the canonical owner. In deep batches a duplicate may become a reference such as `avoid#4`, but only when the referenced file is always loaded together with the referring one (a CLAUDE.md and its auto-loaded rules); the verifier checks that each reference resolves.
+- A stale "added on" date that nothing depends on may go as `stale-date`; tracking dates, deadlines and future dates stay.
 - Faithful fusions and paraphrases count as kept/merged. Known-fact elisions count against the deep loss gate; word drops that distort meaning fail the fact check.
 - Rule C.2 deletes "think step by step" phrasing as `removed-default`; the verifier confirms each such line or relabels it `lost`.
 - Reports give words, bytes and characters as separate measurements with the counting method. Token counts need a named tokenizer; characters divided by four is a rough proxy, never proven savings.

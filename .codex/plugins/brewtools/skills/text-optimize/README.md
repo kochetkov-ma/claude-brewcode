@@ -2,7 +2,7 @@
 
 <p align="center"><img src="../../../../../assets/demos/text-optimize.gif" width="800" alt="Terminal animation: $brewtools:text-optimize -s README.md, docs/guide.md prints a PLAN, snapshots both files, runs one optimizer agent per file, then shows before and after metrics and a summary card."><br><sub>Illustrative animation: prompt → snapshot, one optimizer agent per file → measured before/after report → summary card.</sub></p>
 
-Compress prompts and docs for LLM token efficiency in 4 modes, from light cleanup to deep section-level deletion. Files are edited in place after a snapshot, and every result is checked against a per-mode loss budget.
+Compress prompts and docs for LLM token efficiency in 3 modes: medium for sensitive text, standard by default, deep for files only strong models read. Files are replaced only after a snapshot and a passing gate, and every result is checked against a per-mode loss budget.
 
 ## Install
 
@@ -21,14 +21,15 @@ $brewtools:text-optimize -s README.md,docs/guide.md
 
 | Mode | Flag | Best For | What Changes |
 |------|------|----------|--------------|
-| **Light** | `-l` | Critical files, production prompts | Filler removal, tone fixes, reference checks — structure untouched |
-| **Medium** | _(default)_ | General docs, agents, skills | Tables, bullets, merged sections, full rule set |
-| **Standard** | `-s` | README, docs, user-facing content | 30-50% compression preserving human readability. Filler removal, paragraph→bullets, prose→tables. 1 verification round |
-| **Deep** | `-d` (`-x`, `--max` are aliases) | AGENTS.md, system prompts, agent/skill defs | About 1.5-2x for LLM-read files by deletion: low-value sections, duplicates, known facts; never encodes text, keeps full sentences. Lossy pass (line fusion, word drop, paraphrase, known-fact elision) gated at >=95% semantic match plus a 100% sub-gate and behavior probe. Up to 2 repair rounds |
+| Mode | Flag | Best For | What Changes |
+|---|---|---|---|
+| **Medium** | `-m` (`-l` is an alias) | Sensitive text: legal, safety, production prompts | Filler removal, reference checks, then tables, bullets and merged sections with zero fact loss |
+| **Standard** | _(default)_, `-s` | README, docs, anything humans read | 30-50% compression that stays readable: filler removal, paragraphs to bullets, prose to tables. 1 verification round |
+| **Deep** | `-d` (`-x`, `--max` are aliases) | AGENTS.md, rules, system prompts, agent/skill defs read by strong models | Readability does not count: removes default-behavior lines, extra examples, stale dates and cross-file duplicates, factors shared conditions, writes key: value and telegraph lines. Safety and ask-first rules keep one line each and their exact modal. Gated at >=95% semantic match plus a 100% sub-gate and behavior probe. Up to 2 repair rounds. `--to-en` opts in to RU->EN translation for that run |
 
-Max mode is retired: `-x` and `--max` run deep.
+Light and max are retired: `-l` runs medium, `-x` and `--max` run deep.
 
-No flag auto-detects: `AGENTS.md`, rules, agents, skills -> deep; `README.md`, `docs/**` -> standard; unknown or mixed -> asks one question; unanswered or headless -> medium.
+No flag: compression requests on `AGENTS.md`, rules, agents or skills auto-detect deep; `README.md` and `docs/**` get standard; unknown or mixed -> one question; unanswered or headless -> standard.
 
 ## Documentation
 

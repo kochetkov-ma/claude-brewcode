@@ -167,7 +167,7 @@ After 5b/5d/5e, compression of the remaining CMD + touched MODCMD + RULES belong
 
 - Runs only with approval: 5c plan step 4, or (5c not triggered) one AskUser line offering it. Declined -> no call.
 - After the approved edits, invoke TO through the matching skill, ONE call over every approved file (TO runs them in parallel): skill `brewtools:text-optimize`, args = their absolute paths, e.g. `<CMD_PATH> <MOD>/AGENTS.md <TARGET>/.codex/rules/`. Append `--allow-dirty` only when the approved edits above left those files uncommitted; TO refuses other dirty targets.
-- TO auto-detects `AGENTS.md` and `.codex/rules/*.md` as LLM-only files and selects DEEP mode. DIR `aggressive`/`deep` -> add `-d`; DIR `max`/`extreme`/`atomic` -> also `-d` (max retired; `-x` is a deep alias).
+- TO auto-detects `AGENTS.md` and `.codex/rules/*.md` as LLM-only files and selects DEEP mode. DIR `aggressive`/`deep` -> add `-d`; DIR `max`/`extreme`/`atomic` -> also `-d` (max retired; `-x` is a deep alias); DIR `light`/`gentle`/`sensitive` -> `-m` (light retired; `-l` is a medium alias).
 - TO owns its AskUser/verification; do not duplicate it.
 - DIR `report only`/`dry run`/`propose only`, or TO not available in this session (brewtools not installed) -> no call: list the equivalent `$brewtools:text-optimize <paths>` commands for the user instead.
 

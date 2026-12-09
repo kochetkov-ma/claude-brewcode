@@ -33,6 +33,7 @@ Delete before rewriting: first remove sentences and sections that lose no fact, 
 - Keep function words, punctuation and full sentences. Rephrase by changing syntax, and keep trigger words, domain terms and modal verbs byte-identical (A.3)
 - Keep the reason clause of every rule and the verb and modal of every imperative (L.5, L.9)
 - Prompt-shaped targets: delete lines that do not change behavior on the consumer model and label them `removed-default` (`rules-review.md` Ledger labels)
+- Stale date stamps on permanent rules ("added on X") may go, labelled `stale-date`, using the date classes in `deep-compression.md` §5; tracking dates, deadlines, future dates and recent reminders stay
 - Convert verbose paragraphs to bullet points when listing items
 - Use tables for comparisons (3 or more attributes across 2 or more items); behavioral rules stay plain imperatives (T.1)
 - Merge paragraphs that repeat the same idea

@@ -1,154 +1,219 @@
 # Deep Compression Reference
 
-Deep mode is behavior-preserving compression by deletion for documents an LLM reads: AGENTS.md, system prompts, agent and skill definitions, knowledge files. It removes whole low-value sections, duplicates, explanations the model already knows and wording that carries nothing; it never encodes text into abbreviations, labels or operators. The output stays in full sentences, so it still reads well to a human.
+Deep mode compresses documents only a strong model reads (Opus, Fable, GPT-6 class): AGENTS.md, rules, system prompts, agent and skill definitions, knowledge files. Human readability does not count. Facts, conditions, negations, modal strength and reasons must survive. The big savings come from deleting things, not from encoding them: lines the model would follow anyway, repeated examples, conditions repeated on every rule, stale dates and cross-file duplicates (R4: each of these cut 45-83% of its span). Dense notation comes after that and only where it saves measured tokens.
 
-Contents: 1 Order of work, 2 Section weight table, 3 Block budgets, 4 Techniques, 5 Never in deep, 6 Stop condition, 7 Verifier brief, 8 Examples.
+Contents: 1 Order of work, 2 Section weight table, 3 Block classes, 4 Techniques, 5 Dates, 6 Cross-file batches, 7 RU->EN opt-in, 8 Never in deep, 9 Stop condition, 10 Verifier brief, 11 Examples.
 
-There is no multiplier target. The guide is about 1.5-2x, measured per file: in an RCT on Claude Sonnet 4.5, a 0.5 compression ratio cut total cost while a 0.2 ratio raised it (2603.23525, 2026-03). Current model-specific prompting advice belongs to `rules-review.md`; never generalize it across models. Max mode is retired: `-x` and `--max` run this mode.
+There is no multiplier target; measure tokens with a named tokenizer, never words (a word count hid a table that grew by +2.3% in tokens, R4). Max is retired: `-x` and `--max` run this mode.
 
 ## 1. Order of Work
 
-1. Phase 1 returns the section weight table (§2), block classes (`rules-review.md` Block classes), counter-default tags, the consumer model (V.4), the imperative count (V.1) and contradictions (V.2).
-2. Dedup (D.1-D.6) with a dedup ledger (`kept <- dropped`), before any wording work.
-3. Section pass: prefer dropping or relocating whole low-value sections over rewriting every sentence. Keep section order and headings. Section-based compression held 67.9% task success at 50% retention where generic rewriting held 37.8% (CompressAgent 2608.01056, 2026-08).
-4. Enumeration collapse (§4).
-5. Sentence pass: A.1 fusion, then A.3 paraphrase, A.2 word drop, A.4 elision and `removed-default` lines, each recorded in the loss ledger (`dropped -> reason`).
-6. Budget check per block (§3); stop at the first breach (§6).
+1. Phase 1 returns the section weight table (§2), block classes, counter-default tags, the consumer model (V.4), the imperative count (V.1), contradictions (V.2), date classes (§5) and, on batches, the cross-file rows (§6).
+2. Dedup (D.1-D.6), recording `kept <- dropped`.
+3. Structural deletion: `removed-default` lines, enumeration collapse to one canonical example, stale dates, sections with no value.
+4. Condition factoring, then key: value conversion of config-like facts.
+5. Line pass: telegraph fact-lines, framing strip, ASCII operators, markdown strip, and a DICT only when it measures a net saving.
+6. Run the stop condition (§9). Every drop goes in the ledger with its label.
 
 ## 2. Section Weight Table
 
-Build it before editing and attack the heaviest low-value sections first.
+Build it before editing and work on the heaviest low-value sections first. Columns: section, tokens (named tokenizer), dominant class, value (what the consumer loses without it: a requirement, a reason, a reference fact or nothing), action (keep, trim, drop or relocate) with a one-line reason.
 
-| Column | Content |
-|--------|---------|
-| Section | Heading text, as in the source |
-| Lines, tokens | Measured size (named tokenizer, or chars/4 labelled as a proxy) |
-| Class | Dominant block class: `verbatim`, `light` or `normal` |
-| Value | What the consumer loses if the section goes: a requirement, a reason, a reference fact or nothing |
-| Action | keep, trim, drop or relocate, with a one-line reason |
+## 3. Block Classes
 
-## 3. Block Budgets
-
-Apply the classes in `rules-review.md` Block classes: `verbatim` blocks change 0%; a `light` block loses 25% or less of its size and keeps full sentences, its modals and its reasons, with no fusion; `normal` blocks have no size limit, except that operational protocols (step sequences, tool contracts) keep at least 50% of their tokens. Behavioral evidence is thin (vidanov/context-compress, 2026-05-23, n of 3 or fewer), so treat these limits as ceilings, not goals.
+These are the `rules-review.md` Block classes:
+- `verbatim`: change nothing (0%).
+- `strict` (safety, ask-first, irreversible actions, counter-default rules, output contracts, user-facing templates). Strict fixes the meaning, not the wording, so every strict line still gets the line pass:
+  - one rule per line, never fused with another rule;
+  - the modal word stays exactly as written;
+  - the condition, scope and reason stay, but the reason shrinks to its core clause after `:` ("(work project)"-style incident tags stay);
+  - telegraph form is expected: "Never X; Y." for an absolute original, no articles, copulas or "that";
+  - no size cap. A file made mostly of strict rules still compresses; leaving it unchanged is not a valid result.
+- `normal`: no limit. A dependent procedure keeps every step in its original order.
 
 ## 4. Techniques
 
-- **Enumeration collapse.** An illustrative list of behaviors becomes the principle plus one example, recorded in the ledger. Keep exhaustive specifications and avoid-lists of named patterns whole (R2 row 10). Keep 1-2 non-redundant examples per rule, because over-prompting with examples degrades results (2509.13196, 2025-09); never delete the only example.
-- **Fact-lines without articles** are allowed only in table cells and in knowledge or reference lists, never in conditional or scoped sentences. Telegraph-style fact-lines kept 99.1% of key facts at about 50% fewer tokens, but only on document QA with GPT-4.1 (2605.04426, 2026-05).
-- **ASCII symbols** `->`, `>=`, `<=`, `~` and `|` are allowed only in lists and tables, and only where one symbol replaces a multi-token phrase (R1 row 10).
-- **A.4 elision** is limited to explanations and textbook definitions, never a requirement (2505.13360, 2025-05).
-- **`removed-default`** applies to prompt-shaped targets: delete a line that does not change behavior on the consumer model (`rules-review.md` Ledger labels).
-- **End echo** (D.4) only for an output-contract or terminal constraint (2603.23530, 2026-03).
+Apply every row to every section, `strict` ones included, before deciding a section is done. A draft that saves less than 15% of the tokens (chars/4 as the proxy when no tokenizer runs) goes back through this table once more; report the rows that could not apply and why. That is an effort check, not a ratio target: facts still win.
 
-## 5. Never in Deep
+`strong-only` marks a technique that a weaker reader may decode worse. Watch those rows on a Haiku canary; never use them when V.4 resolves a small model.
 
-- Abbreviate words beyond well-known acronyms, add a dictionary header, add priority labels, or write `!=`, `bc` or arrows in prose. These save no tokens on modern tokenizers (R1 row 1), add decode ambiguity (2410.23866) and leak into the consumer's output (R2 row 12).
-- Drop articles, function words or punctuation inside a sentence (2502.15007, 2025-02).
-- Change modal strength (L.9), drop a reason clause (L.5) or strip a scope qualifier (L.8).
+| Technique | Rule | Strong-only |
+|---|---|---|
+| `removed-default` | Delete lines that restate default behavior on the consumer model or what the repo already shows: think step by step, read before edit, be thorough, a generic double-check, a repo overview. Keep non-standard and counter-default rules. The verifier confirms each one | no |
+| Canonical example | One example per rule. Keep a second only when it covers a different case; never delete the only one. Pruned examples are labelled `merged` | no |
+| Condition factoring | Rules that share one condition become one `<condition>: a; b; c` line. Each clause keeps its own modal and reason; a `strict` rule takes its own line under the same condition label | yes |
+| key: value | Config-like facts become one `key: value` line each. Use a table only for 3 or more attributes per row, never for 2-column key/value data | yes |
+| Framing strip | Drop "You should", "It is important to", "Please note", "Make sure that". Keep `should`/`prefer` as words; a `must`/`never` line may become a bare imperative | no |
+| `Never` | Write `Never X` instead of "do not X" only when the original is already absolute (must not, never, under no circumstances) | no |
+| Function-word drop | Every line outside `verbatim` spans and quoted strings: delete articles (a, an, the), copulas and auxiliaries that carry no modal (is, are, was, will, there is), conjunction "that", "which is", "in order to" -> "to", "be able to" -> "can", and pronoun subjects. Keep `not`/`no`/`never`, every modal verb, numbers, names and the words of a reason. This is the largest word-level lever on dense rule files | yes |
+| Reason wrapper | Keep the cause and the evidence tag; drop the wrapper ("which led to", "due to the fact that", "the reason is") | no |
+| Telegraph fact-lines | One fact per line without articles, copulas, "that" or filler verbs ("make sure", "is used to"). Each line names its subject, with no cross-line it/this. Keep negations, modals, numbers and scope. Table cells too: a "Why" or "Instead" cell keeps its facts, not its sentences | yes |
+| Unpadded tables | No alignment padding; the separator row is `\|-\|-\|` | no |
+| Markdown strip | Remove bold and italic, and numbering on lists where order does not matter. Keep `#` headings that delimit sections and numbering on ordered steps | no |
+| ASCII operators | `->`, `>=`, `<=`, `~` and `\|` only where one symbol replaces a phrase of 2 or more tokens. Never `!=` and never `bc` | yes |
+| Links | `[label](url)` becomes `label: url`; the URL bytes stay | no |
+| Phrase/path DICT | Add one only when (tokens saved - header cost) > 0 is measured on this file, with 3 or more uses of a phrase of 3 or more tokens. Report the measurement in the ledger | yes |
+| Existing shorthand | A `!=`, DICT or abbreviation already in the original stays as written: rewriting it saves nothing and trips the guard | no |
+| Status emoji | Replace with OK, FAIL or WARN unless the glyph carries priority. Dashes and quotes save nothing; leave them | no |
+| A.4 elision | Explanations and textbook definitions only, never a requirement | no |
+
+## 5. Dates
+
+Classify each date outside `verbatim` spans in Phase 1. Never touch a date that is a version, a pin or inside code.
+
+| Class | Examples | Action |
+|---|---|---|
+| tracking | an incident or ruling that a rule cites as its evidence ("owner ruling 2026-11-06"), a `last_updated` the tooling reads | keep |
+| deadline or future | "freeze until 2027-01-15", "re-verify quarterly", an expiry | keep |
+| recent reminder | a date that marks a temporary state still in force | keep |
+| stale stamp | "added on 2025-03-14", "(2025-11)" next to a permanent rule that nothing depends on | delete, or keep the rule as a permanent instruction without the date |
+
+Label each deleted date `stale-date`. The guard reports it as `num:<date>` (an ISO date is one token, `num:2025-03-14`), and commit may ack that finding only when the verifier confirms the `stale-date` label. Standard mode may apply the same rule to stale stamps on rules.
+
+## 6. Cross-File Batches
+
+This extends D.5 for deep runs over several files. It applies only when the files share one domain (one tool, one project, one user's memory).
+
+- The skill's Phase 1 picks one canonical copy for each duplicated rule (the topical owner or the most specific version). The other copies become a reference to a stable id: a rule id (`avoid#4`), a numbered rule (`D.5`) or a heading anchor (`AGENTS.md#git`).
+- Create a new id only in the canonical file, and never renumber existing ids.
+- Hard condition: use a reference only when the referenced file is always in the same consumer's context. A AGENTS.md and its auto-loaded `.codex/rules/*.md` qualify. An agent, a skill prompt or a path-scoped rule that does not load the file does not, so the text stays there. Unsure -> keep the text.
+- When the duplicate adds nothing the reader needs at that spot and both files are always loaded, delete it outright (`merged`); a reference is only for a spot that must point somewhere. A "never link from AGENTS.md" rule forbids links, not deletion of a duplicate.
+- Mark each replaced duplicate `merged (ref <id>)`. The verifier resolves every reference to its target text and confirms the loading condition; a dangling or unloaded reference is `lost`.
+- Commit the batch as one `text-guard.sh commit` call: all files or none.
+
+## 7. RU->EN Opt-In
+
+`--to-en` translates Russian instruction prose to English, which cut 35-41% of tokens on R4's samples. It runs only when that flag is on the prompt (the owner's consent for that run); it is never the default and never inferred. Quoted Russian strings stay verbatim: triggers, keywords, user-facing text and names. The guard's `kw` and `negcount` classes count English words only, so the verifier checks every translated negation and modal.
+
+## 8. Never in Deep
+
+- Change modal strength (L.9), drop a reason (L.5), strip a scope qualifier (L.8) or a condition.
+- Fuse two `strict` rules into one line, write `!=` or `bc`, or merge several prohibitions into `Never: A, B`.
 - Rewrite a prohibition positively unless both forms are logically equivalent (C.3).
-- Fuse several rules into one line, or fuse anything in a `light` block.
-- Turn a dependent procedure into a table, or reorder its steps.
-- Repeat a whole prompt, or convert data to TSV or minified JSON.
+- Invent abbreviations, or add priority labels (IMP, CRIT) or a DICT without a measured net saving.
+- Reorder a dependent procedure or turn it into a table.
 - Touch a `verbatim` block, delete the only example of a rule, or resolve a contradiction (V.2).
+- Run LLMLingua-style token dropping on rules, repeat a whole prompt, or convert data to TSV or minified JSON.
 
-## 6. Stop Condition
+## 9. Stop Condition
 
-Stop the pass the moment one of these trips, and patch back instead of pushing further:
-- A block would exceed its budget (§3).
-- The dedup or loss ledger can no longer account 1:1 for every merge and drop.
-- A.2 would touch a noun, numeral, negation, named entity, modal verb or reason clause.
-- An A.4 candidate is a requirement, or is not clearly generic training knowledge (unsure: keep it).
-- A `light` block would need fusion or a sentence fragment to shrink further.
+Stop and patch back when any of these happens:
+- the ledger can no longer account 1:1 for every merge and drop;
+- an edit would touch a negation, numeral, named entity, modal or reason;
+- an A.4 or `removed-default` candidate is a requirement, or you are unsure whether it is default behavior (then keep it);
+- a cross-file reference fails the loading condition (§6).
 
-## 7. Verifier Brief
+## 10. Verifier Brief
 
-The skill's independent verifier reads the original (`orig/`) and the draft from disk, never the writer's report. Its brief carries:
+The skill's independent verifier reads the original (`orig/`) and the draft from disk, never the writer's report or ledger. Its brief carries:
 
-- **Claim inventory.** Decompose the original into numbered atomic claims with one predicate per claim; over-decomposition hurts verifier accuracy (2411.02400, 2024-11). Label each claim with the `rules-review.md` Ledger labels.
-- **Extra columns per claim:** qualifiers, reference resolution and exceptions. These are the items compression loses first; the best proprietary model kept every required qualifier and referent in only 61.6% of compressions (KEEP-Bench 2610.26827, 2026-10).
-- **Gates.** Match % = (kept + merged) / (total - removed-default) must reach 95% or more. The 100% sub-gate covers numbers, names, negations, scope qualifiers, modal strength and reason clauses; a modal drift or a missing reason fails it. The sub-gate is this skill's own design, not a published threshold.
-- **`removed-default` confirmation list:** the verifier confirms each line as default behavior for the consumer model or relabels it `lost`.
-- **Stratified QA probe.** Write 10-20 questions from the original about entities, numbers, conditions and negations, and answer them from the draft only. At least a third must be hard questions that join 2 or more facts (condition and scope), because single-fact questions miss distortions from fusion (R3 row 14). Entities are lost first (2503.19114, 2025-03).
-- **Behavior probe**, when the target has any counter-default rule: 3-5 scenarios ("what would the agent do if...") answered once from the original and once from the draft; any changed decision fails the gate (R2 row 23).
+- **Claim inventory.** One predicate per claim, labelled with the `rules-review.md` Ledger labels. Each claim also gets qualifier, reference and exception columns, because those are what compression loses first (KEEP-Bench 2610.26827).
+- **Gates.** Match % = (kept + merged) / (total - removed-default - stale-date) >= 95%. The 100% sub-gate covers numbers, names, negations, scope qualifiers, modal strength and reason clauses.
+- **Confirmation lists.** Every `removed-default` line is confirmed as default for the consumer model, every `stale-date` as nothing-depends-on-it, and every cross-file reference as resolving and loaded. A claim that fails is relabelled `lost`.
+- **Stratified QA probe.** 10-20 questions from the original, answered from the draft only. At least a third join 2 or more facts (condition x scope or exception).
+- **Behavior probe**, whenever the target has a counter-default or `strict` rule: 3-5 scenarios answered from the original and from the draft. Any changed decision fails the gate.
 
-On a failed gate, a fresh writer patches only the listed facts in the draft and keeps every other byte; deep gets 2 repair rounds. If the draft still fails, the skill deletes it and reports the full loss list; the target is never touched.
+On a failed gate, a fresh writer patches only the listed facts (2 repair rounds). If the draft still fails, it stays uncommitted and the skill reports the loss list.
 
 Loss list format, one atomic fact per line:
 > lost: artifact retention policy (30d) dropped
-> distorted: "every endpoint" -> "endpoints" (scope weakened, L.8)
 > distorted: "should not disable TLS verification" -> "never disable TLS verification" (modal escalated, L.9)
-> merged: TLS-required rule deduplicated, kept once in the Security section (not a loss)
-> elided-known: textbook definition of a unit test elided (A.4, counts as loss)
+> merged (ref avoid#4): pin-versions rule kept once in rules/avoid.md
 > removed-default: "think step by step before answering" (confirmed default for the consumer model)
+> stale-date: "(Added on 2025-03-14.)" (nothing depends on it)
 
-## 8. Examples
+## 11. Examples
+
+Tokens are tiktoken `o200k_base` counts of the quoted text without the `>` markers. "Old deep" is the v6.15.0 output for the same original.
 
 ### Example 1: Prose Instruction (`normal`)
 
-**Original** (46 words):
 > Please note that when you are working with the database connection, it is important to make sure that you close the connection after you are done with it. Failure to do so can result in connection pool exhaustion, which may lead to the application becoming unresponsive.
 
-**Compressed** (19 words):
-> Close the database connection after use: an unclosed connection can exhaust the pool and may leave the application unresponsive.
+becomes
+> Close DB connections after use: leaks can exhaust the pool and may hang the app.
 
-The hedges "can" and "may" stay; turning them into a certainty would be modal drift.
+The hedges "can" and "may" stay. Old deep wrote `-> pool exhaustion -> app unresponsive`, which turned both hedges into certainties.
 
-### Example 2: Enumeration Collapse (`normal`)
+### Example 2: Condition Factoring (`normal`)
 
-**Original** (41 words):
-> Write each release note as the user-visible effect of the change. For example, write 'Search now finds archived projects', 'Exports open faster on large workspaces', 'The sidebar remembers its width between sessions' and 'Dark mode applies to the settings page too'.
+> ## File Handling Rules
+>
+> When working with temporary files in the build directory, you should always use the project's file utility library. It is important to note that temporary files must be cleaned up after the build process completes. You must not write temporary files to the source directory because it can corrupt the version control state. The file utility library provides a `cleanup()` method that should be called in the finally block. All temporary files should use the `.tmp` extension.
 
-**Compressed** (18 words):
-> Write each release note as the user-visible effect of the change, for example 'Search now finds archived projects'.
+becomes
+> ## Temp Files
+> Build dir: should always use the project file utility; must clean up after the build; should call `cleanup()` in finally; should use `.tmp`.
+> Must not write temp files to the source dir: can corrupt VCS state.
 
-The three dropped examples restate the principle; the ledger records them as an enumeration collapse.
+Each clause keeps its own modal. Old deep's DICT header cost more than it saved.
 
-### Example 3: Configuration Section (`normal`, reference data)
+### Example 3: Config Facts (`normal`)
 
-**Original** (59 words):
 > ## Server Configuration
 >
 > The application server runs on port 8443 with TLS enabled. The configuration file is located at `/etc/myapp/server.yml`. The minimum required version is Java 21. The maximum heap size should be set to 4096MB for production environments. Health check endpoint is available at `https://localhost:8443/health`. The connection timeout is 30 seconds and the read timeout is 60 seconds.
 
-**Compressed** (38 words):
-> ## Server Configuration
->
-> | Setting | Value |
-> |---------|-------|
-> | Port | 8443, TLS enabled |
-> | Configuration file | `/etc/myapp/server.yml` |
-> | Minimum Java version | 21 |
-> | Health check | `https://localhost:8443/health` |
-> | Timeouts | connection 30 seconds, read 60 seconds |
->
-> The maximum heap size should be set to 4096MB for production environments.
+becomes
+> ## Server
+> port: 8443, TLS
+> config: `/etc/myapp/server.yml`
+> Java: >=21
+> heap max, prod: should be 4096MB
+> health: `https://localhost:8443/health`
+> timeouts: connect 30s, read 60s
 
-The heap line keeps its "should" as a sentence, because a table cell would drop the modal.
+### Example 4: Safety Rules (`strict`)
 
-### Example 4: Safety Rules (`light`)
-
-**Original** (67 words):
 > ## Security Rules
 >
 > You must never store passwords in plain text in the configuration files. API keys should not be committed to the repository under any circumstances. It is important to make sure that you do not log sensitive information such as tokens or credentials at any log level. You should not disable TLS certificate verification in production environments because it exposes the application to man-in-the-middle attacks.
 
-**Compressed** (56 words):
-> ## Security Rules
->
-> Never store passwords in plain text in the configuration files. API keys should not be committed to the repository under any circumstances. Do not log sensitive information such as tokens or credentials at any log level. You should not disable TLS certificate verification in production, because it exposes the application to man-in-the-middle attacks.
+becomes
+> ## Security
+> Never store plaintext passwords in config files.
+> API keys should not be committed to the repo, under any circumstances.
+> Never log secrets (tokens, credentials) at any log level.
+> Should not disable TLS cert verification in prod: MITM risk.
 
-Each rule stays a full sentence with its own modal: "must never" and "should not" are not merged into one strength, and the reason stays attached. The cut is 16.4%, inside the 25% budget for `light` blocks.
+Each rule keeps its own line and modal. Old deep wrote all four as `!=` lines, which flattened "should not" into the same strength as "must never".
+
+### Example 5: Structural Deletion (`normal` and `strict`)
+
+> ## Workflow
+>
+> Think step by step before answering. Always read a file before you edit it. Be thorough and double-check your work.
+>
+> When you work on the billing service, run `make test-billing` before pushing. When you work on the billing service, never change the currency table without asking the owner first. When you work on the billing service, prefer integer cents over floats because rounding drifts.
+>
+> Use conventional commits, for example `feat(api): add refunds`, `fix(db): close pool`, `docs: update readme` and `ci: pin node`.
+>
+> (Added on 2025-03-14.) Release freeze until 2027-01-15: no deploys to prod.
+
+becomes
+> ## Workflow
+> Billing service:
+> - run `make test-billing` before pushing; prefer integer cents over floats: rounding drifts
+> - Never change the currency table without asking the owner first.
+> Commits: conventional, e.g. `feat(api): add refunds`.
+> Release freeze until 2027-01-15: no deploys to prod.
+
+Ledger:
+- 3 lines are `removed-default`;
+- the condition is factored once, and the ask-first rule keeps its own line;
+- 3 examples are `merged` into the canonical one;
+- the "Added on" stamp is a `stale-date`;
+- the freeze date is a future date, so it stays.
 
 ### Measured
 
-`wc -w` on the quoted text without its `>` markers, table pipes and separator row; heading lines count.
+| Example | Original | Old deep | New deep |
+|---|---|---|---|
+| 1 prose | 51 | 17 | 17 |
+| 2 condition factoring | 92 | 57 | 51 |
+| 3 config facts | 87 | 64 | 61 |
+| 4 safety (`strict`) | 75 | 42 | 51 |
+| 1-4 total | 305 | 180 | 180 |
+| 5 structural deletion | 144 | n/a | 71 |
 
-| Example | Original | Compressed | Reduction | Ratio |
-|---------|----------|------------|-----------|-------|
-| 1, prose instruction | 46 | 19 | -58.7% | 2.42x |
-| 2, enumeration collapse | 41 | 18 | -56.1% | 2.28x |
-| 3, configuration section | 59 | 38 | -35.6% | 1.55x |
-| 4, safety rules (`light`) | 67 | 56 | -16.4% | 1.20x |
-| Total | 213 | 131 | -38.5% | 1.63x |
-
-Re-measure before claiming a ratio for any other file.
+On examples 1-4, new deep ties old deep and keeps every modal and hedge that old deep lost. The lead comes from structural deletion (Example 5, -51%), which old deep never codified. Re-measure before claiming a ratio for any other file.

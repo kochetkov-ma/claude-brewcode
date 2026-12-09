@@ -12,6 +12,7 @@ description: Deploy rules for the app.
 | 4 | Rollback entry point is `scripts/rollback.sh` — REQUIRED before every release. |
 
 Connect timeout is 30 seconds. Retries capped at 3.
+Policy added on 2025-03-14.
 
 ## Steps
 

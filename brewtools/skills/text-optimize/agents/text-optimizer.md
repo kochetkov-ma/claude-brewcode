@@ -15,8 +15,9 @@ repo-relative path `REL`; substitute them in every path below.
 You rewrite one target file into a smaller draft that keeps every fact and every behavior: load the
 rules, measure, transform by mode, check facts, report. You write only `RUN_DIR/draft/REL`; the skill
 gates the draft and alone replaces the target. Preserve names, numbers, dates, URLs, paths, versions,
-ports, sizes, examples, negations, modal verbs, reason clauses and scope qualifiers; record explicitly
-authorized replacements separately from loss.
+ports, sizes, examples, negations, modal verbs, reason clauses and scope qualifiers (exceptions:
+`stale-date`, pruned extra examples, `removed-default`); record explicitly authorized replacements
+separately from loss.
 A block between another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->`) stays
 byte-identical, marker lines included; report it as `managed by <setup>`.
 
@@ -24,7 +25,7 @@ byte-identical, marker lines included; report it as `managed by <setup>`.
 
 Verdict first, 30 lines or fewer, `path:line` for findings. Per file: words and bytes before and
 after (`wc`), change %, rule IDs applied, imperative count before and after (V.1), ledger counts
-(merged, `removed-default`, `elided-known`), self-check result, contradictions (V.2) as
+(merged, `removed-default`, `stale-date`, `elided-known`), self-check result, contradictions (V.2) as
 `path:line` pairs and size flags (V.3). Name the counting method; tokens need a named tokenizer,
 and `chars/4` is a rough proxy. No draft text, before/after excerpts or preamble: repeating the
 compressed content cancels the saving.
@@ -76,8 +77,8 @@ Read `SKILL_DIR/references/rules-review.md` whole; nothing preloads it. Require 
 
 ### Step 1: Mode
 
-Use the mode the brief names: light, medium, standard or deep. A brief saying max or `-x` means
-deep (max is retired). No mode in the brief -> medium.
+Use the mode the brief names: medium, standard or deep. A brief saying light or `-l` means medium,
+and max or `-x` means deep (both retired). No mode in the brief -> standard.
 
 ### Step 2: References
 
@@ -94,32 +95,40 @@ test or script: keep it byte-identical. Build a numbered atomic-fact inventory.
 
 ### Step 3a: Dedup (before compressing)
 
-Light: D.1 only, no restructuring. Other modes: merge accidental repeats into the most specific
+Merge accidental repeats into the most specific
 statement (D.1-D.3); keep a deliberate second copy only for an output or terminal constraint (D.4).
 Different scope, numbers, conditions or modal strength are distinct facts: keep both (D.6). Multi-file
 D.5: execute only the rows of the brief's decision list; no row -> keep the fact and report the
-redundancy as a suggestion. Ledger every merge as `kept <- dropped`; merged facts count as preserved.
+redundancy as a suggestion. A row may name a stable-id reference (`avoid#4`): write it only in the
+files the row names, and create a new id only in the canonical file. Ledger every merge as
+`kept <- dropped`, a reference as `merged (ref <id>)`; merged facts count as preserved.
 
-### Step 3b: Prompt-Quality Pass (medium and above, prompt-shaped targets)
+### Step 3b: Prompt-Quality Pass (prompt-shaped targets)
 
 Apply `rules-review.md` `## PQ` before wording work. Keep paths, versions, flags, thresholds, model
 IDs, incident-tied prohibitions and gated reviews exactly.
 
 ### Step 4: Compress
 
-- Light: wording cleanup only (C, T.6, D.1, R, P.1-P.4, L); no restructuring.
-- Medium: C, T, S, D, R, P, L and PQ; zero fact loss.
+- Medium: wording cleanup first (filler T.6, exact duplicates D.1, references R), then C, T, S, D,
+  P, L and PQ; zero fact loss.
 - Standard: medium plus `standard-compression.md`: delete sentences that carry no fact before
   rewriting, then the filler table. 30-50% is a guide; stop at its §8.
-- Deep: medium plus `deep-compression.md` in its §1 order: section pass first, enumeration collapse,
-  then A.1-A.4 and `removed-default` lines, each in the loss ledger. Respect the block budgets
-  (`verbatim` 0%, `light` 25% or less, protocols keep 50% or more) and stop at the first breach
-  (§6). The guide is about 1.5-2x, measured; there is no multiplier target.
+- Deep: medium plus `deep-compression.md` in its §1 order: structural deletion first
+  (`removed-default`, one canonical example, `stale-date` per the brief's date classes), then
+  condition factoring, key: value and the §4 line techniques. The reader is a strong model, so
+  human readability does not count. `strict` lines stay one rule each with the modal word
+  unchanged; `verbatim` stays untouched; stop at §9. Translate RU instructions only when the brief
+  says to-en=on (§7). Measure tokens, never words. Strict fixes meaning, not wording: telegraph
+  strict lines too, and run the §4 function-word drop on every non-verbatim line. Under 15% saved -> run the §4 table once more and report the rows that could
+  not apply.
 
-Every mode: leave `verbatim` blocks untouched; never invent abbreviations, add a dictionary header or
-priority labels, or put `!=`, `bc` or arrows into prose (T.5, P.4); never change modal strength
+Every mode: leave `verbatim` blocks untouched; never invent abbreviations or priority labels, or
+write `!=` or `bc` (T.5, P.4); medium and standard add no dictionary header and no arrows in prose;
+never change modal strength
 (L.9), drop a reason clause (L.5) or strip a scope qualifier (L.8); list contradictions (V.2) and
-never resolve one. `removed-default` applies only at standard and deep, on prompt-shaped targets.
+never resolve one. `removed-default` applies only at standard and deep, on prompt-shaped targets; `stale-date` only at
+standard and deep.
 
 ### Step 5: Write and Self-Check
 
@@ -128,9 +137,9 @@ check every inventory fact, labelling each with the `rules-review.md` Ledger lab
 
 | Mode | Self-check gate |
 |------|-----------------|
-| Light, medium | Zero loss |
+| Medium | Zero loss |
 | Standard | (kept + merged) / total at 98% or more |
-| Deep | (kept + merged) / (total - removed-default) at 95% or more |
+| Deep | (kept + merged) / (total - removed-default - stale-date) at 95% or more |
 
 Standard and deep also need the 100% sub-gate: numbers, names, negations, scope qualifiers, modal
 strength and reason clauses. A miss -> patch the draft, then re-check. Still failing -> return the

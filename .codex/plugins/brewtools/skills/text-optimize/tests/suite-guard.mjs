@@ -218,6 +218,10 @@ const CASES = [
   { name: 'path', mutate: (t) => t.replace('See docs/deploy.md for', 'See the deploy doc for'),
     exit: 1, findings: ['path:docs/deploy.md'] },
   { name: 'kw', mutate: (t) => t.replace('REQUIRED before', 'needed before'), exit: 1, findings: ['kw:required'] },
+  { name: 'num.date', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''), exit: 1,
+    findings: ['num:2025-03-14'] },
+  { name: 'ok.stale-date-acked', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''),
+    ack: 'num:2025-03-14', exit: 0, findings: [], acked: ['num:2025-03-14'], target: 'draft' },
   { name: 'ok.kw-casefold', mutate: (t) => t.replace('NEVER open', 'never open'), exit: 0, findings: [] },
   { name: 'ok.renumber', exit: 0, findings: [],
     mutate: (t) => t.replace(/^\| (\d) \|/gm, (_, n) => `| ${Number(n) + 5} |`)
