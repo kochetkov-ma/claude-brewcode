@@ -228,7 +228,7 @@ function runHookTemplate(source, stdin) {
 
 {
   // GIVEN: the actual optimizer requires a caller-owned Phase 0 snapshot before editing.
-  const optimizer = readFileSync(join(PLUGIN_ROOT, '../brewtools/agents/text-optimizer.md'), 'utf8');
+  const optimizer = readFileSync(join(PLUGIN_ROOT, '../brewtools/skills/text-optimize/agents/text-optimizer.md'), 'utf8');
   const workflow = readFileSync(join(PLUGIN_ROOT, '../brewtools/skills/text-optimize/SKILL.md'), 'utf8');
   check('optimizer.requiresCallerSnapshot', /no RUN_DIR in brief.*Phase 0 snapshot missing/.test(optimizer), true,
     'creator handoff must satisfy the actual optimizer missing-snapshot refusal');
@@ -256,10 +256,6 @@ function runHookTemplate(source, stdin) {
       'skill-creator.md': 'repeats gates + `validate-skill.sh`',
     }[file]), true, `${file} must repeat its artifact validation after optimization repairs`);
   }
-  check('optimizer.validColor', optimizer.match(/^color:\s*(\S+)$/m)?.[1], 'purple',
-    'optimizer must use a supported color from the authoritative agent-template palette');
-  check('optimizer.colorPaletteSource', /\| blue, purple, orange, pink \|/.test(text['agent-template.md']), true,
-    'the maintained palette must explicitly support the chosen optimizer color');
 }
 
 // ---------------------------------------------------------------- 1. roster

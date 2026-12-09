@@ -110,14 +110,14 @@ a profile whose `settings.json` registers the hooks keeps working from one share
 |-----|---------|
 | `enabled` | must be exactly `true`; anything else (or no file) = feature off |
 | `defaultMinutes` | budget for every agent type; default `20` if missing/invalid |
-| `byAgentType` | optional per-type overrides, e.g. `{"Explore": 10, "brewtools:text-optimizer": 45}`. Empty by default = one limit for all |
+| `byAgentType` | optional per-type overrides, e.g. `{"Explore": 10, "brewtools:deploy-admin": 45}`. Empty by default = one limit for all |
 | `hardStopRatio` | optional, default `2`, must be `> 1` — multiple of the budget past which the allow-list shrinks from the finalize set to `Write, Edit, SubagentHandback`. Anything `<= 1` or non-numeric falls back to `2`. Omit the key entirely to take the default |
 | `readOnlyAgentTypes` | optional array of `agent_type` values that have no `Write`/`Edit`; default `["Explore", "Plan"]`. These agents are told "Return what you have now" instead of being told to save to a file. A list here REPLACES the default. Not written by the config block — add it by hand |
 | `version` / `content_version` / `generated_by` / `last_updated` | provenance, MANDATORY, re-stamped by every mode that writes this file (install, upgrade, enable, disable). `version` = the plugin release that produced THIS write; `content_version` = the config contract: the header CV of `agent-deadline-guard.mjs` (the one hook file that parses this config), read from the asset beside this runbook. A runbook-only change never stales an installed config; a change to the config's keys or meaning ships with a change to `agent-deadline-guard.mjs`. Inert at runtime — `loadConfig()` reads only the budget keys above. Never `doc_type`: that is a `.md`-frontmatter field |
 
 Budget = `byAgentType[agent_type] ?? defaultMinutes`. `agent_type` is the value
 Claude Code puts in the payload — plain (`Explore`, `developer`) or
-plugin-scoped (`brewtools:text-optimizer`). Check a real value in hook debug output
+plugin-scoped (`brewtools:deploy-admin`). Check a real value in hook debug output
 before adding an override; a typo silently falls back to `defaultMinutes`.
 
 > A syntactically BROKEN project config is skipped and the GLOBAL config is used

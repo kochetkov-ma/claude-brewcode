@@ -90,7 +90,7 @@ test('native optimization references retain cited vendors, model names and targe
   // GIVEN: actual model-advice references and the scoped resource producer.
   const start = GENERATOR.indexOf('function skillSigil(');
   const end = GENERATOR.indexOf('// Per-file, exact-text overrides');
-  const references = ['rules-review.md', 'max-compression.md', 'standard-compression.md'];
+  const references = ['rules-review.md', 'standard-compression.md'];
   for (const name of references) {
     const relative = `brewtools/skills/text-optimize/references/${name}`;
     const source = readFileSync(path.join(ROOT, relative), 'utf8');

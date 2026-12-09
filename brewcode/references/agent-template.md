@@ -150,4 +150,4 @@ Bulk material (long logs, full diffs, dumps, long reports) -> file under `.claud
 - [ ] READ-ONLY AGs have no Write/Edit TLs
 - [ ] No inherited CD rules duplicated; if `omitClaudeMd` applies, essential constraints are passed in the delegation prompt
 - [ ] Unique name in scope (no conflict with existing AGs)
-- [ ] Optimized by the `text-optimizer` AG (or skipped -- brewtools absent, noted in report)
+- [ ] Optimized by `/brewtools:text-optimize` (or skipped -- brewtools absent, noted in report)

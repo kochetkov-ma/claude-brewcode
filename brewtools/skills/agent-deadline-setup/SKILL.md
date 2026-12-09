@@ -70,7 +70,7 @@ State: `<os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json` = `
 | Clock starts at the agent's first tool call, not at spawn | Pre-tool thinking time is free. |
 | Stop/resume is the table above | A quick resume inherits a spent budget; a 5-minute pause earns a fresh one. |
 | Main session vs subagent is discriminated by absence of `agent_id`/`agent_type` | Main session = no-op, always. |
-| `agent_type` for plugin agents (`brewtools:text-optimizer` vs `text-optimizer`) was not observed live | A `byAgentType` key that does not match the real payload value silently falls back to `defaultMinutes`. Verify against a real payload before relying on an override. |
+| `agent_type` for plugin agents (`brewtools:deploy-admin` vs `deploy-admin`) was not observed live | A `byAgentType` key that does not match the real payload value silently falls back to `defaultMinutes`. Verify against a real payload before relying on an override. |
 | Hook is fail-open | Any error = the call passes through; the session never breaks. |
 | Cost per tool call, paid by every call (matcher `.*`, needed to see `SubagentHandback`): median 58.3 ms, p90 62.5 ms, main-session no-op path 61.5 ms (measured: Apple M-series, Node v24.1.0, 30 runs) | Node startup dominates; the guard adds up to 20 `readFileSync`: stdin payload, up to 16 project-config probes (walk from `cwd` to the filesystem root), up to 2 global configs, state file. A global install charges ~60 ms to every tool call of every session in every repo, including sessions that never spawn a subagent. |
 
