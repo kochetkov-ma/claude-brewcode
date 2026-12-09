@@ -1379,7 +1379,7 @@ developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTI
 `);
     writeFile(path.join(targetDir, 'README.md'), `# Convention setup for Codex
 
-Installs evidence-backed project conventions with status/install/upgrade/enable/disable/uninstall/purge. Parked loading guidance stays byte-identical; accepted coding rules remain independent. Require live convention guidance through the root \`AGENTS.md\` rule index; Codex does not auto-load the rules directory. Apply accepted durable rules directly under \`.codex/rules/\` and optimize changed text through \`$brewtools:text-optimize -l\`.
+Installs evidence-backed project conventions with status/install/upgrade/enable/disable/uninstall/purge. Parked loading guidance stays byte-identical; accepted coding rules remain independent. Require live convention guidance through the root \`AGENTS.md\` rule index; Codex does not auto-load the rules directory. Apply accepted durable rules directly under \`.codex/rules/\` and optimize changed text through \`$brewtools:text-optimize -m\`.
 `);
     writeFile(path.join(targetDir, 'references', 'rules-guide.md'), `# Direct rule extraction
 

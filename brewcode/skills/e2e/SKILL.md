@@ -4,7 +4,7 @@ description: "BDD scenarios + layered E2E autotests (any stack) with quorum revi
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[prompt] [status|install|create|update|review|rules]"
-allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch]
+allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/put.sh *)', Agent, AskUserQuestion, Skill, WebSearch, WebFetch]
 model: opus
 license: MIT
 ---
@@ -113,6 +113,13 @@ Follow the loaded mode reference step by step.
   `install` creates them. Mode references do not repeat this check.
 - **Questions:** `AskUserQuestion` only at the decision points the mode reference names. Reports are
   printed per Output Format, never packed into an `AskUserQuestion`. PROMPT is context, not confirmation.
+- **Writes under `.claude/`** (config, rules, analysis, scenarios, reports, `e2e-*` agents): Claude Code
+  denies Write, Edit and shell redirects there even with allow rules, so every such write, yours or a
+  subagent's, is one Bash call from the project root, script path unquoted (the `allowed-tools` rule
+  shape): `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>' <<'EOF'` + whole file + `EOF`. It accepts
+  only `.claude/e2e/**`, `.claude/rules/e2e-*.md` and `.claude/agents/e2e-*.md`; refuses `..`, symlinks
+  and empty input (rc 2). Every brief that writes there carries this line with the path expanded. A
+  `put:` error or a denial -> stop and report it; no other route. Paths outside `.claude/` use Write/Edit.
 
 ### Agent Dispatch (every Agent spawn)
 

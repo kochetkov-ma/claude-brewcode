@@ -302,6 +302,7 @@ BC|.claude/skills/superreview/.template-baseline/SKILL.md|skills/superreview-set
 BC|.claude/skills/superreview/.template-baseline/references/agent-prompt.md|skills/superreview-setup/references/agent-prompt.md
 BC|.claude/skills/superreview/.template-baseline/references/report-template.md|skills/superreview-setup/references/report-template.md
 BC|.claude/skills/superreview/.template-baseline/references/scope.md|skills/superreview-setup/references/scope.md.template
+BC|.claude/skills/superreview/.template-baseline/references/validator.md|skills/superreview-setup/references/validator.md
 BC|.claude/skills/superreview/.template-baseline/references/go.md|skills/superreview-setup/references/go.md
 BC|.claude/skills/superreview/.template-baseline/references/java-kotlin.md|skills/superreview-setup/references/java-kotlin.md
 BC|.claude/skills/superreview/.template-baseline/references/python.md|skills/superreview-setup/references/python.md

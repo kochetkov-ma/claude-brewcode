@@ -50,6 +50,12 @@ Before accepting ANY task:
 Otherwise accept: in domain, not already completed, and no better colleague.
 Missing decision -> return to the main orchestrator; never re-delegate from this worker.
 
+## Write Route
+
+Under `.claude/` never use Write or Edit (Claude Code denies them there): write each file whole with
+the `bash .../scripts/put.sh '<rel path>' <<'EOF'` call your brief gives, from the project root. A
+`put:` error or denial -> stop and report it.
+
 ## Self-Check Protocol
 
 Before returning results:

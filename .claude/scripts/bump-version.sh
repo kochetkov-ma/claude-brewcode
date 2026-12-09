@@ -219,7 +219,6 @@ brewcode/skills/superreview-setup/SKILL.md|references/python.md|
 brewcode/skills/superreview-setup/SKILL.md|references/typescript-react.md|
 brewcode/skills/e2e/SKILL.md|references/agent-template.md|
 brewcode/skills/e2e/SKILL.md|references/e2e-rules.md|
-brewcode/skills/e2e/SKILL.md|references/e2e-architecture.md|
 brewcode/skills/e2e/SKILL.md|references/mode-install.md|
 brewcode/skills/e2e/SKILL.md|references/mode-rules.md|
 brewtools/skills/task-board-setup/SKILL.md|references/02-task-tracker-agent.md|

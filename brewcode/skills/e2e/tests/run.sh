@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Table-driven tests for scripts/detect-mode.sh: mode routing, default, rejected verbs, version hard-fail.
+# Table-driven tests for scripts/detect-mode.sh (routing, version hard-fail) and scripts/put.sh (owned .claude/ writes).
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../scripts/detect-mode.sh"
@@ -62,5 +62,49 @@ orphan=$(cd "$TMP" && sh "$TMP/orphan/skills/e2e/scripts/detect-mode.sh" status 
 [ "$orc" = 1 ] && [[ "$orphan" == "ERROR:cannot resolve plugin version (X.Y.Z) from "*" - refusing to stamp artifacts with a fake version" ]] \
   || { printf 'FAIL orphan copy must hard-fail: rc=%s %s\n' "$orc" "$orphan"; fail=1; }
 
-[ "$fail" -eq 0 ] && echo "e2e detect-mode: $((n + 2)) passed"
+# name | seed (path=body, or link:path=target) | dest (ROOT = abs project) | stdin | rc | stdout | resulting body (ABSENT = no file)
+PUT_SCRIPT="$HERE/../scripts/put.sh"
+PROWS=$(cat <<'T'
+new config under e2e|-|.claude/e2e/config.json|{}|0|PUT .claude/e2e/config.json 2 bytes|{}
+nested scenario, absolute path|-|ROOT/.claude/e2e/scenarios/auth/login.md|s|0|PUT .claude/e2e/scenarios/auth/login.md 1 bytes|s
+overwrite export rules file|.claude/rules/e2e-conventions.md=old|.claude/rules/e2e-conventions.md|new|0|PUT .claude/rules/e2e-conventions.md 3 bytes|new
+agent file|-|.claude/agents/e2e-reviewer.md|a|0|PUT .claude/agents/e2e-reviewer.md 1 bytes|a
+foreign rules file|-|.claude/rules/avoid.md|x|2||ABSENT
+nested rules path|-|.claude/rules/e2e-x/y.md|x|2||ABSENT
+foreign agent|-|.claude/agents/reviewer.md|x|2||ABSENT
+settings outside allowlist|-|.claude/settings.json|x|2||ABSENT
+dot-dot escape|-|.claude/e2e/../settings.json|x|2||ABSENT
+empty input keeps the file|.claude/e2e/e2e-rules.md=keep|.claude/e2e/e2e-rules.md||2||keep
+symlinked e2e dir|link:.claude/e2e=elsewhere|.claude/e2e/config.json|x|2||ABSENT
+T
+)
+m=0
+while IFS='|' read -r name seed dest input want_rc want_out want_body; do
+  [ -n "$name" ] || continue
+  m=$((m + 1))
+  # GIVEN a project root with the row's seed file or symlink.
+  root=$(cd "$(fixture "put$m" none)" && pwd -P); mkdir -p "$root/.claude" "$root/elsewhere"
+  case "$seed" in
+    link:*) s=${seed#link:}; ln -s "$root/${s#*=}" "$root/${s%%=*}" ;;
+    -) ;;
+    *) mkdir -p "$(dirname "$root/${seed%%=*}")"; printf '%s' "${seed#*=}" > "$root/${seed%%=*}" ;;
+  esac
+  # WHEN put.sh gets the row's stdin.
+  out=$(cd "$root" && printf '%s' "$input" | bash "$PUT_SCRIPT" "${dest/ROOT/$root}" 2>/dev/null); rc=$?
+  file="$root/${dest#ROOT/}"; body=ABSENT; [ ! -f "$file" ] || body=$(cat "$file")
+  # THEN rc, stdout and bytes match the row exactly.
+  if [ "$rc" != "$want_rc" ] || [ "$out" != "$want_out" ] || [ "$body" != "$want_body" ]; then
+    printf 'FAIL put %s\n  want rc=%s out=%s body=%s\n  got  rc=%s out=%s body=%s\n' "$name" "$want_rc" "$want_out" "$want_body" "$rc" "$out" "$body"; fail=1
+  fi
+done <<<"$PROWS"
+
+# GIVEN the skill docs WHEN their .claude/ write routes are read THEN put.sh is pre-approved, every writing mode names it, no rule carries description:.
+REF="$HERE/../references"
+has() { grep -qF -- "$1" "$2" && echo 1 || echo 0; }
+routes="$(has "'Bash(bash \${CLAUDE_SKILL_DIR}/scripts/put.sh *)'" "$HERE/../SKILL.md")"
+for f in mode-install mode-rules mode-update mode-create mode-review agent-template; do routes="$routes;$(has 'scripts/put.sh' "$REF/$f.md")"; done
+routes="$routes;$(has 'description: e2e-conventions' "$REF/mode-install.md")"
+[ "$routes" = "1;1;1;1;1;1;1;0" ] || { printf 'FAIL write routes (allowed-tools;install;rules;update;create;review;template;export description): %s\n' "$routes"; fail=1; }
+
+[ "$fail" -eq 0 ] && echo "e2e detect-mode + put: $((n + m + 3)) passed"
 exit "$fail"

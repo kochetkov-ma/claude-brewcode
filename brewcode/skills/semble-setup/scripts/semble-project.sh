@@ -18,8 +18,7 @@ SP_EXT_CONFIG=".beancount .capnp .cedarschema .cfg .cook .cpon .desktop .diff .d
 SP_EXT_DOCS=".adoc .asciidoc .bib .dj .htm .html .markdown .md .mermaid .mmd .norg .org .po .pot .rst .rtf .tex"
 SP_EXT_EXCLUDED=".csv .json .json5 .psv .tsv"
 
-# "Would semble index it" (node -e prefix): port of pathspec 1.1.1 GitIgnoreSpecPattern + semble 0.9.0 file_walker: root .git/info/exclude,
-# then per-dir .gitignore and .sembleignore, last match wins.
+# "Would semble index it" (node -e): pathspec 1.1.1 GitIgnoreSpecPattern + semble 0.9.0 file_walker port; .git/info/exclude, per-dir ignores, last wins.
 # shellcheck disable=SC2016  # JavaScript source, not shell: $ is literal
 SP_IGNORE_JS='
 const spFs=require("fs"),spPath=require("path");

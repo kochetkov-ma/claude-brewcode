@@ -173,15 +173,17 @@ echo "RELEASED v${VER}"
 
 ### Verify CI (step 7) — every run for THIS commit, never the newest rows
 
-HEAD and tag pushes each start workflows, and a run registers seconds after the push. Bounded
-status poll, then watch each run to a terminal state:
+HEAD and tag pushes each start workflows, and each run registers seconds after its push, so the
+first non-empty answer can miss the tag run. Bounded poll until the run-id set is the same on 2
+consecutive polls, then watch each run to a terminal state:
 
 ```bash
 SHA=$(git rev-parse HEAD)
-RUN_IDS=""
-for _ in 1 2 3 4 5 6; do
-  RUN_IDS=$(gh run list --commit "$SHA" --json databaseId --jq '.[].databaseId')
-  [ -n "$RUN_IDS" ] && break
+RUN_IDS=""; PREV="-"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  RUN_IDS=$(gh run list --commit "$SHA" --json databaseId --jq '.[].databaseId' | sort -n)
+  [ -n "$RUN_IDS" ] && [ "$RUN_IDS" = "$PREV" ] && break
+  PREV="$RUN_IDS"
   sleep 10
 done
 [ -n "$RUN_IDS" ] || { echo "CI not observed for $SHA" >&2; exit 3; }

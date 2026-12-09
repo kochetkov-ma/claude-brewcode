@@ -211,6 +211,21 @@ test('P2 agent table mirrors the script layer groups and the fast pipeline shape
   assert.deepEqual(shape, { groups: true, planAgent: false, writersSonnet: true, optimizeOptIn: true, restampFirst: true, oneScan: true }, `pipeline shape (table ${table} vs script ${groups})`);
 });
 
+test('upgrade block reads SINCE before restamp moves the docs date to today', (t) => {
+  // GIVEN current docs last updated 2020-01-01 and the shipped SKILL.md upgrade block.
+  const root = fixture(t);
+  for (const name of ['reference-patterns', 'testing-conventions', 'project-architecture']) {
+    const doc = join(root, `.claude/convention/${name}.md`);
+    writeFileSync(doc, readFileSync(doc, 'utf8').replace(/^last_updated: .*$/m, 'last_updated: "2020-01-01"'));
+  }
+  assert.equal(invoke(root, 'install').status, 0, 'install precondition succeeds');
+  const block = skillText().match(/### Upgrade: restamp first[\s\S]*?```bash\n([\s\S]*?)\n```/)[1];
+  // WHEN the block runs as written.
+  const r = spawnSync('bash', ['-c', block], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_SKILL_DIR: resolve(pluginRoot, 'skills/convention-setup') } });
+  // THEN SINCE carries the pre-restamp date and restamp exits 0.
+  assert.deepEqual([r.stdout.match(/^SINCE .*$/m)?.[0], r.stdout.match(/^rc=\d+$/m)?.[0]], ['SINCE 2020-01-01', 'rc=0'], `upgrade block: ${r.stderr}`);
+});
+
 test('bc-rules-organizer is a skill-local worker spawned as general-purpose haiku with one scaffold owner', () => {
   // GIVEN the worker file and the rules guide.
   const worker = readFileSync(fileURLToPath(new URL('../agents/bc-rules-organizer.md', import.meta.url)), 'utf8');

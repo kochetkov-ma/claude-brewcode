@@ -96,5 +96,6 @@ Then `AskUserQuestion`:
 - "Fix confirmed issues" -> per part one author agent (tests: e2e-automation-tester, scenarios:
   e2e-scenario-analyst; brief = create Review Loop step 3), then one e2e-reviewer pass on the fixed
   files only
-- "Export report" -> write `.claude/e2e/reports/{LAST_UPDATED}_review.md`
+- "Export report" -> write `.claude/e2e/reports/{LAST_UPDATED}_review.md` with
+  `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>' <<'EOF'` (SKILL Phase 3), never Write
 - "Done" -> end

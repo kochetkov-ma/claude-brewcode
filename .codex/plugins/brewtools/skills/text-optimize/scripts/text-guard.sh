@@ -15,10 +15,12 @@ live on disk, so it survives context compaction; commit replaces targets only wh
                                                         pins/, print RUN_DIR
   verify   --run-dir D <file>...                        gate the pending draft (else the target);
                                                         never writes; --no-restore accepted, ignored
-  commit   --run-dir D [--ack 'class:value']... <file>...
+  commit   --run-dir D [--ack 'rel=class:value']... <file>...
                                                         all or nothing: target unchanged since
-                                                        snapshot, gate passes, draft smaller; then
-                                                        atomic replace (mode kept), draft removed
+                                                        snapshot, gate passes, draft smaller, each
+                                                        ack (rel = FILE: line) clears a finding of
+                                                        its own file; then atomic replace (mode
+                                                        kept), draft removed
   restore  --run-dir D <file>...                        put orig back, only if the target still
                                                         matches the commit record
   checkpoint --run-dir D <file>...                      re-record the current target as committed
@@ -34,7 +36,7 @@ Per file: FILE, SOURCE (draft|target), MISSING, findings, ACKED, WARN, GATE: PAS
 with FILES_FAILED; commit adds COMMIT_REFUSED/NO_GAIN per file, then COMMITTED and FILES_COMMITTED.
 
 Exit: 0 ok | 1 gate failed, or commit/restore refused (nothing written) | 2 usage/state error
-| 3 precondition (dirty tree, or no git recovery path) - nothing was written.
+| 3 precondition (dirty, untracked or ignored target, or no git) - nothing was written.
 USAGE
 }
 
@@ -79,8 +81,23 @@ file_hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
 # Lowercased words, one per line; NUL -> space so no extractor sees a truncated line.
 words() { tr '\000' ' ' < "$1" | tr '[:upper:]' '[:lower:]' | tr -cs "a-z0-9_'" '\n' | sed "s/^'*//; s/'*\$//"; }
 
-# List ordinals and table first-cell indexes are layout, not facts: stripped before num.
-num_text() { sed -E 's/^[[:space:]]*[0-9]+[.)][[:space:]]//; s/^[|][[:space:]]*[0-9]+[[:space:]]*[|]/|/' "$1"; }
+# List ordinals and index columns (header #/No., or first cells exactly 1..n) are layout, not facts.
+num_text() {
+  awk '
+function cell1(s,   t) { t = s; sub(/^[ \t]*[|][ \t]*/, "", t); sub(/[ \t]*[|].*$/, "", t); return t }
+function flush(   i, b, h, idx) {
+  if (tn == 0) return
+  b = 1; h = ""
+  if (tn >= 2 && tl[2] ~ /^[ \t]*[|][ \t:|-]*-[ \t:|-]*$/) { b = 3; h = tolower(cell1(tl[1])) }
+  idx = (h == "#" || h == "no" || h == "no.")
+  if (!idx && tn >= b) { idx = 1; for (i = b; i <= tn; i++) if (cell1(tl[i]) !~ /^[0-9]+$/ || cell1(tl[i]) + 0 != i - b + 1) idx = 0 }
+  for (i = 1; i <= tn; i++) { if (idx && i >= b) sub(/^[|][ \t]*[0-9]+[ \t]*[|]/, "|", tl[i]); print tl[i] }
+  tn = 0
+}
+/^[ \t]*[|]/ { tl[++tn] = $0; next }
+{ flush(); sub(/^[ \t]*[0-9]+[.)][ \t]/, ""); print }
+END { flush() }' "$1"
+}
 
 negcount() {
   words "$1" | grep -cxE "not|never|no|none|cannot|can't|don't|doesn't|won't|mustn't|shouldn't|without|nor" || true
@@ -235,6 +252,15 @@ require_clean_tree() {
     printf '   Commit the targets under git, or re-run with --allow-dirty to accept the risk.\n' >&2
     exit 3
   }
+  local r loose=""
+  for r in "$@"; do
+    git -C "$root" ls-files --error-unmatch -- ":(literal)$r" >/dev/null 2>&1 || loose="$loose  $r$NL"
+  done
+  if [ -n "$loose" ]; then
+    printf '❌ untracked or ignored optimize targets - git holds no pre-state:\n%s' "$loose" >&2
+    printf '   Commit them, or re-run with --allow-dirty to accept the risk.\n' >&2
+    exit 3
+  fi
   local dirty
   dirty=$(git -C "$root" status --porcelain -- "$@" 2>/dev/null || true)
   [ -z "$dirty" ] && return 0
@@ -291,15 +317,17 @@ cmd_snapshot() {
 
   [ "$allow_dirty" -eq 1 ] || require_clean_tree "$root" "${rels[@]}"
 
-  [ -n "$run_dir" ] || run_dir="$root/$RUN_BASE/$(date +%Y%m%d-%H%M%S)"
-  local parent="$run_dir"
+  # Default run dir gets a mktemp suffix: two runs in one second never collide.
+  local base="" parent="$run_dir"
+  [ -n "$run_dir" ] || { base="$root/$RUN_BASE"; parent="$base"; }
   while [ "$parent" != / ] && [ "$parent" != . ]; do
     [ ! -L "$parent" ] || die "❌ symbolic-link snapshot path: $parent"
     parent=$(dirname "$parent")
   done
-  [ ! -e "$run_dir" ] || die "❌ snapshot directory already exists: $run_dir"
+  [ -n "$base" ] || [ ! -e "$run_dir" ] || die "❌ snapshot directory already exists: $run_dir"
   find_pins "$root" "${rels[@]}"
   ensure_gitignore "$root"
+  [ -z "$base" ] || run_dir=$(umask 077; mkdir -p "$base" && mktemp -d "$base/$(date +%Y%m%d-%H%M%S)-XXXXXX")
 
   # 077 for the whole subtree: the copies are verbatim originals, private files included.
   local pinned
@@ -362,9 +390,11 @@ parse_run_files() {
       --no-restore) [ "$CMD" = verify ] || die "❌ unknown option: $1"; shift ;;
       --ack)
         [ "$CMD" = commit ] || die "❌ unknown option: $1"
-        case "${2:-}" in
-          num:?*|num+:?*|path:?*|kw:?*|negcount:?*|inl:?*|neg:?*) ACKS="${ACKS}${ACKS:+$NL}$2" ;;
-          *) die "❌ not ackable: '${2:-}' (url, code, blk, fm and pin findings never are)" ;;
+        local a="${2:-}"
+        case "$a" in ?*=*) ;; *) die "❌ ack needs 'rel=class:value' (rel as in FILE:): '$a'" ;; esac
+        case "${a#*=}" in
+          num:?*|num+:?*|path:?*|kw:?*|negcount:?*|inl:?*|neg:?*) ACKS="${ACKS}${ACKS:+$NL}$a" ;;
+          *) die "❌ not ackable: '$a' (url, code, blk, fm and pin findings never are)" ;;
         esac
         shift 2 ;;
       -*) die "❌ unknown option: $1" ;;
@@ -374,6 +404,14 @@ parse_run_files() {
   [ -n "$RUN_DIR" ] || die "❌ $CMD needs --run-dir"
   [ "${#FILES[@]}" -gt 0 ] || die "❌ $CMD needs at least one file"
   [ -d "$RUN_DIR/orig" ] || die "❌ no snapshot dir: $RUN_DIR/orig"
+}
+
+# Ack values of REL (rel=class:value split at the first =), one per line.
+acks_for() {
+  local a
+  while IFS= read -r a; do
+    [ -z "$a" ] || [ "${a%%=*}" != "$1" ] || printf '%s\n' "${a#*=}"
+  done <<< "$ACKS"
 }
 
 cmd_checkpoint() {
@@ -424,7 +462,7 @@ cmd_verify() {
 }
 
 cmd_commit() {
-  local root refused=0 f rel draft ob db
+  local root refused=0 f rel draft ob db a fa miss
   local -a rels=()
   parse_run_files "$@"
   root=$(resolve_root)
@@ -437,11 +475,22 @@ cmd_commit() {
     [ -w "$root/$rel" ] && [ -w "$(dirname "$root/$rel")" ] || die "❌ target not writable: $rel"
     rels+=("$rel")
   done
+  while IFS= read -r a; do
+    [ -n "$a" ] || continue
+    f=""; for rel in "${rels[@]}"; do [ "$rel" != "${a%%=*}" ] || f=1; done
+    [ -n "$f" ] || die "❌ ack names no file of this commit: '$a'"
+  done <<< "$ACKS"
   for rel in "${rels[@]}"; do
     draft="$RUN_DIR/draft/$rel"
+    fa=$(acks_for "$rel")
     gate "$RUN_DIR/orig/$rel" "$draft" "$RUN_DIR/pins/$rel"
-    if ! report "$rel" draft "$ACKS"; then
+    if ! report "$rel" draft "$fa"; then
       printf 'COMMIT_REFUSED: %s (gate failed)\n' "$rel"; refused=$((refused + 1)); continue
+    fi
+    miss=$(printf '%s\n' "$fa" | grep -vxF -f "$GATE_DIR/acked" -e '' || true)
+    if [ -n "$miss" ]; then
+      printf 'COMMIT_REFUSED: %s (ack matches no finding: %s)\n' "$rel" "$(printf '%s\n' "$miss" | paste -sd' ' -)"
+      refused=$((refused + 1)); continue
     fi
     if [ "$(file_hash "$root/$rel")" != "$(file_hash "$RUN_DIR/orig/$rel")" ]; then
       printf 'COMMIT_REFUSED: %s (target changed since snapshot)\n' "$rel"; refused=$((refused + 1)); continue

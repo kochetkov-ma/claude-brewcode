@@ -43,7 +43,7 @@
     ] },
     { "type": "skip", "at": 2.5, "until": 5.4, "factor": 10 },
     { "type": "tool", "at": 2.55, "name": "Bash", "arg": "text-guard.sh snapshot README.md docs/guide.md", "resultAt": 2.9,
-      "result": ["SNAPSHOT: 2 files", "  README.md", "  docs/guide.md", "RUN_DIR: ~/brewery-api/.text-optimize/20261015-101530"] },
+      "result": ["SNAPSHOT: 2 files", "  README.md", "  docs/guide.md", "RUN_DIR: ~/brewery-api/.text-optimize/20261015-101530-a7Kq2x"] },
     { "type": "agent", "at": 3.1, "agent": "general-purpose", "desc": "text-optimizer: README.md", "doneAt": 5.0, "stats": "9 tool uses · 21.4k tokens · 1m 12s",
       "ticks": [[3.4, "Read(…/20261015-101530/orig/README.md)"], [4.0, "Write(…/20261015-101530/draft/README.md)"]] },
     { "type": "agent", "at": 3.15, "gap": 0, "agent": "general-purpose", "desc": "text-optimizer: docs/guide.md", "doneAt": 4.7, "stats": "7 tool uses · 16.8k tokens · 48s",
@@ -72,7 +72,7 @@
       "| Tokens (chars/4 rough proxy) | 7,420  | 4,560 | -39%   |",
       "Semantic gate: 98% match (standard >= 98%), numbers/names/negations 100%",
       "",
-      "Run dir: ~/brewery-api/.text-optimize/20261015-101530 (orig/ for diffing; delete when done)."
+      "Run dir: .text-optimize/20261015-101530-a7Kq2x (orig/ for diffing; delete when done)."
     ] },
     { "type": "hl", "at": 10.2, "hold": 1.2, "match": "-40%" },
     { "type": "hl", "at": 10.9, "hold": 1.2, "match": "-39%" },

@@ -45,7 +45,9 @@ wait
 
 FAIL=0
 while IFS=$'\t' read -r id want prompt; do
-  if grep -q '"name":"Skill","input":{"skill":"brewtools:text-human"' "$OUT/$id.jsonl"; then fired=yes; else fired=no; fi
+  # No result line = the claude run itself failed: FAIL, never a near-miss pass.
+  if ! grep -q '"type":"result"' "$OUT/$id.jsonl"; then fired=error
+  elif grep -q '"name":"Skill","input":{"skill":"brewtools:text-human"' "$OUT/$id.jsonl"; then fired=yes; else fired=no; fi
   case "$want:$fired" in fire:yes|skip:no) ok=PASS ;; *) ok=FAIL; FAIL=$((FAIL + 1)) ;; esac
   printf '%s|%s|%s|%s\n' "$id" "$want" "$fired" "$ok"
 done < "$CASES"

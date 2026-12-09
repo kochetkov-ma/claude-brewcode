@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,10 +56,15 @@ const LAYERS = {
     skipped: { 1: 'no-files', 2: 'no-files', 3: 'no-files', 5: 'no-files', 6: 'no-files', 7: 'no-files', 8: 'no-files', 9: 'no-files' },
     lists: [1, 1],
   }],
-  'javascript uses the typescript layer row': [{ 'package.json': '{}', 'src/utils/a.js': 'x', 'src/routes/b.js': 'x', 'migrations/001.sql': 'x', 'src/client/api.js': 'x' }, [], {
-    active: [[1, ['L1', 'L2'], 1, 0], [2, ['L4'], 1, 0], [3, ['L5'], 1, 0]],
-    skipped: { 4: 'no-files', 5: 'stack', 6: 'no-files', 7: 'no-files', 8: 'no-files', 9: 'no-files', 10: 'no-files' },
-    lists: [1, 1, 1],
+  'javascript: file matches decide, clients and migrations included': [{ 'package.json': '{}', 'src/utils/a.js': 'x', 'src/routes/b.js': 'x', 'migrations/001.sql': 'x', 'src/client/api.js': 'x' }, [], {
+    active: [[1, ['L1', 'L2'], 1, 0], [2, ['L4'], 1, 0], [3, ['L5'], 1, 0], [5, ['L7'], 1, 0], [8, ['L12'], 1, 0]],
+    skipped: { 4: 'no-files', 6: 'no-files', 7: 'no-files', 9: 'no-files', 10: 'no-files' },
+    lists: [1, 1, 1, 1, 1],
+  }],
+  'python + js: python migrations reach agent 8': [{ 'package.json': '{}', 'pyproject.toml': 'x', 'app/migrations/0001.py': 'x' }, [], {
+    active: [[1, ['L1', 'L2'], 2, 0], [8, ['L12'], 1, 0]],
+    skipped: { 2: 'no-files', 3: 'no-files', 4: 'no-files', 5: 'no-files', 6: 'no-files', 7: 'no-files', 9: 'no-files', 10: 'no-files' },
+    lists: [2, 1],
   }],
   'paths mode scans only the given paths': [{ 'src/utils/a.js': 'x', 'lib/service/s.js': 'x' }, ['--paths', 'lib'], {
     active: [[4, ['L6'], 1, 0]],
@@ -68,8 +73,8 @@ const LAYERS = {
   }],
 };
 
-test('layers builds one manifest: stack row, empty layers skipped, paths scoped', (t) => {
-  // GIVEN repos with an unknown stack, a javascript stack and a paths-scoped run.
+test('layers builds one manifest: file matches decide, empty layers skipped, paths scoped', (t) => {
+  // GIVEN repos with an unknown stack, known stacks and a paths-scoped run.
   const actual = Object.fromEntries(Object.entries(LAYERS).map(([name, [files, args]]) => [name, summary(run(project(t, files), 'layers', ...args))]));
   // THEN only agents whose active layers hold files are listed, each with its file list.
   assert.deepEqual(actual, Object.fromEntries(Object.entries(LAYERS).map(([name, [, , want]]) => [name, want])), 'per-agent manifest');
@@ -110,7 +115,7 @@ test('restamp refreshes stamps only when installed content_version is within cur
   assert.deepEqual(actual, {
     'equal content version': [0, 1, true, true],
     'newer than content version (6.5.6 case)': [0, 1, true, true],
-    'older than content version': [3, 1, meta.content_version === '0.0.1', true],
+    'older than content version': [3, 1, false, true],
   }, 'restamp = stamp-only refresh, refuses a content upgrade');
 });
 
@@ -140,4 +145,31 @@ test('put writes only owned .codex/ paths from stdin, refusing escapes, symlinks
     assert.deepEqual({ status: r.status, out: r.stdout.trim(), body: existsSync(file) ? readFileSync(file, 'utf8') : 'ABSENT' },
       want, `${name}: ${r.stderr}`);
   }
+});
+
+test('since reads the oldest docs date that restamp then moves to today', (t) => {
+  // GIVEN current docs last updated 2020-01-01, one doc 2019-06-30.
+  const meta = JSON.parse(run(project(t, {}), 'setup').stdout);
+  const files = Object.fromEntries([...DOCS.map((d) => `.codex/convention/${d}.md`), '.codex/rules/convention.md'].map((f) => [f, stamped(meta.content_version)]));
+  files['.codex/convention/testing-conventions.md'] = files['.codex/convention/testing-conventions.md'].replace('2020-01-01', '2019-06-30');
+  const root = project(t, files);
+  // WHEN since runs before and after restamp.
+  const before = run(root, 'since');
+  const restamp = run(root, 'restamp');
+  const after = run(root, 'since');
+  // THEN since gives the pre-restamp date first, today after.
+  const today = new Date().toLocaleDateString('sv');
+  assert.deepEqual([before.status, before.stdout, restamp.status, after.stdout], [0, 'SINCE 2019-06-30\n', 0, `SINCE ${today}\n`], `since/restamp: ${before.stderr}${restamp.stderr}`);
+});
+
+test('restamp fails when a stamp cannot be written', (t) => {
+  // GIVEN current docs in a read-only .codex/convention directory.
+  const meta = JSON.parse(run(project(t, {}), 'setup').stdout);
+  const root = project(t, Object.fromEntries([...DOCS.map((d) => `.codex/convention/${d}.md`), '.codex/rules/convention.md'].map((f) => [f, stamped(meta.content_version)])));
+  chmodSync(join(root, '.codex/convention'), 0o555);
+  // WHEN restamp runs.
+  const r = run(root, 'restamp');
+  chmodSync(join(root, '.codex/convention'), 0o755);
+  // THEN it exits 1 and prints no status JSON.
+  assert.deepEqual([r.status, r.stdout], [1, ''], `restamp must surface a failed stamp: ${r.stderr}`);
 });

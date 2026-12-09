@@ -79,13 +79,14 @@ result, stop; no analysis or regeneration.
 ### Upgrade: restamp first
 
 `content_version` moves only when emitted output (doc templates, loading-rule body) changes, so most
-upgrades are stamp-only. **EXECUTE** using Bash tool:
+upgrades are stamp-only. `since` reads the docs' oldest `last_updated` first, because restamp moves
+it to today. **EXECUTE** using Bash tool:
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" restamp; echo "rc=$?"
+bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" since; bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" restamp; echo "rc=$?"
 ```
 - `rc=0`: every stamp refreshed in seconds; without `--reextract`, report and stop (no P0-P8).
 - `rc=3`: content upgrade (the installed docs predate the current templates); `rc=0` + `--reextract`:
-  code refresh. Both run P0-P8 incrementally: P0.2 with `--since <last_updated of the docs>`, P2 only
+  code refresh. Both run P0-P8 incrementally: P0.2 with `--since <SINCE date printed above>`, P2 only
   for agents with changed files, P4 writers edit the current docs in place (rc 3: all three docs;
   `--reextract`: only docs fed by a re-run agent). Keep local wording, cite proposed changes.
 - `rc=1`: docs invalid or rule missing -> report; the user runs `install`.
@@ -138,10 +139,10 @@ Append `--paths p1,p2` in `paths` mode and `--since YYYY-MM-DD` on an incrementa
 bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" layers && echo "---LAYERS-OK---" || echo "---LAYERS-FAILED---"
 ```
 
-Output: JSON `{"stacks":[...],"total_files":N,"manifest":"<abs dir>","agents":[{"agent":4,"layers":["L6"],"files":N,"changed":N,"list":"<abs file>"}],"skipped":[{"agent":5,"layers":[...],"reason":"stack|no-files|unchanged"}]}`.
-The script applies the stack's layer row (javascript = typescript; unknown or empty stack: every
-layer, files decide), drops layers with no matching file, and writes each agent's file list (at most
-60 paths, spread over top-level dirs; `files` is the full count). `agents` is the P2 spawn list:
+Output: JSON `{"stacks":[...],"total_files":N,"manifest":"<abs dir>","agents":[{"agent":4,"layers":["L6"],"files":N,"changed":N,"list":"<abs file>"}],"skipped":[{"agent":5,"layers":[...],"reason":"no-files|unchanged"}]}`.
+Every layer stays for every stack: file matches decide. The script drops layers with no matching
+file and writes each agent's file list (at most 60 paths, spread over top-level dirs; `files` is the
+full count). `agents` is the P2 spawn list:
 `N` = its length. Empty `agents` on `install`/`conventions`/`paths` -> exit "No source files found
 for {STACKS}"; on an incremental `upgrade` -> skip P2.
 
@@ -277,9 +278,10 @@ wrote them, so `--allow-dirty` in `args` is this installer's authorization for e
 Skill(skill="brewtools:text-optimize", args=".claude/convention/reference-patterns.md .claude/convention/testing-conventions.md .claude/convention/project-architecture.md medium --allow-dirty")
 ```
 
-That skill owns the snapshot (exit 0 + `RUN_DIR`), fact inventory, one optimizer per file with
-checkpoints, and its `verify --no-restore` gate. Then spawn ONE fresh read-only verifier for all
-three docs (RUN_DIR and REL are placeholders: substitute concrete values first):
+That one skill call does the whole run: snapshot (exit 0 + `RUN_DIR`), drafts, its verify gate and
+an all-or-nothing commit; a refused doc keeps its bytes. Take `RUN_DIR` from its report. Then spawn
+ONE fresh read-only verifier for all three docs (RUN_DIR and REL are placeholders: substitute
+concrete values first):
 
 ```
 Agent(subagent_type="general-purpose", model="sonnet", description="Verify convention meaning", prompt="
@@ -293,9 +295,9 @@ DONE: per doc: lost/distorted facts with line refs, verdict PASS|FAIL. No invent
 agent-router: skip")
 ```
 
-Repair only confirmed owned loss (checkpoint each repair with `bash TEXT_GUARD checkpoint --run-dir
-'RUN_DIR' 'FILE'`, `TEXT_GUARD` = `scripts/text-guard.sh` in that skill's base directory); otherwise
-keep the current bytes and refuse acceptance, never rolling back with a default verify/restore.
+Repair only confirmed owned loss; checkpoint is only for such outside repairs (`bash TEXT_GUARD
+checkpoint --run-dir 'RUN_DIR' 'FILE'` after each, `TEXT_GUARD` = `scripts/text-guard.sh` in that
+skill's base directory). Otherwise keep the current bytes and refuse acceptance; never roll back.
 
 ## P6: User Review
 

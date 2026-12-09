@@ -38,6 +38,9 @@ ROLE: you own the BDD scenarios for {SCOPE} in domain {domain}. Do NOT write tes
       production code, do NOT touch other domains' scenarios.
 SCOPE: write to `{config.scenarioDir}/{domain}/{id}.md`, ONE scenario per file. Out of bounds:
        {config.testSourceDir} and everything else.
+WRITE: a path under `.claude/` -> never Write or Edit (denied there): one Bash call per file,
+       `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>' <<'EOF'` + whole file + `EOF`, from the
+       project root; a `put:` error or denial -> stop, return it. Elsewhere Write.
 CONTEXT: install fixed the stack, framework and roster -- do not re-decide them. Input: the C2
       analysis, scope from C1, rules from {config.rulesPath} -- do not re-explore. Existing tests
       found in C2 are the baseline: extend coverage, do not duplicate it.
@@ -73,7 +76,7 @@ Review Loop below with KIND = scenarios, AUTHOR = e2e-scenario-analyst, CROSS = 
 
 Print the scenario table (`# | id | title | priority | steps`), then `AskUserQuestion`: "Approve all"
 / "Approve with changes" (feedback -> C3 for those, then C4) / "Reject — redo" (-> C1). Set
-`status: approved` in every approved file.
+`status: approved` in every approved file (under `.claude/`: put.sh, SKILL Phase 3).
 
 ## C6: Automation
 
@@ -128,7 +131,7 @@ DONE: verdict first (all green | N failing); per failure: test | class (test-def
 `test-defect` -> one e2e-automation-tester fix (brief as C6, SCOPE = the failing files, CONTEXT = the
 triage rows), then re-run; max 2 fix rounds. `product-bug` -> never weaken or skip the test: report it.
 `env-unavailable` (no running system, missing credentials) -> blocker in the report, scenarios stay
-`approved`. Every green scenario -> `status: automated`.
+`approved`. Every green scenario -> `status: automated` (under `.claude/`: put.sh, SKILL Phase 3).
 
 ## C9: Report (Output Format)
 

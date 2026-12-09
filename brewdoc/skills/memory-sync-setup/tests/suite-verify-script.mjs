@@ -144,8 +144,10 @@ const BOUNDS = [
     want: [1, ['OUTSIDE\tv.md\tVERIFY-ONLY member changed', 'TOTAL\t4\t4\t+0']] },
   { name: 'GIVEN a net growth WHEN bounds THEN a positive TOTAL and rc 1', edit: { 'a.md': 'a\nb\nc\n' },
     want: [1, ['TOTAL\t4\t5\t+1']] },
-  { name: 'GIVEN a new row file in a memory-home dir WHEN bounds THEN allowed, not OUTSIDE', edit: { 'mem/new.md': 'n\n' },
+  { name: 'GIVEN a row moved into a new memory-home file WHEN bounds THEN allowed and counted, TOTAL +0', edit: { 'a.md': 'a\n', 'mem/new.md': 'b\n' },
     want: [0, ['TOTAL\t4\t4\t+0']] },
+  { name: 'GIVEN a new memory-home file only WHEN bounds THEN its lines count, TOTAL +1, rc 1', edit: { 'mem/new.md': 'n\n' },
+    want: [1, ['TOTAL\t4\t5\t+1']] },
 ];
 for (const c of BOUNDS) {
   const { root, run } = fixture({ 'a.md': 'a\nb\n', 'v.md': 'v\n', 'mem/x.md': 'x\n', 'src/x.ts': 'x\n' },
@@ -211,6 +213,13 @@ for (const c of BOUNDS) {
   check('GIVEN an Inventory block on stdin WHEN inventory THEN RUN= first, batches written, snapshot and changed follow',
     [ok.code, isAbsolute(run) && existsSync(join(run, 'baseline.tsv')), ok.lines.slice(1), bad.code, bad.lines.length],
     [0, true, ['SNAPSHOT\tfiles=1\tlines=1\tbatches=1', 'NO-STATE'], 2, 2]);
+}
+
+{
+  const { root } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
+  const r = spawnSync('bash', [VERIFY, 'inventory'], { cwd: root, encoding: 'utf8', env: { ...ENV, TMPDIR: join(BASE, 'no-such-dir') }, input: 'true\n' });
+  check('GIVEN an uncreatable RUN dir WHEN inventory THEN the die message reaches stderr, rc 2',
+    [r.status, r.stdout, r.stderr], [2, '', `❌ FAILED: cannot create a RUN dir under ${join(BASE, 'no-such-dir')}\n`]);
 }
 
 rmSync(BASE, { recursive: true, force: true });

@@ -38,6 +38,7 @@ Match DIR substrings case-insensitively; all sub-steps are offered by default. D
 | `also dedupe rules`, `dedup rules` | force-enable 5e even if other hints narrow scope |
 | `budget N`, `max N lines`, `target N` | override BUDGET_OPTIMAL=N (and OVER=N*1.5 rounded) |
 | `aggressive`, `max compress`, `deep` | add `-d` to the 5f TO commands (`max`/`extreme`/`atomic` too: max retired -> deep) |
+| `light`, `gentle`, `sensitive`, `medium` | add `-m` to the 5f TO commands (light retired -> medium: zero fact loss) |
 | `report only`, `dry run`, `propose only` | run 5a detection + present a full plan, but make NO edits even if approved -- emit plan as the deliverable |
 | anything else | record as free-form intent; apply best-effort to phrasing of proposals, do NOT invent new behaviors |
 

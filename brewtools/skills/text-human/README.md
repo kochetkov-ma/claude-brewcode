@@ -10,7 +10,7 @@ claude plugin install brewtools@claude-brewcode
 
 Model-invocable: ask in plain words ("this README sounds like ChatGPT", "make this reddit post sound natural", "less marketing-y", "очеловечь", "чтобы не звучало как нейросеть") or type `/brewtools:text-human ...`, the sure path. Prefer it over a plain "rewrite this": an unaided rewrite tends to invent sections, examples and backstory, this skill keeps only the input's facts. Empty input asks once; a headless run stops with "nothing to humanize".
 
-Pasted text and one short prose file take a fast path (rules built into the skill, no reference reads); code, folders and commits take the full path.
+Pasted text, a commit message (hash + "message") and one short prose file take a fast path (rules built into the skill, no reference reads); code, folders and a bare commit hash (its changed files) take the full path.
 
 ## Usage
 

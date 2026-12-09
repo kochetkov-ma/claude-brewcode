@@ -30,12 +30,12 @@ Generic roles (developer, tester, reviewer, architect) are not shipped. Every pr
 
 <Spoiler id="scope-guard" title="Scope guard: shared by all 5 agents">
 
-Every brewcode agent sizes the task before starting. One bounded unit = one deliverable, roughly 5 files, roughly 10 steps. Anything larger is refused up front.
+Every brewcode agent sizes the task before starting. Each creator defines its own unit as one deliverable: one skill, one agent, one hook with its script and config, one mod. `bash-expert` adds a size cap of roughly 5 files and 10 steps. Anything larger is refused up front.
 
 | Situation | What the agent does |
 |-----------|---------------------|
 | Brief fits one bounded unit | Starts immediately |
-| Brief exceeds ~5 files / ~10 steps, or bundles independent deliverables | Stops before starting, returns a split proposal: 2-N bounded subtasks, each with scope and a suggested owner |
+| Brief exceeds one unit (for `bash-expert` also ~5 files / ~10 steps), or bundles independent deliverables | Stops before starting, returns a split proposal: 2-N bounded subtasks, each with scope and a suggested owner |
 | Scope grows mid-flight | Stops at the next clean boundary, reports done / remaining / how to split |
 | Brief lacks GOAL, SCOPE, CONTEXT, CONSUMER or acceptance | States the assumption in the report, or asks once; never invents scope |
 
@@ -45,7 +45,7 @@ Agents deliver for the CONSUMER, not the literal wording: the result must be usa
 
 <Spoiler id="creator-contract-suite" title="Creator contract suite">
 
-`agents/tests/suite-creator-contract.mjs` is a 120-check regression suite that pins what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the Claude Code hook, subagent and mod API, so an upstream change fails a test instead of silently teaching a stale one.
+`agents/tests/suite-creator-contract.mjs` is a regression suite that pins what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the Claude Code hook, subagent and mod API, so an upstream change fails a test instead of silently teaching a stale one.
 
 </Spoiler>
 

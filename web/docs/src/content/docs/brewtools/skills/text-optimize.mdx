@@ -70,8 +70,8 @@ The skill prints a PLAN block, snapshots both files, compresses each in place an
 
 <Steps>
   <li><div><strong>Resolve and snapshot</strong><p>Parse the prompt, print the PLAN block, then `text-guard.sh snapshot` copies each clean target (or one you authorized with `--allow-dirty`) into a private run directory.</p></div></li>
-  <li><div><strong>Analyze</strong><p>One read-only `Explore` agent per file maps block classes, contradictions and cross-file repeats; deep adds a section weight table and date classes.</p></div></li>
-  <li><div><strong>Draft</strong><p>One `general-purpose` worker per file, in parallel, follows the skill's worker prompt (`agents/text-optimizer.md` inside the skill) and writes only a draft and a ledger, on sonnet.</p></div></li>
+  <li><div><strong>Analyze</strong><p>One read-only `Explore` agent per file (a single small file: the skill itself) maps block classes, contradictions and cross-file repeats; deep adds a section weight table and date classes.</p></div></li>
+  <li><div><strong>Draft</strong><p>One `general-purpose` worker per file, in parallel, follows the skill's worker prompt (`agents/text-optimizer.md` inside the skill) and writes only a draft and a ledger, on sonnet (opus for deep).</p></div></li>
   <li><div><strong>Verify</strong><p>`text-guard.sh verify` checks the draft mechanically; the skill (medium) or a fresh verifier (standard, deep) checks the meaning.</p></div></li>
   <li><div><strong>Repair or refuse</strong><p>A fresh worker patches only the findings, then the checks rerun. Still failing: the draft stays uncommitted and the target is untouched.</p></div></li>
   <li><div><strong>Commit</strong><p>`text-guard.sh commit` replaces every passing target at once, or none: a target changed since the snapshot (`COMMIT_REFUSED`) or a draft that is not smaller (`NO_GAIN`) writes nothing.</p></div></li>

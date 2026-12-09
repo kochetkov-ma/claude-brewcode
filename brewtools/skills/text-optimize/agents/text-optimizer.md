@@ -120,7 +120,8 @@ IDs, incident-tied prohibitions and gated reviews exactly.
   human readability does not count. `strict` lines stay one rule each with the modal word
   unchanged; `verbatim` stays untouched; stop at §9. Translate RU instructions only when the brief
   says to-en=on (§7). Measure tokens, never words. Strict fixes meaning, not wording: telegraph
-  strict lines too, and run the §4 function-word drop on every non-verbatim line. Under 15% saved -> run the §4 table once more and report the rows that could
+  strict lines too, and run the §4 function-word drop on every non-verbatim line unless V.4
+  resolves a small model. Under 15% saved -> run the §4 table once more and report the rows that could
   not apply.
 
 Every mode: leave `verbatim` blocks untouched; never invent abbreviations or priority labels, or
@@ -138,7 +139,7 @@ check every inventory fact, labelling each with the `rules-review.md` Ledger lab
 | Mode | Self-check gate |
 |------|-----------------|
 | Medium | Zero loss |
-| Standard | (kept + merged) / total at 98% or more |
+| Standard | (kept + merged) / (total - removed-default - stale-date) at 98% or more |
 | Deep | (kept + merged) / (total - removed-default - stale-date) at 95% or more |
 
 Standard and deep also need the 100% sub-gate: numbers, names, negations, scope qualifiers, modal

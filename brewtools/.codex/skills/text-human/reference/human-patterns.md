@@ -1,14 +1,14 @@
 # Human-Injection Patterns by Domain (PASS 2)
 
-Gated, separate from strip. Classify register FIRST -- misclassification is the main failure mode. Human-ness = burstiness (sentence-length variance) + one name per thing (lexical repetition, not synonym cycling) + plain verbs + keeping the concrete detail already present + the stance the author already takes + register fit. NOT new content; deliberate slips only per the Slips section (informal registers, gated).
+Gated, separate from strip. Classify register FIRST -- misclassification is the main failure mode. Human-ness = burstiness (sentence-length variance) + one name per thing (lexical repetition, not synonym cycling) + plain verbs + keeping the concrete detail already present + the stance the author already takes + register fit. NOT new content; deliberate slips only per the Slips section (social by default, article only with `--typos`, never in formal contracts, legal text or docs).
 
 ---
 
 ## GLOBAL HARD-GUARDS (apply before any domain rule)
 
 0. NO NEW CONTENT (SKILL.md invariant 1). Every claim, number, cause, feature, example, anecdote, opinion and persona traces to the input. A vague input stays vague in facts; only its wording changes. A missing "why" stays missing (surface a question at most). No invented persona, no fabricated quotes, no "my example" details.
-1. Slips (deliberate typos, missed commas) ONLY per the Slips section below: social by default, article only on `--typos`. FORBIDDEN in code, comments, docstrings, docs, API, commit/PR, formal, and inside any protected span, whatever the flag says. A slip in a command/path/identifier breaks correctness.
-2. API / formal / legal = STRIP-ONLY, inject DISABLED. Detect `/** */`, `@param`/`@return`/`@throws`, KDoc, docstrings, OpenAPI descriptions, legal text -> turn off inject, run strip-only.
+1. Slips (deliberate typos, missed commas) ONLY per the Slips section below: social by default, article only on `--typos`. FORBIDDEN in code, comments, docstrings, docs, API, commit/PR, formal contracts, legal text, and inside any protected span, whatever the flag says. A slip in a command/path/identifier breaks correctness.
+2. API / formal contracts / legal = STRIP-ONLY, inject DISABLED. Detect `/** */`, `@param`/`@return`/`@throws`, KDoc, docstrings, OpenAPI descriptions, legal text -> turn off inject, run strip-only.
 3. NEVER fabricate references -- tickets, URLs, package names, citations. Omitting beats inventing.
 4. Tune by weight, not on/off. Burstiness HIGH for essay/reddit, LOW for commit/API. Emoji incidental-only in chat. Hedges reddit-only, on real claims.
 
@@ -28,7 +28,7 @@ solution ... the platform"): a repetition-penalty artifact (WP:AIELEVAR). People
   used over utilized, tried over attempted (WP:AISYNTAX). Leave human-common filler alone: "in
   order to", "the fact that", "really", "pretty", "one of the best" are not tells.
 
-## Slips (deliberate human mistakes) -- gated, informal registers only
+## Slips (deliberate human mistakes) -- gated: social by default, article only with `--typos`
 
 Default and override (a flag or phrase anywhere in the prompt; the last one wins):
 

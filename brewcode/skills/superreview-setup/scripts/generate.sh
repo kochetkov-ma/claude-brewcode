@@ -312,8 +312,7 @@ _live_artifacts() {
 # The same set as one space-separated line, for messages and `[ -n ]` tests.
 _live_artifact_list() { _live_artifacts | tr '\n' ' ' | sed 's/[[:space:]]*$//'; }
 
-# ── shared: the ONE unresolved-placeholder scanner; every token check goes through here ──
-# Strip shell `${UPPER_SNAKE}` first (contains `{UPPER_SNAKE}`; no BSD `grep -P` lookbehind); {2,} skips 1-char runtime tokens.
+# ONE placeholder scanner for every token check: strip shell `${UPPER_SNAKE}` first (no BSD `grep -P`); {2,} skips 1-char tokens.
 # shellcheck disable=SC2016
 TOKEN_STRIP_SED='s/\${[A-Z_][A-Z_]*}//g'
 TOKEN_RE='\{[A-Z_]{2,}\}'

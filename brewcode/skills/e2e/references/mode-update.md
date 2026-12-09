@@ -4,7 +4,9 @@ Change existing E2E scenarios and tests in place. Reuses `mode-create.md`: its b
 C5 approval and C8 run. Contents: U1 Scope, U2 Targets, U3 Scenario Changes, U4 Re-approval,
 U5 Test Changes, U6 Run, U7 Report.
 
-Read `.claude/e2e/config.json` and `.claude/e2e/analysis.md` (if present) first.
+Read `.claude/e2e/config.json` and `.claude/e2e/analysis.md` (if present) first. Scenario and
+status writes under `.claude/` go through `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>'`
+(SKILL Phase 3): briefs keep the C3 WRITE line.
 
 ## U1: Scope
 
@@ -21,7 +23,7 @@ Scan `{config.scenarioDir}/` and `{config.testSourceDir}/`, match the scope, pri
 | Change type | Agent | Action |
 |-------------|-------|--------|
 | New scenarios for an existing flow | e2e-scenario-analyst | Add scenario files, `status: draft` |
-| Modify scenarios | e2e-scenario-analyst | Edit, set `status: draft` |
+| Modify scenarios | e2e-scenario-analyst | Rewrite in place, set `status: draft` |
 | New tests / modify tests | e2e-automation-tester | From approved scenarios only (rule S1), keep scenario ids |
 | Refactor steps/support/pages | e2e-automation-tester | Shared layers, keep every caller compiling |
 | Architecture changes | e2e-architect | Patterns, base classes/fixtures |

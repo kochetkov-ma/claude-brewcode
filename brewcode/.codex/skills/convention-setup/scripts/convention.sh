@@ -18,12 +18,13 @@ usage() {
   echo "Commands:"
   echo "  detect-stack  Detect tech stack from build/config files"
   echo "  scan          Scan project directory structure"
-  echo "  layers [--paths a,b] [--since YYYY-MM-DD]  One scan -> per-agent file lists; inactive/empty layers skipped"
+  echo "  layers [--paths a,b] [--since YYYY-MM-DD]  One scan -> per-agent file lists; empty layers skipped"
   echo "  setup         Create .codex/convention/ directory"
   echo "  validate      Check if convention files exist"
   echo "  status        Report generated documents and loading-rule state"
   echo "  install       Activate loading after document generation"
   echo "  upgrade       Refresh loading metadata, preserving disabled state"
+  echo "  since         Oldest last_updated of the 3 docs (SINCE YYYY-MM-DD); read before restamp"
   echo "  restamp       Stamp-only refresh of the rule + 3 docs; rc 3 = content upgrade needed"
   echo "  enable/disable Restore/park the convention loading rule"
   echo "  uninstall     Remove the loading rule, preserve documents and accepted rules"
@@ -185,18 +186,6 @@ ALL_LAYERS="L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 T1 T2 T3 T4 T5 T6"
 # P2 agent number -> its layers; SKILL.md P2 table mirrors it (tests/lifecycle.mjs pins the pair).
 AGENT_GROUPS="1:L1,L2,L3 2:L4 3:L5,L14 4:L6,L9 5:L7 6:L8 7:L10,L11 8:L12,L13 9:T1,T2,T3,T4 10:T5,T6"
 
-# Layers a known stack activates; unknown stack -> rc 1 (every layer stays, files decide).
-stack_layers() {
-  case "$1" in
-    java) echo "$ALL_LAYERS" ;;
-    typescript|javascript) echo "L1 L2 L3 L4 L5 L6 L8 L10 L11 L13 L14 T1 T2 T3 T5 T6" ;;
-    python) echo "L1 L2 L4 L5 L6 L8 L10 L13 L14 T1 T2 T3 T5 T6" ;;
-    rust) echo "L1 L2 L4 L5 L6 L8 L10 L11 T5" ;;
-    go) echo "L1 L2 L4 L5 L6 L8 L10 T5" ;;
-    *) return 1 ;;
-  esac
-}
-
 # One find pass -> per-agent file lists under .codex/reports/<ts>_convention/; layer globs come from analysis-layers.md.
 layers_cmd() {
   _paths="" _since=""
@@ -209,12 +198,8 @@ layers_cmd() {
   done
   [ -f "$LAYERS_MD" ] || { err "layers: missing $LAYERS_MD"; return 1; }
   compute_stack
-  _allowed="" _all=false
-  [ -n "$stacks" ] || _all=true
-  for _s in $(printf '%s' "$stacks" | tr ',' ' '); do
-    if _l=$(stack_layers "$_s"); then _allowed="$_allowed $_l"; else _all=true; fi
-  done
-  $_all && _allowed="$ALL_LAYERS"
+  # Every layer stays for every stack: file matches decide (a stack row once hid python migrations).
+  _allowed="$ALL_LAYERS"
   _roots="."
   [ -z "$_paths" ] || _roots=$(printf '%s' "$_paths" | tr ',' ' ')
   for _r in $_roots; do [ -e "$_r" ] || { err "layers: path not found: $_r"; return 1; }; done
@@ -281,7 +266,7 @@ layers_cmd() {
       for (g = 1; g <= ng; g++) {
         m = split(glist[g], ls, " "); al = ""; hl = ""
         for (j = 1; j <= m; j++) if (ok[ls[j]]) { al = al (al == "" ? "" : " ") ls[j]; if ((g, ls[j]) in hit) hl = hl (hl == "" ? "" : " ") ls[j] }
-        reason = (al == "") ? "stack" : (cnt[g] + 0 == 0) ? "no-files" : (since != "" && cch[g] + 0 == 0) ? "unchanged" : ""
+        reason = (cnt[g] + 0 == 0) ? "no-files" : (since != "" && cch[g] + 0 == 0) ? "unchanged" : ""
         if (reason != "") { skp = skp (skp == "" ? "" : ",") "{\"agent\":" g ",\"layers\":" lsjson(glist[g]) ",\"reason\":\"" reason "\"}"; continue }
         lf = out "/agent-" g ".txt"; w = 0
         for (r = 1; r <= maxr[g] && w < cap; r++) for (i = 1; i <= rc[g, r] && w < cap; i++) { print F[g, r, i] > lf; w++ }
@@ -407,7 +392,7 @@ EOF
 stamp_frontmatter() {
   sed -i.bak -e "1,/^---\$/s/^version: .*/version: \"$2\"/" \
     -e "1,/^---\$/s/^content_version: .*/content_version: \"$3\"/" \
-    -e "1,/^---\$/s/^last_updated: .*/last_updated: \"$(date +%F)\"/" "$1"
+    -e "1,/^---\$/s/^last_updated: .*/last_updated: \"$(date +%F)\"/" "$1" || return 1
   rm -f "$1.bak"
 }
 
@@ -433,8 +418,20 @@ restamp_convention() {
       err "Content upgrade needed: $_f content_version $_icv is outside $_cv..$_pv"; return 3;
     }
   done
-  for _f in $_targets; do stamp_frontmatter "$_f" "$_pv" "$_cv"; done
+  for _f in $_targets; do stamp_frontmatter "$_f" "$_pv" "$_cv" || return 1; done
   status_convention
+}
+
+# Oldest docs last_updated: the --since date of an incremental upgrade, read before restamp moves it.
+since_convention() {
+  _old=""
+  for _doc in reference-patterns testing-conventions project-architecture; do
+    _d=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+      NR > 1 && /^last_updated: "[0-9]+-[0-9]+-[0-9]+"$/ { gsub(/^last_updated: "|"$/, ""); print; exit }' ".codex/convention/$_doc.md" 2>/dev/null || true)
+    [ -n "$_d" ] || { err "No last_updated in .codex/convention/$_doc.md"; return 1; }
+    _old=$(printf '%s\n%s\n' "$_d" "${_old:-$_d}" | LC_ALL=C sort | head -1)
+  done
+  echo "SINCE $_old"
 }
 
 toggle_convention() {
@@ -537,6 +534,7 @@ case "${1:-}" in
   scan)         scan_project ;;
   layers)       shift; layers_cmd "$@" ;;
   restamp)      restamp_convention || exit $? ;;
+  since)        since_convention || exit $? ;;
   setup)        setup_convention ;;
   validate)     validate_convention || exit $? ;;
   status)       status_convention ;;

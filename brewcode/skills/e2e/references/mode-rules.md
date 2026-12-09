@@ -71,6 +71,9 @@ with two questions:
 
 ## L5: Persist
 
+Every write below is `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>' <<'EOF'` + whole file
+(SKILL Phase 3), never Write/Edit.
+
 1. Write the accepted changes to `{config.rulesPath}`. Never write into the plugin's
    `references/e2e-rules.md`: read-only baseline, overwritten by a plugin update.
 2. Export chosen -> write/update `.claude/rules/e2e-conventions.md` (~20-30 lines, frontmatter as
@@ -82,7 +85,7 @@ with two questions:
 |------|------|
 | `.claude/e2e/config.json` | `version`, `content_version`, `generated_by`, `last_updated` (top level). Drop a leftover `lastSetup` |
 | `{config.rulesPath}` | frontmatter `doc_type: llm`, `version`, `content_version`, `generated_by`, `last_updated` |
-| `.claude/rules/e2e-conventions.md` (if it exists) | same five, after its own `paths:` / `description:` |
+| `.claude/rules/e2e-conventions.md` (if it exists) | same five, after its own `paths:`; drop a leftover `description:` |
 
 > Never re-stamp `.claude/agents/e2e-*.md`: their bodies come from the agent template, and a fresh
 > stamp on an old body hides it from `status`. Stale agents -> `install` (Upgrade in place).

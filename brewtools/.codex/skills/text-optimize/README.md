@@ -20,8 +20,6 @@ $brewtools:text-optimize -s README.md,docs/guide.md
 ```
 
 | Mode | Flag | Best For | What Changes |
-|------|------|----------|--------------|
-| Mode | Flag | Best For | What Changes |
 |---|---|---|---|
 | **Medium** | `-m` (`-l` is an alias) | Sensitive text: legal, safety, production prompts | Filler removal, reference checks, then tables, bullets and merged sections with zero fact loss |
 | **Standard** | _(default)_, `-s` | README, docs, anything humans read | 30-50% compression that stays readable: filler removal, paragraphs to bullets, prose to tables. 1 verification round |

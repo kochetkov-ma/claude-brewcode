@@ -34,7 +34,7 @@ whose answer is already known):
 | Agent | Model | Tools | Mission |
 |-------|-------|-------|---------|
 | e2e-architect | opus | Read,Write,Glob,Grep,Bash,WebSearch,WebFetch | Defines E2E patterns, shared layers, rules |
-| e2e-scenario-analyst | opus | Read,Write,Glob,Grep | Writes BDD scenarios from system analysis |
+| e2e-scenario-analyst | opus | Read,Write,Glob,Grep,Bash | Writes BDD scenarios from system analysis (Bash: put.sh into `.claude/e2e/`) |
 | e2e-automation-tester | opus | Read,Write,Edit,Glob,Grep,Bash | Writes and fixes autotests from approved scenarios |
 | e2e-manual-tester | sonnet | Read,Write,Glob,Grep,Bash,WebFetch | Runs new tests, triages failures by hand via UI/API |
 | e2e-reviewer | opus | Read,Glob,Grep (disallowed: Write, Edit, Bash) | Reviews quality, rule compliance, coverage (READ-ONLY) |
@@ -59,6 +59,9 @@ GOAL: this project is standing up an E2E practice; the approved roster is its pe
       you write ONE member of it so later e2e modes can spawn it by name.
 ROLE: you own `.claude/agents/{AGENT_NAME}.md` only. Do NOT create or edit the other agents, do NOT
       touch project code, tests, or `.claude/e2e/`.
+WRITE: never Write or Edit under `.claude/` (denied there): put the whole file with one Bash call
+      `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '.claude/agents/{AGENT_NAME}.md' <<'EOF'` ... `EOF` from the
+      project root (upgrade: Read it, put it back whole). A `put:` error or denial -> stop, return it.
 SCOPE: {CREATE: write the file | UPGRADE: the file exists -- edit it in place: bring template sections
        up to date, keep the user's Domain Instructions and Colleagues edits and the Immutable Traits}
        from the template `${CLAUDE_SKILL_DIR}/references/agent-template.md`. Model and tools are fixed
@@ -130,7 +133,8 @@ Apply keep/fix/drop verdicts; a contested base rule stays and goes to I8 as a no
 
 Project-local by design: generated agents are not plugin-owned, so no plugin path resolves inside
 them, and an absolute plugin-cache path breaks at the next update. Repo-relative files survive
-updates, clone and CI.
+updates, clone and CI. Every file below is written with
+`bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>' <<'EOF'` (SKILL Phase 3), never Write/Edit.
 
 1. `.claude/e2e/e2e-rules.md` = the merged rules, standard frontmatter above `# E2E Testing Rules`:
 
@@ -168,13 +172,12 @@ last_updated: "{LAST_UPDATED}"
 Migrating an older config: drop `lastSetup`, keep its paths. Version semantics: `mode-status.md` T3.
 
 4. I3 extras chose the export -> `.claude/rules/e2e-conventions.md` (~20-30 key rules). Claude Code
-   auto-loads it, so it carries `paths:` and `description:` plus the same five keys:
+   auto-loads it, so it carries `paths:` plus the same five keys (rules files take no `description:`):
 
 ```yaml
 ---
 paths:
   - "{config.testSourceDir}/**"
-description: e2e-conventions — condensed E2E rules export; full set in .claude/e2e/e2e-rules.md
 doc_type: llm
 version: "{PLUGIN_VERSION}"
 content_version: "{CONTENT_VERSION}"

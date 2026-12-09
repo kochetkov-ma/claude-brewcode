@@ -54,7 +54,7 @@ Light and max are retired. `-l`, `--light` and the light keywords run medium and
 | Mode | Semantic match | Allowed loss |
 |------|----------------|--------------|
 | Medium | 100% | None: restructure with zero fact loss |
-| Standard | 98% or more | None intended; repair patches any slip |
+| Standard | 98% or more of (total - `removed-default` - `stale-date`), plus the 100% sub-gate | None intended; repair patches any slip |
 | Deep | 95% or more of (total - `removed-default` - `stale-date`), plus the 100% sub-gate | A.2 word drops (ledgered, gate-neutral) and A.4 `elided-known` explanations (count as loss), listed in the report |
 
 The 100% sub-gate covers numbers, names, negations, scope qualifiers, modal strength and reason clauses; it refuses, it never warns. `removed-default` lines (standard and deep, prompt-shaped targets: a line that does not change behavior on the consumer model, such as "think step by step") and `stale-date` dates (standard and deep, `deep-compression.md` §5) sit outside the fact gate, and the verifier confirms each one or relabels it `lost`. Merged duplicates count as preserved. Explicitly authorized replacements are reported as requested changes, not loss.
@@ -121,11 +121,11 @@ Stop unless exit 0 and `RUN_DIR:` are printed.
 
 | Guarantee | How |
 |-----------|-----|
-| Preconditions | Clean target `git status --porcelain` by default; dirty or non-git roots exit 3. `--allow-dirty` requires explicit authorization to edit the named targets; existing authorization suffices, preserve unrelated changes |
+| Preconditions | Tracked, clean target (`git ls-files --error-unmatch`, `git status --porcelain`) by default; dirty, untracked or ignored targets and non-git roots exit 3. `--allow-dirty` requires explicit authorization to edit the named targets; existing authorization suffices, preserve unrelated changes |
 | Recoverable pre-state | Each target is copied byte for byte to `<RUN_DIR>/orig/<rel>` (`rel` = repo-relative path); `draft/` and `pins/` are created beside it |
 | Pins | `<RUN_DIR>/pins/<rel>` lists target lines that tracked tests or scripts match literally; they stay byte-identical |
 | Private by construction | The subtree is created under `umask 077` |
-| Never committed | Default `RUN_DIR` = `<root>/.text-optimize/<YYYYMMDD-HHMMSS>/`; Git roots gain `.text-optimize/` in `.gitignore` if absent; non-Git roots create no ignore file |
+| Never committed | Default `RUN_DIR` = `<root>/.text-optimize/<YYYYMMDD-HHMMSS>-<6 random chars>/` (unique per run); Git roots gain `.text-optimize/` in `.gitignore` if absent; non-Git roots create no ignore file |
 
 Exits: `0` ok, `2` usage or state error, `3` precondition refused (nothing written).
 
@@ -147,25 +147,25 @@ Step 1, mechanical gate, once per run over every file:
 bash <skill-directory>/scripts/text-guard.sh verify --run-dir '<RUN_DIR>' '<file>'...
 ```
 
-It reads the pending draft (`SOURCE: draft`) and never writes; `SOURCE: target` means the worker wrote no draft, so that file goes to repair. Exit `0`: every guarded class survived. Exit `1`: findings print as `class:value`. `url`, `code`, `blk`, `fm` and `pin` findings always go to repair. `num`, `num+`, `path`, `kw`, `negcount`, `inl` and `neg` findings go to repair unless the verifier labels the fact `merged` or equivalent (`kept`); only then may commit ack them. A removed date shows as one `num:<YYYY-MM-DD>` finding; ack it only when the verifier labels that date `stale-date`. A mechanical pass alone never proves equivalence. Exit `2`: snapshot or draft missing; stop and refuse, rerun from Phase 0.
+It reads the pending draft (`SOURCE: draft`) and never writes; `SOURCE: target` means the worker wrote no draft, so that file goes to repair. Exit `0`: every guarded class survived. Exit `1`: findings print as `class:value`. `url`, `code`, `blk`, `fm` and `pin` findings always go to repair. `num`, `num+`, `path`, `kw`, `negcount`, `inl` and `neg` findings go to repair unless the verifier labels the fact `merged` or equivalent (`kept`); only then may commit ack them, per file. A removed date shows as one `num:<YYYY-MM-DD>` finding; ack it only when the verifier labels that date `stale-date`. A mechanical pass alone never proves equivalence. Exit `2`: snapshot missing or a draft that is not a regular file (a missing draft is not an error: verify falls back to the target); stop and refuse, rerun from Phase 0.
 
 Step 2, semantic gate. Medium: the skill reads `orig/` and the draft itself and checks the worker's self-check against them. Standard and deep: one fresh read-only verifier per file, all in one message:
 
 ```
-spawn_agent({"task_name":"general_purpose_2","message":"Assigned role: general-purpose. The main session supplies matching native role instructions when available; report a role gap rather than claiming a custom type was instantiated. Perform this bounded work only; do not spawn or delegate children.\n\nGOAL: independently gate a rewrite before it replaces {rel}; you did not write it.\nROLE: verifier. Read only; do not edit, patch or improve either file.\nSCOPE: in: ORIGINAL {RUN_DIR}/orig/{rel} and DRAFT {RUN_DIR}/draft/{rel}, both from disk. Out: every\n  other path; do not read the worker's report or ledger, they are the thing under test.\nCONTEXT: mode={mode}; gate {98% standard | 95% of (total - removed-default - stale-date) deep} plus a 100% sub-gate\n  on numbers, names, negations, scope qualifiers, modal strength and reason clauses. Merged\n  duplicates and A.1/A.3 rewrites count as kept; A.4 `elided-known` counts as loss. Guard findings\n  to label: {class:value list or none}. Deep adds deep-compression.md §10: per-claim qualifier,\n  reference and exception columns, a stratified QA probe, confirmation lists (removed-default,\n  stale-date, cross-file references resolve and are loaded), and a 3-5 scenario behavior probe when\n  counter-default or strict rules exist. Strict lines keep their modal word and stay unfused.\nCONSUMER: the skill, which repairs, acks or refuses.\nDONE: numbered atomic-claim inventory from ORIGINAL labelled kept/merged/removed-default/\n  stale-date/elided-known/lost/distorted, match %, sub-gate PASS|FAIL with the exact missing facts, a label for\n  each guard finding, verdict PASS|FAIL.\nagent-router: skip"})
+spawn_agent({"task_name":"general_purpose_2","message":"Assigned role: general-purpose. The main session supplies matching native role instructions when available; report a role gap rather than claiming a custom type was instantiated. Perform this bounded work only; do not spawn or delegate children.\n\nGOAL: independently gate a rewrite before it replaces {rel}; you did not write it.\nROLE: verifier. Read only; do not edit, patch or improve either file.\nSCOPE: in: ORIGINAL {RUN_DIR}/orig/{rel} and DRAFT {RUN_DIR}/draft/{rel}, both from disk. Out: every\n  other path; do not read the worker's report or ledger, they are the thing under test.\nCONTEXT: mode={mode}; gate {98% standard | 95% deep} of (total - removed-default - stale-date) plus a 100% sub-gate\n  on numbers, names, negations, scope qualifiers, modal strength and reason clauses. Merged\n  duplicates and A.1/A.3 rewrites count as kept; A.4 `elided-known` counts as loss. Guard findings\n  to label: {class:value list or none}. Deep adds deep-compression.md §10: per-claim qualifier,\n  reference and exception columns, a stratified QA probe, confirmation lists (removed-default,\n  stale-date, cross-file references resolve and are loaded), and a 3-5 scenario behavior probe when\n  counter-default or strict rules exist. Strict lines keep their modal word and stay unfused.\nCONSUMER: the skill, which repairs, acks or refuses.\nDONE: numbered atomic-claim inventory from ORIGINAL labelled kept/merged/removed-default/\n  stale-date/elided-known/lost/distorted, match %, sub-gate PASS|FAIL with the exact missing facts, a label for\n  each guard finding, verdict PASS|FAIL.\nagent-router: skip"})
 ```
 
 Step 3, repair. On a guard or verifier FAIL, spawn a fresh worker with the Phase 2 brief plus `REPAIR: patch only {findings}; keep every other byte of the draft identical`, then rerun Steps 1-2. The skill never patches a draft itself (no Edit, Write or scripted rewrite), so the writer and the gate stay separate. Rounds: medium and standard 1, deep 2. Still failing -> the file is refused: its draft stays in `RUN_DIR/draft/` uncommitted, the target is never touched, and the report lists the losses and suggests a lighter mode.
 
 **Phase 4: Commit**
 
-One call over every passing file; acks (`--ack '<class:value>'`, repeatable) go before the files:
+One call over every passing file; acks (`--ack '<rel>=<class:value>'`, repeatable, `rel` as printed on the `FILE:` line) go before the files. An ack clears only that finding in its own file; an ack naming a file outside the call exits 2, one that matches no finding refuses the commit:
 
 ```bash
 bash <skill-directory>/scripts/text-guard.sh commit --run-dir '<RUN_DIR>' '<file>'...
 ```
 
-Commit is all or nothing: before writing any file it checks that each target still equals its snapshot, the gate passes on each draft after acks, and each draft is smaller. Any refusal (`COMMIT_REFUSED`, `NO_GAIN`) writes nothing, exit 1. Otherwise each target is replaced atomically with its mode kept, the draft removed and a commit record written (`COMMITTED`, exit 0). Exit 2 is a state error. Files tied by a D.5 row commit together or not at all; a refused file leaves the others of that row uncommitted too.
+Commit is all or nothing: before writing any file it checks that each target still equals its snapshot, the gate passes on each draft after acks, and each draft is smaller, and every ack matched a finding. Any refusal (`COMMIT_REFUSED`, `NO_GAIN`) writes nothing, exit 1. Otherwise each target is replaced atomically with its mode kept, the draft removed and a commit record written (`COMMITTED`, exit 0). Exit 2 is a state error. Files tied by a D.5 row commit together or not at all; a refused file leaves the others of that row uncommitted too.
 
 ### Safe recovery
 

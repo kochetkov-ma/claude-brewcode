@@ -42,6 +42,16 @@ test('GIVEN TMPDIR unset WHEN fence-run.sh runs a fence THEN it falls back to a 
     { status: 7, parent: '/tmp', mode: 'drwx------', gone: true }, `\${TMPDIR:-/tmp} fallback, private and cleaned (stderr: ${r.stderr})`);
 });
 
+test('GIVEN a fence that writes a file WHEN fence-run.sh runs it THEN the fence sees umask 0022 and the file is 0644 while its dir stays 0700', () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'setup-status-umask-')));
+  try {
+    const probe = `echo "UMASK $(umask)"; f="${base}/out.md"; echo x > "$f"; echo "FILE $(ls -l "$f" | cut -c1-10)"; echo "DIR $(ls -ld "$(dirname "$0")" | cut -c1-10)"\n`;
+    const r = spawnSync('bash', [RUNNER], { input: probe, encoding: 'utf8', env: { ...process.env, TMPDIR: base }, timeout: 10000 });
+    assert.deepEqual({ status: r.status, ...parse(r.stdout) }, { status: 0, UMASK: '0022', FILE: '-rw-r--r--', DIR: 'drwx------' },
+      `.claude/ files written by a fence must not come out 0600 (stderr: ${r.stderr})`);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
 test('GIVEN SKILL.md, references and scripts WHEN scanning for /tmp THEN only the ${TMPDIR:-/tmp} fallback appears and the fence rule names fence-run.sh', () => {
   const files = ['SKILL.md', ...readdirSync(join(STATUS_DIR, 'references')).map(f => `references/${f}`),
     ...readdirSync(join(STATUS_DIR, 'scripts')).map(f => `scripts/${f}`)];

@@ -60,7 +60,7 @@ After compression, verify:
 - [ ] Actual ratio measured; 30-50% is a guide, never a reason to lose facts
 - [ ] Headers and structure still logical
 - [ ] Terminology kept consistent: the same concept uses the same term throughout (no paraphrase for variety; synonym variation hurts LLM retrieval)
-- [ ] Fact-inventory gate: extract atomic facts from the original and check each in the compressed text; (kept + dedup-merged) / total >= 98%. Patch any slip, one round
+- [ ] Fact-inventory gate: extract atomic facts from the original and check each in the compressed text; (kept + dedup-merged) / (total - removed-default - stale-date) >= 98%. Patch any slip, one round
 - [ ] Dedup-merged facts counted as preserved, not lost; no two different facts merged into one (D.6)
 - [ ] `removed-default` lines listed separately for the verifier to confirm
 

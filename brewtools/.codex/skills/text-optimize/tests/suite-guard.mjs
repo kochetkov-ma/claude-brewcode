@@ -91,12 +91,12 @@ function git(repo, ...args) {
 
 /** Fresh git repo: fixture-rules.md at `rules.md` (+ extra copies), tests/x.mjs pinning PIN. */
 let repoSeq = 0;
-function makeRepo({ commit = true, nested = false, extra = [] } = {}) {
+function makeRepo({ commit = true, nested = false, extra = [], body = ORIG } = {}) {
   const repo = join(BASE, `repo-${repoSeq++}`);
   const rel = nested ? 'docs/rules.md' : 'rules.md';
   for (const r of [rel, ...extra]) {
     mkdirSync(join(repo, dirname(r)), { recursive: true });
-    writeFileSync(join(repo, r), ORIG);
+    writeFileSync(join(repo, r), body);
   }
   mkdirSync(join(repo, 'tests'), { recursive: true });
   writeFileSync(join(repo, 'tests', 'x.mjs'), `export const PIN = '${PIN}';\n`);
@@ -129,10 +129,10 @@ function snapped(opts = {}) {
   check('snapshot.exit', res.status, 0, 'snapshot of a clean tree exits 0');
   check('snapshot.root', field(res.out, 'ROOT'), repo, 'ROOT is the resolved project root');
   check('snapshot.count', field(res.out, 'SNAPSHOT'), '1 files', 'exactly one file snapshotted');
-  check('snapshot.rundir', { re: /^\.text-optimize\/\d{8}-\d{6}$/.test(runDir.slice(repo.length + 1)),
+  check('snapshot.rundir', { re: /^\.text-optimize\/\d{8}-\d{6}-[A-Za-z0-9]{6}$/.test(runDir.slice(repo.length + 1)),
     underRepo: runDir.startsWith(`${repo}/`), underClaude: runDir.includes('/.codex/') },
   { re: true, underRepo: true, underClaude: false },
-  'default RUN_DIR is <root>/.text-optimize/<YYYYMMDD-HHMMSS>, outside .codex/ (Write there is denied)');
+  'default RUN_DIR is <root>/.text-optimize/<YYYYMMDD-HHMMSS>-<6 unique>, outside .codex/ (Write there is denied)');
   check('snapshot.copy-bytes', sha(snap), sha(abs), 'the snapshot is byte-identical to the original');
   check('snapshot.modes', ['', 'orig', 'draft', 'pins'].map((d) => statSync(join(runDir, d)).mode & 0o777),
     [0o700, 0o700, 0o700, 0o700], 'umask 077 makes RUN_DIR, orig/, draft/ and pins/ exactly 0700');
@@ -221,14 +221,14 @@ const CASES = [
   { name: 'num.date', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''), exit: 1,
     findings: ['num:2025-03-14'] },
   { name: 'ok.stale-date-acked', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''),
-    ack: 'num:2025-03-14', exit: 0, findings: [], acked: ['num:2025-03-14'], target: 'draft' },
+    ack: 'rules.md=num:2025-03-14', exit: 0, findings: [], acked: ['num:2025-03-14'], target: 'draft' },
   { name: 'ok.kw-casefold', mutate: (t) => t.replace('NEVER open', 'never open'), exit: 0, findings: [] },
   { name: 'ok.renumber', exit: 0, findings: [],
     mutate: (t) => t.replace(/^\| (\d) \|/gm, (_, n) => `| ${Number(n) + 5} |`)
       .replace(/^(\d)\. /gm, (_, n) => `${Number(n) + 6}) `) },
   { name: 'ok.lossless', mutate: () => LOSSLESS, exit: 0, findings: [] },
   { name: 'ok.negcount-acked', mutate: (t) => t.replace('Do not delete the', 'Delete the'),
-    ack: 'negcount:4->3', exit: 0, findings: [], acked: ['negcount:4->3'], target: 'draft' },
+    ack: 'rules.md=negcount:4->3', exit: 0, findings: [], acked: ['negcount:4->3'], target: 'draft' },
   { name: 'ok.heading-warn', mutate: (t) => t.replace('## Steps\n\n', ''),
     exit: 0, findings: [], warn: ['WARN: headings 2->1'] },
 ];
@@ -322,6 +322,75 @@ for (const row of COMMIT) {
   const ctx = row.fresh ? row.fresh() : snapped(row.opts);
   check(`commit.${row.name}`, observe(ctx, row.run(ctx)), row.expect,
     `GIVEN ${row.name} WHEN committing/restoring THEN exact events, target bytes and draft state`);
+}
+
+// ── 4b. table first cells: only a 1..n index or a #/No. column is layout ──
+const PORTS = '| Port | Role |\n|---|---|\n| 5432 | postgres primary |\n| 6379 | redis |\n';
+const STEPS = '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n';
+const NO_COL = '| No. | Do |\n|---|---|\n| 10 | build |\n| 20 | ship |\n';
+const INDEX = [
+  { name: 'data-first-cell', body: PORTS, draft: PORTS.replace('| 5432 | postgres primary |\n', ''), exit: 1, findings: ['num:5432'] },
+  { name: 'index-1..n', body: STEPS, draft: '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | ship |\n', exit: 0, findings: [] },
+  { name: 'no-header', body: NO_COL, draft: '| No. | Do |\n|---|---|\n| 1 | build |\n| 2 | ship |\n', exit: 0, findings: [] },
+];
+for (const row of INDEX) {
+  const ctx = snapped({ body: row.body });
+  writeFileSync(ctx.draft(), row.draft);
+  const res = guard(['verify', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
+  check(`index.${row.name}`, { exit: res.status, findings: findings(res.out) }, { exit: row.exit, findings: row.findings },
+    `GIVEN table ${row.name} WHEN a row is dropped THEN only non-index first-cell numbers are facts`);
+}
+
+// ── 4c. acks are per file and must match a finding ────────────────────────
+const DATED = (t) => t.replace('Policy added on 2025-03-14.\n', '');
+const ACKS = [
+  { name: 'other-file-not-cleared', drafts: [DATED, DATED], acks: ['rules.md=num:2025-03-14'],
+    expect: { exit: 1, events: ['COMMIT_REFUSED: docs/b.md (gate failed)', 'FILES_REFUSED: 1', 'FILES_COMMITTED: 0 (nothing written)'],
+      targets: ['orig', 'orig'] } },
+  { name: 'both-acked', drafts: [DATED, DATED], acks: ['rules.md=num:2025-03-14', 'docs/b.md=num:2025-03-14'],
+    expect: { exit: 0, events: ['COMMITTED: rules.md', 'COMMITTED: docs/b.md', 'FILES_COMMITTED: 2'], targets: ['other', 'other'] } },
+  { name: 'unmatched', drafts: [() => LOSSLESS, () => LOSSLESS], acks: ['rules.md=num:9999'],
+    expect: { exit: 1, events: ['COMMIT_REFUSED: rules.md (ack matches no finding: num:9999)', 'FILES_REFUSED: 1',
+      'FILES_COMMITTED: 0 (nothing written)'], targets: ['orig', 'orig'] } },
+  { name: 'bare', drafts: [DATED, DATED], acks: ['num:2025-03-14'], expect: { exit: 2, events: [], targets: ['orig', 'orig'] } },
+  { name: 'unknown-file', drafts: [DATED, DATED], acks: ['other.md=num:2025-03-14'],
+    expect: { exit: 2, events: [], targets: ['orig', 'orig'] } },
+];
+for (const row of ACKS) {
+  const ctx = snapped({ extra: ['docs/b.md'] });
+  ctx.files.forEach((f, i) => writeFileSync(ctx.draft(f), row.drafts[i](ORIG)));
+  const res = guard(['commit', '--run-dir', ctx.runDir, ...row.acks.flatMap((a) => ['--ack', a]),
+    ...ctx.files.map((f) => join(ctx.repo, f))], ctx.repo);
+  const o = observe(ctx, res);
+  check(`ack.${row.name}`, { exit: o.exit, events: o.events, targets: o.targets }, row.expect,
+    `GIVEN acks ${row.acks.join(' ')} WHEN committing THEN an ack clears only its own file's matching finding`);
+}
+
+// ── 4d. git must hold the pre-state: untracked/ignored targets exit 3 unless --allow-dirty ──
+const TRACK = [
+  { name: 'ignored', ignore: 'loose.md\n', allow: false, exit: 3 },
+  { name: 'untracked', ignore: '', allow: false, exit: 3 },
+  { name: 'ignored-allow-dirty', ignore: 'loose.md\n', allow: true, exit: 0 },
+];
+for (const row of TRACK) {
+  const { repo } = makeRepo();
+  writeFileSync(join(repo, '.gitignore'), `${row.ignore}.text-optimize/\n`);
+  git(repo, 'add', '.gitignore');
+  git(repo, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'ignore');
+  const loose = join(repo, 'loose.md');
+  writeFileSync(loose, ORIG);
+  const res = guard(['snapshot', ...(row.allow ? ['--allow-dirty'] : []), loose], repo);
+  check(`track.${row.name}`, { exit: res.status, rundir: existsSync(join(repo, '.text-optimize')) },
+    { exit: row.exit, rundir: row.exit === 0 }, `GIVEN a ${row.name} target WHEN snapshotting THEN exit ${row.exit}`);
+}
+
+// GIVEN two snapshots in the same second WHEN both use the default run dir THEN both succeed in distinct dirs.
+{
+  const { repo, abs } = makeRepo();
+  const a = guard(['snapshot', abs], repo);
+  const b = guard(['snapshot', abs], repo);
+  check('snapshot.unique', { a: a.status, b: b.status, distinct: field(a.out, 'RUN_DIR') !== field(b.out, 'RUN_DIR') },
+    { a: 0, b: 0, distinct: true }, 'back-to-back default snapshots never collide');
 }
 
 // GIVEN a committed 0640 target, WHEN inspecting it, THEN mode kept and commit record equals its bytes.
@@ -437,8 +506,8 @@ for (const row of COMMIT) {
     outsideRoot: rc(['snapshot', FIX_ORIG]),
     unsnapshotted: rc(['verify', '--run-dir', runDir, other]),
     commitNoDraft: rc(['commit', '--run-dir', runDir, abs]),
-    ackCode: rc(['commit', '--run-dir', runDir, '--ack', 'code:abc', abs]),
-    ackOnVerify: rc(['verify', '--run-dir', runDir, '--ack', 'num:1', abs]),
+    ackCode: rc(['commit', '--run-dir', runDir, '--ack', 'rules.md=code:abc', abs]),
+    ackOnVerify: rc(['verify', '--run-dir', runDir, '--ack', 'rules.md=num:1', abs]),
   }, {
     verifyNoRunDir: 2, verifyNoSnapshot: 2, unknownCmd: 2, noArgs: 2, outsideRoot: 2,
     unsnapshotted: 2, commitNoDraft: 2, ackCode: 2, ackOnVerify: 2,

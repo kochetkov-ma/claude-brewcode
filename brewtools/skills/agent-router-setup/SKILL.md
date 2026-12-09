@@ -392,7 +392,7 @@ for f in agent-router.mjs judge-prompt.md INSTALL.md; do
   test -f "$A/$f" || { echo "❌ smoke FAILED — missing $f"; exit 1; }
 done
 test -s "$A/judge-prompt.md" || { echo "❌ smoke FAILED — judge-prompt.md is empty (it is inlined into settings.json)"; exit 1; }
-node --check "$A/agent-router.mjs" && echo "✅ smoke" || echo "❌ smoke FAILED — syntax error in the hook file"
+node --check "$A/agent-router.mjs" && echo "✅ smoke" || { echo "❌ smoke FAILED — syntax error in the hook file"; exit 1; }
 ```
 
 > **STOP if ❌** — do NOT delegate; reinstall/update brewtools first.

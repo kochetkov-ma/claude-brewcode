@@ -13,7 +13,7 @@ TMPROOT="${TMPDIR:-/tmp}"; TMPROOT="${TMPROOT%/}"
 TAB="$(printf '\t')"
 SECRET_RE='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|(password|passwd|secret|token|api[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9/+_-]{12,}'
 
-die() { echo "❌ FAILED: $*"; exit 2; }
+die() { echo "❌ FAILED: $*" >&2; exit 2; }
 lines() { awk 'END { print NR }' "$1" 2>/dev/null || echo 0; }
 # RUN = an absolute, existing dir: a captured error message or a relative path never becomes a work dir.
 is_run() { case "${1:-}" in /*) [ -d "$1" ] ;; *) return 1 ;; esac; }
@@ -204,13 +204,18 @@ do_bounds() {
       printf 'OUTSIDE\t%s\tVERIFY-ONLY member changed\n' "$p"; rc=1
     fi
   done < "$run/baseline.tsv"
+  : > "$run/new.txt"
   dirty | LC_ALL=C comm -13 "$run/dirty0.tsv" - | cut -f1 | while IFS= read -r p; do
     case "$p" in "$SELF"*) continue ;; esac
     grep -qxF -- "$p" "$run/members.txt" && continue
-    [ -s "$run/homes.txt" ] && printf '%s\n' "${p%/*}/" | grep -qxF -f "$run/homes.txt" && continue
+    if [ -s "$run/homes.txt" ] && printf '%s\n' "${p%/*}/" | grep -qxF -f "$run/homes.txt"; then
+      [ ! -f "$p" ] || printf '%s\n' "$p" >> "$run/new.txt"; continue
+    fi
     printf 'OUTSIDE\t%s\tnot in any batch\n' "$p"
   done > "$run/outside.txt"
   [ -s "$run/outside.txt" ] && { cat "$run/outside.txt"; rc=1; }
+  # Allowed new memory-home files hold moved rows: their lines count too.
+  while IFS= read -r p; do after=$((after + $(lines "$p"))); done < "$run/new.txt"
   printf 'TOTAL\t%s\t%s\t%+d\n' "$before" "$after" $((after - before))
   [ "$after" -le "$before" ] || rc=1
   return "$rc"

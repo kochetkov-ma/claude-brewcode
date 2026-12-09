@@ -84,7 +84,7 @@ A generated `.claude/agents/e2e-*.md` is not plugin-owned, so `${CLAUDE_PLUGIN_R
 
 **Mode detection.** `detect-mode.sh` lowercases the prompt (Cyrillic too) and scores whole-word EN/RU keywords, phrases included (`set up`, `add tests`, `sync tests`, `добавь тесты`). A mode name later in the prompt is target prose: `write tests for the order status page` is `create`. A tie resolves to the keyword that comes first. Rejected verbs print `ERROR:e2e has no <verb> mode` and exit 1. `brewcode/skills/e2e/tests/run.sh` pins the routing table.
 
-**Tools.** Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch. In the single `install` question you may opt in to a `brewtools:text-optimize` pass (`medium --allow-dirty`); it is skipped and reported when brewtools is unavailable. `install` and `rules` can export a condensed copy to `.claude/rules/e2e-conventions.md`.
+**Tools.** Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch, plus a pre-approved `scripts/put.sh` rule. Claude Code denies Write and Edit under `.claude/` even with allow rules, so every file the skill or its agents write there (config, rules, analysis, scenarios, reports, `e2e-*` agents) goes through `put.sh`: stdin to `.claude/e2e/**`, `.claude/rules/e2e-*.md` or `.claude/agents/e2e-*.md` only, refusing `..`, symlinks and empty input. In the single `install` question you may opt in to a `brewtools:text-optimize` pass (`medium --allow-dirty`); it is skipped and reported when brewtools is unavailable. `install` and `rules` can export a condensed copy to `.claude/rules/e2e-conventions.md`.
 
 **Agents created by `install`**
 

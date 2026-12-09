@@ -799,9 +799,8 @@ check('refresh.refused.exit', run(STATE_SH, ['phase', 'ready']).status, 1, 'the 
 check('refresh.refused.bytes', sha(STATE_FILE), shaStale,
   'a refused transition leaves the file byte-identical, stale fields included');
 
-// ── 10g. the SD fallback resolves both plugin-cache layouts ───────────────
-// D6: fallback globbed only `skills/semble-setup`, missed pre-rename `skills/semble` (brewcode/4.10.1); D7: `${CLAUDE_SKILL_DIR}` substitutes BARE only, `SD="${CLAUDE_SKILL_DIR:-$(find ...)}"` never.
-// F4: the fallback searches the ACTIVE profile's cache (CLAUDE_CONFIG_DIR), never a hardcoded ~/.claude.
+// ── 10g. SD fallback: both cache layouts (D6: pre-rename `skills/semble`), ACTIVE profile cache only (F4: CLAUDE_CONFIG_DIR) ──
+// D7: `${CLAUDE_SKILL_DIR}` substitutes BARE only, `SD="${CLAUDE_SKILL_DIR:-$(find ...)}"` never.
 const SD_LINES = [...SKILL_MD.matchAll(
   /^SD="\$\{CLAUDE_SKILL_DIR\}"; C="\$\{CLAUDE_CONFIG_DIR:-\$HOME\/\.claude\}"; export CLAUDE_PROJECT_DIR="\$\{CLAUDE_PROJECT_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find "\$C\/plugins\/cache\/[^\n]*\)"$/gm)].map((m) => m[0]);
 // Count includes the Step 3.2b guidance+agents block: sole writer of the version-stamped rule file, so `upgrade` clears `stale`.

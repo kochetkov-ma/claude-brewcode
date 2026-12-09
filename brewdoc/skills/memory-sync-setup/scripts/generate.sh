@@ -906,9 +906,8 @@ toggle_skill() {
   echo "✅ $_want (a running session picks it up without a restart; bare mode: new session)"
 }
 
-# ── uninstall / purge ───────────────────────────────────────────────────────────
-# Emit manifest = removal manifest: uninstall deletes exactly it (user files kept, listed); purge = whole dir + staging.
-# The last-sync state verify.sh `mark` writes is runtime state of this install: it goes with the skill.
+# ── uninstall / purge: uninstall deletes exactly the emit manifest (user files kept, listed); purge = dir + staging.
+# verify.sh `mark` last-sync state is this install's runtime state: it goes with the skill.
 _remove_state() {
   for _sf in "$STATE_NONGIT" "$(git rev-parse --git-path memory-sync.state 2>/dev/null || true)"; do
     [ -n "$_sf" ] && [ -f "$_sf" ] && { rm -f "$_sf"; echo "REMOVED: $_sf (last-sync state)"; }
