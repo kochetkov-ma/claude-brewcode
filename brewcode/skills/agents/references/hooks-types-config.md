@@ -2,7 +2,7 @@
 
 The 5 hook types and every handler field, plus the declaration-locations matrix (where a hook lives, merge, trust, reload, policy switches). Env vars: `hooks-env.md`.
 
-Verified against Claude Code 2.1.309: [official configuration](https://code.claude.com/docs/en/hooks#configuration), [prompt hooks](https://code.claude.com/docs/en/hooks#prompt-based-hooks), [hook settings keys](https://code.claude.com/docs/en/settings-reference#hooks-and-automation). `src`: `docs` (also every row without `src`) | `probe` = observed live on CLI 2.1.296 only, undocumented: re-check on a newer one.
+Verified against Claude Code 2.1.340: [official configuration](https://code.claude.com/docs/en/hooks#configuration), [prompt hooks](https://code.claude.com/docs/en/hooks#prompt-based-hooks), [hook settings keys](https://code.claude.com/docs/en/settings-reference#hooks-and-automation). `src`: `docs` (also every row without `src`) | `probe` = observed live on CLI 2.1.296 only, undocumented: re-check on a newer one.
 
 ## Hook Types
 
@@ -17,7 +17,7 @@ Verified against Claude Code 2.1.309: [official configuration](https://code.clau
 > `prompt`/`agent` = gates (allow/block only). `command`/`http`/`mcp_tool` = can both gate AND inject context.
 > `mcp_tool` hooks are skipped on `Setup` and on `SessionStart` at process start (MCP not yet connected); they work on `SessionStart` after `/clear`/compact.
 > Blocking MCP events wait for a connecting server within both `MCP_TIMEOUT` and hook timeout (v2.1.281+); observational events do not wait. `isError:true` is a non-blocking hook error; hooks never launch OAuth authentication.
-> Prompt and agent hooks: at most 12 per event run at once, the rest queue; each `timeout` counts from its own start.
+> Prompt and agent hooks: at most 24 at a time per session (subagents incl.) plus 12 overdue, the rest queue; `timeout` < 1 s = 1 s (2.1.312+; `src`: changelog, hooks docs still say 12 per event); each `timeout` counts from its own start.
 
 ### Type support by event
 
@@ -25,8 +25,9 @@ Verified against Claude Code 2.1.309: [official configuration](https://code.clau
 |---|---|
 | all five (PermissionDenied: prompt/agent output discarded, only a `command` hook returns `retry`) | PermissionDenied, PostToolBatch, PostToolUse, PostToolUseFailure, PreToolUse, Stop, SubagentStop, TaskCompleted, TaskCreated, TeammateIdle, UserPromptExpansion, UserPromptSubmit |
 | command/http/mcp_tool/prompt | PermissionRequest; agent hooks are skipped (v2.1.280+); prompt `ok:false` has no effect there |
-| command/mcp_tool | SessionStart, Setup (`mcp_tool` skips: note above) |
-| command/http/mcp_tool | all other events in `hooks-events.md` |
+| command/mcp_tool | SessionStart (`mcp_tool` skips at launch: note above) |
+| command | Setup |
+| command/http/mcp_tool | all other events in `hooks-events.md` (PreSkillShellCommand: a prompt/agent hook blocks every matched command) |
 
 ### `prompt`/`agent` output schema
 
@@ -42,7 +43,7 @@ Config keys: `prompt` (`$ARGUMENTS` = the hook input JSON; absent -> the JSON is
 | Topic | Fact | src |
 |-------|------|-----|
 | verdict | a `StructuredOutput` call, `{ok:true}` / `{ok:false,reason}`. Rule-style prompts ("Deny if X") block what they name only on v2.1.294+ | probe; v2.1.294: docs |
-| `model` | omitted -> the model CC uses for background functionality (`claude-haiku-5-5` on 2.1.296), not the session model. Set it only to pin another: aliases resolve, a SA's model no longer overrides it, an unavailable model falls back to the caller's (v2.1.300+; before: silent allow) | docs; id: probe |
+| `model` | omitted -> the model CC uses for background functionality (`claude-haiku-5-5` on 2.1.296), not the session model. Set it only to pin another: aliases resolve (`prompt` type: v2.1.330+), a SA's model no longer overrides it, an unavailable model falls back to the caller's (v2.1.300+; before: silent allow) | docs; id: probe |
 | failure | timeout = silent allow, and `onFailure` does not apply: cannot be made fail-closed, a hard invariant needs a `command` hook | probe |
 | other hooks | that `StructuredOutput` call passes through PTU/POT `*` hooks with `agent_id: "hook-agent-<uuid>"` and no `agent_type`: a `*` guard that denies it makes the hook fail open | probe |
 
@@ -53,6 +54,7 @@ Config keys: `prompt` (`$ARGUMENTS` = the hook input JSON; absent -> the JSON is
 | `server` | yes | name of a configured MCP server. A PLUGIN-bundled server takes the scoped form `plugin:<plugin-name>:<server-name>` -- the bare key never resolves |
 | `tool` | yes | tool name to invoke |
 | `input` | no | args object; string values support `${...}` interpolation from hook input JSON (e.g. `"${tool_input.file_path}"`) |
+| `onFailure` | no | see below (v2.1.328+) |
 
 ### Common fields (ALL five types)
 
@@ -61,7 +63,7 @@ Group level, under each event key: `{"matcher": "<pattern>", "hooks": [<handler>
 | Field | Req | Description |
 |-------|:---:|-------------|
 | `type` | yes | `"command"`,`"http"`,`"mcp_tool"`,`"prompt"`,`"agent"` |
-| `if` | no | ONE permission rule, tool events only: rules under "Conditional `if` field" below |
+| `if` | no | ONE permission rule, tool events + PreSkillShellCommand only: rules under "Conditional `if` field" below |
 | `timeout` | no | seconds before cancellation; per-type DEF in Hook Types. UserPromptSubmit/PreModelSwitch/PostModelSwitch lower the 600 to 30, MessageDisplay to 10; SessionEnd hooks share a 1.5 s budget (raised to the highest settings-file `timeout`, max 60 s, or via `$CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`; plugin hook timeouts never raise it). Not enforced on `async: true`; enforced on `asyncRewake` |
 | `statusMessage` | no | spinner text while the hook runs |
 | `once` | no | de-register after first successful run only; failure, exit-2 block, or timeout retains it for the next event. Honored ONLY in skill frontmatter; ignored in settings files and agent frontmatter |
@@ -98,12 +100,12 @@ Shell form (`args` absent) -- only for pipes/`&&`/globs; double-quote `${CLAUDE_
 | `allowedEnvVars` | no | env names `headers` may interpolate |
 | `onFailure` | no | see below |
 
-HTTP hook example (v2.1.63+); `headers` interpolate `$VAR`/`${VAR}` only for names in `allowedEnvVars` (and in `httpHookAllowedEnvVars` when set), unlisted -> empty string:
+HTTP hook example (v2.1.63+); `headers` interpolate `$VAR`/`${VAR}` only for names in `allowedEnvVars` (and in `httpHookAllowedEnvVars` when set), unlisted -> empty string. Bash sandbox + proxy: list each HTTP hook host in `sandbox.network.allowedDomains` (2.1.339); `Content-Length`/`Transfer-Encoding` in `headers` ignored (2.1.326):
 ```json
 {"type":"http","url":"http://localhost:8080/hooks/pre-tool-use","timeout":30,"headers":{"Authorization":"Bearer $MY_TOKEN"},"allowedEnvVars":["MY_TOKEN"]}
 ```
 
-`onFailure` (`command` + `http` only, v2.1.295+): `"continue"` (DEF) | `"block"` = a failed hook does what exit 2 does on that event (PR: deny); no effect on Stop/SubagentStop/TaskCompleted/TeammateIdle or async hooks. Unset on Windows without Git Bash: a failing shell-form PTU/PR hook blocks -- set `"continue"` on advisory ones. Failure rules: `hooks-io-contract.md`, Failed hook; install order: `hooks-templates.md`.
+`onFailure` (`command` + `http`, v2.1.295+; `mcp_tool` v2.1.328+): `"continue"` (DEF) | `"block"` = a failed hook does what exit 2 does on that event (PR: deny); no effect on Stop/SubagentStop/TaskCompleted/TeammateIdle or async hooks. Unset on Windows without Git Bash: a failing shell-form PTU/PR hook blocks -- set `"continue"` on advisory ones. Failure rules: `hooks-io-contract.md`, Failed hook; install order: `hooks-templates.md`.
 
 ## Declaration locations
 
@@ -153,10 +155,10 @@ Hooks MERGE across user/project/local/plugin/frontmatter: no override chain, eve
 | Key | Effect |
 |-----|--------|
 | `disableAllHooks` | any file; value after precedence: project `false` beats user `true`, `--settings` beats project/local. Managed: every hook off, managed included (SDK callbacks run, v2.1.242+). Other files: user/project/local/plugin off; managed, SDK and force-enabled plugins run. Also stops custom status line, file suggestion, user-installed mods; `/hooks` shows a notice. SDK `managedSettings` option: read as `allowManagedHooksOnly: true` (v2.1.309+) |
-| `allowManagedHooksOnly` | managed only: runs managed + SDK hooks + plugins force-enabled in managed `enabledPlugins` (full `plugin@marketplace` match); blocks user/project/local, other plugins' hooks and mods, agent-frontmatter hooks; narrows `statusLine`/`fileSuggestion`/`subagentStatusLine` to managed; `command`-source plugins stay off unless `disableCommandPluginSources: false`; `/hooks`: `Only hooks from managed settings run here` |
+| `allowManagedHooksOnly` | managed only: runs managed + SDK hooks + plugins force-enabled in managed `enabledPlugins` (full `plugin@marketplace` match); blocks user/project/local, other plugins' hooks and mods, agent-frontmatter hooks; narrows `statusLine`/`fileSuggestion` to managed; other plugins' monitors don't start (v2.1.310+); `command`-source plugins stay off unless `disableCommandPluginSources: false`; `/hooks`: `Only hooks from managed settings run here` |
 | `strictPluginOnlyCustomization` | managed, `true` or array with `"hooks"`: stops user/project/local settings hooks + frontmatter hooks of skills/commands/agents from locked sources; managed and plugin hooks run (not skills-dir plugins). A personal/project skill declaring `hooks` also loses its `allowed-tools` pre-approval (kept under `context: fork`) |
-| `allowedHttpHookUrls` | any file, arrays merge, `*` wildcard: an HTTP hook runs only if its URL matches; `[]` = no HTTP hook runs; applies to every source, managed included |
-| `httpHookAllowedEnvVars` | any file, arrays merge: outer limit on each handler's `allowedEnvVars`; unreadable allowlists fail closed since 2.1.267 |
+| `allowedHttpHookUrls` | any file, arrays merge, `*` wildcard: an HTTP hook runs only if its URL matches; `[]` = no HTTP hook runs; managed list covers managed hooks, any other file covers other hooks (2.1.326); SDK `managedSettings` ignores a non-empty list |
+| `httpHookAllowedEnvVars` | any file, arrays merge: outer limit on each handler's `allowedEnvVars`; managed list covers managed hooks, any other file covers other hooks (2.1.326); SDK `managedSettings` ignores a non-empty list; unreadable allowlists fail closed since 2.1.267 |
 
 ### settings.json format
 
@@ -177,5 +179,5 @@ The handler runs only when the tool call matches ONE permission rule, `ToolName(
 | path anchor | `**/*.md`, `*.md`: unanchored (any `.md`, also outside the project); `./`: follows the live cwd, drifts after `cd`; `/`: anchors at the project root | probe |
 | `dir/**` | single segment matches only `<cwd>/dir` (BREAKING, v2.1.214); any depth = `**/dir/**` | docs |
 | Bash | leading `VAR=value` stripped; every subcommand and `$()`/backtick body checked; a pattern longer than the command name (`Bash(git push *)`) runs on any `$()`, backtick or `$VAR`; undeterminable command -> runs | docs |
-| events | evaluated ONLY on PTU, POT, PostToolUseFailure, PR, PermissionDenied; on any other event a hook with `if` set NEVER runs | docs + probe |
+| events | evaluated ONLY on PTU, POT, PostToolUseFailure, PR, PermissionDenied, PreSkillShellCommand (2.1.332); Monitor: `Monitor(tail *)` (2.1.314); on any other event a hook with `if` set NEVER runs | docs + probe |
 | strength | best-effort, fails open -- !=a hard gate; hard allow/deny = permission rules | docs |

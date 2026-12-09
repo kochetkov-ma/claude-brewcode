@@ -2,7 +2,7 @@
 
 Bash and JS/mjs hook skeletons, fail-safe design rules, common patterns, and the pre-ship validation checklist.
 
-Verified against Claude Code 2.1.309: [official hook I/O](https://code.claude.com/docs/en/hooks#hook-input-and-output), [debugging guide](https://code.claude.com/docs/en/hooks-guide). Start from existing `hooks/lib/utils.mjs` for product hooks before adding utilities.
+Verified against Claude Code 2.1.340: [official hook I/O](https://code.claude.com/docs/en/hooks#hook-input-and-output), [debugging guide](https://code.claude.com/docs/en/hooks-guide). Start from existing `hooks/lib/utils.mjs` for product hooks before adding utilities.
 
 ## Templates
 

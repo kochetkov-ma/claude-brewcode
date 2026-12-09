@@ -1,6 +1,28 @@
 # Hook Changes Reference
 
-Version index through Claude Code 2.1.309: each row is something a hook author still acts on, each stated by the official reference or changelog, or marked as having no floor. The current contract sits in the reference named in the row; a floor already printed beside its fact there (event `Ver` column, `(vX+)` tags) is not repeated here.
+Version index through Claude Code 2.1.340: each row is something a hook author still acts on, each stated by the official reference or changelog, or marked as having no floor. The current contract sits in the reference named in the row; a floor already printed beside its fact there (event `Ver` column, `(vX+)` tags) is not repeated here.
+
+## Changes 2.1.310 -> 2.1.340
+
+Source: [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), read at 2.1.340. No 2.1.313/315/320/324/338 entries; releases not listed change nothing a hook author acts on.
+
+| Version | Change | What to do differently |
+|---------|--------|-------------------------|
+| 2.1.311 | `SubagentStop` fired ~2x/min per running SA; now once at its finish | on an older CLI, guard SubagentStop against repeats |
+| 2.1.312 | prompt+agent hooks: at most 24 at a time per session (SAs incl.) + 12 overdue, the rest queue; `timeout` < 1 s = 1 s (replaces 2.1.302's 12 per event) | keep LLM hooks few session-wide, not per event |
+| 2.1.314 | PTU/PR `Bash` matchers also run on Monitor's shell commands (deny/ask only); `if: "Monitor(tail *)"`; PreCompact output cut at 10,000 chars | allow/rewrite Monitor: matcher `Bash\|Monitor` (`hooks-events.md`, Matcher Patterns); keep PreCompact output small |
+| 2.1.319 | POT runs, max 10 s, on calls finishing after an interrupting message | a slow POT gets cut there: do the work async |
+| 2.1.323 | PTU `allow` + a permission check that errors = as if no hook answered | a hook allow is not final; never rely on it to skip a failing check |
+| 2.1.326 | `decision:"block"` holds in more cases; `allowedHttpHookUrls`/`httpHookAllowedEnvVars`: managed list covers managed hooks, other files the rest | audit hooks that always print `block`; set both lists in the file of the hooks they must cover |
+| 2.1.328 | `onFailure:"block"` on `mcp_tool`; managed POT skips calls refused before running | `mcp_tool` gate: set it; log refusals on PTU/PostToolBatch, not managed POT |
+| 2.1.329 | Code Mode: an erroring PTU no longer refuses a script's call | every PTU gate: `onFailure:"block"` |
+| 2.1.330 | `prompt` hooks accept `model` aliases (`haiku`, `sonnet`) | below 2.1.330 pin a full model id |
+| 2.1.332 | event `PreSkillShellCommand`: blocks a skill's `!` injected commands (PTU never fires for them); settings naming it on <=2.1.331 open a warning dialog | gate injected commands there too: settings or plugin, `Bash\|PowerShell`, `onFailure:"block"`; set `requiredMinimumVersion` |
+| 2.1.333 | consecutive `asyncRewake` exit-2 wakes stop after 8 (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) | an `asyncRewake` hook that must keep waking: raise the cap or fix the loop |
+| 2.1.334 | managed POT rewrite the tool cannot use -> Claude gets an error | return the tool's own output shape |
+| 2.1.335 | event `Interrupt` (output ignored); undocumented: types + CLI only | log interrupts there, not on Stop; re-check payload live |
+| 2.1.337 | tool hook input `mcp_server.built_in?: true` (Desktop/VS Code own servers) | never allow on `built_in` alone: check `name` + `tool_name` |
+| 2.1.339 | HTTP hooks with the Bash sandbox behind a company proxy go through it | list each HTTP hook host in `sandbox.network.allowedDomains` |
 
 ## Changes 2.1.297 -> 2.1.309
 
@@ -17,7 +39,6 @@ Source: [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELO
 | 2.1.300 | Cowork cloud: a `setMode` update in a PR hook's allow is ignored; the rest of the approval applies | do not switch modes from PR hooks there |
 | 2.1.300 | plugin `WorktreeCreate`/`WorktreeRemove` hooks run when CC starts with `--worktree` (not yet with `--tmux`) | test the `--worktree` path; `--tmux` still skips them |
 | 2.1.301 | the `ask` permission prompt names the source: `[skill]`, `[plugin:<name>]`, `[settings]` (settings + agent FM) | no change; expect the label |
-| 2.1.302 | prompt and agent hooks: at most 12 of one event run at once, the rest queue (each `timeout` counts from its own start) | keep LLM hooks per event few |
 | 2.1.304 | managed `strictPluginOnlyCustomization` locking `hooks`: only plugin, bundled and managed-dir skills keep frontmatter hooks; a personal/project skill declaring `hooks` also loses its `allowed-tools` pre-approval (kept under `context: fork`) | ship a hook-carrying skill in a plugin |
 | 2.1.304 | a skill's `once` hook no longer removes another skill's identical hook | `once` is per-skill (caps: `hooks-types-config.md`) |
 | 2.1.304 | a PTU hook's deny reason is no longer replaced by a timeout error when an Agent SDK callback on the same call timed out | no change; expect your reason |
