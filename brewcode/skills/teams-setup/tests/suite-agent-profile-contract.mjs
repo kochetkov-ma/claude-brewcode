@@ -2108,7 +2108,7 @@ const instantiatedLosses = [
   'update/move/uninstall',
   'Track took/refused/completed/failed; took -> 1 terminal.',
   'Issue low/medium/high/critical',
-  'Return: verdict/path/check,',
+  'verdict/path/check',
   '`path:line`',
   'Return changed path/check only.',
   '!=bodies/output/log/preamble',
