@@ -3,7 +3,7 @@
 // VERIFY_SH=<path> runs another copy (pre-fix falsification); every case = own mkdtemp git repo.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, existsSync, utimesSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, isAbsolute } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -24,10 +24,13 @@ function check(name, actual, expected) {
 const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); };
 const place = (p, body) => (body === null ? rmSync(p) : write(p, body));
 const git = (root, ...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
-const v = (root, args, env = {}) => {
-  const r = spawnSync('bash', [VERIFY, ...args], { cwd: root, encoding: 'utf8', env: { ...ENV, ...env } });
-  return { code: r.status, lines: `${r.stdout}${r.stderr}`.split('\n').filter(Boolean) };
+const v = (root, args, env = {}, input) => {
+  const r = spawnSync('bash', [VERIFY, ...args], { cwd: root, encoding: 'utf8', env: { ...ENV, ...env }, input });
+  return { code: r.status, out: r.stdout.trim(), lines: `${r.stdout}${r.stderr}`.split('\n').filter(Boolean) };
 };
+// RUN from stdout only, rc 0, absolute and existing; anything else -> a sentinel INSIDE BASE (a captured error once
+// became a relative dir and wrote batches.tsv under the repo root).
+const runDir = r => (r.code === 0 && isAbsolute(r.out) && existsSync(r.out) ? r.out : join(BASE, `NO-RUN-${n}`));
 
 // Fresh committed repo + RUN dir with batches.tsv; returns { root, run }.
 function fixture(files, batches) {
@@ -37,7 +40,7 @@ function fixture(files, batches) {
   git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't');
   Object.entries(files).forEach(([p, body]) => write(join(root, p), body));
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init');
-  const run = v(root, ['init']).lines[0] ?? join(BASE, 'NO-RUN');
+  const run = runDir(v(root, ['init']));
   write(join(run, 'batches.tsv'), batches.map(b => b.join('\t')).join('\n') + '\n');
   return { root, run };
 }
@@ -176,6 +179,38 @@ for (const c of BOUNDS) {
   v(root, ['mark', '', 'quick']);
   const r = v(root, ['changed', run]);
   check('GIVEN only quick marks (no full audit yet) WHEN changed THEN AUDIT-DUE', r.lines, ['AUDIT-DUE']);
+}
+
+// ── 6. RUN is an absolute existing dir; inventory owns Phase 1 in one call ─────
+{
+  const { root } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
+  write(join(root, 'rel/batches.tsv'), 'root\tCLAUDE.md\n');
+  const errDir = 'bash: /x/verify.sh: No such file or directory';
+  write(join(root, errDir, 'batches.tsv'), 'root\tCLAUDE.md\n');
+  const RUNS = [
+    { name: 'GIVEN a relative RUN WHEN snapshot THEN refused rc 2', args: ['snapshot', 'rel'],
+      want: [2, ["❌ FAILED: RUN must be an absolute dir holding batches.tsv: 'rel'"]] },
+    { name: 'GIVEN a captured error message as RUN WHEN snapshot THEN refused rc 2', args: ['snapshot', errDir],
+      want: [2, [`❌ FAILED: RUN must be an absolute dir holding batches.tsv: '${errDir}'`]] },
+    { name: 'GIVEN a relative RUN WHEN mark THEN state written and the dir kept', args: ['mark', 'rel', 'quick'],
+      want: [0, ['MARKED\t.git/memory-sync.state\tlevel=quick']] },
+  ];
+  for (const c of RUNS) {
+    const r = v(root, c.args);
+    check(c.name, [r.code, r.lines], c.want);
+  }
+  check('GIVEN refused RUNs WHEN checked THEN no baseline was written into the relative dirs',
+    [existsSync(join(root, 'rel/baseline.tsv')), existsSync(join(root, errDir, 'baseline.tsv')), existsSync(join(root, 'rel'))],
+    [false, false, true]);
+}
+{
+  const { root } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
+  const ok = v(root, ['inventory'], {}, "printf 'root\\tCLAUDE.md\\n'\n");
+  const run = ok.lines[0].replace(/^RUN=/, '');
+  const bad = v(root, ['inventory'], {}, 'exit 3\n');
+  check('GIVEN an Inventory block on stdin WHEN inventory THEN RUN= first, batches written, snapshot and changed follow',
+    [ok.code, isAbsolute(run) && existsSync(join(run, 'baseline.tsv')), ok.lines.slice(1), bad.code, bad.lines.length],
+    [0, true, ['SNAPSHOT\tfiles=1\tlines=1\tbatches=1', 'NO-STATE'], 2, 2]);
 }
 
 rmSync(BASE, { recursive: true, force: true });

@@ -158,20 +158,20 @@ its checker re-reads every call site.
 
 ## Phase 1 - GATHER (coordinator, read-only, no agent for inventory)
 
-**(a) Inventory - ONE Bash call.** Shell state does not persist: in every later call substitute the printed `RUN=`
-path and `V=.claude/skills/memory-sync/scripts/verify.sh` literally (run from the repo root).
+**(a) Inventory - ONE Bash call** from the repo root. Shell state does not persist: in every later call substitute
+the printed absolute `RUN=` path and `V=.claude/skills/memory-sync/scripts/verify.sh` literally; no `RUN=` line or a
+non-zero rc -> stop and report, never guess a path.
 
 ```bash
-V=.claude/skills/memory-sync/scripts/verify.sh; RUN=$(bash "$V" init) && echo "RUN=$RUN"
-cat > "$RUN/enum.sh" <<'ENUM'
+bash .claude/skills/memory-sync/scripts/verify.sh inventory <<'ENUM'
 # paste the Inventory block below, verbatim
 ENUM
-bash "$RUN/enum.sh" > "$RUN/batches.tsv" && bash "$V" snapshot "$RUN" && bash "$V" changed "$RUN"
 ```
 
-`snapshot` copies every file as the non-growth baseline (`$RUN/baseline.tsv`), prints `BROKEN` ref candidates (docs:
-resolution only), `GONE` paths and `DUP` rows (a defect: fix the batch table first). `changed` prints `CHANGED`
-paths since the last sync, `NO-STATE` (-> `{LEVEL}` = `full`) and `AUDIT-DUE`. The Inventory block prints
+It runs the block into `$RUN/batches.tsv`, then `snapshot` copies every file as the non-growth baseline
+(`$RUN/baseline.tsv`), prints `BROKEN` ref candidates (docs: resolution only), `GONE` paths and `DUP` rows (rc 1, a
+defect: fix the batch table first). `changed` prints `CHANGED` paths since the last sync, `NO-STATE` (-> `{LEVEL}` =
+`full`) and `AUDIT-DUE`. The Inventory block prints
 `batch<TAB>path[<TAB>flags]` (`verify` = VERIFY-ONLY member, `nosplit` = memory-home batch):
 
 <!-- BLOCK: ONE fenced bash block re-deriving the per-batch file list as `batch<TAB>path[<TAB>verify|nosplit]` rows (ls / find -name '*.md' | sort / git ls-files), ENDING with a `sort | uniq -d` disjointness assertion over the path column -->

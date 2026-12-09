@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # /memory-sync deterministic checks (Phase 1 inventory + batch selection, Phase 3 per-file checks); run from repo root.
-# Modes: init | snapshot RUN | changed RUN | select RUN [--all] | check RUN FILE... | bounds RUN | mark RUN quick|full
+# Modes: inventory <enum-block-on-stdin> | init | snapshot RUN | changed RUN | select RUN [--all] | check RUN FILE... | bounds RUN | mark RUN quick|full
 set -euo pipefail
 
 MODE="${1:-}"
@@ -15,7 +15,9 @@ SECRET_RE='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox
 
 die() { echo "❌ FAILED: $*"; exit 2; }
 lines() { awk 'END { print NR }' "$1" 2>/dev/null || echo 0; }
-need_run() { [ -n "${1:-}" ] && [ -f "$1/batches.tsv" ] || die "RUN dir with batches.tsv required"; }
+# RUN = an absolute, existing dir: a captured error message or a relative path never becomes a work dir.
+is_run() { case "${1:-}" in /*) [ -d "$1" ] ;; *) return 1 ;; esac; }
+need_run() { if ! is_run "${1:-}" || [ ! -f "$1/batches.tsv" ]; then die "RUN must be an absolute dir holding batches.tsv: '${1:-}'"; fi; }
 # Batch paths in table order; $2 = 1 drops VERIFY-ONLY (`verify` flag) rows.
 paths() { awk -F'\t' -v ev="${2:-0}" '$2 != "" && !(ev && $3 ~ /verify/) { print $2 }' "$1/batches.tsv"; }
 
@@ -47,7 +49,21 @@ broken_refs() {
       done
 }
 
-do_init() { mktemp -d "$TMPROOT/memory-sync.XXXXXX"; }
+do_init() {
+  if ! _r=$(mktemp -d "$TMPROOT/memory-sync.XXXXXX" 2>/dev/null) || ! is_run "$_r"; then die "cannot create a RUN dir under $TMPROOT"; fi
+  printf '%s\n' "$_r"
+}
+
+# Phase 1 in one call: RUN, the Inventory block (stdin) -> batches.tsv, snapshot, changed. Prints RUN= first.
+do_inventory() {
+  run=$(do_init) || exit 2
+  cat > "$run/enum.sh" || die "cannot write $run/enum.sh"
+  echo "RUN=$run"
+  bash "$run/enum.sh" > "$run/batches.tsv" || die "Inventory block failed (rc $?) - see $run/enum.sh"
+  rc=0; do_snapshot "$run" || rc=$?
+  do_changed "$run"
+  return "$rc"
+}
 
 do_snapshot() {
   run="$1"; need_run "$run"; rc=0
@@ -201,16 +217,18 @@ do_bounds() {
 }
 
 do_mark() {
-  run="$1"; lvl="${2:-quick}"; sf=$(state_file); now=$(date +%s)
+  run="${1:-}"; lvl="${2:-quick}"; sf=$(state_file); now=$(date +%s)
   fa=$(state_get "$sf" full_audit_epoch); [ "$lvl" = full ] && fa="$now"
   commit=$(git rev-parse HEAD 2>/dev/null || echo none)
   mkdir -p "$(dirname "$sf")"
   printf 'commit=%s\nsync_epoch=%s\nlevel=%s\nfull_audit_epoch=%s\n' "$commit" "$now" "$lvl" "$fa" > "$sf"
   printf 'MARKED\t%s\tlevel=%s\n' "$sf" "$lvl"
-  [ -z "$run" ] || [ ! -d "$run" ] || case "$run" in "$TMPROOT"/memory-sync.*) rm -rf -- "$run" ;; esac
+  is_run "$run" || return 0
+  case "$run" in "$TMPROOT"/memory-sync.*) rm -rf -- "$run" ;; esac
 }
 
 case "$MODE" in
+  inventory) do_inventory ;;
   init)     do_init ;;
   snapshot) do_snapshot "${1:-}" ;;
   changed)  do_changed "${1:-}" ;;

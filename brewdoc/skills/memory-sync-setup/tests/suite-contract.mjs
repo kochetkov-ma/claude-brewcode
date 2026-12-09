@@ -45,5 +45,11 @@ check('GIVEN agent-audit.md reporting keys WHEN looked up in the DONE schema and
   auditKeys.map(k => [k, done.includes(`"${k}"`)]).concat([['check l', /^l\. Re-run each `audit_fixed`/m.test(verify)]]),
   [['audit_fixed', true], ['audit_reported', true], ['check l', true]]);
 
+// ── 3. Phase 1 never captures a path from a command it does not check ─────────
+const phase1 = (template.split('## Phase 1')[1] ?? '').split('## Phase 2')[0];
+check('GIVEN the Phase 1 inventory WHEN read THEN it runs verify.sh inventory and captures no RUN path in shell',
+  { inventory: /verify\.sh inventory <<'ENUM'/.test(phase1), captured: (phase1.match(/RUN=\$\(/g) ?? []).length },
+  { inventory: true, captured: 0 });
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${passed} failed=${failed}`);
 process.exit(failed === 0 ? 0 : 1);
