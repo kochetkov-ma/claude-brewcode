@@ -1,6 +1,6 @@
 # Mods Testing Reference
 
-> verified_on: 2.1.309
+> verified_on: 2.1.340
 
 The `claude-code/testing` kit, test patterns, CI wiring, live headless runs, tmux TTY checks. Legend: `mods-api.md`.
 
@@ -87,7 +87,7 @@ Own-handler cost only (scan, decorate, merge, view diff). Parallel agents stall 
 | validate | loop `claude plugin validate --strict` over `.` and every `./brewmod-*`; unpiped rc | V; PLAN S.5 |
 | unit tests | loop `claude plugin test ./brewmod-*/`; no `tests/run.sh` for mods (`check-shards.sh:18` would demand shard); the parity goldens are a frozen spec run by `plugin test` itself (generators retired, no `--check` gates) | PLAN S.5; research 04 §D3 |
 | plain-Node tests | bundled command hooks are `.mjs`, `plugin test` skips them: `node brewmod-placeholders/tests/check-defaults.mjs`, `node brewmod-placeholders/tests/inject-parity.mjs` (golden vectors, layer fixtures, state file, fail open, differential vs the TS lib) and `node --test brewmod-plan-effort/tests/mode.test.mjs` run in the same CI step; each failure prints `::error::` | C41; C43; `validate.yml` |
-| CC pin | `CLAUDE_CODE_VERSION: 2.1.301` in `.github/workflows/validate.yml` (read 2026-10-21; was 2.1.296, npm stable 2.1.292): has `plugin test` and `modules` (D13, S.4); reference verified on 2.1.309, so CI runs a build older than the types; a hook name newer than the pin turns validate and test red (W); tests that compare engine-stamped fields (`part`) normalise them (L13) | D13; S.4; W |
+| CC pin | `CLAUDE_CODE_VERSION: 2.1.310` in `.github/workflows/validate.yml` and `tests.yml` (read 2026-12-09): has `plugin test` and `modules` (D13, S.4); reference verified on 2.1.340, so CI runs a build older than the types; a pin >= 2.1.323 also type-checks modules and tests in `validate --strict` (`mods-changes.md` 2.1.323); a hook name newer than the pin turns validate and test red (W); tests that compare engine-stamped fields (`part`) normalise them (L13) | D13; S.4; W |
 | failed load | a mod that fails to load exits 0 in `claude -p` (grep stderr/debug for `hooks module did not load`) but non-zero in `validate --strict` and `plugin test` | X; probed on 2.1.296 |
 | type check, drift | `npx -y -p typescript@7.0.2 tsc -p <tsconfig outside the mod>` (`mods-lifecycle.md`); `node brewcode/skills/agents/scripts/mods-ref-check.mjs <types> brewcode/skills/agents/references` rc 0: not in CI, run by hand per build | X; D16 |
 
@@ -135,7 +135,7 @@ CLAUDE_CONFIG_DIR=<team profile dir> claude -p "<prompt with the token>" --plugi
 | effort reached the request | session JSONL `effort` of assistant records (`xhigh` x3 for a plan-mode run) | F1 §4 |
 | UI side | tmux, no prompt submitted: band, typeahead, `/placeholders list` | F1 §2 |
 | isolate from other installs | `--settings '{"enabledPlugins":{"<plugin>@<market>":false}}'` per installed plugin that would also load, inject or write (F1 debug showed the installed `brewmod-*` loading beside the probe); isolates the mod under test from the profile | F1; AB |
-| side effects | note transcripts left in profile dirs; remove `plugins/data/<mod>-inline` dirs a command hook created; no `~/.claude/dev-mods/` writes | F1 §6 |
+| side effects | note transcripts left in profile dirs; remove `plugins/data/<mod>-inline` dirs a command hook created; no `dev-mods/` writes | F1 §6 |
 
 Team 2.1.306 (brewmod-reminders, `~/.claude-work`, 2026-10-21): TUI band, `command.run` hand-off, mod tools and bundled hook context all observed (`r10-*`, `t1.debug`); `r10-p-*` `-p` runs show seat (`seated outermost`) vs control (`not seated ... (max)`) only (reply `OK`).
 

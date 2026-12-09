@@ -1,8 +1,8 @@
 # Mods Patterns Reference
 
-> verified_on: 2.1.309
+> verified_on: 2.1.340
 
-Recipes for the brewcode mods and any other mod. `proven` = validate + `plugin test` + tsc rc 0 on 2.1.300 (`X`; on 2.1.309 the three shipped mods re-ran `validate --strict` + `plugin test` rc 0, `SX`; `verified_on` = refs re-read against the 2.1.309 types) and/or live (`S`, `AB`, `TTY`, `R3`, `W`, `T11`, `F1`, `T6P`, `PE`, `PH`, `IPH`, `SB`, `S2`, `S3`, `S4`); one `unproven` mark open (#4 `cursor` re-paint). Legend and event/noun facts: `mods-api.md`; test stubs: `mods-testing.md`.
+Recipes for the brewcode mods and any other mod. `proven` = validate + `plugin test` + tsc rc 0 on 2.1.300 (`X`; on 2.1.309 the three shipped mods re-ran `validate --strict` + `plugin test` rc 0, `SX`; `verified_on` = refs re-read against the 2.1.309 types) and/or live (`S`, `AB`, `TTY`, `R3`, `W`, `T11`, `F1`, `T6P`, `PE`, `PH`, `IPH`, `SB`, `S2`, `S3`, `S4`); `unproven` marks open: #4 `cursor` re-paint, #2 engine `mode` on Team. Legend and event/noun facts: `mods-api.md`; test stubs: `mods-testing.md`.
 
 ## Recipe Index
 
@@ -60,7 +60,7 @@ Not working on org-managed installs (works elsewhere, no longer shipped): classi
 
 ## 2. Plan-Mode Tracking Via Command-Hook State File
 
-No permission-mode API (`mods-api.md` Budgets; Shift+Tab text signal there is fragile). On Team/Enterprise orgs nothing IN the module carries the mode: `classic.*`, `session.append` `plan_mode*` rows and `prompt.attachment` are all bypassed; `turn.step`, `turn.start`, `prompt.submit`, `session.start` fields have no mode. Only a command hook sees `permission_mode`: it records it, the module reads it in `turn.step`.
+2.1.333+ a module reads the mode as engine state `{ plugin: 'engine', key: 'mode' }` (`mods-api.md` Budgets; `-p` read proven on 2.1.340, change hook and Team [unproven]); this recipe stays the route below 2.1.333 and until Team is proven. Otherwise on Team/Enterprise orgs nothing IN the module carries the mode: `classic.*`, `session.append` `plan_mode*` rows and `prompt.attachment` are all bypassed; `turn.step`, `turn.start`, `prompt.submit`, `session.start` fields have no mode. Only a command hook sees `permission_mode`: it records it, the module reads it in `turn.step`.
 
 ```js
 // hooks/mode.mjs (UserPromptSubmit + PostToolBatch command hook), plain Node, always prints {}
@@ -218,7 +218,7 @@ A picker option needs no code-side fallback (`const wanted = rank(options.planEf
 | `tool.check` | handler answers `{ decision: 'deny' }` | R:79 |
 | `prompt.submit` | `{ drop: 'why' }` | T:4228 |
 | `command.run` | `{ text: 'why' }` | T:4378 |
-| handler throws | hook stays skipped; handler gets 1,000 ms | T:5285 |
+| handler throws | hook stays skipped; handler gets 1,000 ms (15,000 no-JIT) | T:5285; D340 |
 | validate lists `gating hook with/without .catch` | fact, not warning: decide per hook | R:66 |
 
 Non-guards fail open: a broken mod leaves prompts, tools and turns as they were; only its own additions are lost (kit: `mods-testing.md`).
