@@ -1,225 +1,177 @@
 # Mode: CREATE
 
-Create BDD scenarios and E2E autotests for a target area.
-Contents: C0 Prerequisites, C1 Scope, C2 Analysis, C3 Scenarios, C4 Scenario Review, C5 Approval,
-C6 Automation, C7 Test Review, C8 Smoke, C9 Summary.
+Create BDD scenarios and E2E autotests for a target area, run them once, report.
+Contents: C1 Scope, C2 Analysis, C3 Scenarios, C4 Scenario Review, C5 Approval, C6 Automation,
+C7 Test Review, C8 Run, C9 Report, Review Loop (shared with `update`).
 
-## C0: Prerequisite Check
+Read `.claude/e2e/config.json` first: `stack`, `testFramework`, `testSourceDir`, `scenarioDir`,
+`compileCommand`, `runCommand`, `rulesPath`.
 
-Check `.claude/agents/e2e-*.md` count. If <3 → "Run `/brewcode:e2e install` first." STOP.
-Read `.claude/e2e/config.json` for stack, framework, paths.
+## C1: Scope
 
-## C1: Scope Definition
-
-PROMPT non-empty → initial context; skip to C2 with brief confirmation.
-Empty → AskUserQuestion: "What flow/area to create E2E tests for?" Examples: "checkout flow with 3D Secure", "user registration and email verification"
+PROMPT non-empty -> the scope. Empty -> ONE `AskUserQuestion`: "What flow/area to create E2E tests
+for?" (examples: "checkout flow with 3D Secure", "user registration and email verification").
 
 ## C2: Target Analysis
 
-Spawn 3-5 Explore agents in ONE message — one agent = ONE focus row below; never hand one agent
-the whole analysis.
+Read `.claude/e2e/analysis.md` (written by install) for structure, stack, test patterns, commands and
+CI; do not re-scan those. Spawn in ONE message only the target rows: 1-2 Explore agents, one row each.
+No `analysis.md`, or a config without `compileCommand`/`runCommand` (older install) -> add a row
+"tech stack, existing test patterns, exact compile and run commands" and suggest `install` (Upgrade
+in place) in the report.
 
 | # | Focus |
 |---|-------|
-| 1 | Target area code: controllers, services, models related to scope |
-| 2 | Existing tests for this area (if any) |
-| 3 | API contracts, endpoints, request/response schemas |
-| 4 | Data model: entities, relationships, constraints |
-| 5 | External integrations touched by this flow (optional) |
+| 1 | Target area: code, API/UI contracts and schemas, data model, external integrations |
+| 2 | Existing tests, page objects and steps that touch this area |
 
-## C3: Scenario Creation
+## C3: Scenarios
 
-One analyst = ONE domain of scenarios; a scope spanning several domains is split per domain and
-all analysts are spawned in ONE message.
+One analyst = ONE domain; a scope spanning several domains is split per domain and all analysts are
+spawned in ONE message.
 
 ```
 Agent(subagent_type="e2e-scenario-analyst", prompt="
 GOAL: this project is getting an E2E suite for {SCOPE}; scenarios come first because everything
       downstream -- tests, review, traceability -- is anchored to them.
-ROLE: you own the BDD scenarios for {SCOPE}. Do NOT write test code, do NOT edit production code,
-      do NOT touch other domains' scenarios.
-SCOPE: write to `{config.scenarioDir}/{domain}/` (e.g. `.claude/e2e/scenarios/checkout/`).
-       Out of bounds: {config.testSourceDir} and everything else.
-CONTEXT: install already fixed the stack, framework and the e2e-* roster -- do not re-decide them.
-      Input: analysis from C2 (code, existing tests, API contracts, data model, integrations),
-      scope from C1, rules from config.rulesPath -- the analysis is done, do not re-explore.
-      Existing tests found in C2 are the baseline: extend coverage, do not duplicate it.
-CONSUMER: C4 reviews these against the rules, C5 asks the user to approve them one by one, and
-      C6 automates the approved ones verbatim -- so every Given/When/Then needs concrete values
-      an automator can type in, no 'appropriate data'.
-DONE: BDD scenarios in the markdown format below, one file per scenario group; report as:
-      scenario id | title | priority | steps | path.
+ROLE: you own the BDD scenarios for {SCOPE} in domain {domain}. Do NOT write test code, do NOT edit
+      production code, do NOT touch other domains' scenarios.
+SCOPE: write to `{config.scenarioDir}/{domain}/{id}.md`, ONE scenario per file. Out of bounds:
+       {config.testSourceDir} and everything else.
+CONTEXT: install fixed the stack, framework and roster -- do not re-decide them. Input: the C2
+      analysis, scope from C1, rules from {config.rulesPath} -- do not re-explore. Existing tests
+      found in C2 are the baseline: extend coverage, do not duplicate it.
+CONSUMER: C4 reviews these against the rules, C5 asks the user to approve them, C6 automates the
+      approved ones verbatim -- so every Given/When/Then needs concrete values an automator can type
+      in, no 'appropriate data'. `status` drives traceability, so keep it per file.
+DONE: files in the format below; report as: id | title | priority | steps | path.
 ")
 ```
 
-**Scenario format:**
-```yaml
+**Scenario file** (`{config.scenarioDir}/{domain}/{id}.md`, `id` kebab-case, unique in the domain):
+```markdown
 ---
+id: "{id}"
 title: "{Descriptive title}"
 priority: high|medium|low
 tags: [domain, feature]
-status: draft
+status: draft          # draft -> approved (C5) -> automated (C8 green)
 ---
-```
-```gherkin
 Given: {precondition with specific values}
 When: {action with specific parameters}
 Then: {expected outcome with concrete checks}
 And: {additional verifications}
 ```
 
-## C4: Scenario Review Cycle (MAX_CYCLES=3)
+## C4: Scenario Review
 
-```
-cycle = 0
-while cycle < 3:
-  1. Agent(subagent_type="e2e-reviewer"): validate scenarios against rules.
-     GOAL: the {SCOPE} scenarios must be rule-clean before a line of test code is written.
-     ROLE: review the C3 scenarios. Read-only -- no edits, no new scenarios.
-     SCOPE: {config.scenarioDir}/{domain}/**; out of bounds: test code, production code.
-     CONTEXT: C2 analysis and the rules at {config.rulesPath} are settled -- judge against them,
-       do not re-derive them. No tests exist yet, so judge coverage and testability, not code.
-       Cycle {cycle} of max 3.
-     CONSUMER: step 3 cross-checks your findings and step 4 hands the confirmed ones to the
-       analyst -- so give scenario id + the rule it breaks + a fix proposal.
-     DONE: findings table (scenario | rule | severity | fix proposal) or "no issues".
-  2. If no issues → break
-  3. Agent(subagent_type="e2e-automation-tester"): re-check reviewer findings (cross-domain verification).
-     GOAL: only real, automatable findings should cost the analyst a rewrite.
-     ROLE: verify the reviewer's findings from the automation side. Read-only -- do NOT write
-       tests yet, do NOT edit scenarios.
-     SCOPE: only the flagged scenarios.
-     CONTEXT: you are the one who will automate these scenarios in C6 -- that is why you re-check:
-       you can tell an unautomatable Given/When/Then from a cosmetic complaint.
-     CONSUMER: step 4 fixes only what you confirm; C5 shows the user what remains.
-     DONE: per finding: real / downgraded / false-positive + one-line reason.
-  4. Confirmed issues → Agent(subagent_type="e2e-scenario-analyst"): fix.
-     GOAL: land the confirmed fixes so the scenarios can go to the user for approval.
-     ROLE: you own the scenario files you wrote; do NOT touch tests or other domains' scenarios.
-     SCOPE: {config.scenarioDir}/{domain}/** -- only the flagged scenarios.
-     CONTEXT: findings survived reviewer + cross-check, so they are real -- fix, do not
-       re-litigate. Keep the frontmatter + gherkin format and concrete values; status stays draft.
-     CONSUMER: the loop re-reviews you, then C5 shows the user a scenario table for approval and
-       C6 automates whatever they approve.
-     DONE: each finding fixed or explicitly declined with a reason; report scenario | finding |
-       change.
-  5. cycle++
-if cycle == 3 and issues remain:
-  AskUserQuestion: "Review cycle limit reached. {N} issues remain: {list}. Continue anyway?"
-```
+Review Loop below with KIND = scenarios, AUTHOR = e2e-scenario-analyst, CROSS = e2e-automation-tester
+(it will automate them: it tells an unautomatable step from a cosmetic complaint), SCOPE =
+`{config.scenarioDir}/{domain}/**`.
 
 ## C5: User Approval
 
-AskUserQuestion with every scenario:
+Print the scenario table (`# | id | title | priority | steps`), then `AskUserQuestion`: "Approve all"
+/ "Approve with changes" (feedback -> C3 for those, then C4) / "Reject — redo" (-> C1). Set
+`status: approved` in every approved file.
 
-| # | Scenario | Priority | Steps | Status |
-|---|----------|----------|-------|--------|
+## C6: Automation
 
-Options: "Approve all" / "Approve with changes" / "Reject — redo"
-- If "changes" → AskUser for feedback → back to C3
-- If "reject" → back to C1
-- Update approved scenarios: `status: approved`
-
-## C6: Test Automation
-
-One tester = ONE domain's tests (~<=5 files); a scope covering several domains is split per domain
-and all testers are spawned in ONE message.
+One tester = ONE domain's tests (~<=5 files); several domains -> one tester each, all in ONE message.
 
 ```
 Agent(subagent_type="e2e-automation-tester", prompt="
 GOAL: this project is getting an E2E suite; this task delivers the autotests for {SCOPE} so the
-      approved scenarios actually run green end to end.
-ROLE: you own the test files for {SCOPE} only. Do NOT edit the scenarios, page objects owned by
-      other agents, CI config, or production code.
-SCOPE: write to `{config.testSourceDir}/{domain}/`. Out of bounds: everything else.
-CONTEXT: install already fixed the stack {config.stack}, framework {config.testFramework} and the
-      e2e-* roster -- do not re-decide them. The C5 scenarios are user-approved and frozen: cover
-      them as written, and report a gap instead of inventing a scenario. Input: approved
-      scenarios, architecture from `${CLAUDE_SKILL_DIR}/references/e2e-architecture.md`,
-      rules from {config.rulesPath}, config. You MUST load the rules and architecture refs before
-      writing code. Follow the layered architecture: Test -> Steps -> Verification -> Data ->
-      Support -> Config. Sibling agents may write other domains in parallel and own the shared
-      Support/Data layers -- reuse, never redefine.
-CONSUMER: C7 runs a reviewer + cross-check cycle (max 3) on your files, C8 compiles them with
-      {COMPILE_CMD}, and C9 checks that every approved scenario has >=1 test. So each test file
-      must reference its source scenario (comment/annotation), and blockers get reported, never
-      skipped or quarantined.
-DONE: tests written and compiling; report as: files written | tests added | scenario -> test map |
-      blockers.
+      approved scenarios run green end to end.
+ROLE: you own the test files for {domain} only. Do NOT edit scenarios, page objects or shared layers
+      owned by other agents, CI config, or production code.
+SCOPE: write to `{config.testSourceDir}/{domain}/`; run `{config.compileCommand}`. Out of bounds:
+       everything else.
+CONTEXT: install fixed stack {config.stack}, framework {config.testFramework} and the roster -- do not
+      re-decide them. The approved scenarios are frozen: cover them as written; report a gap instead
+      of inventing a scenario. Load the rules {config.rulesPath} and the architecture
+      `${CLAUDE_SKILL_DIR}/references/e2e-architecture.md` before writing code; layers Test -> Steps ->
+      Verification / Pages / Data -> Support -> Config. Siblings may write other domains in parallel
+      and share Support/Data/Pages -- reuse, never redefine.
+CONSUMER: C7 reviews your files, C8 runs them with `{config.runCommand}`, C9 checks every approved
+      scenario has >=1 test. So each test references its scenario id, and blockers are reported,
+      never skipped or quarantined.
+DONE: tests written AND `{config.compileCommand}` green (paste its last lines); report as: files |
+      tests added | scenario id -> test map | blockers.
 ")
 ```
 
-## C7: Test Review Cycle (MAX_CYCLES=3)
+## C7: Test Review
 
-Same pattern as C4 — one reviewer per test domain, all domains fanned out in ONE message:
-```
-cycle = 0
-while cycle < 3:
-  1. Agent(subagent_type="e2e-reviewer"): review tests against rules + architecture.
-     GOAL: the {SCOPE} tests must be rule-clean and layered right before anyone runs them.
-     ROLE: review the C6 test files. Read-only -- no edits, no new tests.
-     SCOPE: {config.testSourceDir}/{domain}/**; out of bounds: scenarios, production code, CI.
-     CONTEXT: scenarios are user-approved and frozen -- judge the tests against them, not the
-       other way round. Rules {config.rulesPath} and the architecture layers (Test -> Steps ->
-       Verification -> Data -> Support -> Config) are settled. Cycle {cycle} of max 3.
-     CONSUMER: step 3 cross-checks you and step 4 hands confirmed findings to the author -- so
-       give file + line + rule/layer broken + fix proposal.
-     DONE: findings table (file | rule or layer | severity | fix proposal) or "no issues".
-  2. If no issues → break
-  3. Agent(subagent_type="e2e-scenario-analyst"): re-check findings (different agent = cross-domain).
-     GOAL: keep the author from chasing findings that are not real.
-     ROLE: verify the reviewer's findings against the approved scenarios. Read-only.
-     SCOPE: only the flagged files + their source scenarios.
-     CONTEXT: you wrote these scenarios, which is exactly why you re-check: you can tell a real
-       coverage gap from a style preference. Do not re-review unflagged files.
-     CONSUMER: step 4 fixes only what you confirm; C9 reports traceability to the user.
-     DONE: per finding: real / downgraded / false-positive + one-line reason.
-  4. Confirmed issues → Agent(subagent_type="e2e-automation-tester"): fix.
-     GOAL: land the confirmed fixes so the suite can compile and run.
-     ROLE: you own the test files you wrote; do NOT touch page objects owned by other agents,
-       CI config, or production code.
-     SCOPE: {config.testSourceDir}/{domain}/** -- only the flagged files.
-     CONTEXT: findings survived reviewer + cross-check, so they are real -- fix, do not
-       re-litigate. Keep each test's reference to its source scenario and stay inside the
-       architecture layers.
-     CONSUMER: the loop re-reviews your output, then C8 compiles it; leftovers reach the user.
-     DONE: each finding fixed or explicitly declined with a reason; report file | finding | change.
-  5. cycle++
-if cycle == 3 → AskUser with remaining issues
-```
+Review Loop with KIND = tests, AUTHOR = e2e-automation-tester, CROSS = e2e-scenario-analyst (it
+wrote the scenarios: it tells a real coverage gap from a style preference), SCOPE =
+`{config.testSourceDir}/{domain}/**`. The code under review already compiles (C6 DONE); every fix
+keeps it compiling.
 
-## C8: Smoke Validation
-
-Compile/syntax check (stack-dependent):
-- Java: `mvn compile -pl {module}` or `gradle compileTestJava`
-- Python: `python -I -S -m py_compile {file}`
-- JS/TS: `npx tsc --noEmit` or `npx playwright test --list`
-- C#: `dotnet build`
-
-If fails → re-check once via:
+## C8: Run
 
 ```
-Agent(subagent_type="e2e-automation-tester", prompt="
-GOAL: the E2E tests just written for {SCOPE} do not compile; nothing downstream can run until
-      they do.
-ROLE: you own the compilation fix in the test files you wrote. Do NOT change test intent, do NOT
-      delete or skip a test to make it build, do NOT touch production code or build config.
-SCOPE: {config.testSourceDir}/{domain}/**. Out of bounds: everything else.
-CONTEXT: scenarios are already user-approved and the tests already passed the C7 review cycle --
-      only the compiler is unhappy. Compiler output: {ERRORS}. Command: {COMPILE_CMD}.
-      Architecture layers (Test -> Steps -> Verification -> Data -> Support -> Config) and the
-      rules at {config.rulesPath} still apply to the fix.
-CONSUMER: the skill re-runs {COMPILE_CMD} exactly once after you, then C9 reports traceability to
-      the user -- so if a fix would need dropping a scenario's test, report it instead of doing it.
-DONE: {COMPILE_CMD} passes; report as: files changed | errors fixed | remaining errors.
+Agent(subagent_type="e2e-manual-tester", prompt="
+GOAL: the new E2E tests for {SCOPE} must prove the approved scenarios pass against a live system;
+      green compile is not acceptance.
+ROLE: you run the new tests once and triage each failure, verifying by hand via UI/API. Do NOT edit
+      tests, scenarios or production code.
+SCOPE: `{config.runCommand}` with {files} = the C6 files only. Out of bounds: the rest of the suite.
+CONTEXT: scenarios approved in C5, tests reviewed in C7. Rules {config.rulesPath}.
+CONSUMER: test defects go back to e2e-automation-tester; product bugs and environment gaps go to the
+      user as findings -- so each failure needs evidence (assertion output, request/response, screen).
+DONE: verdict first (all green | N failing); per failure: test | class (test-defect | product-bug |
+      env-unavailable) | evidence | proposed fix.
 ")
 ```
 
-## C9: Final Summary
+`test-defect` -> one e2e-automation-tester fix (brief as C6, SCOPE = the failing files, CONTEXT = the
+triage rows), then re-run; max 2 fix rounds. `product-bug` -> never weaken or skip the test: report it.
+`env-unavailable` (no running system, missing credentials) -> blocker in the report, scenarios stay
+`approved`. Every green scenario -> `status: automated`.
 
-AskUserQuestion with:
-- Scenarios created (count, paths)
-- Tests created (count, paths)
-- Review cycles used
-- Traceability: every approved scenario → >=1 test
-- Next steps: "Run tests" / `/brewcode:e2e review` / `/brewcode:e2e create "next flow"`
+## C9: Report (Output Format)
+
+Results: scenarios (count, paths, status), tests (count, paths), reviews used per loop, run verdict
+with failures by class, traceability (every approved scenario -> >=1 test, gaps listed). Next Steps:
+fix product bugs / `/brewcode:e2e review` / `/brewcode:e2e create "next flow"`.
+
+## Review Loop (C4, C7, update)
+
+One reviewer per domain, all domains fanned out in ONE message; at most 3 reviews and 2 fix rounds.
+
+```
+for review in 1..3:
+  1. REVIEW  -> findings, or "no issues" -> break
+  2. review == 3 -> AskUserQuestion with the remaining findings: accept as known issues / stop
+  3. CROSS-CHECK only findings with severity critical/high (low/medium go straight to the fix)
+  4. FIX     -> AUTHOR gets confirmed critical/high + all low/medium; may decline with a reason
+```
+
+1. `Agent(subagent_type="e2e-reviewer")`:
+   GOAL: the {SCOPE} {KIND} must be rule-clean before the next stage spends work on them.
+   ROLE: review {KIND} in SCOPE. Read-only -- no edits, no new artifacts.
+   SCOPE: {SCOPE} (update: only {CHANGED_FILES}); out of bounds: production code, CI, other domains.
+   CONTEXT: rules {config.rulesPath}{tests: + architecture layers} are settled -- judge against them,
+     do not re-derive them. Approved scenarios are frozen; judge tests against them. Review {review}
+     of max 3{review > 1: ; previous findings and their fix/decline: {LAST_FIXES}}.
+   CONSUMER: high+ findings are cross-checked, then the author fixes -- so give file + line or
+     scenario id + rule id + severity (critical/high/medium/low) + fix proposal.
+   DONE: findings table (file or id | rule | severity | fix proposal) or "no issues".
+2. `Agent(subagent_type="{CROSS}")`:
+   GOAL: the author must not chase a high-severity finding that is not real.
+   ROLE: verify the listed findings from your side. Read-only by brief -- do NOT edit anything, do NOT
+     add findings (your tools allow writes; this task does not).
+   SCOPE: only the flagged files/scenarios.
+   CONTEXT: {CROSS} is deliberately a different agent type than the reviewer (rule P2). Findings: {HIGH}.
+   CONSUMER: the fix step applies only what you confirm; the rest goes to the report.
+   DONE: per finding: real / downgraded / false-positive + one-line reason.
+3. `Agent(subagent_type="{AUTHOR}")`:
+   GOAL: land the findings so the {KIND} can move to the next stage.
+   ROLE: you own the flagged files; do NOT expand the change or touch other agents' files.
+   SCOPE: only the flagged files/scenarios.
+   CONTEXT: high+ findings survived a cross-check -- fix, do not re-litigate; low/medium were not
+     cross-checked -- fix or decline each with a reason. Keep the scenario format and status (C3),
+     or each test's scenario id and the architecture layers{tests: , and keep `{config.compileCommand}` green}.
+   CONSUMER: the next review re-checks your output; leftovers reach the user.
+   DONE: each finding fixed or declined with a reason; report file or id | finding | change.

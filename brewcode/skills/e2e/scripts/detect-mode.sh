@@ -6,8 +6,7 @@ set -eu
 # `-` = read the prompt from stdin (SKILL.md passes it via a quoted heredoc: no shell parsing).
 if [ "${1:-}" = "-" ]; then ARGS=$(cat); else ARGS="${1:-}"; fi
 
-# Plugin version for every artifact stamp, self-located (scripts/ -> e2e/ -> skills/ -> <plugin root>): dev checkout AND cache.
-# NEVER hardcoded/template version; `|| true` on both branches: under `set -e` a failing substitution aborts.
+# Plugin version, self-located (scripts/ -> e2e/ -> skills/ -> plugin root); never a placeholder.
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 PLUGIN_JSON="$SCRIPT_DIR/../../../.claude-plugin/plugin.json"
 PLUGIN_VERSION=""
@@ -18,15 +17,13 @@ if [ -f "$PLUGIN_JSON" ]; then
     PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PLUGIN_JSON" 2>/dev/null | head -1 || true)
   fi
 fi
-# HARD FAIL, never a placeholder: `unknown` evades setup-status PLACEHLD (no `{}<>`) -> `AHEAD unknown > X.Y.Z`, never clears; raw `{PLUGIN_VERSION}` only defers it.
-# Unreadable manifest = broken install: stop before install/rules writes config.json, rules file or agent; skill treats `ERROR:` as STOP, status included.
+# HARD FAIL: `unknown` would evade setup-status PLACEHLD and never clear; the skill treats ERROR: as STOP.
 case "$PLUGIN_VERSION" in
   [0-9]*.[0-9]*.[0-9]*) : ;;
   *) printf 'ERROR:cannot resolve plugin version (X.Y.Z) from %s - refusing to stamp artifacts with a fake version\n' "$PLUGIN_JSON"; exit 1 ;;
 esac
 
-# content_version: self-located from own SKILL.md brewcode-meta marker (as docsync-setup, agent-deadline-setup); stamped by bump-version.sh.
-# Never the running PLUGIN_VERSION: that defeats a separate counter.
+# content_version from own SKILL.md brewcode-meta marker (stamped by bump-version.sh), never PLUGIN_VERSION.
 SKILL_MD="$SCRIPT_DIR/../SKILL.md"
 CONTENT_VERSION=""
 if [ -f "$SKILL_MD" ]; then
@@ -37,58 +34,44 @@ case "$CONTENT_VERSION" in
   *) printf 'ERROR:cannot resolve content_version (X.Y.Z) from %s - refusing to stamp artifacts with a fake version\n' "$SKILL_MD"; exit 1 ;;
 esac
 
-# Mode per SKILL.md Prompt contract: explicit mode token anywhere wins, else EN/RU keyword score,
-# else the roster default. Words are lowercased (ASCII; RU keywords listed in both cases), flags skipped.
+# Unicode lowercase (Cyrillic too) via perl; tr fallback (ASCII-only on GNU tr). Punctuation -> spaces (ASCII bytes only).
+lower() {
+  if command -v perl >/dev/null 2>&1; then perl -CS -pe '$_=lc'; else tr '[:upper:]' '[:lower:]'; fi
+}
 TRIMMED="${ARGS#"${ARGS%%[![:space:]]*}"}"
-WORDS=$(printf '%s' "$TRIMMED" | LC_ALL=C tr 'A-Z\n\t,.;:!?()"' 'a-z         ')
+WORDS=$(printf '%s' "$TRIMMED" | lower | LC_ALL=C tr '\n\t,.;:!?()"' '          ')
 set -f
 # shellcheck disable=SC2086
 set -- $WORDS
 set +f
-FIRST="${1:-}"
-REST=""
-if [ -n "$TRIMMED" ]; then
-  RAW_FIRST="${TRIMMED%%[[:space:]]*}"
-  REST="${TRIMMED#"$RAW_FIRST"}"
-  REST="${REST#"${REST%%[![:space:]]*}"}"
-fi
 
-# Prints the mode a keyword (or the phrase "PREV WORD") scores for; nothing when none.
+# Mode a keyword (or the phrase "PREV WORD") scores for; nothing when none.
 keyword_mode() {
   case "$2 $1" in
     "set up") echo install; return ;;
-    "add tests"|"new scenario"|"добавь тесты"|"Добавь тесты") echo create; return ;;
+    "add tests"|"new scenario"|"добавь тесты") echo create; return ;;
     "sync tests") echo update; return ;;
   esac
   case "$1" in
-    status|check|show|статус|Статус|проверь|Проверь|покажи|Покажи) echo status ;;
-    install|setup|init|настрой|Настрой|установи|Установи|поставь|Поставь) echo install ;;
-    create|write|создай|Создай|напиши|Напиши) echo create ;;
-    update|refresh|обнови|Обнови|актуализируй|Актуализируй) echo update ;;
-    review|quorum|validate|ревью|Ревью|провалидируй|Провалидируй) echo review ;;
-    rules|conventions|правила|Правила|конвенции|Конвенции) echo rules ;;
+    status|check|show|статус|проверь|покажи) echo status ;;
+    install|setup|init|настрой|установи|поставь) echo install ;;
+    create|write|создай|напиши) echo create ;;
+    update|refresh|обнови|актуализируй) echo update ;;
+    review|quorum|validate|ревью|провалидируй) echo review ;;
+    rules|conventions|правила|конвенции) echo rules ;;
   esac
 }
 
-is_keyword() {
-  case "$1" in
-    install|create|update|review|rules|status) return 0 ;;
-    *) return 1 ;;
-  esac
+is_mode_token() {
+  case "$1" in install|create|update|review|rules|status) return 0 ;; *) return 1 ;; esac
 }
 
-# Verbs e2e does not implement. Without this they would fall through to the prompt branch
-# and start a full INSTALL -- the opposite of what the user typed.
-is_unsupported_keyword() {
-  case "$1" in
-    uninstall|purge|upgrade|enable|disable) return 0 ;;
-    *) return 1 ;;
-  esac
+# Verbs e2e does not implement: without this they would fall through to a full INSTALL.
+is_unsupported() {
+  case "$1" in uninstall|purge|upgrade|enable|disable) return 0 ;; *) return 1 ;; esac
 }
 
-MODE=""
-PROMPT=""
-EXPLICIT=""
+FIRST=""
 UNSUPPORTED=""
 SEEN=" "
 PREV=""
@@ -96,56 +79,60 @@ POS=0
 BEST=""
 BEST_SCORE=0
 BEST_POS=0
+BEST_WORD=""
 for W in "$@"; do
-  POS=$((POS + 1))
   case "$W" in -*) PREV=""; continue ;; esac
-  [ -z "$EXPLICIT" ] && is_keyword "$W" && EXPLICIT="$W"
-  [ -z "$UNSUPPORTED" ] && is_unsupported_keyword "$W" && UNSUPPORTED="$W"
+  POS=$((POS + 1))
+  [ "$POS" -eq 1 ] && FIRST="$W"
+  [ -z "$UNSUPPORTED" ] && is_unsupported "$W" && UNSUPPORTED="$W"
   K=$(keyword_mode "$W" "$PREV")
+  # A phrase hit counts from the position of its first word.
+  P="$POS"; KW="$W"
+  case "$PREV $W" in "set up"|"add tests"|"new scenario"|"добавь тесты"|"sync tests") P=$((POS - 1)); KW="$PREV $W" ;; esac
   PREV="$W"
   [ -n "$K" ] || continue
-  case "$SEEN" in *" $K:$W "*) continue ;; esac
-  SEEN="$SEEN$K:$W "
-  eval "SC_$K=\$((\${SC_$K:-0} + 1)); FP_$K=\${FP_$K:-$POS}"
+  case "$SEEN" in *" $K:$KW "*) continue ;; esac
+  SEEN="$SEEN$K:$KW "
+  eval "SC_$K=\$((\${SC_$K:-0} + 1))"
+  eval "[ -n \"\${FP_$K:-}\" ] || { FP_$K=$P; FW_$K=\"\$KW\"; }"
 done
+# Own tie rule (no destructive mode here): the keyword that comes first wins, status included.
 for M in status install create update review rules; do
-  eval "S=\${SC_$M:-0}; P=\${FP_$M:-0}"
+  eval "S=\${SC_$M:-0}; P=\${FP_$M:-0}; FW=\${FW_$M:-}"
   [ "$S" -gt 0 ] || continue
-  if [ "$S" -gt "$BEST_SCORE" ]; then
-    BEST="$M" BEST_SCORE="$S" BEST_POS="$P"
-  elif [ "$S" -eq "$BEST_SCORE" ]; then
-    # Tie: status wins (read-only); of two mutating modes the keyword that comes first.
-    if [ "$BEST" != status ] && { [ "$M" = status ] || [ "$P" -lt "$BEST_POS" ]; }; then
-      BEST="$M" BEST_POS="$P"
-    fi
+  if [ "$S" -gt "$BEST_SCORE" ] || { [ "$S" -eq "$BEST_SCORE" ] && [ "$P" -lt "$BEST_POS" ]; }; then
+    BEST="$M" BEST_SCORE="$S" BEST_POS="$P" BEST_WORD="$FW"
   fi
 done
 
-if is_unsupported_keyword "$FIRST" || { [ -z "$EXPLICIT" ] && [ -z "$BEST" ] && [ -n "$UNSUPPORTED" ]; }; then
+# Installed = any e2e agent or the config; the prerequisite for create/update/review/rules is stricter (SKILL Phase 3).
+AGENT_COUNT=$(find .claude/agents -maxdepth 1 -type f -name 'e2e-*.md' 2>/dev/null | wc -l | tr -d ' ')
+AGENTS_DIR=no; [ -d .claude/agents ] && AGENTS_DIR=yes
+
+PROMPT="$TRIMMED"
+if is_unsupported "$FIRST" || { [ -z "$BEST" ] && [ -n "$UNSUPPORTED" ]; }; then
   [ -n "$UNSUPPORTED" ] || UNSUPPORTED="$FIRST"
   printf 'ERROR:e2e has no %s mode. Use: install | create | update | review | rules | status. To remove the setup, delete .claude/agents/e2e-*.md and .claude/e2e/ by hand.\n' "$UNSUPPORTED"
   exit 1
-elif [ -n "$EXPLICIT" ]; then
-  MODE="$EXPLICIT"
-  if [ "$FIRST" = "$EXPLICIT" ]; then PROMPT="$REST"; else PROMPT="$TRIMMED"; fi
+elif is_mode_token "$FIRST"; then
+  # Explicit token = the FIRST non-flag word only; elsewhere a mode name is target prose and only scores.
+  MODE="$FIRST"; REASON="explicit"
+  RAW_FIRST="${TRIMMED%%[[:space:]]*}"
+  case "$RAW_FIRST" in -*) : ;; *) PROMPT="${TRIMMED#"$RAW_FIRST"}"; PROMPT="${PROMPT#"${PROMPT%%[![:space:]]*}"}" ;; esac
 elif [ -n "$BEST" ]; then
-  MODE="$BEST"
-  PROMPT="$TRIMMED"
+  MODE="$BEST"; REASON="matched keyword: $BEST_WORD"
+elif [ "$AGENT_COUNT" -ge 1 ] || [ -f .claude/e2e/config.json ]; then
+  MODE="status"; REASON="default"
 else
-  # No mode word: roster installed (>= 3 e2e agents) -> status, else install; prose stays the prompt.
-  AGENT_COUNT=$(find .claude/agents -maxdepth 1 -type f -name 'e2e-*.md' 2>/dev/null | wc -l | tr -d ' ')
-  if [ "$AGENT_COUNT" -ge 3 ]; then
-    MODE="status"
-  else
-    MODE="install"
-  fi
-  PROMPT="$TRIMMED"
+  MODE="install"; REASON="default"
 fi
 
 printf 'MODE:%s\n' "$MODE"
+printf 'REASON:%s\n' "$REASON"
 [ -n "$PROMPT" ] && printf 'PROMPT:%s\n' "$PROMPT"
-# The three metadata scalars every artifact this run writes must carry. Emitted here so the skill
-# never has to guess a version or invent a date spelling.
+printf 'E2E_AGENTS:%s\n' "$AGENT_COUNT"
+printf 'AGENTS_DIR:%s\n' "$AGENTS_DIR"
+# Metadata scalars every artifact this run writes must carry: the skill never guesses a version or date.
 printf 'PLUGIN_VERSION:%s\n' "$PLUGIN_VERSION"
 printf 'CONTENT_VERSION:%s\n' "$CONTENT_VERSION"
 printf 'GENERATED_BY:brewcode:e2e\n'

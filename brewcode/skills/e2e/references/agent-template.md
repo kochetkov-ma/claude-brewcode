@@ -1,5 +1,5 @@
 <!-- TEMPLATE for agent-creator. Fill {PLACEHOLDERS} based on project analysis.
-     Model and tools: the approved S3 roster row.
+     Model and tools: the approved roster row (mode-install.md I3).
      Placement: .claude/agents/{agent-name}.md
      Agent frontmatter (name, description, model, tools) is added by agent-creator on top, followed by
      the five standard metadata keys -- LAST, after the agent's own keys, exactly these names and quoting:

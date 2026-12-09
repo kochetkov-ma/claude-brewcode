@@ -1,16 +1,16 @@
 ---
 title: "E2E Testing"
-description: "End-to-end testing orchestration: install agents, create BDD scenarios, write Playwright autotests, run quorum reviews."
+description: "BDD scenarios + layered E2E autotests (any stack) with quorum review: install, create, update, review, rules, status."
 order: 1113
 ---
 import { Card, CardGrid, Callout, Steps, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # e2e — manage E2E tests
 
-Installs five project-tuned `e2e-*` agents, then writes BDD scenarios and autotests with a review cycle. A 3-reviewer quorum checks the result.
+Installs five project-tuned `e2e-*` agents, then writes BDD scenarios and autotests with a review cycle and runs the new tests once. A 3-reviewer quorum checks the result.
 
 <Callout type="caution">
-  Run `/brewcode:e2e install` before `create`, `update`, `review` or `rules`. With fewer than 3 `e2e-*` agents the skill stops and says "Run `/brewcode:e2e install` first."; `status` never stops and reports the gap instead.
+  Run `/brewcode:e2e install` before `create`, `update`, `review` or `rules`. With fewer than 3 `e2e-*` agents, or no config or rules file, the skill stops and says "Run `/brewcode:e2e install` first."; `status` never stops and reports the gap instead. If the repo had no `.claude/agents/` folder before `install`, restart the session afterwards so Claude Code loads the new agents; until then the skill runs them through `general-purpose`.
 </Callout>
 
 ## Quick reference
@@ -18,8 +18,8 @@ Installs five project-tuned `e2e-*` agents, then writes BDD scenarios and autote
 | Field | Value |
 |-------|-------|
 | Command | `/brewcode:e2e` |
-| Arguments | `[prompt] [status\|install\|create\|update\|review\|rules]` — one free-form EN/RU prompt; the mode word may sit anywhere in it |
-| No-arg default | `status` when 3 or more `e2e-*` agents exist, `install` otherwise |
+| Arguments | `[prompt] [status\|install\|create\|update\|review\|rules]` — one free-form EN/RU prompt; a mode word is explicit only as the first word |
+| No-arg default | `status` when any `e2e-*` agent or `.claude/e2e/config.json` exists, `install` otherwise |
 | Rejected verbs | `uninstall`, `purge`, `upgrade`, `enable`, `disable` — exit 1, no fallback to `install` |
 | Model | opus |
 | Project rules file | `.claude/e2e/e2e-rules.md` (= `config.rulesPath`) |
@@ -43,29 +43,29 @@ Installs five project-tuned `e2e-*` agents, then writes BDD scenarios and autote
 /brewcode:e2e review
 ```
 
-`install` writes the agents, `.claude/e2e/e2e-rules.md` and `.claude/e2e/config.json`. `create` asks you to approve the scenario list, writes the tests and ends with a report: Detection, Results, Next Steps.
+`install` writes the agents, `.claude/e2e/e2e-rules.md`, `.claude/e2e/analysis.md` and `.claude/e2e/config.json`. `create` asks you to approve the scenario list, writes the tests, runs them once and ends with a report: Detection, Results, Next Steps.
 
 ## Modes
 
 | Mode | What happens |
 |------|-------------|
-| `install` | Explore agents analyze the project; `agent-creator` spawns 5 e2e agents in 2 batches; `e2e-architect` + WebSearch + `e2e-reviewer` generate rules |
-| `create` | Define scope, `scenario-analyst` writes BDD, 3-round review, you approve, `automation-tester` writes tests, compile smoke check |
-| `update` | Locate artifacts, apply changes via the matching e2e agent, 3-round review, summary with diff |
+| `install` | Explore agents analyze the project; one question (roster, existing setup, extras); `agent-creator` writes or upgrades the 5 agents in one batch while a researcher drafts project rules; a reviewer validates the merged rules. Existing `e2e-*` agents are never overwritten without your answer |
+| `create` | Define scope (reuses the install analysis), `scenario-analyst` writes one scenario per file, review, you approve, `automation-tester` writes compiling tests, review, `manual-tester` runs them once and triages failures |
+| `update` | Locate artifacts, change scenarios, you re-approve the changed ones, change tests, review, run, summary with diff |
 | `review` | Split scope, 3 parallel reviewers per part, 2/3 quorum, cross-agent re-check, report with fix proposals |
-| `rules` | Load `.claude/e2e/e2e-rules.md`, WebSearch + architect analysis, reviewer validates the diff, rewrite the same file |
-| `status` | Read-only: agent count, config, artifact counts, freshness against the running skill's `CONTENT_VERSION` |
+| `rules` | Load `.claude/e2e/e2e-rules.md`, WebSearch + architect analysis, reviewer validates the diff, rewrite the same file; agents are not re-stamped (stale agents -> `install`, Upgrade in place) |
+| `status` | Read-only: agents (each with its own freshness), config, rules, artifact counts, freshness against the running skill's `CONTENT_VERSION` |
 
 Those six are the entire mode set. To remove the setup, delete `.claude/agents/e2e-*.md` and `.claude/e2e/` by hand.
 
 ## Flow
 
 <Steps>
-  <li><div><strong>Parse arguments</strong><p>The prompt goes to `detect-mode.sh -` on stdin; an explicit mode word wins, else EN/RU keywords decide. A `PLAN` block is printed first. An unsupported verb prints `ERROR:` and stops.</p></div></li>
-  <li><div><strong>Load references</strong><p>Reads <code>references/mode-&#123;MODE&#125;.md</code> plus the baseline `e2e-rules.md` and `e2e-architecture.md`. A missing reference is a hard stop.</p></div></li>
-  <li><div><strong>Check prerequisites</strong><p>Every mode except `install` and `status` needs at least 3 `e2e-*` agents in `.claude/agents/`.</p></div></li>
-  <li><div><strong>Discover and build</strong><p>3-5 Explore agents map the target area; `scenario-analyst` writes Gherkin, `automation-tester` converts approved scenarios to autotests.</p></div></li>
-  <li><div><strong>Review, max 3 rounds</strong><p>A different agent reviews every artifact. After the third round, unresolved issues go to you through `AskUserQuestion`.</p></div></li>
+  <li><div><strong>Parse arguments</strong><p>The prompt goes to `detect-mode.sh -` on stdin; a mode word as the first word wins, else EN/RU keywords decide. A `PLAN` block is printed first. An unsupported verb prints `ERROR:` and stops.</p></div></li>
+  <li><div><strong>Load references</strong><p>Reads <code>references/mode-&#123;MODE&#125;.md</code> plus only what that mode needs (`e2e-rules.md`, `e2e-architecture.md` for create and update). A missing reference is a hard stop.</p></div></li>
+  <li><div><strong>Check prerequisites</strong><p>Every mode except `install` and `status` needs at least 3 `e2e-*` agents, `.claude/e2e/config.json` and the rules file.</p></div></li>
+  <li><div><strong>Discover and build</strong><p>1-2 Explore agents map the target area on top of the cached install analysis; `scenario-analyst` writes Gherkin, `automation-tester` converts approved scenarios to compiling autotests, `manual-tester` runs them.</p></div></li>
+  <li><div><strong>Review, max 3 rounds</strong><p>A reviewer checks every artifact; critical/high findings are re-checked by a different agent before the fix. After the third review, unresolved issues go to you through `AskUserQuestion`.</p></div></li>
 </Steps>
 
 ## Delegation
@@ -82,9 +82,9 @@ A generated `.claude/agents/e2e-*.md` is not plugin-owned, so `${CLAUDE_PLUGIN_R
 
 <Spoiler id="technical-details" title="Technical details">
 
-**Mode detection.** Keywords scored by `detect-mode.sh`: `set up`, `add tests`, `sync tests`, `status`, `create`, `update`, `review`, `rules`. A tie resolves to `status`, or between two mutating modes to the keyword that comes first. Rejected verbs print `ERROR:e2e has no <verb> mode` and exit 1.
+**Mode detection.** `detect-mode.sh` lowercases the prompt (Cyrillic too) and scores whole-word EN/RU keywords, phrases included (`set up`, `add tests`, `sync tests`, `добавь тесты`). A mode name later in the prompt is target prose: `write tests for the order status page` is `create`. A tie resolves to the keyword that comes first. Rejected verbs print `ERROR:e2e has no <verb> mode` and exit 1. `brewcode/skills/e2e/tests/run.sh` pins the routing table.
 
-**Tools.** Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch. After each `install` batch you may opt in to a `brewtools:text-optimize` pass (`medium --allow-dirty`); it is skipped and reported when brewtools is unavailable. `rules` mode can export a condensed copy to `.claude/rules/e2e-conventions.md`.
+**Tools.** Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch. In the single `install` question you may opt in to a `brewtools:text-optimize` pass (`medium --allow-dirty`); it is skipped and reported when brewtools is unavailable. `install` and `rules` can export a condensed copy to `.claude/rules/e2e-conventions.md`.
 
 **Agents created by `install`**
 
@@ -93,14 +93,14 @@ A generated `.claude/agents/e2e-*.md` is not plugin-owned, so `${CLAUDE_PLUGIN_R
 | `e2e-architect` | opus | Defines patterns, creates rules and conventions |
 | `e2e-scenario-analyst` | opus | Writes BDD scenarios from system analysis |
 | `e2e-automation-tester` | opus | Converts approved scenarios to autotests |
-| `e2e-manual-tester` | sonnet | Verifies system via UI/API, finds exploratory bugs |
+| `e2e-manual-tester` | sonnet | Runs new tests once, triages failures by hand via UI/API (test defect, product bug, environment) |
 | `e2e-reviewer` | opus | READ-ONLY: quality, rule compliance, coverage |
 
-Each agent opens with a Rules Loading Protocol (read `.claude/e2e/e2e-rules.md`, stop if absent) and an Etalon-first line: find the closest well-built existing test in the repo and take its principles. Agents, `config.json` and `e2e-rules.md` carry a metadata stamp (`doc_type`, `version`, `content_version`, `generated_by`, `last_updated`); `status` compares `content_version` for staleness.
+Each agent opens with a Rules Loading Protocol (read `.claude/e2e/e2e-rules.md`, stop if absent) and an Etalon-first line: find the closest well-built existing test in the repo and take its principles. Agents, `config.json`, `analysis.md` and `e2e-rules.md` carry a metadata stamp (`doc_type`, `version`, `content_version`, `generated_by`, `last_updated`); `status` compares `content_version` for staleness, agents separately.
 
-**Test architecture layers:** Test Classes, Steps, Verification, Data, Support, Config.
+**Test architecture layers:** Test Classes, Steps, Verification, Pages (Page Objects with user-facing locators), Data, Support, Config. Rules include isolated parallel-safe tests (D5) and deadline polling for async state, never sleeps (A8).
 
-**Quorum (review mode):** 2-3 reviewers flag the same issue = confirmed and fixed; 1 reviewer = unconfirmed, noted, not auto-fixed; all 3 clean = clean.
+**Quorum (review mode):** 2-3 reviewers flag the same issue = confirmed, re-checked by a different agent, fixed only if you pick Fix; 1 reviewer = unconfirmed, reported, not re-checked, never auto-fixed; all 3 clean = clean.
 
 **Error handling**
 
@@ -108,8 +108,9 @@ Each agent opens with a Rules Loading Protocol (read `.claude/e2e/e2e-rules.md`,
 |-----------|--------|
 | Unsupported verb | `detect-mode.sh` exits 1; the `ERROR:` line is reported verbatim |
 | Rules file, agents or config missing | Stop: "Run `/brewcode:e2e install` first" |
-| Review cycle limit (3) reached | `AskUserQuestion` with remaining issues |
-| Compilation fails after fix | Report to user, suggest manual intervention |
+| Review limit (3 reviews) reached | `AskUserQuestion`: accept remaining issues as known, or stop |
+| Tests still fail to compile or run after 2 fix rounds | Reported as blockers with the command output; no test is skipped or deleted |
+| `e2e-*` agent type not loaded yet | Runs through `general-purpose` with the agent file inlined |
 | Agent refuses task | Re-assign to a colleague, max 2 retries |
 
 </Spoiler>
@@ -119,7 +120,7 @@ Each agent opens with a Rules Loading Protocol (read `.claude/e2e/e2e-rules.md`,
     Companion skill for spawning and coordinating multi-agent teams.
   </Card>
   <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/e2e">
-    SKILL.md, mode references, detect-mode.sh, architecture reference.
+    SKILL.md, mode references, detect-mode.sh, routing tests, architecture reference.
   </Card>
   <Card title="brewcode overview" icon="rocket" href="/brewcode/overview/">
     All 6 skills, agents and hooks in one place.
