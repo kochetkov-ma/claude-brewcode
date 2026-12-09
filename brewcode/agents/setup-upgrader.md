@@ -6,8 +6,8 @@ maxTurns: 80
 color: blue
 tools: Read, Write, Edit, Bash, Agent
 doc_type: llm
-version: "6.14.0"
-content_version: "6.12.2"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
