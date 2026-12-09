@@ -1,6 +1,6 @@
 ---
 title: "Brewtools Overview"
-description: "Universal utilities plugin for Claude Code: token optimization, AI artifact removal, SSH management, deployment"
+description: "Universal utilities plugin for Claude Code: token optimization, AI artifact removal, plugin updates, subagent guards, SSH and deploy agents"
 order: 30
 ---
 
@@ -8,9 +8,9 @@ import { Card, CardGrid, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '
 
 # Brewtools Overview
 
-Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, SSH management, GitHub Actions deployment, and opt-in guards for subagents. The utility skills work with no setup; the `-setup` skills install their mechanism first.
+Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, plugin updates, opt-in guards for subagents, and agents for SSH server administration and GitHub Actions deployment. The utility skills work with no setup; the `-setup` skills install their mechanism first.
 
-**9 skills · 3 agents · no registered hooks.**
+**6 skills · 3 agents · no registered hooks.**
 
 ## Install
 
@@ -19,8 +19,8 @@ Brewtools is a utility plugin for Claude Code: token-efficient text optimization
 ## What you get
 
 - Text: `text-optimize`, `text-human`.
-- Ops: `ssh`, `deploy`, `plugin-update`.
-- Opt-in guards: `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` (experimental).
+- Ops: `plugin-update`; the `ssh-admin` and `deploy-admin` agents.
+- Opt-in guards: `agent-deadline-setup`, `agent-router-setup` (experimental).
 - Task board: `task-board-setup`, a file-based Kanban with anti-drift timers.
 
 Per-skill detail: [Skills](/brewtools/skills/). Agents: `text-optimizer`, `ssh-admin`, `deploy-admin` ([Agents](/brewtools/agents/)).
@@ -46,11 +46,8 @@ Each skill is self-contained and needs no Brewcode or Brewdoc. Brewtools covers 
 |---------|-------|-----------|
 | [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | sonnet | `[prompt] [-l\|-s\|-d\|-x\|--max] [file\|folder\|path1,path2]` |
 | [`/brewtools:text-human`](/brewtools/skills/text-human/) | sonnet | `[prompt] [path\|commit\|folder\|text] [custom instructions]` |
-| [`/brewtools:ssh`](/brewtools/skills/ssh/) | opus | `[prompt] [setup\|connect\|configure\|update-agent]` |
-| [`/brewtools:deploy`](/brewtools/skills/deploy/) | opus | `[prompt] [setup\|create\|release\|deploy\|monitor\|update-agent]` |
-| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | sonnet | `[prompt] [update\|check\|all]` |
+| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | sonnet | `[prompt]` |
 | [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [minutes]` |
-| [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [pass] [file]` |
 | [`/brewtools:agent-router-setup`](/brewtools/skills/agent-router-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [level fast\|strict]` |
 | [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | opus | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [repo path] [free-text directive]` |
 
@@ -70,7 +67,7 @@ Shared methodology, hourly anti-drift timers and the `+++` plan hook are describ
 
 <Spoiler id="artifact-metadata-note" title="Artifact metadata">
 
-Every `-setup` skill stamps what it writes with `version`, `content_version` and `generated_by`; the five fields and five carriers are documented once in [Brewcode: Artifact metadata](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads the stamps back across all ten `-setup` skills and reports installs running on an older brewtools version; the fix is that skill's own `upgrade` mode.
+Every `-setup` skill stamps what it writes with `version`, `content_version` and `generated_by`; the five fields and five carriers are documented once in [Brewcode: Artifact metadata](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads the stamps back across all nine `-setup` skills and reports installs running on an older brewtools version; the fix is that skill's own `upgrade` mode.
 
 </Spoiler>
 
@@ -82,7 +79,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
 
 <Spoiler id="plugin-structure" title="Plugin structure and hooks">
 
-`brewtools/` holds `skills/` (9) and `agents/` (3). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
+`brewtools/` holds `skills/` (6) and `agents/` (3). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
 
 </Spoiler>
 
@@ -90,7 +87,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
 
 <CardGrid>
   <Card title="Skills" icon="book" href="/brewtools/skills/">
-    All 9 brewtools skills.
+    All 6 brewtools skills.
   </Card>
   <Card title="Agents" icon="user" href="/brewtools/agents/">
     The three specialist agents and the shared scope guard.

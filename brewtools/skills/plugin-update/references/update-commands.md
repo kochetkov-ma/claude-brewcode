@@ -1,6 +1,6 @@
-# Canonical Update Command Chain
+# Update Command Chain
 
-> Marketplace refresh first, then one command per outdated installed row (SKILL Phase 2 `update[]`). Show full output for each step.
+> Marketplace refresh first, then one command per `update[]` row of the plan (SKILL Step 2). Show the output of each.
 
 ## Chain
 
@@ -10,55 +10,34 @@ claude plugin update <id> --scope <scope>      # user/managed rows, one per upda
 (cd "<projectPath>" && claude plugin update <id> --scope <scope>)      # project/local rows
 ```
 
-`<id>`, `<scope>` and `<projectPath>` come from `claude plugin list --json` (Phase 0). Always pass
-`--scope`: older CLIs default it to `user`, newer ones auto-detect. `project`/`local` scope resolves
-from the cwd, so those rows run from their own `projectPath` (rows of other projects included),
-never the session cwd; a missing `projectPath` dir = orphan install, run nothing (SKILL Phase 4).
-Full-suite example, all three at `user` scope:
+`<id>`, `<scope>` and `<projectPath>` come from `claude plugin list --json` (Step 1). Always pass `--scope`: older
+CLIs default it to `user`, newer ones auto-detect. `project`/`local` scope resolves from the cwd, so those rows run
+from their own `projectPath` (rows of other projects included), never the session cwd; a missing `projectPath`
+directory = orphan install, run nothing (SKILL Step 3).
 
-```
-claude plugin update brewcode@claude-brewcode --scope user
-claude plugin update brewdoc@claude-brewcode --scope user
-claude plugin update brewtools@claude-brewcode --scope user
-```
+## Manual equivalent
 
-Mods (`brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`) take the same command and come first, placeholders first; a missing mod is installed only through the Phase 3 offer or `all`, on Claude Code 2.1.301+.
-
-```
-claude plugin update brewmod-placeholders@claude-brewcode --scope user
-```
-
-Manual equivalent at `user` scope, one name per call (a second name is silently ignored), placeholders first; drop a name that is not installed, then run `/reload-plugins`:
+One name per call: `claude plugin update` updates only the first name and silently ignores the rest. At `user` scope,
+for every installed claude-brewcode plugin:
 
 ```bash
 claude plugin marketplace update claude-brewcode
-for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools; do claude plugin update "$p@claude-brewcode"; done
+claude plugin list --json | node -e 'for (const r of JSON.parse(require("fs").readFileSync(0, "utf8"))) if (r.id.endsWith("@claude-brewcode") && r.scope === "user") console.log(r.id)' | while read -r id; do claude plugin update "$id" --scope user; done
 ```
 
-## Valid CLI Subcommands
+Then run `/reload-plugins`.
+
+## CLI subcommands the skill uses
 
 | Command | Purpose |
 |---------|---------|
-| `claude plugin list` | List installed plugins (CC 2.1.163+) |
-| `claude plugin list --json` | List installed plugins as JSON array (CC 2.1.163+) |
-| `claude plugin install <plugin>@<marketplace>` | Install |
+| `claude plugin list --json` | Installed plugins as a JSON array (CC 2.1.163+): `id`, `version`, `scope`, `projectPath` on project/local rows |
+| `claude plugin marketplace update <name>` | Refresh the marketplace clone |
 | `claude plugin update <plugin>@<marketplace> --scope <scope>` | Update one plugin at its installed scope (`user`, `project`, `local`, `managed`; auto-detected when omitted on CC 2.1.281+) |
-| `claude plugin details <plugin>@<marketplace>` | Component inventory and projected token cost |
-| `claude plugin uninstall <plugin>@<marketplace>` | Remove |
-| `claude plugin prune --dry-run --scope <scope>` | List orphaned auto-installed dependencies; `project`/`local` scopes run from their `projectPath` |
-| `claude plugin prune --scope <scope> -y` | Remove them; `-y` required outside a TTY |
-| `claude plugin marketplace add <url>` | Add marketplace |
-| `claude plugin marketplace update <name>` | Refresh marketplace metadata (no name: every listing, installed plugins untouched) |
-| `claude plugin marketplace list` | List marketplaces |
-| `claude plugin marketplace remove <name>` | Remove marketplace |
 
-## Verification After Update
-
-```bash
-unset CLAUDECODE && claude plugin list --json
-```
-
-Confirm expected versions appear. If CC < 2.1.163, inspect cache directly or run `scripts/discover-plugins.sh`.
+The report prints, never runs, `claude plugin install <name>@claude-brewcode` (also available) and
+`claude plugin uninstall <id>` (no longer in the marketplace; project/local installs run from their project with
+`--scope`).
 
 Auto-update env vars: [autoupdate-research.md](autoupdate-research.md).
 

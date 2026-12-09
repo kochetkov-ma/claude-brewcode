@@ -8,11 +8,11 @@ import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotic
 
 # Setup Status
 
-<Badge text="sonnet" /> <Badge text="report + upgrade" /> <Badge text="10 setups" />
+<Badge text="sonnet" /> <Badge text="report + upgrade" /> <Badge text="9 setups" />
 
 <SourceLink path="brewcode/skills/setup-status/README.md" anchor="setup-status" />
 
-Shows, for each of the ten setups in brewcode, brewtools and brewdoc, whether it is installed in this project, which plugin release it came from and what to run next. Use it to inspect a repository, or to check copied artifacts after a plugin update. It reports each setup as current, disabled, missing, partial, stale or modified.
+Shows, for each of the nine setups in brewcode, brewtools and brewdoc, whether it is installed in this project, which plugin release it came from and what to run next. Use it to inspect a repository, or to check copied artifacts after a plugin update. It reports each setup as current, disabled, missing, partial, stale or modified.
 
 `upgrade` goes one step further. It runs the owner's own `upgrade` for every stale setup, one fresh [`brewcode:setup-upgrader`](/brewcode/agents/setup-upgrader/) subagent per setup, and probes each setup again afterwards. It stops at the first failure and hands everything it may not run to you as a numbered list.
 
@@ -26,7 +26,7 @@ A report changes nothing unless you accept its upgrade offer or the task-tools k
 | Arguments | `[prompt] [report\|upgrade] [<plugin>\|<skill>]` — no args = full report + one upgrade offer |
 | Model | sonnet |
 | Tools | Read, Bash, Glob, Grep, AskUserQuestion, Agent |
-| Covers | Ten setups across brewcode, brewtools, and brewdoc |
+| Covers | Nine setups across brewcode, brewtools, and brewdoc |
 | Writes | `report`: nothing unless you accept its upgrade offer or the task-tools key. `upgrade`: each setup's own files, written by the setup-upgrader subagents (the skill itself has no `Write` or `Edit`) |
 
 ## When to use
@@ -48,13 +48,13 @@ Mode words and filters can sit anywhere in a free-text prompt. `upgrade`, `updat
 ```
 
 ```text
-Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-return-setup: every project of this profile
+Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-deadline-setup: every project of this profile
 
 ## 🔵 Setups upgraded: 3 of 4 done, 1 needs you
 
 | # | Setup | Before | After | Result |
 |---|---|---|---|---|
-| 1 | **agent-return-setup** (global) | 6.5.0 | **6.9.6** | 🟢 upgraded, thresholds kept |
+| 1 | **agent-deadline-setup** (global) | 6.5.0 | **6.9.6** | 🟢 upgraded, budget kept |
 | 2 | **semble-setup** | 6.6.0 | **6.9.6** | 🟢 upgraded |
 | 3 | **task-board-setup** | 6.5.6 | 6.5.6 | 🔵 partial: 2 edits wait for your OK |
 | 4 | **docsync-setup** | 6.6.0 | **6.9.6** | 🟢 upgraded |
@@ -65,13 +65,7 @@ Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-
 2. 🔵 `/brewtools:task-board-setup upgrade "apply the 2 pending edits: TRACKER.md, rules/tasks.md"`: 2 edits wait for your OK
 ```
 
-Versions are illustrative. The run line comes first and gives the counts: class A is a quick setup, class B a long one, and each global setup being upgraded gets a `🌐` part because its upgrade reaches every project of the profile. The `Run these yourself` list follows run stage order: conventions (stage 3) before the task board (stage 6). The report ends with the dependency table and the task-tools line. A report for a single setup is shorter: without conventions, `/brewcode:setup-status convention-setup` shows a `missing` row pointing to `/brewcode:convention-setup install`.
-
-{/* Stable deep link, shared outside the docs: /brewcode/skills/setup-status/#demo. Keep the id. */}
-<p align="center" id="demo">
-  <img src="/brewmods/update-flow.gif" alt="Claude Code terminal, real session: /brewtools:plugin-update updates every brewcode plugin and mod in one run, /reload-plugins reloads them, then /brewcode:setup-status upgrade prints its PLAN and runs one brewcode:setup-upgrader subagent per stale setup, one at a time. It ends with Setups upgraded: 4 of 4 done and There's nothing left for you to run." width="800" height="711" loading="lazy" />
-  <br /><small>Update the plugins, reload, then upgrade every stale setup. Real Claude Code 2.1.302 screens, sped up where the title bar shows ⏩.</small>
-</p>
+Versions are illustrative. The run line comes first and gives the counts: class A is a quick setup, class B a long one, and each global setup being upgraded gets a `🌐` part because its upgrade reaches every project of the profile. The `Run these yourself` list follows run stage order: conventions (stage 2) before the task board (stage 5). The report ends with the dependency table and the task-tools line. A report for a single setup is shorter: without conventions, `/brewcode:setup-status convention-setup` shows a `missing` row pointing to `/brewcode:convention-setup install`.
 
 <Callout type="warning" title="Reload before you upgrade">
 After a plugin update run `/reload-plugins`: a session still on the old release prints the report and refuses `upgrade`. The full chain is on [Plugin Update](/brewtools/skills/plugin-update/).
@@ -96,7 +90,7 @@ The upgrade runs a setup only when its fix is the owner's own `upgrade`, which c
 | Subagent limit | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is `1` (setups whose upgrade spawns a subagent are listed) or `0` (every setup is listed) |
 | Quick run | After `Only the quick ones (K)`, the long setups are listed |
 
-The list is ordered by the run-list's seven stages, on the setups that ran and the ones handed back alike. Within a stage the setups that ran come first, then the rest in plan order. Each line is a concrete command with its reason.
+The list is ordered by the run-list's six stages, on the setups that ran and the ones handed back alike. Within a stage the setups that ran come first, then the rest in plan order. Each line is a concrete command with its reason.
 
 ## How the upgrade stays safe
 
@@ -113,7 +107,7 @@ The list is ordered by the run-list's seven stages, on the setups that ran and t
 
 ## The unattended flag
 
-`upgrade` passes `--unattended` to each stale setup's own `upgrade`. Nine of the ten setups accept it; `convention-setup` does not, because it is an interview and always stays on your list. Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending (result `partial`), a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads. The flag belongs to this runner; it is not an option for you to type.
+`upgrade` passes `--unattended` to each stale setup's own `upgrade`. Eight of the nine setups accept it; `convention-setup` does not, because it is an interview and always stays on your list. Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending (result `partial`), a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads. The flag belongs to this runner; it is not an option for you to type.
 
 ## How it works
 
@@ -123,13 +117,13 @@ The list is ordered by the run-list's seven stages, on the setups that ran and t
   <li><div><strong>Probe artifacts and off-switches</strong><p>Check anchors, secondary files, settings, and parked entries.</p></div></li>
   <li><div><strong>Compare content, ownership, bytes</strong><p>Compare each artifact's content version with its own plugin source, check `generated_by`, and compare copied files byte by byte.</p></div></li>
   <li><div><strong>Print verdicts and the run-list</strong><p>Partial installs come first within a stage, then stale and modified, then missing. Rows the upgrade may run end with `(auto)`.</p></div></li>
-  <li><div><strong>Check roster and task tools</strong><p>Warn about unknown setups, else print `roster: 10/10 in sync`. Offer the task-tools key merge if no layer sets it, on Claude Code 2.1.233 or newer or when its version is unknown.</p></div></li>
-  <li><div><strong>Plan the upgrade</strong><p>Split the stale rows into those that run automatically and those that go to your list. Teams get one row per team that is not current, and agent-deadline-setup and agent-return-setup one row per installed scope that is not current. `report` asks `Upgrade N setups now?` once, naming the quick and long counts, marking setups that apply to every project of your profile, and bundled with the task-tools question; `upgrade` asks no upgrade question.</p></div></li>
+  <li><div><strong>Check roster and task tools</strong><p>Warn about unknown setups, else print `roster: 9/9 in sync`. Offer the task-tools key merge if no layer sets it, on Claude Code 2.1.233 or newer or when its version is unknown.</p></div></li>
+  <li><div><strong>Plan the upgrade</strong><p>Split the stale rows into those that run automatically and those that go to your list. Teams get one row per team that is not current, and agent-deadline-setup one row per installed scope that is not current. `report` asks `Upgrade N setups now?` once, naming the quick and long counts, marking setups that apply to every project of your profile, and bundled with the task-tools question; `upgrade` asks no upgrade question.</p></div></li>
   <li><div><strong>Upgrade one setup at a time</strong><p>Print the run line, lock the project, then run the rows in stage order. Each upgrader is awaited before the next step, and each row goes through the checks in [How the upgrade stays safe](#how-the-upgrade-stays-safe).</p></div></li>
   <li><div><strong>Print the upgrade report</strong><p>The table of results, the list to run yourself, the dependency table and the task-tools line.</p></div></li>
 </Steps>
 
-## The ten setups
+## The nine setups
 
 Quick setups ask nothing under `upgrade` and run on sonnet. Long setups are judgment upgrades run with every question declined, on the model their owner skill declares.
 
@@ -142,11 +136,10 @@ Quick setups ask nothing under `upgrade` and run on sonnet. Long setups are judg
 | [task-board-setup](/brewtools/skills/task-board-setup/) | `.claude/features/board.md` | Long |
 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | Deadline guard, project or global scope | Quick |
 | [agent-router-setup](/brewtools/skills/agent-router-setup/) | `.claude/hooks/agent-router.mjs` | Quick |
-| [agent-return-setup](/brewtools/skills/agent-return-setup/) | Return guard, project or global scope | Quick |
 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | Emitted `.claude/skills/memory-sync/SKILL.md` | Long |
 | [docsync-setup](/brewdoc/skills/docsync-setup/) | `.claude/docsync/config.json` | Quick |
 
-Recurring tools have no installed state and stay out of the roster. The run-list follows seven stages, from agent-return and semble through conventions, teams, consumers, task-board and memory-sync with docsync. The order and install commands live on [Full Setup](/full-setup/).
+Recurring tools have no installed state and stay out of the roster. The run-list follows six stages, from semble through conventions, teams, consumers, task-board and memory-sync with docsync. The order and install commands live on [Full Setup](/full-setup/).
 
 ## Technical details
 
@@ -154,7 +147,7 @@ Recurring tools have no installed state and stay out of the roster. The run-list
 
 **The RESULT line.** Under `--unattended` the owner also makes no git commit, push, stash or reset, and scratch files live only in a private temporary directory. The line's format is the [return contract](/brewcode/agents/setup-upgrader/#return-contract) of the upgrader agent.
 
-**Owned paths.** Each subagent may write only its setup's paths (listed in `references/upgrade-runner.md`), plus the two settings files `.claude/settings.json` and `.claude/settings.local.json`, which five setups merge into. A write anywhere else stops the run. Runtime files that hooks, Claude Code and other sessions write (logs, telemetry, state, plans, reports) never count: `scope-guard.sh` skips them itself, untracked files only, so the runner and each owner's own gate judge alike.
+**Owned paths.** Each subagent may write only its setup's paths (listed in `references/upgrade-runner.md`), plus the two settings files `.claude/settings.json` and `.claude/settings.local.json`, which four setups merge into. A write anywhere else stops the run. Runtime files that hooks, Claude Code and other sessions write (logs, telemetry, state, plans, reports) never count: `scope-guard.sh` skips them itself, untracked files only, so the runner and each owner's own gate judge alike.
 
 **Awaiting an upgrader.** The runner spawns one `brewcode:setup-upgrader` and waits for its `RESULT` line before it re-probes and moves on. Where the Agent tool has a `run_in_background` key (`claude -p`, the SDK) the spawn runs in the foreground. A default interactive session has no such key, so the run prints `<i>/<M> <setup> running`, ends the turn and resumes on that upgrader's completion notification. The resumed turn is a new one, so in `default` mode its checks and the unlock can ask for approval; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` at launch keeps every upgrader in the foreground.
 
@@ -194,10 +187,10 @@ Convention checks the loader plus its three generated documents; a parked loader
 | task-board | Every deployed machinery entry parked; task data stays |
 | convention | Loading rule parked; documents and accepted rules stay |
 | semble | State `enabled` is false |
-| agent-deadline, agent-return | Config `enabled` is not `true`; missing key means off |
+| agent-deadline | Config `enabled` is not `true`; missing key means off |
 | agent-router, docsync | Config `enabled` is false; missing key means on |
 
-Disabled wins over the repair verdicts. A disabled row behind the plugin gets `upgrade` (stays disabled) for semble, agent-deadline, agent-router, docsync, agent-return, and convention; teams, superreview, task-board, and memory-sync refuse `upgrade` while parked, so the row gets `enable`, `upgrade`, then `disable`. The keep-it-disabled `upgrade` lines run automatically only when the stamp is behind. When just the copied files differ under a current stamp, the row counts as `modified` and goes to your list, as do the three-step lines.
+Disabled wins over the repair verdicts. A disabled row behind the plugin gets `upgrade` (stays disabled) for semble, agent-deadline, agent-router, docsync, and convention; teams, superreview, task-board, and memory-sync refuse `upgrade` while parked, so the row gets `enable`, `upgrade`, then `disable`. The keep-it-disabled `upgrade` lines run automatically only when the stamp is behind. When just the copied files differ under a current stamp, the row counts as `modified` and goes to your list, as do the three-step lines.
 
 </Spoiler>
 
@@ -210,13 +203,13 @@ Disabled wins over the repair verdicts. A disabled row behind the plugin gets `u
 | `generated_by` | Did the owning setup write this path? |
 | `cmp` comparison | Was a copied asset refreshed, or has its body drifted? |
 
-The content version is compared with the plugin source for that same artifact, so an unrelated release does not make an install stale. The `STAMPS` table in `references/phase2-stamps.md` holds **21 carrier entries: 7 brewcode, 11 brewtools, 3 brewdoc**; counts describe carriers, not setups. Copied-byte checks cover the hooks, rules, guards and references the roster names; semble wiring is checked separately and its root `.sembleignore` is excluded. Hook entries still using absolute paths (releases up to 6.5.0) are the one drift sent to `upgrade`; other stale or missing wiring keeps `install`.
+The content version is compared with the plugin source for that same artifact, so an unrelated release does not make an install stale. The `STAMPS` table in `references/phase2-stamps.md` holds **17 carrier entries: 7 brewcode, 7 brewtools, 3 brewdoc**; counts describe carriers, not setups. Copied-byte checks cover the hooks, rules, guards and references the roster names; semble wiring is checked separately and its root `.sembleignore` is excluded. Hook entries still using absolute paths (releases up to 6.5.0) are the one drift sent to `upgrade`; other stale or missing wiring keeps `install`.
 
 </Spoiler>
 
 <Spoiler id="guards-and-semble" title="Guard configs and the semble rule">
 
-For agent-deadline and agent-return, `GOVERNING` names the config the guard would load and `CLIMB-START` where the search began (payload cwd for agent-deadline, the guard's project root for agent-return; an explicit `CLAUDE_PROJECT_DIR` is taken as given). A project file with only global scope registered is an orphaned config: the row prescribes `/brewtools:<setup> purge project`, never `upgrade`.
+For agent-deadline, `GOVERNING` names the config the guard would load and `CLIMB-START` where the search began (the payload cwd; an explicit `CLAUDE_PROJECT_DIR` is taken as given). A project file with only global scope registered is an orphaned config: the row prescribes `/brewtools:<setup> purge project`, never `upgrade`.
 
 An edited `semble-first.md` is never sent to plain `upgrade`: review the `diff -u`, or run `/brewcode:semble-setup upgrade --force` (backs up first, discards the edits). The skill never edits, merges or restamps that rule; an edit at the current stamp stays `current`.
 

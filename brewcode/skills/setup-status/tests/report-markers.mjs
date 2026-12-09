@@ -47,6 +47,6 @@ test('GIVEN the run-list and the Phase 7 report templates WHEN reading titles an
   }, {
     templateLines: 32, templateEmoji: [],
     titles: ['SKILL.md <marker>', 'references/upgrade-runner.md ⚪', 'references/upgrade-runner.md 🔴'],
-    stageLines: 11, stageEmoji: [],
-  }, 'run-list (15) + Phase 7 report (17) fences; titles open with one marker; stage names (3 sample headers, the header rule, 7 table rows) are plain');
+    stageLines: 10, stageEmoji: [],
+  }, 'run-list (15) + Phase 7 report (17) fences; titles open with one marker; stage names (3 sample headers, the header rule, 6 table rows) are plain');
 });

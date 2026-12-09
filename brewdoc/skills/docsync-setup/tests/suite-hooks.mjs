@@ -417,14 +417,14 @@ console.log('item 9 — default excludes');
   // GIVEN an empty exclude list, undated auto-loaded instruction files, and an older log naming one.
   const files = ['CLAUDE.md', 'pkg/CLAUDE.local.md', 'pkg/AGENTS.md'];
   const root = makeProject('i9-instruction', { enabled: true, threshold_days: 7, exclude: [] },
-    Object.fromEntries([...files, 'MY-CLAUDE.md'].map(f => [f, UNDATED])));
+    Object.fromEntries([...files, 'OLD-CLAUDE.md'].map(f => [f, UNDATED])));
   // WHEN each is edited and read, then the gate sees a pre-exemption edit event.
   const hooked = files.flatMap(f => [edit(root, f, 'i'), run('watch', { session_id: 'i', cwd: root, tool_input: { file_path: join(root, f) } }, { cwd: root, projectDir: root })]);
   writeFileSync(join(root, '.claude/docsync/state-s1.jsonl'), '{"ev":"edit","file":"CLAUDE.md"}\n');
   // THEN none is nudged, logged or gated, while a lookalike name is still tracked.
   check('instruction files are exempt whatever exclude says', [hooked.map(r => [r.code, r.out]), stateFiles(root), parsed(stop(root))],
     [files.flatMap(() => [[0, '{}'], [0, '{}']]), ['state-s1.jsonl'], [0, {}]]);
-  check('a lookalike name is still tracked', parsed(edit(root, 'MY-CLAUDE.md')), [0, NUDGE('MY-CLAUDE.md')]);
+  check('a lookalike name is still tracked', parsed(edit(root, 'OLD-CLAUDE.md')), [0, NUDGE('OLD-CLAUDE.md')]);
 }
 
 // ── item 11: BOM handling without a literal U+FEFF in the source ─────────────

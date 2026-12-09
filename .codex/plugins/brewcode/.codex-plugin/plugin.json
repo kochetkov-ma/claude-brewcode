@@ -1,7 +1,7 @@
 {
   "name": "brewcode",
   "version": "4.0.6+codex.20260713192629",
-  "description": "Codex-native workflows for agents, conventions, project rules, reviews, and teams.",
+  "description": "Codex-native workflows for creator agents, conventions, teams, and deep reviews.",
   "author": { "name": "Maksim Kochetkov", "email": "apmatypa88@gmail.com", "url": "https://github.com/kochetkov-ma" },
   "homepage": "https://github.com/kochetkov-ma/claude-brewcode",
   "repository": "https://github.com/kochetkov-ma/claude-brewcode.git",
@@ -11,7 +11,7 @@
   "interface": {
     "displayName": "Brewcode",
     "shortDescription": "Codex development workflows",
-    "longDescription": "Reusable Codex workflows for agent authoring, conventions, indexed project rules, team coordination, and deep reviews.",
+    "longDescription": "Reusable Codex workflows for agent authoring, project conventions, team coordination, and deep reviews.",
     "developerName": "Maksim Kochetkov",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write", "Interactive"],

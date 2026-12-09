@@ -9,14 +9,14 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SKILLS = join(REPO, 'brewtools', 'skills');
 const runbook = (name) => join(SKILLS, `${name}-setup`, 'assets', 'INSTALL.md');
 
-const ALL = ['agent-return', 'agent-deadline', 'agent-router'];
+const ALL = ['agent-deadline', 'agent-router'];
 
 /** `canonical` is the file that owns the wording; `files` are all carriers. */
 const BLOCKS = [
   {
     id: 'settings-lock',
     anchor: 'function lock(f){',
-    canonical: 'agent-return',
+    canonical: 'agent-deadline',
     files: ALL,
     why: 'O_EXCL settings.json lock. A divergent retry count or stale-break window lets two '
        + 'concurrent installers both read the old document, and the second silently erases the first.',
@@ -24,32 +24,10 @@ const BLOCKS = [
   {
     id: 'plugin-version',
     anchor: 'function pluginVersion(){',
-    canonical: 'agent-return',
-    files: ['agent-return', 'agent-deadline', 'agent-router'],
+    canonical: 'agent-deadline',
+    files: ALL,
     why: 'Version resolution for the stamped JSON metadata: env first, plugin.json fallback, '
        + 'never a baked literal. Drift here writes a wrong `version` into a user config.',
-  },
-  {
-    id: 'project-root',
-    anchor: 'claude_project_root() {',
-    canonical: 'agent-return',
-    // agent-router excluded on purpose: its ladder probes .claude/brewtools/agent-router.json
-    // before git toplevel so installer and hook resolve the same root.
-    files: ['agent-return', 'agent-deadline'],
-    why: 'CLAUDE_PROJECT_DIR -> git toplevel -> upward walk -> PWD. A divergent ladder installs '
-       + 'into a nested .claude/ that the running Claude Code never reads.',
-  },
-  {
-    id: 'sensitive-path',
-    prose: true,
-    anchor: 'CRITICAL: `~/.claude/*` is a SENSITIVE path.',
-    // Stops at the end of the permission claim. The sentence AFTER this names each
-    // runbook's own write tools (printf vs cat heredoc) and is intentionally local.
-    stopAt: 'without bypass.',
-    canonical: 'agent-return',
-    files: ['agent-return', 'agent-deadline'],
-    why: 'Permission semantics of ~/.claude: ASK in default/acceptEdits, auto-approved only under '
-       + 'bypassPermissions, hard failure headless. Wrong here and a global install hangs unattended.',
   },
 ];
 

@@ -2,9 +2,35 @@
 
 ---
 
+## v6.15.0 (2026-12-09)
+
+> Docs: [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Text Human](https://doc-claude.brewcode.app/brewtools/skills/text-human/) · [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Deploy Admin](https://doc-claude.brewcode.app/brewtools/agents/deploy-admin/) · [SSH Admin](https://doc-claude.brewcode.app/brewtools/agents/ssh-admin/)
+
+**What changed for you**
+
+- `/brewtools:plugin-update` runs on its own: it updates every installed plugin without questions, sums up the changes in your language, and ends with the plugins you can still install and the ones gone from the marketplace.
+- `/brewtools:text-human` never invents content, keeps code, links, quotes and other protected spans as they are, gives the same text back on a second run, and knows Russian AI patterns.
+- Skill and agent creation goes straight through the `brewcode:skill-creator` and `brewcode:agent-creator` agents.
+- Rules written by `/brewcode:convention-setup` are now stamped `generated_by: "brewcode:convention-setup"`.
+- Codex: the brewcode mirror no longer ships the agents and rules skills.
+
+**Removed**
+
+- brewcode: the `agents`, `skills` and `rules` skills.
+- brewtools: the `agent-return-setup`, `deploy` and `ssh` skills. The `deploy-admin` and `ssh-admin` agents stay.
+
+**Migration:**
+
+- Used `/brewcode:agents` or `/brewcode:skills`? Ask for the work and name the agent, e.g. `Create a skill that runs our DB migrations (use brewcode:skill-creator)` or `Improve .claude/agents/reviewer.md (use brewcode:agent-creator)`.
+- Rules stamped `generated_by: "brewcode:rules"` keep loading and validating as before; nothing to change.
+- Ran the old `/brewtools:deploy` or `/brewtools:ssh`? Their project copies `.claude/agents/deploy-admin.md` and `.claude/agents/ssh-admin.md` can be deleted: the plugin's `brewtools:deploy-admin` and `brewtools:ssh-admin` agents replace them.
+- Installed agent-return? In each scope (`<project>/.claude/` or `${CLAUDE_CONFIG_DIR:-~/.claude}/`) delete from `settings.json` the hook entries running `agent-return-contract.mjs` (SubagentStart) and `agent-return-guard.mjs` (SubagentStop, and PreToolUse with matcher `SubagentHandback`), then delete `hooks/agent-return-budget.mjs`, `hooks/agent-return-contract.mjs`, `hooks/agent-return-guard.mjs`, the `agent-return-state/` directory and `agent-return.json`.
+
+---
+
 ## v6.14.0 (2026-12-09)
 
-> Docs: [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Hook Creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) · [Mod Creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) · [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Full setup](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall) · [Installation](https://doc-claude.brewcode.app/installation/)
+> Docs: [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Hook Creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) · [Mod Creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) · [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Full setup](https://doc-claude.brewcode.app/full-setup/) · [Installation](https://doc-claude.brewcode.app/installation/)
 
 **What changed for you**
 
@@ -23,7 +49,7 @@
 **Migration:**
 
 - Had `brewui` installed? Run `claude plugin uninstall brewui@claude-brewcode`; for a project install, run it inside that project with `--scope project`.
-- Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools: [remove it](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall).
+- Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools. Disarm it with `node /abs/path/to/project/.claude/brewtools/manager/manager-state.mjs set hard=false` (actual project path, no shell operators), then delete the `brewtools-manager-guard` entry from `.claude/settings.local.json` and the `.claude/brewtools/manager/` directory (keep `prompts/` if you use its codeword overrides).
 
 ---
 

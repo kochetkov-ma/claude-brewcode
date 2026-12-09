@@ -534,7 +534,7 @@ Report the probe rows as these buckets:
 | drift | PATCH targets that were absent and got ADDed instead |
 | values used | DOMAINS, LANG, EXCLUSIONS, CLOSE_MARKER (recovered) + DOMAIN_AGENTS, ARCHITECT_AGENT (discovered) |
 | legacy scope | always printed as `legacy-scope: task scope tables left as-is` (U5 contract) |
-| agent gaps | `AGENT_GAPS` from U2, always printed, even when empty (`AGENT_GAPS: none`): a hidden gap is a silently weaker design phase. Non-empty -> suggest `/brewcode:agents` to author the missing domain agents, then re-run `/brewtools:task-board-setup upgrade <path>` |
+| agent gaps | `AGENT_GAPS` from U2, always printed, even when empty (`AGENT_GAPS: none`): a hidden gap is a silently weaker design phase. Non-empty -> suggest spawning `brewcode:agent-creator` (one per domain) to author the missing domain agents, then re-run `/brewtools:task-board-setup upgrade <path>` |
 | next | `/task-spec <ID>` on any task now marked `spec: pending` |
 
 > Do not commit: committing is the user's decision.

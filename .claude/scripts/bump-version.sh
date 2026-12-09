@@ -26,9 +26,6 @@ brewcode/skills/teams-setup/SKILL.md|marker|brewcode:teams-setup
 brewcode/skills/convention-setup/SKILL.md|marker|brewcode:convention-setup
 brewtools/skills/agent-deadline-setup/assets/agent-deadline-guard.mjs|mjs|brewtools:agent-deadline-setup
 brewtools/skills/agent-deadline-setup/assets/agent-deadline-cleanup.mjs|mjs|brewtools:agent-deadline-setup
-brewtools/skills/agent-return-setup/assets/agent-return-budget.mjs|mjs|brewtools:agent-return-setup
-brewtools/skills/agent-return-setup/assets/agent-return-contract.mjs|mjs|brewtools:agent-return-setup
-brewtools/skills/agent-return-setup/assets/agent-return-guard.mjs|mjs|brewtools:agent-return-setup
 brewtools/skills/agent-router-setup/assets/agent-router.mjs|mjs|brewtools:agent-router-setup
 brewtools/agents/ssh-admin.md|fmd|brewtools
 brewtools/agents/deploy-admin.md|fmd|brewtools
@@ -49,7 +46,6 @@ brewdoc/skills/memory-sync-setup/references/agent-audit.md|md|brewdoc:memory-syn
 brewdoc/skills/memory-sync-setup/references/hard-sync.md|md|brewdoc:memory-sync-setup
 brewdoc/skills/memory-sync-setup/references/prompting-guide.md|md|brewdoc:memory-sync-setup
 brewtools/skills/agent-deadline-setup/assets/INSTALL.md|marker|brewtools:agent-deadline-setup
-brewtools/skills/agent-return-setup/assets/INSTALL.md|marker|brewtools:agent-return-setup
 brewtools/skills/agent-router-setup/assets/INSTALL.md|marker|brewtools:agent-router-setup
 brewtools/skills/agent-router-setup/assets/judge-prompt.md|marker|brewtools:agent-router-setup
 brewdoc/skills/docsync-setup/SKILL.md|marker|brewdoc:docsync-setup
@@ -205,7 +201,22 @@ strip_meta_for_diff() {
         END { if (held) print hold }'
 }
 
-# Body identical to tag v<old> -> keep old; no old value/tag/copy or any diff -> $NEW.
+# Meta-stripped references/ + templates/ of a marker SKILL.md's skill dir (files it emits); $1 = tag or "" for worktree.
+skill_refs_snapshot() {
+    _rev="$1"; _dir=$(dirname "$2")
+    if [ -n "$_rev" ]; then
+        _list=$(git ls-tree -r --name-only "$_rev" -- "$_dir/references" "$_dir/templates" 2>/dev/null || true)
+    else
+        _list=$(find "$_dir/references" "$_dir/templates" -type f 2>/dev/null || true)
+    fi
+    printf '%s\n' "$_list" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r _r; do
+        [ -z "$_r" ] && continue
+        printf '== %s\n' "$_r"
+        if [ -n "$_rev" ]; then git show "$_rev:$_r"; else cat "$_r"; fi | strip_meta_for_diff marker
+    done
+}
+
+# Body (plus, for a marker SKILL.md, its references/templates) identical to tag v<old> -> keep old; no old value/tag/copy or any diff -> $NEW.
 content_version_for() {
     _f="$1"; _kind="$2"
     _old_cv=""
@@ -219,6 +230,10 @@ content_version_for() {
     if [ -n "$_old_cv" ] && git rev-parse -q --verify "v$_old_cv" >/dev/null 2>&1; then
         _hist=$(git show "v$_old_cv:$_f" 2>/dev/null | strip_meta_for_diff "$_kind")
         _cur=$(strip_meta_for_diff "$_kind" < "$_f")
+        if [ "$_kind" = "marker" ] && [ "$(basename "$_f")" = "SKILL.md" ]; then
+            _hist="$_hist$(skill_refs_snapshot "v$_old_cv" "$_f")"
+            _cur="$_cur$(skill_refs_snapshot "" "$_f")"
+        fi
         if [ -n "$_hist" ] && [ "$_hist" = "$_cur" ]; then
             echo "$_old_cv"
             return 0

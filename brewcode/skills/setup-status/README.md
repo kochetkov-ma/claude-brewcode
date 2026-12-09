@@ -1,6 +1,6 @@
 # Setup Status
 
-Shows, for each of the ten setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `brewcode:setup-upgrader` subagent per setup, re-checked after each.
+Shows, for each of the nine setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `brewcode:setup-upgrader` subagent per setup, re-checked after each.
 
 ## Install
 
@@ -25,26 +25,26 @@ Then `/reload-plugins`.
 
 Every run opens with a `PLAN — brewcode:setup-status` block (input, mode, scope, what the run will do), printed before any probe.
 
-Each setup gets one verdict: `current`, `stale`, `modified`, `partial`, `disabled`, `missing`, `n/a` or `version unknown`. Below the table, a run-list orders the commands in seven stages (agent-return, semble, convention, teams, consumers, task-board, memory-sync and docsync). The same order is on the [full setup page](https://doc-claude.brewcode.app/full-setup/).
+Each setup gets one verdict: `current`, `stale`, `modified`, `partial`, `disabled`, `missing`, `n/a` or `version unknown`. Below the table, a run-list orders the commands in six stages (semble, convention, teams, consumers, task-board, memory-sync and docsync). The same order is on the [full setup page](https://doc-claude.brewcode.app/full-setup/).
 
 ## Upgrade
 
-After `/brewtools:plugin-update`, run `/reload-plugins` (a session still on the old release refuses the upgrade), then `/brewcode:setup-status upgrade` in each project. A plugin update does not replace files a setup already copied into the project; the upgrade does.
+After `/brewtools:plugin-update` (it updates the installed plugins without asking, summarizes what changed and lists the plugins you could still install), run `/reload-plugins` (a session still on the old release refuses the upgrade), then `/brewcode:setup-status upgrade` in each project. A plugin update does not replace files a setup already copied into the project; the upgrade does.
 
 The reload guard compares the release this session loaded with the release installed for this project's scope (local, else project, else user). On a mismatch it prints `RELOAD-NEEDED loaded=X installed=Y scope=S`: the report still prints, noting that verdicts compare against X, and `upgrade` and the offer are refused. A newer install for another scope only does not trigger it.
 
 | Runs for you | Setups |
 |--------------|--------|
-| Quick, on sonnet | semble, agent-deadline, agent-router, docsync, agent-return |
+| Quick, on sonnet | semble, agent-deadline, agent-router, docsync |
 | Long, on the owner's model | teams (scripts and header only, tuning stays interactive), superreview, task-board, memory-sync |
 
 The report offers the upgrade with the question `Upgrade N setups now?`: `Upgrade all N`, `Only the quick ones (K)` (shown only when some, but not all, of the setups are quick) or `No, just the report`. Setups that apply to every project of your profile are marked in the question.
 
-Before the first setup runs, a run line gives the counts, for example `Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-return-setup: every project of this profile`. Class A is the quick group, class B the long one. Each setup being upgraded in your user config gets a `🌐` part, because its upgrade reaches every project of the profile; a part that counts 0 drops out of the line.
+Before the first setup runs, a run line gives the counts, for example `Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-deadline-setup: every project of this profile`. Class A is the quick group, class B the long one. Each setup being upgraded in your user config gets a `🌐` part, because its upgrade reaches every project of the profile; a part that counts 0 drops out of the line.
 
-The upgrade passes `--unattended` to each setup's own `upgrade` (nine of the ten setups accept it; `convention-setup` does not). Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending, a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads.
+The upgrade passes `--unattended` to each setup's own `upgrade` (eight of the nine setups accept it; `convention-setup` does not). Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending, a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads.
 
-Setups run one at a time, in the run-list order, and each upgrader is awaited before the next step: in the foreground where Claude Code's Agent tool supports it, otherwise the run waits for that upgrader's completion notification. The plan has one row per team that is not current (teams-setup) and one per installed scope that is not current (agent-deadline-setup and agent-return-setup: project and global), so a setup can appear more than once.
+Setups run one at a time, in the run-list order, and each upgrader is awaited before the next step: in the foreground where Claude Code's Agent tool supports it, otherwise the run waits for that upgrader's completion notification. The plan has one row per team that is not current (teams-setup) and one per installed scope that is not current (agent-deadline-setup: project and global), so a setup can appear more than once.
 
 Each row is checked before and after: only the setup's own files may change, and the git HEAD and the stash count must not move. Runtime files that hooks and Claude Code write meanwhile (logs, telemetry, state, plans, reports) never count as out-of-scope writes. A second probe of the setup is the verdict, not the subagent's claim. The first failure stops the run, and so does a scope check that cannot run (it fails without naming a path); the setups after it are listed as commands. The skill never reverts, resets, stashes or commits.
 
@@ -62,10 +62,10 @@ Where each part lives:
 | [references/run-list.md](references/run-list.md) | The run-list order |
 | [scripts/upgrade-plan.mjs](scripts/upgrade-plan.mjs) | The upgrade plan |
 | [references/upgrade-runner.md](references/upgrade-runner.md) | The upgrade runner |
-| [references/update-flow.md](references/update-flow.md), [scripts/update-flow.mjs](scripts/update-flow.mjs) | The update flow shared with `/brewtools:plugin-update` |
+| [references/update-flow.md](references/update-flow.md) | The upgrade plan row, the `RESULT` grammar and the unattended rules. The plugin update itself is `/brewtools:plugin-update`'s own flow; this skill keeps no copy of it |
 | [references/artifact-metadata.md](references/artifact-metadata.md) | The stamp format |
 
-Not covered: recurring tools such as agents, skills, rules, text-optimize and publish have no installed state.
+Not covered: recurring tools such as e2e, text-optimize and publish have no installed state.
 
 ## Related
 

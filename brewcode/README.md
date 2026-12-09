@@ -2,12 +2,12 @@
 
 <p align="center"><img src="../assets/demos/superreview.gif" width="800" alt="Terminal animation: generating a review skill for a repo, then running /superreview on a refund flow and getting a read-only QUICK review report."><br><sub>Illustrative animation: generate the skill with superreview-setup → run /superreview on a scope → QUICK review → read-only report.</sub></p>
 
-> Claude Code authoring toolkit -- skill, agent and rule creation and sync, semantic code search, project conventions, E2E tests, generated review and team skills, setup dashboard with one-step upgrades, post-compact plan re-anchor.
+> Claude Code authoring toolkit -- skill, agent, hook and mod creator agents, semantic code search, project conventions, E2E tests, generated review and team skills, setup dashboard with one-step upgrades, post-compact plan re-anchor.
 
 | Field | Value |
 |-------|-------|
-| Version | 6.14.0 |
-| Skills | 9 |
+| Version | 6.15.0 |
+| Skills | 6 |
 | Agents | 7 |
 | Hooks | 2 |
 | Model | opus |
@@ -74,7 +74,7 @@ claude plugin install brewmod-reminders@claude-brewcode
 
 ## Overview
 
-After a Claude Code compaction, the `compact-recall` hook re-anchors the plan, intent and task graph, so the session continues from recorded state. Skills cover semantic code search, multi-agent review, conventions, e2e, project rules and meta-tooling for skills, agents and teams. The shipped agents are specialists only; `/brewcode:teams-setup` generates the implementation, testing and review roles per project.
+After a Claude Code compaction, the `compact-recall` hook re-anchors the plan, intent and task graph, so the session continues from recorded state. Skills cover semantic code search, multi-agent review, conventions, e2e, teams and the setup dashboard; the creator agents build skills, agents, hooks and mods. The shipped agents are specialists only; `/brewcode:teams-setup` generates the implementation, testing and review roles per project.
 
 ## Quick Start
 
@@ -88,18 +88,15 @@ After a Claude Code compaction, the `compact-recall` hook re-anchors the plan, i
 
 ## Skills
 
-A `-setup` suffix marks a skill that installs a mechanism you use afterwards; bare names (`agents`, `rules`, `skills`, `e2e`) are recurring tools. Every `-setup` skill takes `status | install | upgrade | enable | disable | uninstall | purge`, in that order; extras come after (`semble-setup`: `reindex | optimize | resume`; `teams-setup`: `[name]`). Bare call: `status` when installed, else `install`; `semble-setup` and the three brewtools guard setups (agent-deadline, agent-return, agent-router) always `status`, `convention-setup` `install`.
+A `-setup` suffix marks a skill that installs a mechanism you use afterwards; bare names (`e2e`, `setup-status`) are recurring tools. Every `-setup` skill takes `status | install | upgrade | enable | disable | uninstall | purge`, in that order; extras come after (`semble-setup`: `reindex | optimize | resume`; `teams-setup`: `[name]`). Bare call: `status` when installed, else `install`; `semble-setup` and the two brewtools guard setups (agent-deadline, agent-router) always `status`, `convention-setup` `install`.
 
 | Skill | Purpose |
 |-------|---------|
-| [`/brewcode:setup-status`](skills/setup-status/README.md) | Dashboard of 10 setups and 21 stamp carriers, with the next command (`report` \| `upgrade`). `upgrade` runs every stale setup whose fix is the setup's own `upgrade`, one `setup-upgrader` subagent per setup: quick ones on sonnet, long ones on the owner's model with their questions declined and reported as pending. `convention-setup` and rows that are modified, custom, parked or need `--force` stay with you |
+| [`/brewcode:setup-status`](skills/setup-status/README.md) | Dashboard of 9 setups and 17 stamp carriers, with the next command (`report` \| `upgrade`). `upgrade` runs every stale setup whose fix is the setup's own `upgrade`, one `setup-upgrader` subagent per setup: quick ones on sonnet, long ones on the owner's model with their questions declined and reported as pending. `convention-setup` and rows that are modified, custom, parked or need `--force` stay with you |
 | [`/brewcode:superreview-setup`](skills/superreview-setup/README.md) | Generate a project-tailored deep-review skill: `QUICK` (default) or `EXTENDED` |
 | [`/brewcode:teams-setup`](skills/teams-setup/README.md) | Create, manage and track dynamic agent teams; one review-only `intent-guard` |
 | [`/brewcode:semble-setup`](skills/semble-setup/README.md) | Pinned semble_code MCP, semble-first rule + hooks, agent migration |
 | [`/brewcode:convention-setup`](skills/convention-setup/README.md) | Coding, testing and architecture conventions with reversible loading |
-| [`/brewcode:rules`](skills/rules/README.md) | Rules management: status, create, improve, review |
-| [`/brewcode:skills`](skills/skills/README.md) | Skill management: status, create, improve, sync, review |
-| [`/brewcode:agents`](skills/agents/README.md) | Agent management: status, create, improve, sync, review |
 | [`/brewcode:e2e`](skills/e2e/README.md) | E2E orchestration, BDD scenarios; modes `status \| install \| create \| update \| review \| rules` |
 
 > **Run setups one at a time.** Installs and interview upgrades ask questions and fan out subagents; two in a session degrade each other. `/brewcode:setup-status` prints the command for each; the `setup-status` row above lists what `upgrade` runs for you. Run the rest yourself, one per session.
@@ -113,7 +110,7 @@ A `-setup` suffix marks a skill that installs a mechanism you use afterwards; ba
 | [hook-creator](agents/hook-creator.md) | inherit | Creates and debugs hooks |
 | [bash-expert](agents/bash-expert.md) | inherit | Creates sh/bash scripts for Mac/Linux |
 | [mod-creator](agents/mod-creator.md) | inherit | Creates, tests and ships Claude Code mods |
-| [bc-rules-organizer](agents/bc-rules-organizer.md) | haiku | Internal: spawned by /brewcode:rules and /brewcode:convention-setup |
+| [bc-rules-organizer](agents/bc-rules-organizer.md) | haiku | Internal: spawned by /brewcode:convention-setup |
 | [setup-upgrader](agents/setup-upgrader.md) | inherit | Internal: spawned only by /brewcode:setup-status upgrade, one setup per spawn; runs that owner's `upgrade` with `--unattended`, every gate declined and left pending |
 
 No generic agents ship: generate them with `/brewcode:teams-setup install`.

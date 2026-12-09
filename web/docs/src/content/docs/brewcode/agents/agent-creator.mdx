@@ -40,6 +40,8 @@ Describe the role, allowed files and expected result. Agent Creator drafts front
 "Improve the description of my tester agent, it keeps clashing with developer"
 ```
 
+Call it directly: ask Claude to use `brewcode:agent-creator` with one of these briefs. No slash command wraps it.
+
 ## How it works
 
 <Steps>
@@ -58,7 +60,7 @@ Return Contract lands in the body of every generic agent Agent Creator writes; S
 
 | Guardrail | Applies to | What it says |
 |-----------|-----------|--------------|
-| **Return Contract** | Every generic agent | Verdict first, `<=30 lines`, `path:line`; bulk material goes to a file under `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/` and only the path returns. With the agent-return guard installed, a return over ~2500 est-tokens (chars/4) is blocked for compression, over ~6000 it must file the detail. |
+| **Return Contract** | Every generic agent | Verdict first, `<=30 lines`, `path:line`; bulk material goes to a file under `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/` and only the path returns. |
 | **Scope Fit** | Agents that write code, scripts, SQL, schemas, infra or config | Build for today's scale, then one pass: fewer files, less config, less indirection. Omitted for research, docs and review-only work. |
 
 Team profiles use the teams-setup exception: shared return and scope rules live in `team.md`.
@@ -129,7 +131,7 @@ House description budget: at most 150 tokens (~600 characters), lead sentence at
 | 1-2 other agents | Single line + detailed Triggers | `"Creates bash scripts. Triggers: create script, bash script, shell script"` |
 | High | Block scalar plus one `<example>` (a second needs the budget exception) | See `agent-template.md` |
 
-Plugin agent paths resolve through `${CLAUDE_PLUGIN_ROOT}`. The [known-issues reference](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/agents/references/agent-known-issues.md) lists changes 2.1.234-2.1.340 and debugging steps.
+Plugin agent paths resolve through `${CLAUDE_PLUGIN_ROOT}`. The [known-issues reference](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/references/agent-known-issues.md) lists changes 2.1.234-2.1.340 and debugging steps.
 
 </Spoiler>
 
@@ -174,7 +176,7 @@ No total-per-session spawn cap exists: `CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION` w
 
 <Spoiler id="reference-files" title="Reference files (read on demand)">
 
-All under `brewcode/skills/agents/references/`:
+All under `brewcode/references/`:
 
 | File | What it holds |
 |------|---------------|
@@ -188,7 +190,7 @@ All under `brewcode/skills/agents/references/`:
 
 <Spoiler id="return-contract" title="Return contract">
 
-Verdict first, `<=30 lines`, `path:line`; no agent bodies or analysis transcripts. Per generated agent: file path, one-line role, `model`/`maxTurns`/`tools` on one line, validation verdict, text-optimize run or skipped, assumptions. Longer material goes to `.claude/reports/<YYYYMMDD-HHMMSS>_agent-creator/`, path only. [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) enforces ~2500 / ~6000 est-tokens when installed.
+Verdict first, `<=30 lines`, `path:line`; no agent bodies or analysis transcripts. Per generated agent: file path, one-line role, `model`/`maxTurns`/`tools` on one line, validation verdict, text-optimize run or skipped, assumptions. Longer material goes to `.claude/reports/<YYYYMMDD-HHMMSS>_agent-creator/`, path only.
 
 </Spoiler>
 

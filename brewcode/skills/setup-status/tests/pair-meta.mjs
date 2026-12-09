@@ -126,7 +126,7 @@ test('GIVEN each license-marker layout and near miss WHEN bump-version.sh decide
   for (const [name, [, before]] of Object.entries(LAYOUTS)) { writeFileSync(join(repo, name), before); writeFileSync(join(repo, 'old', name), before); }
   const setup = [git('init', '-q'), git('add', '-A'), git('commit', '-q', '-m', 'v1'), git('tag', 'v1.0.0')].map(r => r.status);
   for (const [name, [, , now]] of Object.entries(LAYOUTS)) writeFileSync(join(repo, name), now);
-  writeFileSync(join(root, 'bump.sh'), `set -eu\nNEW=2.0.0\n${bumpFn('strip_meta_for_diff')}\n${bumpFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
+  writeFileSync(join(root, 'bump.sh'), `set -eu\nNEW=2.0.0\n${bumpFn('strip_meta_for_diff')}\n${bumpFn('skill_refs_snapshot')}\n${bumpFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
   writeFileSync(join(root, 'pair.sh'), `${pairFns}\npair "$1" "$2"\n`);
   const run = (script, ...args) => spawnSync('bash', ['-e', '-o', 'pipefail', join(root, script), ...args], { cwd: repo, encoding: 'utf8', timeout: 10000 });
   const actual = Object.fromEntries(Object.entries(LAYOUTS).map(([name, [kind]]) => {

@@ -27,9 +27,8 @@
       },
       "sources": {
         "brewcode/agents/skill-creator.md": "857ba3cc639dcd932467c10887584de8ab8d62903153d9c3cff211cdf3bba695",
-        "brewcode/skills/skills/SKILL.md": "c7c2702e275714f3a77e5b37463ce25e00a36b898c6a941363afed813d4281f6",
-        "brewcode/skills/skills/scripts/validate-skill.sh": "cd1248f7a02af4bcf8b547747c28b84a9743e5af256a8663a7737f5a38d18035",
-        "brewcode/skills/skills/references/prompt-contract.md": "606ae4802944958d7298bddcd6454382253cab48eb76aea089a6a7801606581b"
+        "brewcode/scripts/validate-skill.sh": "cd1248f7a02af4bcf8b547747c28b84a9743e5af256a8663a7737f5a38d18035",
+        "brewcode/references/prompt-contract.md": "606ae4802944958d7298bddcd6454382253cab48eb76aea089a6a7801606581b"
       },
       "ccVersion": "2.1.300",
       "recorded": "2026-10-16T23:34:01.953Z"

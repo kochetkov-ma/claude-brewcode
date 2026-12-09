@@ -130,7 +130,7 @@ function runtimeWrites(dir, pre = '') {
   appendFileSync(join(dir, `${pre}.claude/semble/telemetry.jsonl`), '{"ev":"open"}\n');
   appendFileSync(join(dir, `${pre}.claude/logs/brewcode.log`), 'hook line\n');
   for (const [file, body] of [['docsync/state-s1.jsonl', '{"ev":"edit"}\n'], ['docsync/state.jsonl', '{"ev":"edit"}\n'],
-    ['agent-return-state/a1.json', '{}\n'], ['plans/LATEST.md', '# plan\n'], ['reports/20261016-000000_x/report.md', '# r\n'],
+    ['example-state/a1.json', '{}\n'], ['plans/LATEST.md', '# plan\n'], ['reports/20261016-000000_x/report.md', '# r\n'],
     ['tmp/scratch.txt', 'scratch\n'], ['scheduled_tasks.lock', '1\n'], ['scheduled_tasks.json', '[]\n'],
     ['settings.local.json', '{"permissions":{"allow":["Bash(ls:*)"]}}\n'], ['tasks/cfg/brewcode.state.json', '{}\n'],
     ['tasks/cfg/brewcode.state.json.tmp', '{}\n'], ['worktrees/w/notes.md', '# wt\n']]) {

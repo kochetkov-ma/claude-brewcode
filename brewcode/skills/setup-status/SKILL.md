@@ -98,7 +98,6 @@ the `references/run-list.md` stage table, plus `DELEGATES` when its `upgrade` sp
 | 7 | `/brewtools:agent-router-setup` | brewtools | `.claude/hooks/agent-router.mjs` | `.claude/brewtools/agent-router.json` | flag, opt-out: `"enabled": false`. No key = enabled: the hook defaults `enabled: true` and flips it only on a literal `raw.enabled === false` | read with the owner's `--probe` (Phase 1), not from the `REG` lines: `PreToolUse` `Agent` `agent-router.mjs`, plus at `level strict` the judge (`type: agent`, no `model` key) and `PreToolUse` `StructuredOutput` `agent-router.mjs`, all in `.claude/settings.json` | the hook vs `$BT/skills/agent-router-setup/assets/agent-router.mjs` | A |
 | 9 | `/brewdoc:memory-sync-setup` | brewdoc | `.claude/skills/memory-sync/SKILL.md` | `references/memory-guide.md`, `references/agent-audit.md`, `references/hard-sync.md`, `references/prompting-guide.md` under it (`EMITTED_REFS`) | parking: `.claude/skills/memory-sync/SKILL.md.disabled` present and `SKILL.md` absent; the references and every hand-edit stay byte-identical | none | `memory-guide.md`, `agent-audit.md` and `prompting-guide.md` vs `$BD/skills/memory-sync-setup/references/<same name>`. Never `hard-sync.md`: never byte-stable, out of `PAIRS` and `STAMPS` alike. The anchor is generated and has no partner | B |
 | 10 | `/brewdoc:docsync-setup` | brewdoc | `.claude/docsync/config.json` | `.claude/hooks/docsync-track.mjs`, `docsync-watch.mjs`, `docsync-gate.mjs` | flag, opt-out: `"enabled": false`. No key = enabled (`loadConfig` reads `c.enabled !== false`), so installs written before the key existed are live | `PostToolUse` `Write\|Edit` `docsync-track.mjs` twice (`if=Write(**/*.md)` and `if=Edit(**/*.md)`); `PostToolUse` `Read` `docsync-watch.mjs` `if=Read(**/*.md)`; `Stop` `-` `docsync-gate.mjs`; in `.claude/settings.json` | the 3 hooks vs `$BD/skills/docsync-setup/assets/` | A |
-| 11 | `/brewtools:agent-return-setup` | brewtools | `.claude/hooks/agent-return-guard.mjs` (or `GLOBAL/hooks/`) | `agent-return-contract.mjs` and `agent-return-budget.mjs` beside it, `.claude/agent-return.json` (or `GLOBAL/agent-return.json`) | flag, opt-in: live only on `"enabled": true` (the shared module gates on `CONFIG.enabled === true`); `false`, no key, unparsable or no config = inert: no contract is injected and no return is sized | `SubagentStart` `-` `agent-return-contract.mjs`; `SubagentStop` `-` `agent-return-guard.mjs`; `PreToolUse` `SubagentHandback` `agent-return-guard.mjs`; in the scope's `settings.json`. `agent-return-budget.mjs` is a shared module and is never registered | all three `.mjs`, per scope | A |
 | 12 | `/brewcode:convention-setup` | brewcode | `.claude/rules/convention.md` | `.claude/convention/reference-patterns.md`, `testing-conventions.md`, `project-architecture.md` | parking: `.claude/rules/convention.md.disabled` present and the live file absent; the documents stay readable | none | none: generated evidence and local wording legitimately vary | C |
 
 `$BC` / `$BT` / `$BD` = the resolved plugin roots from Phase 0; `GLOBAL` = the config dir it prints
@@ -110,8 +109,7 @@ New columns go last: every parser indexes cells from the left.
 
 Runtime state is never an artifact, a stamp source or a defect, present or absent:
 `.claude/semble/state.json` beyond its `enabled` flag (its `approvedVersion` is the semble package
-version, not ours), `.claude/docsync/state-<session_id>.jsonl` (one file per session), the
-`agent-return-state/` dir beside an `agent-return.json`, and agent-deadline's state under
+version, not ours), `.claude/docsync/state-<session_id>.jsonl` (one file per session) and agent-deadline's state under
 `<os.tmpdir()>/brewtools-agent-deadline/`.
 
 Every secondary must be exclusive to its row. A shared artifact (`.claude/agents/*.md`,
@@ -122,9 +120,9 @@ lets the anchor decide.
 
 ### NOT setups — never appear in the report
 
-Recurring tools with no installed state: `brewcode:agents`, `skills`, `rules`;
-`brewtools:text-optimize`, `text-human`, `ssh`, `deploy`, `plugin-update`; `brewdoc:publish`. `brewcode:e2e` writes
-`.claude/e2e/config.json` but is a recurring tool: its own `status` mode reports it.
+Recurring tools with no installed state: `brewtools:text-optimize`, `text-human`, `plugin-update`;
+`brewdoc:publish`. `brewcode:e2e` writes `.claude/e2e/config.json` but is a recurring tool: its own
+`status` mode reports it.
 
 ---
 
@@ -222,7 +220,7 @@ still prints, its summary adding `verdicts compare against brewcode X (Y install
 are refused: `run /reload-plugins, then re-run`. No line = no guard: current, a root outside the cache
 (`--plugin-dir`), no readable install record (fail-open), or a newer install for another scope only.
 `SPAWN_DEPTH` echoes `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (`default` = unset): `1` = an upgrader
-cannot spawn, so Phase 3b sends rows 4, 6, 7 and 11 (owners that delegate) to manual; `0` sends every
+cannot spawn, so Phase 3b sends rows 4, 6 and 7 (owners that delegate) to manual; `0` sends every
 row there.
 
 ## Phase 1 — Probe artifacts
@@ -233,7 +231,7 @@ followed there by the table that reads its output:
 
 | Phase | Fence | Output it binds |
 |-------|-------|-----------------|
-| 1 | artifact probe: the anchor + secondary paths of the rows in scope pasted into `PATHS` (rows 6 and 11 also under `GLOBAL=`) | `FILE` / `DIR` / `GLOB` / `PARK` / `MISS` / `OPTIONAL`, `TASK_SPEC_MODE` |
+| 1 | artifact probe: the anchor + secondary paths of the rows in scope pasted into `PATHS` (row 6 also under `GLOBAL=`) | `FILE` / `DIR` / `GLOB` / `PARK` / `MISS` / `OPTIONAL`, `TASK_SPEC_MODE` |
 | 1 | hook registrations from the project, local and `GLOBAL` settings files | `REG` lines vs the roster's registration cell |
 | 1 | row 7's owner `--probe`, run from the plugin asset (paste `BT`) | `tier1\|legacy\|tier2\|heartbeat\|valid` |
 | 1b — Disable switches | config flags in every scope; `gov()` mirrors each guard's `loadConfig` | `enabled` per row, `GOVERNING`, `CLIMB-START` |
@@ -244,7 +242,7 @@ followed there by the table that reads its output:
 
 **Read** `${CLAUDE_SKILL_DIR}/references/phase2-stamps.md` now. Phase 2a runs its `STAMPS` fence
 three times, once per plugin: that plugin's `ROOT=` from Phase 0 in `PLUGIN_ROOT`, its name in
-`PLUGIN`; `TOTAL` must be 21 and `SEEN` the group's `WANT` (7 / 11 / 3), else `exit 1`. The
+`PLUGIN`; `TOTAL` must be 17 and `SEEN` the group's `WANT` (7 / 7 / 3), else `exit 1`. The
 verdicts (`CURRENT`, `BEHIND`, `AHEAD`, `SRC-MISS`, `LEGACY-FMT`, `LEGACY-NONE`, `PLACEHLD`,
 `MISSING`, `OWNER-WRONG`, `OWNER-NONE`) and their Phase 3 mapping are tabled there.
 
@@ -316,11 +314,11 @@ rule 8, whose artifact or registration gap goes in *Found*. `current` also takes
 - Read the stamp, never guess a version: none from a file's mtime or a directory name, no signal
   this roster does not define.
 - A hook under `GLOBAL` while the project also has one is a scope answer, not a conflict: report the
-  scope; rows 6 and 11 are legitimately global.
+  scope; row 6 is legitimately global.
 
 ### Disabled rows — the shared Command rule
 
-One rule for every row Phase 3 calls `disabled`, all ten alike. Its Phase 1, 2a, 2b and 2c lines
+One rule for every row Phase 3 calls `disabled`, all nine alike. Its Phase 1, 2a, 2b and 2c lines
 are still read: **drift** is any line that rules 5-9 would turn into `stale` or `modified` on a live
 row: `BEHIND`, `LEGACY-FMT`, `LEGACY-NONE`, `OWNER-NONE`, a `DIFFERS` pair, an older-shape `REG` line
 or router probe, `ROW2 stale`. `AHEAD` (the plugin is behind), `META` and `SAME` are not drift.
@@ -336,7 +334,7 @@ Row 2's `ROW2 partial edited-stale` keeps its report-only route (Phase 4), the r
 ## Phase 3b — Upgrade plan
 
 Both modes: which rows `upgrade` may run. Paste every classified row in scope as a JSON array, one
-object per row; row 1: one per team not `current` (`team`); rows 6, 11: one per installed scope not
+object per row; row 1: one per team not `current` (`team`); row 6: one per installed scope not
 `current` (`scope`, agreeing with the Command's word after `upgrade`, else rc 1). `class` = the roster's
 last column, `state`/`command` as Phases 3-4 print them, `before`/`plugin` the Installed/Plugin cells; a
 `disabled` row with drift adds `drift`: `"differs"` when it is only `DIFFERS` pairs under a `CURRENT`
@@ -353,7 +351,7 @@ ROWS
 > **STOP if ❌** — name the error line; the report prints without an upgrade offer.
 
 `auto` = Phase 6's rows in stage order, each with its `model` and `brief`; `manual` = other rows that
-need a command, each with its `reason`; both carry the run-list `stage` (1-7); `counts` feeds Phase 6's
+need a command, each with its `reason`; both carry the run-list `stage` (1-6); `counts` feeds Phase 6's
 run line and Q1. A row runs only when its class is `A`/`B` and its Command is the owner's `upgrade` (or `current
 (restamp pending)`); never `modified` (nor `differs` drift), `(custom)`, `install`, `enable`, `--force`,
 a chain or a missing scope/team token.
@@ -369,7 +367,7 @@ the paths or the commands.
 Summary, two lines:
 
 ```
-4 of 10 setups are not current against the plugins in use: 2 stale, 1 modified, 1 partial.
+4 of 9 setups are not current against the plugins in use: 2 stale, 1 modified, 1 partial.
 Plugins in use: brewcode A.B.C, brewtools A.B.C, brewdoc A.B.C.
 ```
 
@@ -446,14 +444,14 @@ Q2's merge runs first. Then Q1 `Upgrade all N` -> Phase 6 over every `auto` row;
 
 ## Phase 5 — Roster self-check
 
-Compare Phase 0's `SETUP` lines with the roster's 10 commands. It never writes. Phase 1c is an
-environment prerequisite with no `*-setup` dir, not an eleventh row: the count stays 10.
+Compare Phase 0's `SETUP` lines with the roster's 9 commands. It never writes. Phase 1c is an
+environment prerequisite with no `*-setup` dir, not a tenth row: the count stays 9.
 
 | Finding | Report |
 |---------|--------|
 | A `*-setup` skill on disk that the roster does not know | `WARNING: <plugin>:<name> is installed but not in this skill's roster — its state was NOT checked. Add a row to setup-status/SKILL.md.` |
 | A roster row whose skill dir is gone from an installed plugin | `WARNING: <row> is in the roster but no longer ships in <plugin> <version> — the row may be obsolete.` |
-| Match | one line: `roster: 10/10 in sync` |
+| Match | one line: `roster: 9/9 in sync` |
 
 Print warnings above the table so they are not lost under it. Never edit the roster to fix one.
 

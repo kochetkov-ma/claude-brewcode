@@ -9,10 +9,10 @@ import { Badge, Callout, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '..
 
 <Badge text="sonnet" /> <Badge text="model-invocable" />
 
-Give it a commit hash, a file, a folder or pasted text. The skill picks the matching flow, strips validated AI tells, then applies a gated human style that fits the domain.
+Give it a commit hash, a file, a folder or pasted text, in English or Russian. The skill picks the matching flow, strips validated AI tells, then restyles only what it changed. It rephrases and never adds facts.
 
 <Callout type="caution">
-The skill cleans surface artifacts such as self-attribution comments and repetitive prose. Ticket IDs, Unicode and comments can carry real meaning, so appearance alone never justifies a behavior change. It does not detect authorship.
+The skill cleans surface artifacts such as self-attribution comments and repetitive prose. Ticket IDs, Unicode and comments can carry real meaning, so appearance alone never justifies a behavior change. URLs, numbers with units, inline code, paths, quoted strings, versions and ticket IDs stay byte-identical. It does not detect authorship.
 </Callout>
 
 ## Quick reference
@@ -21,9 +21,9 @@ The skill cleans surface artifacts such as self-attribution comments and repetit
 |-------|-------|
 | Command | `/brewtools:text-human` |
 | Arguments | `[prompt] [path\|commit\|folder\|text] [custom instructions]` |
-| Model | sonnet (haiku for simple blocks in mixed flow) |
+| Model | sonnet (haiku for config/data blocks in mixed flow; prose stays on sonnet) |
 | Invocation | Model-invocable (`disable-model-invocation: false`): type the command or ask Claude ("humanize this README", "strip AI artifacts from this commit message") |
-| Output | In-place edits plus a Humanization Report |
+| Output | In-place edits plus a short report; inline text, commit-hash messages and `preview` runs print only |
 
 ## When to use
 
@@ -33,7 +33,9 @@ The skill cleans surface artifacts such as self-attribution comments and repetit
 | Before review: strip AI markers from a folder | `/brewtools:text-human src/main/java/services/` |
 | JavaDoc / API docs: remove param restates, keep contracts | `/brewtools:text-human clean the javadoc in PaymentApi.java` |
 | README or guide: fix metronomic prose | `/brewtools:text-human docs/getting-started.md` |
-| Reddit or Slack reply: casual register | `/brewtools:text-human review this reddit reply: <text>` |
+| Rewrite an existing commit's message (printed, history untouched) | `/brewtools:text-human humanize the commit message of 3be67487` |
+| Reddit or Slack reply: suggestions only | `/brewtools:text-human review this reddit reply: <text>` |
+| Russian docs or chat: канцелярит out, `—` and `«»` kept | `/brewtools:text-human очеловечь docs/ru/guide.md` |
 | Blog post or essay: burstiness and stance | `/brewtools:text-human humanize this blog post: <text>` |
 | Strip only, no inject | `/brewtools:text-human src/ only strip AI artifacts, no inject` |
 | Custom rule on top of defaults | `/brewtools:text-human 3be67487 also drop all @author tags` |
@@ -44,28 +46,28 @@ The skill cleans surface artifacts such as self-attribution comments and repetit
 /brewtools:text-human 3be67487
 ```
 
-Mixed flow routes each changed file to its domain, then prints a Humanization Report: flow, scope, files, strip/inject counts and items surfaced for review. No arguments in an interactive session asks once; a headless run, or no answer, stops with "nothing to humanize" and edits nothing.
+Mixed flow routes each changed file to its domain, then prints a Humanization Report: flow, scope, files, strip/inject/unicode counts and items surfaced for review. No arguments in an interactive session asks once; a headless run, or no answer, stops with "nothing to humanize" and edits nothing.
 
 ## How it works
 
 <Steps>
-  <li><div><strong>Detect the flow</strong><p>Intent keywords (RU+EN), then path/extension, then content sniff. The skill announces `Flow: <name> -- <why>` and loads only that flow.</p></div></li>
-  <li><div><strong>Parse the scope</strong><p>The first token is scope if it is an existing path or a 7+ hex hash; the rest is a custom prompt with top priority.</p></div></li>
+  <li><div><strong>Parse the scope</strong><p>Any token that is an existing path is scope; a hex token counts as a commit only if `git rev-parse` verifies it. The rest is a custom prompt with top priority.</p></div></li>
+  <li><div><strong>Detect the flow and read its rules</strong><p>Intent keywords (RU+EN), then path/extension, then content sniff. The skill reads that flow's rule files (plus the Russian rules for Cyrillic text) and the project's CLAUDE.md, AGENTS.md or commitlint config, then prints the PLAN block.</p></div></li>
   <li><div><strong>Check the tree</strong><p>No backup exists, so `git status --porcelain` runs over the targets. Dirty paths trigger one question: proceed, clean only, or abort. Inline text skips this.</p></div></li>
   <li><div><strong>Strip</strong><p>Chat scaffolding, self-attribution, prompt residue and unicode in prose act on single hits; density signals act on clusters.</p></div></li>
-  <li><div><strong>Inject (gated)</strong><p>Domain-tuned human style. Off for code and API docs; never typos, errors or invented references.</p></div></li>
-  <li><div><strong>Report</strong><p>Results merge into one report. Files are edited in place; review the diff.</p></div></li>
+  <li><div><strong>Inject (gated)</strong><p>Domain-tuned style on the passages Strip changed only. Off for code and API docs; never typos, new facts or invented references.</p></div></li>
+  <li><div><strong>Self-check and report</strong><p>Protected spans are compared old against new, and rewritten sentences are re-checked for tells, so a second run makes no edits. Nothing to fix prints "No humanization required" and writes nothing. Files are edited in place; review the diff.</p></div></li>
 </Steps>
 
 ## Good to know
 
 - Behavior-changing findings (hallucinated refs, fabricated tickets, try/except-everywhere, unicode inside a string literal or regex) are surfaced, never auto-edited.
-- Kept as is: WHY comments, public API docs, real tickets of any pattern, conditional `@throws`, structural banners, BDD comments, lint/type/license directives.
-- Read-only git calls (`git status`, `git rev-parse`, `git diff --name-only`) run without a prompt; edits follow your permission mode.
+- Kept as is: WHY comments, public API docs (rewritten, never deleted; `@param` sets stay complete), real tickets of any pattern, conditional `@throws`, structural banners, BDD comments, lint/type/license directives.
+- Read-only git calls (`git status`, `git rev-parse`, `git log -1`, `git diff --name-only`) run without a prompt; edits follow your permission mode.
 
 <Spoiler id="delegation" title="Delegation (mixed flow)">
 
-A commit or folder splits into blocks of about 5 files; each subagent gets the six-field brief and all blocks start in one message. Haiku takes simple content, sonnet logic, tests and complex SQL. Field table: [Delegation](/brewcode/skills/#delegation).
+A commit or folder splits into blocks of about 5 files; each subagent gets the six-field brief with absolute rule-file paths and the invariants, and all blocks start in one message. Haiku takes config and data files, sonnet prose, logic, tests and complex SQL. Field table: [Delegation](/brewcode/skills/#delegation).
 
 Functional preservation overrides cosmetic cleanup: GIVEN/WHEN/THEN and Arrange/Act/Assert comments and lint, type, security, build, license and coverage directives stay byte-for-byte, including unexplained `noqa` or ESLint suppressions. Real tickets stay unless proven invented against the tracker; uncertainty is reported, not guessed away.
 
@@ -83,13 +85,16 @@ Functional preservation overrides cosmetic cleanup: GIVEN/WHEN/THEN and Arrange/
 
 | Strip category | Example | Tier |
 |----------------|---------|------|
-| Chat scaffolding | "Certainly!", "I hope this helps" | HIGH |
+| Chat scaffolding, sycophancy | "Certainly!", "I hope this helps", "Feel free to reach out" | HIGH |
+| Emoji bullets and headings | `- ✨ **Feature:**` in docs, commits, PRs | HIGH |
 | AI self-attribution | `// AI-generated`, bot/co-author trailers | HIGH |
 | Prompt residue | `// Replace with your...` | HIGH |
-| Unicode in prose and code comments | em-dash, smart quotes, arrows -> ASCII | HIGH |
+| Invisible unicode, homoglyphs | zero-width space, bidi controls, Cyrillic `о` inside a Latin word | HIGH |
+| Unicode in code comments and commits | em-dash, smart quotes, arrows -> ASCII (prose keeps them; Russian keeps `—` and `«»`) | HIGH |
 | Promotional openers | "In today's fast-paced world" | HIGH/MED |
 | Trivial comment/docstring | `// Loop through users` | MED density |
-| Excess-vocab cluster | delve, leverage, seamless | MED cluster only |
+| Excess-vocab cluster | delve, leverage, seamless, game-changer, "Whether you're X or Y" | MED cluster only |
+| Russian канцелярит | является, данный, осуществляет, в рамках, важно отметить | MED cluster only |
 
 | Signal | reddit | chat | docs | commit/PR | article | code/API |
 |--------|--------|------|------|-----------|---------|----------|

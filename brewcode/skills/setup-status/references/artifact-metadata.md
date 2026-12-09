@@ -1,7 +1,7 @@
 ---
 doc_type: llm
-version: "6.14.0"
-content_version: "6.14.0"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
@@ -39,7 +39,7 @@ on hand-maintained SHIPPED artifacts (the plugin's own agents, this spec doc) no
 the file and the value is the BARE plugin name (`"brewcode"`).
 
 **`doc_type` is the one unquoted value, and that is load-bearing**: `validate_file` in
-`brewcode/skills/rules/scripts/rules.sh` gates on `^doc_type: llm$` and fails `doc_type: "llm"`.
+`brewcode/scripts/rules.sh` gates on `^doc_type: llm$` and fails `doc_type: "llm"`.
 Quote the other four; never quote this one.
 
 **`doc_type` is plugin-owned on a mechanism-`a` artifact.** The installed file is
@@ -69,7 +69,7 @@ a defect and never a staleness signal.
 | Artifact | Fields |
 |----------|--------|
 | mechanism `a`, byte-copied into the project | `version` + `content_version` + `generated_by`, and `doc_type` when the carrier is `.md` frontmatter. **NEVER `last_updated`** |
-| mechanism `a`, hand-maintained SHIPPED file that is NOT copied anywhere (the 8 plugin agents, this spec doc) | all five - the date legitimately means "shipped in the release of that day" |
+| mechanism `a`, hand-maintained SHIPPED file that is NOT copied anywhere (the 10 plugin agents, this spec doc) | all five - the date legitimately means "shipped in the release of that day" |
 | mechanism `b` (substituted at install) and mechanism `c` (written by the model) | all applicable fields, `content_version` and `last_updated` included |
 
 A byte-copied asset omits `last_updated` because the value would be the RELEASE date,
@@ -88,7 +88,7 @@ carries `doc_type`, `version`, `content_version`, `generated_by` and no `last_up
 installed copy `.claude/rules/semble-first.md` lands the same way.
 
 **Known contradiction, stated so nobody "fixes" the wrong side.** `validate_file` in
-`brewcode/skills/rules/scripts/rules.sh` requires `description`, `doc_type`, `version`,
+`brewcode/scripts/rules.sh` requires `doc_type`, `version`,
 `generated_by` and `last_updated` (a quoted `YYYY-MM-DD`) on every rule it checks, plus `paths`
 on a specialized rule. That is right for what it validates: the rules `rules.sh` creates are
 mechanism `b`, rendered from `brewcode/templates/rules/*.md.template` with `{LAST_UPDATED}`
@@ -117,7 +117,6 @@ last touched by `enable` never reports the version `install` left.
 | Config | Writer | Modes covered |
 |--------|--------|---------------|
 | `.claude/agent-deadline.json` (and the global twin) | `brewtools/skills/agent-deadline-setup/assets/INSTALL.md`: one config block reused by every mode, verified after write, aborting on an unresolvable version | install, upgrade, enable, disable |
-| `.claude/agent-return.json` (and the global twin, Bash-only) | `brewtools/skills/agent-return-setup/assets/INSTALL.md`: same shape | install, upgrade, enable, disable |
 | `.claude/brewtools/agent-router.json` | `brewtools/skills/agent-router-setup/assets/INSTALL.md`: same shape | install, upgrade, `level` (re-runs the block), enable, disable |
 | `.claude/docsync/config.json` | `brewdoc/skills/docsync-setup/SKILL.md` | install, upgrade; `enable`/`disable` also BACKFILL a config whose value already matches but whose provenance is missing or stale |
 

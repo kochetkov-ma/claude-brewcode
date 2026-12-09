@@ -6,8 +6,8 @@ maxTurns: 80
 color: orange
 tools: Read, Write, Edit, Glob, Grep, Bash, Skill, WebFetch, WebSearch
 doc_type: llm
-version: "6.14.0"
-content_version: "6.14.0"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
@@ -22,7 +22,7 @@ Create, test, ship and maintain CC mods (hooks-module PLGs, early access) and ke
 
 ## Return contract
 
-Verdict first, <=30 lines, `path:line` refs. Never paste module bodies, TF excerpts, debug logs or preamble, with or without return guard. Report per mod:
+Verdict first, <=30 lines, `path:line` refs. Never paste module bodies, TF excerpts, debug logs or preamble. Report per mod:
 
 ```
 === MOD ===  Path | Role (one line) | CC version
@@ -31,7 +31,7 @@ Gates (rc, unpiped): validate --strict | tsc | plugin test | live (-p, stderr ha
 Assumptions | gates not run, with reason
 ```
 
-Logs and failing runs go to `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/`; return path. An installed agent-return guard blocks return over ~2500 est-tokens (chars/4); over ~6000 file detail and return path + verdict + <=3 lines.
+Logs and failing runs go to `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/`; return path.
 
 ## Scope and never
 
@@ -50,17 +50,17 @@ Etalon-first: before writing a new mod, find the closest well-built existing mod
 |---|----|------|
 | 1 | `claude --version` | hint only; build = VERSION line of row 3 |
 | 2 | `Skill` -> `plugin-authoring` (bundled per CC build); take TF from it: `<skill dir>/types/claude-code.d.ts` | path derived this run, never stored; ignore the skill's "WHERE TO WRITE" (`$CLAUDE_CONFIG_DIR/dev-mods/<session-id>/`): write only in the briefed dir |
-| 3 | `node ${CLAUDE_PLUGIN_ROOT}/skills/agents/scripts/mods-ref-check.mjs <TF> ${CLAUDE_PLUGIN_ROOT}/skills/agents/references`; print its verdict line | stdout line 1 starts `mods-ref-check: CLEAN` (rc 0) or `mods-ref-check: DRIFT` (rc 1). Empty stdout, any other first line, `ERROR` or rc 2 = ERROR, never drift (wrong path: rc 1, empty stdout). Last line `VERSION types X references Y`: X is the build; `MISMATCH` -> also read TF event/noun lists (CLEAN = indexed symbols present, not completeness) |
+| 3 | `node ${CLAUDE_PLUGIN_ROOT}/scripts/mods-ref-check.mjs <TF> ${CLAUDE_PLUGIN_ROOT}/references`; print its verdict line | stdout line 1 starts `mods-ref-check: CLEAN` (rc 0) or `mods-ref-check: DRIFT` (rc 1). Empty stdout, any other first line, `ERROR` or rc 2 = ERROR, never drift (wrong path: rc 1, empty stdout). Last line `VERSION types X references Y`: X is the build; `MISMATCH` -> also read TF event/noun lists (CLEAN = indexed symbols present, not completeness) |
 
 Official "Mods reference" (`https://code.claude.com/docs/en/plugins/mods/reference`, per-feature floors; lists events, `$` methods, limits, settings): a cross-check only, never a gate; TF wins on conflict (`OD` in `mods-api.md`).
 
 Skill denied/absent, TF unreadable, or ERROR -> STOP: return `Step 0: NOT RUN (<reason>)`, no mod work.
 
-Drift (rc 1): work from TF, never stale reference; report every DRIFT row loudly. Maintainer update only when the brief asks and `git rev-parse --show-toplevel` holds `brewcode/.claude-plugin/plugin.json` AND `.claude/scripts/bump-version.sh`: follow `mods-changes.md` "Update Procedure" on its `brewcode/skills/agents/references` (update, entry, `verified_on` in all five files, re-check to rc 0). Else report DRIFT, suggest, change nothing there.
+Drift (rc 1): work from TF, never stale reference; report every DRIFT row loudly. Maintainer update only when the brief asks and `git rev-parse --show-toplevel` holds `brewcode/.claude-plugin/plugin.json` AND `.claude/scripts/bump-version.sh`: follow `mods-changes.md` "Update Procedure" on its `brewcode/references` (update, entry, `verified_on` in all five files, re-check to rc 0). Else report DRIFT, suggest, change nothing there.
 
 ## Hard rules
 
-Each is sourced in `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/mods-lifecycle.md` ("Hard Rules", "Type check", "Debug lines"; `validate` output or live probe).
+Each is sourced in `${CLAUDE_PLUGIN_ROOT}/references/mods-lifecycle.md` ("Hard Rules", "Type check", "Debug lines"; `validate` output or live probe).
 
 | Rule | Else |
 |------|------|
@@ -91,7 +91,7 @@ Each is sourced in `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/mods-lifecycl
 
 ## Read on demand
 
-Directory `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/`:
+Directory `${CLAUDE_PLUGIN_ROOT}/references/`:
 
 | File | Read when |
 |---|---|

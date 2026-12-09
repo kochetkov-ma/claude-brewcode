@@ -8,7 +8,7 @@ import { Callout, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../
 # Rules Organizer
 
 <Callout type="note">
-Internal agent with no direct or automatic invocation. The main orchestrator spawns it with an accepted, bounded rule batch from [rules](/brewcode/skills/rules/) or the rule-writing phase of [convention-setup](/brewcode/skills/convention-setup/).
+Internal agent with no direct or automatic invocation. Only [convention-setup](/brewcode/skills/convention-setup/) spawns it, from its rule-writing phase (P7.4), with an accepted, bounded rule batch.
 </Callout>
 
 ## Quick reference
@@ -26,18 +26,18 @@ Rules Organizer turns extracted rules (docs, code, session learnings) into `.cla
 ## Example
 
 ```text
-/brewcode:rules "extract logging and SQL conventions from docs/conventions.md"
+/brewcode:convention-setup rules
 ```
 
-The skill proposes rule candidates, you accept them in batches, then it spawns `bc-rules-organizer` once. Expected result: `.claude/rules/logging.md` and `.claude/rules/sql-best-practice.md` created or updated with `paths:` frontmatter, numbered tables, and a report with file and rule counts.
+The skill extracts rule candidates from the existing `.claude/convention/` documents, you accept them in batches, then it spawns `bc-rules-organizer` once. Expected result: `.claude/rules/logging.md` and `.claude/rules/sql-best-practice.md` created or updated with `paths:` frontmatter, numbered tables, and a report with file and rule counts.
 
 ## How it works
 
 <Steps>
   <li><div><strong>Analyze and extract</strong><p>Reads the source fully, groups rules by scope, classifies each as avoid or best practice, checks existing rules first.</p></div></li>
   <li><div><strong>Optimize and dedup</strong><p>Prose becomes tables; a 3-check protocol drops near-duplicates. CLAUDE.md is a dedup baseline only, never a source.</p></div></li>
-  <li><div><strong>Write</strong><p>Scaffold with <code>rules.sh create</code> or <code>create-specialized</code>; <code>rules.sh validate</code> must pass after every write.</p></div></li>
-  <li><div><strong>Checkpoint and report</strong><p>Appends each finished file to <code>.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md</code>; the calling skill then runs <code>brewtools:text-optimize</code>.</p></div></li>
+  <li><div><strong>Write</strong><p>Scaffold with <code>brewcode/scripts/rules.sh create</code> or <code>create-specialized</code>; <code>rules.sh validate</code> must pass after every write.</p></div></li>
+  <li><div><strong>Checkpoint and report</strong><p>Appends each finished file to <code>.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md</code>; convention-setup then runs <code>brewtools:text-optimize</code> on the written paths.</p></div></li>
 </Steps>
 
 It refuses anything beyond rule organization, writes to global rules or CLAUDE.md, and spawning optimizers (it has no `Agent` tool). A brief without CONTEXT or CONSUMER gets a stated assumption or a question back. Generic rules: [scope guard](/brewcode/agents/#scope-guard). If it exhausts `maxTurns`, the files already written survive and main resumes it with `SendMessage`.
@@ -52,7 +52,7 @@ paths:
   - "src/components/**/*.tsx"
 doc_type: llm
 version: "6.1.4"
-generated_by: "brewcode:rules"
+generated_by: "brewcode:convention-setup"
 last_updated: "2026-09-12"
 ---
 ```
@@ -88,15 +88,14 @@ Editing an existing file only refreshes `last_updated` and `version` by hand. A 
 
 <Spoiler id="return-contract" title="Return contract">
 
-Verdict first, at most 30 lines, `path:line`. One row per file (path, matched `paths:`, change) plus totals: new/updated, rule counts, dedup skipped/merged, optimizer run or skipped. The dedup ledger and rationale go to the checkpoint file; only the path comes back. [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) enforces ~2500 / ~6000 est-tokens when installed.
+Verdict first, at most 30 lines, `path:line`. One row per file (path, matched `paths:`, change) plus totals: new/updated, rule counts, dedup skipped/merged, optimizer run or skipped. The dedup ledger and rationale go to the checkpoint file; only the path comes back.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="rules skill" icon="link" href="/brewcode/skills/rules/">Interactive extraction, accepted batches and main-caller optimization.</Card>
-  <Card title="Convention Setup" icon="clipboard" href="/brewcode/skills/convention-setup/">Establish coding, testing and architecture patterns before creating teams.</Card>
+  <Card title="Convention Setup" icon="clipboard" href="/brewcode/skills/convention-setup/">The only caller: extraction, accepted batches and main-caller optimization.</Card>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All brewcode skills and agents in one place.</Card>
   <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/bc-rules-organizer.md">Agent definition, table formats, and dedup protocol in full.</Card>
 </CardGrid>

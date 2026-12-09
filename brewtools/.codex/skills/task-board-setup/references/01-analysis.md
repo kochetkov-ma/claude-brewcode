@@ -90,7 +90,7 @@ Apply edits, re-show if substantial, proceed only on explicit "generate". If the
 
 > **Total agent gap edge:** `SPEC_MODE=on` with `AGENT_GAPS` covering EVERY domain is allowed, but say so at
 > confirmation: the whole design phase then runs on the built-in `Plan`, which is weaker than a domain
-> architect. Offer the user the choice to create domain agents first via `$brewcode:agents` and re-run, or
+> architect. Offer the user the choice to create domain agents first by spawning `brewcode:agent-creator` (one per domain) and re-run, or
 > proceed on `Plan`. Do NOT silently downgrade.
 
 ## Native user gates

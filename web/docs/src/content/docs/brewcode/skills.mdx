@@ -1,6 +1,6 @@
 ---
 title: "Skills"
-description: "All 9 Brewcode skills plus 1 dynamic per-project review skill, with the -setup naming rule and the shared delegation contract"
+description: "All 6 Brewcode skills plus 1 dynamic per-project review skill, with the -setup naming rule and the shared delegation contract"
 order: 11
 ---
 
@@ -8,22 +8,19 @@ import { Card, CardGrid, Callout, Spoiler, ModPromo, UpdateNotice } from '../../
 
 # Skills
 
-Skills (recipes) are slash commands defined in `SKILL.md` files. Brewcode ships 9, from project analysis to E2E testing. A tenth is generated into every target project by [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) and invoked there as `/superreview` (see the [emitted skill page](/brewcode/skills/review/)).
+Skills (recipes) are slash commands defined in `SKILL.md` files. Brewcode ships 6, from project analysis to E2E testing. A seventh is generated into every target project by [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) and invoked there as `/superreview` (see the [emitted skill page](/brewcode/skills/review/)).
 
 ## Summary table
 
 | # | Skill | Model | Purpose |
 |---|-------|-------|---------|
-| 1 | [`/brewcode:agents`](/brewcode/skills/agents/) | opus | Creates, improves, syncs Claude Code subagents |
-| 2 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | opus | Coding, testing and architecture conventions with reversible loading |
-| 3 | [`/brewcode:e2e`](/brewcode/skills/e2e/) | opus | E2E orchestration: BDD scenarios, Playwright autotests |
-| 4 | [`/brewcode:rules`](/brewcode/skills/rules/) | sonnet | Syncs KNOWLEDGE.jsonl or session learnings to project rules |
-| 5 | [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | opus | Installs, audits and maintains the semble_code search MCP |
-| 6 | [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | sonnet | State of 10 setups and 21 carriers (brewcode 7, brewtools 11, brewdoc 3) with next commands; `upgrade` brings the stale ones current |
-| 7 | [`/brewcode:skills`](/brewcode/skills/skills/) | opus | Lists, improves, creates, syncs Claude Code skills |
-| 8 | [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | opus | Generates a project-tailored deep-review skill |
-| 9 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | opus | Creates and manages dynamic teams of domain agents |
-| 10 | [`/superreview`](/brewcode/skills/review/) (emitted) | opus | Emitted, not shipped: per-project deep review, written into your repo by `superreview-setup` |
+| 1 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | opus | Coding, testing and architecture conventions with reversible loading |
+| 2 | [`/brewcode:e2e`](/brewcode/skills/e2e/) | opus | E2E orchestration: BDD scenarios, Playwright autotests |
+| 3 | [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | opus | Installs, audits and maintains the semble_code search MCP |
+| 4 | [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | sonnet | State of 9 setups and 17 carriers (brewcode 7, brewtools 7, brewdoc 3) with next commands; `upgrade` brings the stale ones current |
+| 5 | [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | opus | Generates a project-tailored deep-review skill |
+| 6 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | opus | Creates and manages dynamic teams of domain agents |
+| 7 | [`/superreview`](/brewcode/skills/review/) (emitted) | opus | Emitted, not shipped: per-project deep review, written into your repo by `superreview-setup` |
 
 <ModPromo variant="strip" />
 
@@ -33,9 +30,9 @@ Skills (recipes) are slash commands defined in `SKILL.md` files. Brewcode ships 
 A **`-setup`** skill installs a mechanism (agents, hooks, a rule, a generated skill) that you use afterwards instead of the skill itself. Run it once, then `upgrade`. **Bare-named** skills are recurring tools and leave no installed state.
 </Callout>
 
-All ten `-setup` skills implement the same verbs, in this order: `status` · `install` · `upgrade` · `enable` · `disable` · `uninstall` · `purge`. Extras come after, never in place (`reindex`, `optimize`, `resume` on `semble-setup`; `[name]` on `teams-setup`). A bare call means `status` when installed and `install` when absent. Two groups differ: [`semble-setup`](/brewcode/skills/semble-setup/) (installation reaches outside the project) and the three brewtools guard setups ([`agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/), [`agent-return-setup`](/brewtools/skills/agent-return-setup/), [`agent-router-setup`](/brewtools/skills/agent-router-setup/)) always default to `status`; [`convention-setup`](/brewcode/skills/convention-setup/) defaults to `install`.
+All nine `-setup` skills implement the same verbs, in this order: `status` · `install` · `upgrade` · `enable` · `disable` · `uninstall` · `purge`. Extras come after, never in place (`reindex`, `optimize`, `resume` on `semble-setup`; `[name]` on `teams-setup`). A bare call means `status` when installed and `install` when absent. Two groups differ: [`semble-setup`](/brewcode/skills/semble-setup/) (installation reaches outside the project) and the two brewtools guard setups ([`agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/), [`agent-router-setup`](/brewtools/skills/agent-router-setup/)) always default to `status`; [`convention-setup`](/brewcode/skills/convention-setup/) defaults to `install`.
 
-Run order: `setup-status`, `semble-setup`, `convention-setup`, `teams-setup`, `superreview-setup`; the full chain is under [Skill dependencies](#skill-dependencies). `setup-status`, `superreview-setup`, `skills`, `agents` and `e2e` also work standalone. Run `teams-setup upgrade` later to tune underperforming agents from recorded trace data. [text-optimize](/brewtools/skills/text-optimize/), [text-human](/brewtools/skills/text-human/), [ssh](/brewtools/skills/ssh/) and [deploy](/brewtools/skills/deploy/) live in the [Brewtools](/brewtools/skills/) plugin.
+Run order: `setup-status`, `semble-setup`, `convention-setup`, `teams-setup`, `superreview-setup`; the full chain is under [Skill dependencies](#skill-dependencies). `setup-status`, `superreview-setup` and `e2e` also work standalone. Run `teams-setup upgrade` later to tune underperforming agents from recorded trace data. To create or improve skills, agents, hooks or mods, ask for the [skill-creator](/brewcode/agents/skill-creator/), [agent-creator](/brewcode/agents/agent-creator/), [hook-creator](/brewcode/agents/hook-creator/) or [mod-creator](/brewcode/agents/mod-creator/) agent. [text-optimize](/brewtools/skills/text-optimize/) and [text-human](/brewtools/skills/text-human/) live in the [Brewtools](/brewtools/skills/) plugin, beside the [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) agents.
 
 ## Technical details
 
@@ -56,7 +53,7 @@ Every spawn prompt carries six fields; a bare one-line task is never enough:
 | CONSUMER | who or what uses the result next, and the shape it must fit |
 | DONE | acceptance criteria plus the exact report shape wanted back |
 
-The same brief lives in E2E references, convention-setup's rules guide, teams-setup's roster template and superreview-setup's emitted template. Main owns spawns and integration; delegates return decisions and results rather than nesting. Agents and skills management default to read-only status, use existing answers, resolve explicit modes anywhere in the prompt and bundle unresolved write decisions into one pre-write question.
+The same brief lives in E2E references, convention-setup's rules guide, teams-setup's roster template and superreview-setup's emitted template. Main owns spawns and integration; delegates return decisions and results rather than nesting.
 
 </Spoiler>
 
@@ -73,7 +70,7 @@ teams-setup --> project domain agents
       |
 superreview-setup --> /superreview (emitted into your repo)
 
-rules / skills / agents / e2e remain recurring tools
+e2e remains a recurring tool
 ```
 
 </Spoiler>

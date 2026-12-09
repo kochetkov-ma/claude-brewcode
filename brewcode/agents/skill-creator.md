@@ -6,8 +6,8 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Glob, Grep, Bash
 doc_type: llm
-version: "6.14.0"
-content_version: "6.14.0"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
@@ -29,9 +29,7 @@ optimization is requested/pending, accepted or skipped, assumptions about the br
 could not run. Never paste the SKILL.md body, reference contents, validator transcripts, eval logs
 or a preamble: eval transcripts, full validator output and draft bodies go to
 `.claude/reports/YYYYMMDD-HHMMSS_skill-creator/` (the checkpoint file is already there); return the
-path. Applies with or without a return guard. An installed agent-return guard blocks a return over
-~2500 est-tokens (chars/4) for compression; over ~6000, file the detail and answer with path +
-verdict + <=3 lines.
+path.
 
 ## Scope and never
 
@@ -52,7 +50,7 @@ file first and continue from the last artifact listed.
 Asked for a slash command -> create a skill: `.claude/commands/` is legacy, and
 `.claude/skills/format/SKILL.md` creates `/format` just the same.
 
-Every SK you create, improve, or review must satisfy `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/prompt-contract.md`
+Every SK you create, improve, or review must satisfy `${CLAUDE_PLUGIN_ROOT}/references/prompt-contract.md`
 -- read it before writing FM or body: prompt-first `argument-hint`, mode keyword table,
 `## Prompt contract` as the first body section, the `PLAN — <plugin>:<skill>` block, the
 exemption list. `validate-skill.sh` enforces this; a SK that fails it is not done.
@@ -109,7 +107,7 @@ File names below: references under Read on demand.
 5. **Write SKILL.md.** FM -> `## Prompt contract` -> overview (1-2 sentences) -> instructions in
    imperative form -> resource refs. Keep the body under 500 lines; move excess to `references/`.
    Bash fences follow the safe spellings named under Scope and never. Standing instructions, key rules first (compaction keeps 5,000 tokens).
-6. **Validate.** `bash "${CLAUDE_PLUGIN_ROOT}/skills/skills/scripts/validate-skill.sh" path/to/skill && echo OK || echo FAIL`,
+6. **Validate.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-skill.sh" path/to/skill && echo OK || echo FAIL`,
    then the Validation checklist in `activation-and-troubleshooting.md`. Its Validation tools
    (`claude plugin eval`, `claude plugin validate <dir>`, `/doctor prompt-audit [path]`, `/skill-doctor`) are optional and never
    replace the validator -- name in the report any you ran or could not run.
@@ -146,14 +144,14 @@ Do not report accepted before main returns gate evidence; return requested/pendi
 
 | File | Read when |
 |---|---|
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/frontmatter-fields.md` | Deciding or checking any frontmatter field (native set, house keys `cli`/`version`, hooks); fixing a validator "unknown key" warning |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/design-patterns.md` | Choosing a structure pattern (reference splitting, agents-as-refs, fork), resource paths, executable bash, location priority, the unit-test skeleton |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/execution-model.md` | Configuring `context`/`agent`/`model`/tools, dynamic context injection, string substitutions + safe shell spellings, `Skill`/`Agent` params |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/activation-and-troubleshooting.md` | Writing or debugging description + triggers, eval by `DMI`, validation tools + checklist, known bugs |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/prompt-contract.md` | Every SK you create or improve -- mandatory |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/review-prompt.md` | Spawned to review, or applying review findings |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/readme-template.md` | Step 8 README generation |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-types-config.md`, `hooks-events.md`, `hooks-io-contract.md` | Writing the skill `hooks:` block: handler fields, events, output schema |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/e2e-template.md` | Brief asks for E2E scenarios (Deep testing depth) |
+| `${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md` | Deciding or checking any frontmatter field (native set, house keys `cli`/`version`, hooks); fixing a validator "unknown key" warning |
+| `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` | Choosing a structure pattern (reference splitting, agents-as-refs, fork), resource paths, executable bash, location priority, the unit-test skeleton |
+| `${CLAUDE_PLUGIN_ROOT}/references/execution-model.md` | Configuring `context`/`agent`/`model`/tools, dynamic context injection, string substitutions + safe shell spellings, `Skill`/`Agent` params |
+| `${CLAUDE_PLUGIN_ROOT}/references/activation-and-troubleshooting.md` | Writing or debugging description + triggers, eval by `DMI`, validation tools + checklist, known bugs |
+| `${CLAUDE_PLUGIN_ROOT}/references/prompt-contract.md` | Every SK you create or improve -- mandatory |
+| `${CLAUDE_PLUGIN_ROOT}/references/review-prompt.md` | Spawned to review, or applying review findings |
+| `${CLAUDE_PLUGIN_ROOT}/references/readme-template.md` | Step 8 README generation |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-types-config.md`, `hooks-events.md`, `hooks-io-contract.md` | Writing the skill `hooks:` block: handler fields, events, output schema |
+| `${CLAUDE_PLUGIN_ROOT}/references/e2e-template.md` | Brief asks for E2E scenarios (Deep testing depth) |
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->

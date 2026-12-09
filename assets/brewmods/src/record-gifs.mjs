@@ -36,7 +36,7 @@ const BANNED_STORY = [/⌘|\bcmd\b|command\+|\boption\b|\balt\+|\bmeta\+|backspa
 // error rows fail the GIF; the band's own unknown-name notice only warns (it is real while a name is new)
 const ERROR_ROW = /no matches found|command not found|Traceback|\b[A-Z]\w*Error\b|^\s*Error:/, NOTICE_ROW = /unknown placeholder/;
 const PRIVATE = [/\/Users\//, /\/private\//, /\.claude-[a-z0-9]+\//, /\.codex\/profiles\//, /Debug mode/, /SessionStart:/, /tmux focus-events/, /Plugins updated|reload-plugins/];
-// story.allow: row tokens cut before the PRIVATE test where they are the story's subject (update-flow); only these, never paths
+// story.allow: row tokens cut before the PRIVATE test where they are the story's subject (e.g. a plugin-update story); only these, never paths
 const ALLOWABLE = ['reload-plugins'];
 
 const die = (m, code = 1) => { console.error(m); process.exit(code); };

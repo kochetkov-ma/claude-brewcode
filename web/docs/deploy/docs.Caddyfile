@@ -13,6 +13,16 @@
     redir /brewui* /getting-started/ permanent
     redir /brewdoc/skills/md-to-pdf* /brewdoc/skills/ permanent
     redir /brewdoc/skills/my-claude* /brewdoc/skills/ permanent
+    redir /brewcode/skills/rules* /brewcode/skills/convention-setup/ permanent
+    redir /brewcode/skills/agents* /brewcode/agents/agent-creator/ permanent
+    redir /brewcode/skills/skills* /brewcode/agents/skill-creator/ permanent
+    redir /brewtools/skills/deploy* /brewtools/agents/deploy-admin/ permanent
+    redir /brewtools/skills/ssh* /brewtools/agents/ssh-admin/ permanent
+    redir /brewtools/skills/agent-return-setup* /brewtools/skills/ permanent
+    redir /brewtools/skills/manager-setup* /brewtools/skills/ permanent
+    redir /brewtools/skills/provider-switch* /brewtools/skills/ permanent
+    redir /brewtools/skills/context-slim* /brewtools/skills/ permanent
+    redir /brewtools/skills/secrets-scan* /brewtools/skills/ permanent
 
     root * /srv
     encode zstd gzip

@@ -29,7 +29,7 @@ claude plugin install brewtools@claude-brewcode</code></pre>
   <li class="step step-primary">
     <div>
       <strong>Check the setup dashboard</strong>
-      <p>The dashboard probes ten setups and prints the command for each. It installs nothing; it only offers to upgrade setups that are already stale.</p>
+      <p>The dashboard probes nine setups and prints the command for each. It installs nothing; it only offers to upgrade setups that are already stale.</p>
       <pre><code>/brewcode:setup-status</code></pre>
     </div>
   </li>
@@ -91,16 +91,16 @@ claude plugin install brewtools@claude-brewcode</code></pre>
 | Goal | Command |
 |------|---------|
 | [Deep review](/brewcode/skills/superreview-setup/): invoke the generated skill | `/superreview` |
-| [Extract rules](/brewcode/skills/rules/) from conventions and commits | `/brewcode:rules "derive rules from .claude/convention/, one file per domain"` |
+| [Extract rules](/brewcode/skills/convention-setup/) from the convention documents | `/brewcode:convention-setup rules` |
 | [Optimize prompts](/brewtools/skills/text-optimize/) and agents | `/brewtools:text-optimize .claude/agents/` |
 | [Stay current](/brewtools/skills/plugin-update/): update plugins and mods, then upgrade the stale setups | `/brewtools:plugin-update`<br />`/reload-plugins`<br />[`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) |
 | [Brewcode mods](/mods/overview/): prompt placeholders, plan-mode effort, durable reminders | `claude plugin install brewmod-placeholders@claude-brewcode`<br />`claude plugin install brewmod-plan-effort@claude-brewcode`<br />`claude plugin install brewmod-reminders@claude-brewcode` |
 
-All 21 skills are listed on the plugin pages: [brewcode](/brewcode/overview/), [brewtools](/brewtools/overview/), [brewdoc](/brewdoc/overview/).
+All 15 skills are listed on the plugin pages: [brewcode](/brewcode/overview/), [brewtools](/brewtools/overview/), [brewdoc](/brewdoc/overview/).
 
 <CardGrid>
   <Card title="Full Setup" icon="clipboard" href="/full-setup/">
-    All 11 `-setup` skills in one ordered run list.
+    All 9 `-setup` skills in one ordered run list.
   </Card>
   <Card title="View on GitHub" icon="link" href="https://github.com/kochetkov-ma/claude-brewcode">
     Source code, README, and releases.

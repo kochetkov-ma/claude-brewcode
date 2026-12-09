@@ -43,7 +43,7 @@ The update chain, in order. The report from step 1 lists the next steps:
 
 | Step | Command | What it does |
 |------|---------|--------------|
-| 1 | [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | Updates what is installed; offers the missing mods and plugins once |
+| 1 | [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | Updates every installed plugin and mod without questions; summarizes the changes in your language and lists what is still available to install |
 | 2 | `/reload-plugins` | Loads the new versions into the running session |
 | 3 | [`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) | Upgrades the stale setups of this project; repeat in every project that uses brewcode |
 
@@ -78,14 +78,14 @@ Once an update has succeeded, switch to [`/brewtools:plugin-update`](/brewtools/
 
 | Plugin | Purpose | Install command |
 |--------|---------|----------------|
-| **brewcode** | Convention setup, rules, teams, deep review, semantic search: 9 skills, 7 agents, 2 registered hooks | `claude plugin install brewcode@claude-brewcode` |
+| **brewcode** | Convention setup, teams, deep review, semantic search, e2e: 6 skills, 7 agents, 2 registered hooks | `claude plugin install brewcode@claude-brewcode` |
 | **brewdoc** | Documentation tools: docsync-setup, memory-sync-setup, publishing: 3 skills, 0 agents, 0 hooks | `claude plugin install brewdoc@claude-brewcode` |
-| **brewtools** | Text utilities, [SSH](/brewtools/skills/ssh/), [deploy](/brewtools/skills/deploy/), [plugin-update](/brewtools/skills/plugin-update/), the opt-in subagent guards: 9 skills, 3 agents, no registered hooks | `claude plugin install brewtools@claude-brewcode` |
+| **brewtools** | Text utilities, [plugin-update](/brewtools/skills/plugin-update/), task board, the opt-in subagent guards, [SSH](/brewtools/agents/ssh-admin/) and [deploy](/brewtools/agents/deploy-admin/) agents: 6 skills, 3 agents, no registered hooks | `claude plugin install brewtools@claude-brewcode` |
 | [**brewmod-placeholders**](/mods/placeholders/) | Mod (Claude Code 2.1.301+): expands `++` tokens such as `++r` into instruction blocks | `claude plugin install brewmod-placeholders@claude-brewcode` |
 | [**brewmod-plan-effort**](/mods/plan-effort/) | Mod (Claude Code 2.1.301+): raises main-loop effort while Claude plans | `claude plugin install brewmod-plan-effort@claude-brewcode` |
 | [**brewmod-reminders**](/mods/reminders/) | Mod (Claude Code 2.1.301+): durable file-based reminders that any later session in the repo shows | `claude plugin install brewmod-reminders@claude-brewcode` |
 
-All six install from the same `claude-brewcode` marketplace on GitHub. The three plugins total 21 skills, 10 agents and 2 registered plugin hooks; optional setup-installed hooks are separate. The empty `brewui` placeholder plugin was removed: if you installed it, run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`). Mods are covered in [Brewcode mods](/mods/overview/).
+All six install from the same `claude-brewcode` marketplace on GitHub. The three plugins total 15 skills, 10 agents and 2 registered plugin hooks; optional setup-installed hooks are separate. Mods are covered in [Brewcode mods](/mods/overview/).
 
 </Spoiler>
 
@@ -97,7 +97,7 @@ Mods are plugins that change how Claude Code itself behaves, through the hooks m
   The mods need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code (`exit`, then `claude`).
 </Callout>
 
-They are separate from the four suite plugins, and the recommended install adds all three: `claude plugin install brewmod-placeholders@claude-brewcode`, then `claude plugin install brewmod-plan-effort@claude-brewcode` and `claude plugin install brewmod-reminders@claude-brewcode`. [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) updates them once installed and offers a missing mod in one question, placeholders first. Details: [Brewcode mods](/mods/overview/).
+They are separate from the three suite plugins, and the recommended install adds all three: `claude plugin install brewmod-placeholders@claude-brewcode`, then `claude plugin install brewmod-plan-effort@claude-brewcode` and `claude plugin install brewmod-reminders@claude-brewcode`. [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) updates them once installed and lists a missing mod with its install command at the end of the report. Details: [Brewcode mods](/mods/overview/).
 
 </Spoiler>
 
@@ -105,9 +105,9 @@ They are separate from the four suite plugins, and the recommended install adds 
 
 A `-setup` suffix marks a skill that installs a mechanism into the project: agents, hooks, a generated skill, a board. After it runs you use the installed thing, not the skill. Skills without the suffix are recurring tools: running them repeatedly is the intended usage.
 
-There are ten `-setup` skills. All share one mode vocabulary, `status | install | upgrade | enable | disable | uninstall | purge`; skill-specific verbs come after it. A bare call picks its own default: convention-setup runs install; semble-setup, agent-deadline-setup, agent-return-setup and agent-router-setup run status; the other five run status when installed and install when absent. Use explicit modes. Enable and disable work through a live config flag (semble, agent-deadline, agent-return, agent-router, docsync) or entry-file parking, renaming the discovery file to `<name>.disabled` (teams, superreview, task-board, convention, memory-sync).
+There are nine `-setup` skills. All share one mode vocabulary, `status | install | upgrade | enable | disable | uninstall | purge`; skill-specific verbs come after it. A bare call picks its own default: convention-setup runs install; semble-setup, agent-deadline-setup and agent-router-setup run status; the other five run status when installed and install when absent. Use explicit modes. Enable and disable work through a live config flag (semble, agent-deadline, agent-router, docsync) or entry-file parking, renaming the discovery file to `<name>.disabled` (teams, superreview, task-board, convention, memory-sync).
 
-Nine of the ten accept `--unattended`, which `/brewcode:setup-status upgrade` sets so a setup upgrades without asking questions ([details](/brewcode/skills/setup-status/#the-unattended-flag)); `convention-setup` does not take it, its interview stays with you.
+Eight of the nine accept `--unattended`, which `/brewcode:setup-status upgrade` sets so a setup upgrades without asking questions ([details](/brewcode/skills/setup-status/#the-unattended-flag)); `convention-setup` does not take it, its interview stays with you.
 
 <Callout type="warning" title="Install them one at a time">
   Each install is an interactive generator that fans out subagents and asks you real questions, so run one per fresh session. Stale setups are different: [`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) upgrades them in one run ([Full Setup](/full-setup/)).
@@ -117,11 +117,11 @@ Nine of the ten accept `--unattended`, which `/brewcode:setup-status upgrade` se
 
 <Spoiler id="auto-invoke" title="Why doesn't Claude run these skills on its own?">
 
-By design. 18 of the 21 skills are user-invoked only: they carry `user-invocable: true` and `disable-model-invocation: true`. The model never sees their descriptions and never auto-activates one; they run only when **you** type `/plugin:skill`.
+By design. 12 of the 15 skills are user-invoked only: they carry `user-invocable: true` and `disable-model-invocation: true`. The model never sees their descriptions and never auto-activates one; they run only when **you** type `/plugin:skill`.
 
 Three skills are the exception (`disable-model-invocation: false`): `/brewdoc:publish`, `/brewtools:text-optimize` and `/brewtools:text-human`. Claude can run them mid-task: publishing returns a shareable URL, and the text skills are leaf edits on files you name. Other suite skills also call `text-optimize` through `Skill`.
 
-The other 20 keep installation and scope decisions with you. The ten `-setup` skills write real files into your repo, and recurring tools such as `rules`, `e2e`, `deploy` and `ssh` run when and where you choose.
+The other twelve keep installation and scope decisions with you. The nine `-setup` skills write real files into your repo, and recurring tools such as `e2e`, `setup-status` and `plugin-update` run when and where you choose.
 
 So "can you sync my docs?" will not trigger `/brewdoc:docsync-setup`; type the command. "Publish this" or "humanize this README" can trigger the three exceptions. Tab completion after `/` lists everything installed.
 
@@ -156,7 +156,7 @@ Paste the prompt below into any Claude Code session. Claude checks that Claude C
 
 <InstallPrompt plugin="all" mode="install" />
 
-With brewtools already installed, [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) offers the missing mods and plugins in one question instead (mods need Claude Code 2.1.301 or newer), and runs every later update.
+With brewtools already installed, [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) lists the missing mods and plugins with their install commands at the end of its report (mods need Claude Code 2.1.301 or newer), and runs every later update without questions.
 
 </Spoiler>
 
@@ -174,7 +174,7 @@ For example `~/.claude/plugins/cache/claude-brewcode/brewcode/<version>/`. Marke
 
 <Spoiler id="check-version" title="How do I check my installed version?">
 
-Run `/brewtools:plugin-update check` in a session: it lists the installed and latest version per plugin and mod and changes nothing. A bare [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) updates every outdated plugin and mod without asking, then reports versions before and after.
+Run `claude plugin list` (below). [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) has no check-only mode: it updates every installed plugin and mod without questions, then reports versions before and after and summarizes the changes in your language.
 
 <Callout type="note" title="CLI version check (CC 2.1.163+)">
   Run `claude plugin list` (`--json` for machine-readable output); it works inside an active Claude session. Older CC lacks the command: use the cache path above or [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/).

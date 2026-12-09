@@ -39,6 +39,8 @@ Follow the existing migration workflow and project test commands. Require explic
 invocation; return artifact paths, validator verdict, and output-evaluation evidence.
 ```
 
+Call it directly: ask Claude to use `brewcode:skill-creator` with a brief like this one. No slash command wraps it.
+
 Expected result: a `SKILL.md` and the needed references, scripts and tests. Logs stay in a report file; the return names written artifacts, validation results, and unresolved decisions.
 
 ## How it works
@@ -47,7 +49,7 @@ Expected result: a `SKILL.md` and the needed references, scripts and tests. Logs
   <li><div><strong>Resolve scope</strong><p>Extract the workflow from the brief and pick the project, personal, or plugin location.</p></div></li>
   <li><div><strong>Choose invocation</strong><p>Apply the invocation policy and decide between forked and inline execution.</p></div></li>
   <li><div><strong>Write</strong><p>Free-text prompt entry point, a PLAN block before actions, details in references loaded on demand.</p></div></li>
-  <li><div><strong>Validate and evaluate</strong><p>Run <code>validate-skill.sh</code>, then test three to five realistic prompts against fresh-session baselines.</p></div></li>
+  <li><div><strong>Validate and evaluate</strong><p>Run <code>brewcode/scripts/validate-skill.sh</code>, then test three to five realistic prompts against fresh-session baselines.</p></div></li>
   <li><div><strong>Hand back</strong><p>Return paths to the main caller, which runs <code>brewtools:text-optimize</code> on them.</p></div></li>
 </Steps>
 
@@ -81,7 +83,7 @@ The distributed-product rule is repository policy, stricter than upstream defaul
 
 The bundled validator checks frontmatter (opening `---` on line 1), naming (no trailing or double hyphen), prompt contract and structure, and warns on an unquoted description holding `: ` or ` #` and on braced `CLAUDE_*` tokens named in prose; a pass complements evaluation but does not prove the workflow works. Confirmed fixes need another run.
 
-References under `brewcode/skills/skills/references/` hold the frontmatter catalog, execution model, design patterns, activation troubleshooting, prompt contract and review checklist, refreshed through Claude Code 2.1.340. A typed mid-message `/name` lets the model run a user-only skill for that message; personal and project skills are absent from cloud sessions. The agent checkpoints artifact paths in its report directory; `maxTurns` is a loop stop, so partial work resumes from evidence.
+References under `brewcode/references/` hold the frontmatter catalog, execution model, design patterns, activation troubleshooting, prompt contract and review checklist, refreshed through Claude Code 2.1.340. A typed mid-message `/name` lets the model run a user-only skill for that message; personal and project skills are absent from cloud sessions. The agent checkpoints artifact paths in its report directory; `maxTurns` is a loop stop, so partial work resumes from evidence.
 
 </Spoiler>
 
@@ -89,9 +91,9 @@ References under `brewcode/skills/skills/references/` hold the frontmatter catal
 
 <CardGrid>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Project skills, agents, and review tools.</Card>
-  <Card title="Skills" icon="puzzle" href="/brewcode/skills/skills/">The user-facing skill creation and improvement workflow.</Card>
+  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">Same design process for agents instead of skills.</Card>
   <Card title="Hook Creator" icon="settings" href="/brewcode/agents/hook-creator/">Create lifecycle hooks against event-specific contracts.</Card>
-  <Card title="Authoring references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/skills/references">Frontmatter, execution, prompt contracts, and review guidance.</Card>
+  <Card title="Authoring references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references">Frontmatter, execution, prompt contracts, and review guidance.</Card>
 </CardGrid>
 
 <UpdateNotice />

@@ -70,7 +70,7 @@ Report to the user:
 - the 12 baseline paths created (+ 5 folders); `SPEC_MODE=on` adds 3 more
 - DOMAINS, EXCLUSIONS, REL_STYLE, LANG used
 - **`SPEC_MODE`** (`on`/`off`) and, when `on`, the `{{DOMAIN_AGENTS}}` table actually baked into the emitted `task-spec` skill (agent | domains | specialty) plus `ARCHITECT_AGENT`
-- **`AGENT_GAPS`** -- every domain with NO owning agent, which therefore falls back to the built-in `Plan`. Always print this, even when empty (`AGENT_GAPS: none`). A hidden gap is a silently weaker design phase. Non-empty -> suggest `$brewcode:agents` to author the missing domain agents, then re-run `$brewtools:task-board-setup upgrade <path>`
+- **`AGENT_GAPS`** -- every domain with NO owning agent, which therefore falls back to the built-in `Plan`. Always print this, even when empty (`AGENT_GAPS: none`). A hidden gap is a silently weaker design phase. Non-empty -> suggest spawning `brewcode:agent-creator` (one per domain) to author the missing domain agents, then re-run `$brewtools:task-board-setup upgrade <path>`
 - the sweep manifest counts: docs migrated (by status) / docs trashed / board rows authored -- so a silent no-op sweep is visible
 - next step: `/task-board` to view, or just start a task (the new rule runs `task-tracker` at task start). `SPEC_MODE=on` -> also `/task-spec <ID>` for any non-trivial task
 - if P5.5 ran: AGENTS.md lines before->after (vs ~200 optimal / 300 over), local-only items moved to AGENTS.local.md, modules split into nested AGENTS.md, rules deduped, the `$brewtools:text-optimize` run (or the commands listed when skipped)

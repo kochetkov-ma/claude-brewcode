@@ -20,7 +20,7 @@ PRE=$(git -C "$ROOT" rev-parse --show-prefix)
 # Runtime files hooks, Codex and concurrent sessions write under any .codex/ dir, never setup output.
 # Single home of that list (upgrade-runner.md section 3 points here); untracked only, a tracked edit stays visible.
 SKIP=()
-for r in 'agent-return-state/**' 'docsync/state*' 'logs/**' 'plans/**' 'reports/**' 'scheduled_tasks.*' \
+for r in '*-state/**' 'docsync/state*' 'logs/**' 'plans/**' 'reports/**' 'scheduled_tasks.*' \
   'semble/telemetry.jsonl' 'hooks.json' 'tasks/cfg/brewcode.state.json*' 'tmp/**' 'worktrees/**'; do
   SKIP+=(":(exclude,glob)**/.codex/$r")
 done

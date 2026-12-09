@@ -41,7 +41,7 @@ done
 skill_log="$TMP_ROOT/skill.log"
 for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
   [ -f "${skill}SKILL.md" ] || continue
-  if ! sh brewcode/skills/skills/scripts/validate-skill.sh "${skill%/}" > "$skill_log" 2>&1; then
+  if ! sh brewcode/scripts/validate-skill.sh "${skill%/}" > "$skill_log" 2>&1; then
     cat "$skill_log"
     exit 1
   fi

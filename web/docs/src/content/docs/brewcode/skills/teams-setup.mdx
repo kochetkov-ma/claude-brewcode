@@ -168,7 +168,7 @@ Their agents point at a dead plugin path, so `status` reports 0 tasks and `upgra
 
 | Guardrail | Applies to | Says |
 |-----------|-----------|------|
-| Return Contract | Every team agent | Verdict first, at most 30 lines, `path:line`, no bodies or logs; bulk goes to `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/`. [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) enforces it by token budget |
+| Return Contract | Every team agent | Verdict first, at most 30 lines, `path:line`, no bodies or logs; bulk goes to `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/` |
 | Scope Fit | Code, script, SQL, schema, infra domains | Build for today's scale; one simplicity pass at the end |
 | Etalon-first | Same domains | Copy the closest well-built counterpart in the repo, in addition to conventions |
 | Anti-drift review | `intent-guard` only | See [intent-guard](#intent-guard) |
@@ -201,7 +201,7 @@ Agents accept a task only after three checks (domain, duplicate, best fit) and r
 ## Related
 
 <CardGrid>
-  <Card title="agents" icon="robot" href="/brewcode/skills/agents/">
+  <Card title="agent-creator" icon="robot" href="/brewcode/agents/agent-creator/">
     Create individual domain agents with the same scaffolding.
   </Card>
   <Card title="setup-status" icon="clipboard" href="/brewcode/skills/setup-status/">

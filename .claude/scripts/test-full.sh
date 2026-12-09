@@ -102,21 +102,16 @@ bash brewcode/skills/semble-setup/tests/run.sh status
 bash brewcode/skills/setup-status/tests/run.sh
 bash brewcode/skills/semble-setup/tests/run.sh integration
 bash brewcode/skills/semble-setup/tests/run.sh agents telemetry
-bash brewtools/skills/deploy/tests/run.sh
+bash brewtools/agents/tests/run.sh
 bash .github/scripts/validate-release.sh
 bash .claude/scripts/test-full.sh docs-csp
 bash brewdoc/skills/docsync-setup/tests/run.sh
-bash brewtools/skills/agent-return-setup/tests/run.sh
 bash brewtools/skills/agent-router-setup/tests/run.sh
 bash brewtools/skills/agent-deadline-setup/tests/run.sh
 bash brewcode/skills/superreview-setup/tests/run.sh
 bash brewcode/.codex/skills/superreview-setup/tests/run.sh
 bash brewdoc/skills/memory-sync-setup/tests/run.sh
-bash brewcode/skills/skills/tests/run.sh
-bash brewcode/skills/agents/tests/run.sh
-bash brewcode/skills/rules/tests/run.sh
-bash brewcode/.codex/skills/rules/tests/run.sh
-bash brewtools/skills/ssh/tests/run.sh
+bash brewcode/scripts/tests/run.sh
 bash brewtools/skills/text-optimize/tests/run.sh
 bash brewtools/.codex/skills/text-optimize/tests/run.sh
 bash brewtools/skills/text-human/tests/run.sh

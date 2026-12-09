@@ -1,6 +1,6 @@
 ---
 name: text-human
-description: "Humanizes code, docs, commits, articles, reddit/chat, javadoc -- strips AI artifacts, fixes unicode, fits register. Use when asked to humanize a file, commit or pasted text. Triggers: humanize, ai artifacts, unicode fix, article, reddit, javadoc, очеловечь."
+description: "Humanizes AI-sounding text in files, commits or pasted text: comments/javadoc, docs, commit/PR, articles, chat; RU/EN. Triggers: humanize, de-AI, ai artifacts, unicode fix, очеловечь."
 ---
 
 # Humanize text
@@ -14,73 +14,110 @@ Follow every phase below. When a phase delegates work, use Codex collaboration w
 
 # Text Humanizer
 
-Humanizes source code and docstrings, technical docs, commits/PRs, articles and reddit/chat: strips
-validated AI tells, then injects domain style where the flow allows. Never claims to detect AI
-authorship.
+Strips validated AI tells from code comments and docs, technical docs, commit/PR messages, articles
+and chat, then lightly restyles the passages it touched. Rephrases only: never adds content, never
+claims to detect AI authorship. Every run shows the PLAN block as text before its first edit.
 
 ## Prompt contract
 
-`<arguments>` is one free-form RU/EN prompt; flow keywords may sit anywhere in it. There are no mode
-flags: Phase 0 below is this skill's resolution algorithm, and its Flow table carries the EN/RU
-keywords and `Mutates?` per flow.
+`<arguments>` is one free-form RU/EN prompt; flow keywords, paths and hashes may sit anywhere in it.
+There are no mode flags: Phase 0 is this skill's resolution algorithm; its Flow table carries the
+EN/RU keywords, `Mutates?` and the rule files each flow reads.
 
-1. Flow: an explicit intent keyword (table below) wins outright, no scoring; unresolved cases fall
-   through Phase 0's own priority order (keyword -> path/extension -> content sniff). Empty -> no
-   assumed flow: Phase 0 Step 4's `main-chat user gate` ("What to humanize?") is the ONE scoping
-   question -- do not skip it and do not guess a flow. Unanswered or headless -> stop, "nothing to
+1. Flow: scope picks the target, a keyword picks the flow or sub-profile (table below); unresolved
+   cases fall through Phase 0 order (keyword -> path/extension -> content sniff). A preview keyword
+   (`preview`, `review`, `suggest`, `dry run`, `покажи`, `предложи`, `без правок`) makes any flow
+   print suggestions only, no write. Empty -> no assumed flow: Phase 0 step 1's `main-chat user gate`
+   ("What to humanize?") is the ONE scoping question. Unanswered or headless -> stop, "nothing to
    humanize", no edits.
-2. Scope: prose that is not a flow keyword is still input: `customPrompt` (Phase 0 Argument parsing)
-   extracts it and both selects/overrides the flow and adds custom rules. Invoked implicitly mid-task, the invocation text is the prompt: the path, commit hash or exact text, never a summary of it.
-3. Ask: outcome-changing ambiguity beyond the flow itself -> ONE `main-chat user gate` before any work.
-   Phase 0.5's dirty-path gate IS that question whenever it fires, and it outranks the scoping one.
-   Unanswered or headless -> its safest option (Phase 0.5); nothing blocks.
+2. Scope: prose that is not a keyword is input: `customPrompt` (Phase 0 step 1) extracts it and adds
+   custom rules. Invoked implicitly mid-task, the invocation text is the prompt: the path, commit
+   hash or exact text, never a summary of it.
+3. Ask: outcome-changing ambiguity (several candidate targets) -> ONE `main-chat user gate` before any
+   work. Phase 0.5's dirty-path gate IS that question whenever it fires and outranks the scoping
+   one. Unanswered or headless -> its safest option (Phase 0.5); nothing blocks.
 
-Print once, right after Phase 0 announces `Flow: <name> -- <reason>`, before Phase 1 touches any
-file; SCOPE names the resolved target paths -- for `mixed`, the resolved block list (labels and plan
-values English, INPUT verbatim):
+Print once as plain assistant text (never via Bash), at Phase 0 step 6, before the first edit
+(labels literal, values English, INPUT verbatim). SCOPE names resolved target paths; for `mixed`,
+the block list:
 
 ```
 PLAN — brewtools:text-human
 INPUT:  <arguments verbatim, or "(empty)">
-MODE:   <resolved flow> — <explicit | matched keyword: X | content-sniff | main-chat user gate>
-SCOPE:  <resolved target paths (file/commit/folder/text), custom instructions if any>
-DO:     <2-5 imperative bullets>
+MODE:   <resolved flow[/sub-profile]> — <explicit | matched keyword: X | path | content-sniff | main-chat user gate>
+SCOPE:  <resolved target paths (file/commit/folder/text), preview or write, custom instructions if any>
+DO:     <2-5 imperative bullets; the first one: Read <rule files of this flow>>
 RESULT: <what the user ends up holding>
 ```
 
-## Two-pass model
+## Invariants (every flow, every pass, every delegate)
 
-- PASS 1 STRIP per `@reference/ai-patterns.md`: HIGH tier acts on one instance, MED only on a cluster. Behavior-changing items (hallucinated refs, fake tickets, try/except-everything) change meaning when edited: surface them, never edit.
-- PASS 2 INJECT per `@reference/human-patterns.md`, gated by domain: off for code, API docs, formal contracts. No flow injects typos, errors or fabricated references.
+0. **PLAN first.** Emit the PLAN block as an assistant text message (not a Bash echo, not only in
+   the final report) before your first Write/Edit/native agent calls, in headless runs too: that interim
+   text is required, not narration. Right before each Write/Edit: no PLAN text yet -> print it
+   first. Printed-only runs show it above the result. A run without it is a defect.
+1. **No new content.** Every claim, number, cause, feature, example, anecdote, opinion and persona
+   in the output traces to the input (for a commit message: the message or its diff). Missing
+   specifics or a missing "why" stay missing; at most surface a question. Rephrase, cut, reorder
+   within a paragraph; never add.
+2. **Protected spans stay byte-identical:** URLs, emails, inline and fenced code, file paths, CLI
+   commands and flags, numbers with their units, versions, identifiers, quoted strings, ticket ids,
+   proper names. A suspicious span (odd character in a URL, unknown ticket) is surfaced, never
+   edited. No hedging an exact value ("40ms" never becomes "about 40ms"). A sentence carrying a
+   protected span or a fact is rewritten, never deleted; only fact-free filler and AI trailers are
+   deleted whole.
+3. **Language and typography stay native.** Russian prose keeps `—`, `«»`, `„“`, `…` and NBSP;
+   never ASCII-normalize it. Unicode actions follow `ai-patterns.md` sec 7 per context, nothing else.
+4. **Stop rule (idempotence).** Edits are allowed only for a HIGH hit, a MED cluster (3+ sec 4 or
+   `ru-patterns.md` hits in one paragraph, list or comment block), a sec 7 unicode action, or an
+   explicit `customPrompt` rule. PASS 2 restyles only passages PASS 1 changed, unless the user asks
+   for a style or tone change. No trigger -> "No humanization required", no write. A second run on
+   this skill's own output therefore makes zero edits.
+5. **Public docs survive.** Never delete a doc block on a public/exported API; rewrite it from its
+   own facts. A `@param`/`@return` set is complete or entirely absent, never partial.
 
-## Phase 0 -- Greedy flow detection
+## Phase 0 -- Resolve, read, plan
 
-Pick exactly one flow, announce `Flow: <name> -- <reason>`, then load only its flow file and the
-pattern sections that file names.
+1. **Parse arguments.** Check every token, not only the first: an existing file/folder path ->
+   scope. A hex-looking token (7-40 chars) is a commit only if
+   `git rev-parse --verify --quiet <tok>^{commit}` succeeds; words like `defaced` or ticket numbers
+   otherwise stay prose. The rest is `customPrompt`; its rules win over flow defaults. Several
+   candidate targets -> the one scoping question. No args -> `main-chat user gate` "What to humanize?"
+   (commit / file / folder / paste text).
+2. **Detect the flow** (priority order): intent keyword from the table (javadoc/jsdoc/kdoc/
+   docstring/"api doc" select code's CLEAN-ONLY sub-profile, which only disables inject: PASS 1
+   still covers every comment in the file unless the prompt says "only"; commit/PR/changelog keywords select
+   docs' commit sub-profile); path (code extension -> code, `.md/.mdx/.rst/.txt` -> docs, long-form
+   essay -> article, folder or bare commit hash -> mixed); content sniff (short fragmented lines ->
+   social, thesis paragraphs -> article, imperative + code blocks -> docs, `type: subject` + body ->
+   commit sub-profile).
+3. **Commit message route.** Hash + `message`/`msg`/`сообщение`/`коммит-месседж` -> docs commit
+   sub-profile on `git log -1 --format=%B <hash>`; print the result, never rewrite history. For HEAD
+   name `git commit --amend -F <file>` as the user's step. A bare hash stays `mixed` (its files).
+   A file or pasted text holding a commit message -> the same sub-profile on that text.
+4. **Read the rule files** in the table's `Read before first edit` column, from
+   `<skill-directory>/reference/`, before any edit. Cyrillic text (any flow) also reads
+   `ru-patterns.md`. A missing file -> stop, report it, no edits.
+5. **Read project conventions** of the target's repo, only those present (Glob first): `AGENTS.md`,
+   `AGENTS.md`, `.codex/rules/*.md`, `CONTRIBUTING*`, `commitlint.config.*`, `.commitlintrc*`.
+   Apply their comment, commit and docs-style rules (comment length limits, commit format) below
+   `customPrompt`. Conventions shape form only; they never license new content.
+6. **Print PLAN** (Prompt contract) as plain text, in a message of its own, then continue with the
+   next tool call. No Write/Edit/native agent calls before it.
 
-### Argument parsing
-1. First token resolves to an existing path or matches a 7+ hex git hash -> `scope`; the rest is `customPrompt`.
-2. Otherwise the whole input is `customPrompt` (inline text or intent); detect the flow from it.
-3. `customPrompt` rules win over flow defaults on conflict.
-4. No args -> the only allowed `main-chat user gate` here: "What to humanize?" (commit / file / folder / paste text).
+### Flow table
 
-### Detection signals (priority order)
-1. Intent keyword from the Flow table below; javadoc/jsdoc/kdoc/docstring/"api doc" select code's CLEAN-ONLY sub-profile.
-2. Path: code extension -> code; `.md/.mdx/.rst` -> docs (long-form essay/blog content -> article); 7+ hex git hash or folder -> mixed.
-3. Content sniff: short fragmented lines / no caps -> social; prose paragraphs with a thesis -> article; imperative + code blocks -> docs.
-
-### Flow -> file
-| Flow | EN keywords | RU keywords | Mutates? | Load | Domain |
-|------|-------------|-------------|----------|------|--------|
-| code | `.java/.kt/.py/.ts/...` ext, javadoc, jsdoc, kdoc, docstring, "api doc" | джавадок, апи док | yes (CLEAN-ONLY, inject OFF) | `@reference/flows/code.md` | source, comments, docstrings, JavaDoc/JSDoc/KDoc |
-| docs | pr, pull request, commit, changelog, readme, docs, guide | коммит, документация, гайд | yes | `@reference/flows/docs.md` | README, docs, guides, PR/commit (inject restrained) |
-| social | reddit, forum, slack, discord, chat | чат, форум | yes (file) / no (inline text -- prints result) | `@reference/flows/social.md` | reddit, forum, slack, discord, chat |
-| article | article, blog, essay, post | статья, эссе | yes (file) / no (inline text -- prints result) | `@reference/flows/article.md` | formal essay, published blog, long-form |
-| mixed | 7+ hex git hash, folder of mixed files | *(same -- hash/folder pattern is language-neutral)* | yes | `@reference/flows/mixed.md` | commit / folder dispatcher -> routes each file to its flow |
+| Flow | EN keywords | RU keywords | Mutates? | Read before first edit | Domain |
+|------|-------------|-------------|----------|------------------------|--------|
+| code | `.java/.kt/.py/.ts/...` ext, javadoc, jsdoc, kdoc, docstring, "api doc" | джавадок, апи док, докстринг | yes (CLEAN-ONLY, inject OFF); no for inline text | `flows/code.md`, `ai-patterns.md`, the language ref `flows/code.md` names | source, comments, docstrings, JavaDoc/JSDoc/KDoc |
+| docs | readme, docs, guide, changelog, pr, pull request, commit, commit message | документация, гайд, коммит, сообщение коммита, коммит-месседж | yes (file); no for inline text, a commit hash's message, preview | `flows/docs.md`, `ai-patterns.md`, `human-patterns.md` | README, docs, guides, PR/commit (inject restrained) |
+| social | reddit, forum, slack, discord, chat | чат, форум | yes (file); no for inline text, preview | `flows/social.md`, `ai-patterns.md`, `human-patterns.md` | reddit, forum, slack, discord, chat |
+| article | article, blog, essay, post | статья, эссе, блог | yes (file); no for inline text, preview | `flows/article.md`, `ai-patterns.md`, `human-patterns.md` | formal essay, published blog, long-form |
+| mixed | verified commit hash, folder of mixed files | *(same: hash/folder is language-neutral)* | yes; no for preview | `flows/mixed.md` (each delegate reads its own flow's files) | commit / folder dispatcher -> routes each file to its flow |
 
 ## Phase 0.5 -- Clean-tree precondition (every flow that writes)
 
-Files are rewritten in place with no backup; git is the only undo. Before the first edit, over the
+Order: the PLAN text message first, then this command. Files are rewritten in place with no backup; git is the only undo. Before the first edit, over the
 resolved target paths only:
 
 ```bash
@@ -97,76 +134,68 @@ One single-quoted arg per target path.
 - Not a git repo (`git rev-parse --git-dir` fails) -> say so; proceed only on an explicit go-ahead
   (unanswered -> stop, no edits).
 
-Inline text skips this gate.
+Inline text, a commit hash's message and preview runs skip this gate.
 
-## Phase 1 -- Execute the flow
+## Phase 1 -- Execute
 
-- Single file or inline text -> apply the flow's rules directly, no delegation.
-- mixed (commit / folder) -> follow `@reference/flows/mixed.md`; each file gets its own flow's rules. Delegates cannot resolve relative paths: name rule files under `<skill-directory>/reference/`.
+Precondition: the PLAN block (invariant 0) is already in your reply text; if not, print it now.
+
+- Single file or inline text -> apply the flow directly, no delegation. mixed -> follow
+  `flows/mixed.md` (blocks, delegate brief, model split, merged report).
+- PASS 1 STRIP per `ai-patterns.md` (+ `ru-patterns.md` for Cyrillic): HIGH acts on one instance,
+  MED only on a cluster, sec 5 items are surfaced, never edited.
+- PASS 2 INJECT per `human-patterns.md`, gated by the stop rule and by domain: off for code, API
+  docs, formal contracts. Never typos, errors, fabricated references or new content.
+- Self-check before writing: list protected spans and facts of input and output; any span changed
+  or any fact added -> revert that edit. A sentence you rewrite carries no `ai-patterns.md` /
+  `ru-patterns.md` hit at all (stricter than the cluster threshold). Then re-run PASS 1 detection on
+  the draft: a remaining HIGH hit, MED cluster or sec 7 action -> fix it now, so the written result
+  has no trigger left and a second run is a no-op. After writing, Grep the file with the tell regex
+  (`ai-patterns.md` sec 4, `ru-patterns.md` sec 2): a hit in a sentence you rewrote -> rewrite it
+  again; a hit in an untouched sentence below the cluster threshold stays. Nothing changed overall -> the stop rule, no write.
+- Write mechanics: targeted `Edit` per changed passage; whole-file `Write` only for a short prose
+  file rewritten throughout. Inline text, commit-hash messages and preview runs print only.
 
 A custom prompt is prepended to direct processing and every delegate prompt:
 ```
-CUSTOM INSTRUCTIONS (highest priority, override defaults):
+CUSTOM INSTRUCTIONS (highest priority, override defaults; never license new content):
 <customPrompt>
 ---
 ```
 
-### Delegation (mixed flow)
+## Output -- report
 
-Main owns every spawn and acceptance; delegates never nest and return open decisions. One
-delegate = one block (~<=5 files, ~<=10 steps); a large commit or folder splits into N blocks spawned in one message.
-
-Every spawn brief carries six labeled fields, since a subagent starts with an empty context: GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
-A bare one-line task is never enough. Shape:
-```
-spawn_agent({"task_name":"general_purpose_1","message":"Assigned role: general-purpose. The main session supplies matching native role instructions when available; report a role gap rather than claiming a custom type was instantiated. Perform this bounded work only; do not spawn or delegate children.\n\nGOAL: humanizing <commit|folder> so it reads as human-written; you own block <N>/<M>,\n  siblings own the rest and the reports are merged into one Humanization Report.\nROLE: edit only your block's files in place. Do NOT touch files outside the block,\n  do NOT auto-fix behavior-changing items — surface them instead.\nSCOPE: in — <exact file list>. Out — every other path, git history, build output.\nCONTEXT: classification is already done — flow=<code|docs|social|article> per file, PASS 2\n  inject <ON|OFF> for this domain, custom instructions (verbatim, highest priority) if any.\n  Sibling agents hold blocks <list> of the same commit; every file outside your list is\n  already claimed, so a \"helpful\" extra edit collides with another agent.\nCONSUMER: the skill merges each block's JSON into one Humanization Report; the user acts on\n  'surfaced' items by hand, so a surfaced item you silently fixed never reaches them.\nDONE: JSON per the mixed.md aggregation schema — stripped, injected, surfaced per file.\n  Surfaced items are listed, never applied.\n"})
-```
-
-## Output -- Humanization Report
+Single file or text (labels may be translated to the conversation language):
 
 ```
-## Humanization Report
-
-Flow: <name>
-
-### Summary
-| Metric | Value |
-|--------|-------|
-| Scope | <file|commit|folder|text> |
-| Files / blocks | N / M |
-| fast model / balanced model | X / Y |
-
-### Results
-[per-file or per-block: stripped, injected, surfaced]
-
-### Surfaced for review (NOT auto-applied)
-[file:line -- issue]  e.g. hallucinated ref, fabricated ticket, try/except-everything
-
-### Totals
-| Metric | Count |
-|--------|-------|
-| AI tells stripped | X |
-| Human edits injected | Y |
-| Items surfaced | Z |
-| Unicode normalized | W |
+Humanized: <path | inline text | commit <hash> message> (flow <name>[/<sub-profile>], <written | printed | preview>)
+Stripped:  <N> -- <short list>
+Injected:  <N> -- <short list>
+Unicode:   <N> -- <list>
+Surfaced (not applied): <line -- issue>, ...
+Review:    git diff -- <path>
 ```
+
+Printed runs put the rewritten text (or suggestions) above the report. mixed uses the report in
+`flows/mixed.md`. No trigger anywhere -> the single line `No humanization required`.
 
 ## Error handling
 | Error | Action |
 |-------|--------|
 | Agent failure/partial output | Keep completed edits/evidence, report incomplete block, continue others; never count unverified work done |
 | File read error, binary file | Skip, note in report |
-| No changes | Report "No humanization required" |
+| Rule file missing | Stop before any edit, report the missing path |
+| No trigger (stop rule) | Report "No humanization required", no write |
 
 ## Examples
 ```bash
 $brewtools:text-human src/main/java/OrderService.java          # code flow, single file
-$brewtools:text-human 3be67487                                 # mixed flow, commit
+$brewtools:text-human 3be67487                                 # mixed flow, commit files
+$brewtools:text-human humanize the commit message of 3be67487  # docs commit sub-profile, printed
 $brewtools:text-human src/main/java/services/                  # mixed flow, folder
-$brewtools:text-human review this reddit reply: "<text>"       # social flow, inline text
-$brewtools:text-human humanize this blog post: "<text>"        # article flow
+$brewtools:text-human review this reddit reply: "<text>"       # social flow, suggestions only
+$brewtools:text-human humanize this blog post: "<text>"        # article flow, printed
 $brewtools:text-human clean the javadoc in PaymentApi.java     # code flow, CLEAN-ONLY
-$brewtools:text-human 3be67487 also drop all @author tags      # mixed + custom rule
 $brewtools:text-human src/ only strip AI artifacts, no inject  # custom prompt overrides
 ```
 

@@ -19,7 +19,6 @@ const USER_OK = "the user scope of this session is a throwaway fixture profile, 
 
 // Run-list stage order.
 export const ROWS = [
-  { row: 11, cls: 'A', skill: 'brewtools:agent-return-setup', args: 'install project', anchor: '.claude/hooks/agent-return-guard.mjs', min: 15 },
   { row: 2, cls: 'A', skill: 'brewcode:semble-setup', args: 'install', then: 'resume', ready: ['.claude/semble/state.json', 'phase', 'ready'], anchor: '.claude/rules/semble-first.md', min: 25, needs: 'uv', scope: USER_OK },
   { row: 1, cls: 'B', skill: 'brewcode:teams-setup', args: 'install core', anchorGlob: ['.claude/teams', 'team.md'], min: 45 },
   { row: 7, cls: 'A', skill: 'brewtools:agent-router-setup', args: 'install level fast', anchor: '.claude/hooks/agent-router.mjs', min: 15 },
@@ -46,21 +45,18 @@ export const OWNED = {
   7: ['.claude/hooks/agent-router.mjs', '.claude/brewtools/agent-router.json'],
   9: ['.claude/skills/memory-sync/'],
   10: ['.claude/docsync/', '.claude/hooks/docsync-'],
-  11: ['.claude/hooks/agent-return-', '.claude/agent-return.json', '.claude/agent-return-state/'],
 }
 
 // upgrade-runner.md section 3: settings files + runtime state written while rows run.
-export const COMMON = ['.claude/settings.json', '.claude/settings.local.json', '.claude/docsync/state-', '.claude/semble/telemetry.jsonl', '.claude/agent-return-state/',
+export const COMMON = ['.claude/settings.json', '.claude/settings.local.json', '.claude/docsync/state-', '.claude/semble/telemetry.jsonl',
   '.claude/scheduled_tasks.', '.claude/logs/', '.claude/tasks/cfg/brewcode.state.json', '.claude/plans/', '.claude/reports/', '.claude/worktrees/',
   '.claude/hooks/agent-deadline-', '.claude/agent-deadline.json']
 
 // Setup command name (as in the report tables) -> roster row.
-export const SETUP_ROW = { 'teams-setup': 1, 'semble-setup': 2, 'superreview-setup': 3, 'task-board-setup': 4, 'agent-deadline-setup': 6, 'agent-router-setup': 7, 'memory-sync-setup': 9, 'docsync-setup': 10, 'agent-return-setup': 11, 'convention-setup': 12 }
+export const SETUP_ROW = { 'teams-setup': 1, 'semble-setup': 2, 'superreview-setup': 3, 'task-board-setup': 4, 'agent-deadline-setup': 6, 'agent-router-setup': 7, 'memory-sync-setup': 9, 'docsync-setup': 10, 'convention-setup': 12 }
 
-// AskUserQuestion policy: question regex -> labels to pick ('*' = every option but Skip/free text).
+// AskUserQuestion policy: question regex -> labels to pick ('*' = every option but Skip/free text); plugin-update asks none.
 export const ANSWERS = [
-  { q: /Install the missing mods\?/, pick: '*' },
-  { q: /Install the missing plugins\?/, pick: ['Skip'] },
   { q: /Upgrade \d+ setups? now\?/, pick: ['No, just the report'] },
   { q: /task.?graph|Task tools|TODO_TOOLS/i, pick: ['Leave off'] },
 ]

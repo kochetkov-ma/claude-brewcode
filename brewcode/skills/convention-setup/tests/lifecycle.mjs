@@ -121,7 +121,7 @@ test('setup-status reads current convention stamps and parked loading guidance f
   const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', command], { cwd: root, encoding: 'utf8', env: { ...process.env, HOME: root, CONVENTION_TEST_PLUGIN: pluginRoot } });
   // THEN all convention carriers are current and enumeration remains synchronized.
   assert.equal(result.status, 0, `dashboard probe succeeds: ${result.stderr}`);
-  assert.match(result.stdout, /ROWS 7\/7 for brewcode \(21 carrier lines over 10 roster rows\)/, 'dashboard carrier counts include the new setup');
+  assert.match(result.stdout, /ROWS 7\/7 for brewcode \(17 carrier lines over 9 roster rows\)/, 'dashboard carrier counts include the new setup');
   assert.equal(result.stdout.match(/^CURRENT.*\.claude\/(?:rules\/convention\.md|convention\/)/gm)?.length, 4, 'parked loading rule and all three documents read current');
 });
 

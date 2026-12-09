@@ -68,7 +68,7 @@ test('GIVEN a fresh settings.json.lock held by another installer WHEN Phase 4 me
   const r = run(merge, 'global', box);
   assert.deepEqual({ status: r.status, stderr: r.stderr, body: readFileSync(box.files.global, 'utf8'), lock: existsSync(`${box.files.global}.lock`) },
     { status: 1, stderr: `ABORT ${box.files.global}.lock is held by another installer; nothing was written`, body: '{"model":"x"}\n', lock: true },
-    'held lock (shared with agent-return/docsync merges) must abort the write and leave the peer lock in place');
+    'held lock (shared with the setup skills\' settings merges) must abort the write and leave the peer lock in place');
 });
 
 test('GIVEN a stale settings.json.lock WHEN Phase 4 merges THEN it breaks the lock, merges one key and releases', () => {

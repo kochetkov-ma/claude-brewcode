@@ -6,8 +6,8 @@ maxTurns: 80
 color: blue
 tools: Read, Write, Edit, Bash, Agent
 doc_type: llm
-version: "6.14.0"
-content_version: "6.12.2"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
@@ -124,7 +124,7 @@ A stop before any write returns `cv=?->? pending=0`.
 ## Delegation
 
 Spawn only where the owner's `upgrade` section itself spawns: `brewcode:hook-creator` for
-agent-deadline, agent-router and agent-return; task-board-setup's own analysis agent (Agent C, the
+agent-deadline and agent-router; task-board-setup's own analysis agent (Agent C, the
 domain-agent inventory). Send the brief that section writes, substituted as in step 3, plus these
 lines, with your brief's `OWNED` value pasted literally over the angle-bracket part: "no git commit,
 push, stash or reset; no questions; scratch only in a private mktemp -d; write only under: <OWNED

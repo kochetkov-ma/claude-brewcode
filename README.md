@@ -9,7 +9,7 @@
 
 **Claude Code mods:** type `++r` and get a whole review block; read it before you send, add your own with `/placeholders`. Plan mode raises effort to `xhigh`. `/remind` keeps a reminder in a file until a later session shows it. [See the mods](#claude-code-mods)
 
-**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 3 plugins, 21 skills, 10 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
+**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 3 plugins, 15 skills, 10 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
 
 > **Security.** Gitleaks scans Git history when a stable `vX.Y.Z` release tag is pushed or the workflow is started manually. No personal data is collected or transmitted. [Gitleaks](https://github.com/kochetkov-ma/claude-brewcode/actions/workflows/gitleaks.yml).
 
@@ -29,7 +29,7 @@ Run in order, show full output; stop if `claude --version` < 2.1.301; end with `
 <details>
 <summary>Already installed? Update</summary>
 
-Short steps for you and your LLM, including what to try after the update: [UPDATE.md](UPDATE.md). With brewtools installed, `/brewtools:plugin-update` does the whole update in one run and offers the mods and plugins you are missing. Then `/reload-plugins`, and in each project `/brewcode:setup-status upgrade` brings the setups generated there current. Or paste this prompt:
+Short steps for you and your LLM, including what to try after the update: [UPDATE.md](UPDATE.md). With brewtools installed, `/brewtools:plugin-update` updates every installed plugin and mod of the marketplace without questions, sums up what changed in your language and lists at the end what else you can install. Then `/reload-plugins`, and in each project `/brewcode:setup-status upgrade` brings the setups generated there current. Or paste this prompt:
 
 ```
 Run in order, show full output; stop if `claude --version` < 2.1.301; end with `/reload-plugins`, then tell me to type `/brewcode:setup-status upgrade` in each project:
@@ -67,7 +67,7 @@ Run in order, show full output; stop if `claude --version` < 2.1.301; end with `
 
 First time: `claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode`, then `/reload-plugins` after installing.
 
-Team/Enterprise organizations, the brewtools 6.7.x double injection and legacy codeword overrides are covered in the [mods overview](https://doc-claude.brewcode.app/mods/overview/).
+Team/Enterprise organizations and legacy codeword overrides are covered in the [mods overview](https://doc-claude.brewcode.app/mods/overview/).
 
 ## Top 5 features
 
@@ -94,14 +94,18 @@ Your files are `<name>.md` in `~/.claude/placeholders/` (global) or `.claude/pla
 
 ### 2. Skills and agents built with their own tooling
 
-We create our skills and agents with the same commands you get:
+We create our skills, agents, hooks and mods with the same agents you get. Ask Claude for one and it spawns the matching creator:
 
-| Command | Modes | Spawns |
-|---------|-------|--------|
-| [`/brewcode:skills`](https://doc-claude.brewcode.app/brewcode/skills/skills/) | `status`, `list`, `create`, `improve`, `review`, `sync` | `skill-creator` |
-| [`/brewcode:agents`](https://doc-claude.brewcode.app/brewcode/skills/agents/) | `status`, `list`, `create`, `improve`, `review`, `sync` | `agent-creator` |
+| Agent | Creates and improves |
+|-------|----------------------|
+| [`skill-creator`](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) | Claude Code skills: frontmatter, activation, the `PLAN` block, a validator pass |
+| [`agent-creator`](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) | Claude Code subagents: tools, model, scope guard, return contract |
+| [`hook-creator`](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) | Claude Code hooks, including debugging a hook that does not fire |
+| [`mod-creator`](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) | Claude Code mods (hooks-module plugins), tested and shipped |
 
-`sync` re-verifies each skill or agent against the code and cuts before it adds. `hook-creator` and `mod-creator` do the same job for hooks and Claude Code mods ([agents](https://doc-claude.brewcode.app/brewcode/agents/)).
+```
+Create a skill that runs our DB migrations (use brewcode:skill-creator)
+```
 
 ### 3. Domain teams of subagents
 
@@ -138,15 +142,15 @@ Prefer a plain MCP server? Add `https://brewpage.app/mcp` to Claude Code, Cursor
 |---------|--------------|
 | [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | A project-tailored deep-review skill: intent pass and mechanical gates, plus expert fan-out and adversarial validation at extended depth |
 | [`/brewcode:semble-setup`](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) | A pinned `semble_code` MCP: semantic code search by intent |
-| [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/), [`/brewcode:rules`](https://doc-claude.brewcode.app/brewcode/skills/rules/) | Conventions behind a reversible loading rule (`.claude/rules/convention.md`); session learnings turned into project rules |
-| Subagent guards: [`agent-deadline-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-deadline-setup/), [`agent-return-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-return-setup/), [`agent-router-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-router-setup/) | A wall-clock budget per subagent (warning at 80%), a size budget on its final report, and a router that denies a generic spawn when a project expert owns the task (experimental) |
+| [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | Conventions behind a reversible loading rule (`.claude/rules/convention.md`), plus project rules extracted from them |
+| Subagent guards: [`agent-deadline-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-deadline-setup/), [`agent-router-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-router-setup/) | A wall-clock budget per subagent (warning at 80%), and a router that denies a generic spawn when a project expert owns the task (experimental) |
 | [`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) | A file-based task board for any repo with a derived task graph and session anti-drift timers |
 | [compact-recall](https://doc-claude.brewcode.app/brewcode/hooks/) (hook, automatic) | After a compaction, re-injects the plan or intent and the task graph |
 | [brewmod-plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/) | Plan mode raises effort to `xhigh`; `/plan-effort max` sets the level; your session effort is untouched elsewhere |
 | [brewmod-reminders](https://doc-claude.brewcode.app/mods/reminders/) | Durable reminders and checks as files (`.claude/scheduled/` or `~/.claude/reminders/`) that outlive the session, unlike a cron or `/loop`; the band shows only fired reminders, `**` picks and runs one; kinds action, note, someday |
 | [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/), [`/brewtools:text-human`](https://doc-claude.brewcode.app/brewtools/skills/text-human/) | Cut tokens from prompts and docs in place (`-l`, `-s`, `-d`, `-x`); strip AI artifacts from code, docs and commits |
 
-Also shipped: `/brewtools:ssh`, `/brewtools:deploy`, `/brewcode:e2e`. Full list: [Skills Reference](#skills-reference).
+Also shipped: `/brewcode:e2e`, and the `ssh-admin` and `deploy-admin` agents for servers and GitHub Actions deploys. Full list: [Skills Reference](#skills-reference).
 
 ## Recommended flow
 
@@ -172,11 +176,9 @@ flowchart TD
 
 | Plugin | Purpose | Skills |
 |--------|---------|--------|
-| [brewcode](brewcode/README.md) | Authoring toolkit: skill, agent and rule creation and sync, semantic search (semble), conventions, E2E tests, generated review and team skills | 9 |
+| [brewcode](brewcode/README.md) | Authoring toolkit: skill, agent, hook and mod creator agents, semantic search (semble), conventions, E2E tests, generated review and team skills | 6 |
 | [brewdoc](brewdoc/README.md) | Documentation tools: docsync, memory-sync generation, publishing | 3 |
-| [brewtools](brewtools/README.md) | Text optimization, SSH and deploy, subagent guards, task board, plugin updates | 9 |
-
-The empty `brewui` placeholder plugin was removed; if you installed it, run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`).
+| [brewtools](brewtools/README.md) | Text optimization, subagent guards, task board, plugin updates; SSH and deploy agents | 6 |
 
 ## Installation
 
@@ -221,11 +223,11 @@ One subagent = one bounded unit (one deliverable, ~5 files, ~10 steps); bigger w
 
 ## Skills Reference
 
-21 skills: [brewcode](https://doc-claude.brewcode.app/brewcode/skills/) (9: authoring, semble search, conventions, E2E, review and team generators), [brewdoc](https://doc-claude.brewcode.app/brewdoc/skills/) (3: docsync, memory-sync, publish), [brewtools](https://doc-claude.brewcode.app/brewtools/skills/) (9: text, SSH, deploy, guards, task board).
+15 skills: [brewcode](https://doc-claude.brewcode.app/brewcode/skills/) (6: semble search, conventions, E2E, setup status, review and team generators), [brewdoc](https://doc-claude.brewcode.app/brewdoc/skills/) (3: docsync, memory-sync, publish), [brewtools](https://doc-claude.brewcode.app/brewtools/skills/) (6: text, guards, task board, plugin updates).
 
-> **`-setup` suffix:** 10 skills install a mechanism you use afterwards; all share the modes `status | install | upgrade | enable | disable | uninstall | purge`, and defaults are skill-specific (semble, agent-deadline, agent-return, agent-router default to `status`).
+> **`-setup` suffix:** 9 skills install a mechanism you use afterwards; all share the modes `status | install | upgrade | enable | disable | uninstall | purge`, and defaults are skill-specific (semble, agent-deadline, agent-router default to `status`).
 >
-> **18 of 21 skills are user-invoked only** (`disable-model-invocation: true`): you type `/plugin:skill`. Exceptions Claude may run mid-task: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human`.
+> **12 of 15 skills are user-invoked only** (`disable-model-invocation: true`): you type `/plugin:skill`. Exceptions Claude may run mid-task: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human`.
 
 ### Portable skills (standalone)
 
@@ -245,7 +247,7 @@ Install either self-contained `brewpage-publish` folder in a compatible skill ho
 | hook-creator | brewcode | inherit | Create and debug Claude Code hooks |
 | bash-expert | brewcode | inherit | Create professional shell scripts |
 | mod-creator | brewcode | inherit | Create, test and ship Claude Code mods |
-| bc-rules-organizer | brewcode | haiku | Internal: spawned by /brewcode:rules and /brewcode:convention-setup |
+| bc-rules-organizer | brewcode | haiku | Internal: spawned by /brewcode:convention-setup |
 | setup-upgrader | brewcode | inherit | Internal: spawned by /brewcode:setup-status upgrade, one stale setup per spawn |
 | text-optimizer | brewtools | sonnet | Optimize text and docs for LLM efficiency |
 | ssh-admin | brewtools | inherit | Linux server administration via SSH |

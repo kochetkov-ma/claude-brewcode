@@ -5,8 +5,8 @@ model: inherit
 maxTurns: 80
 tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch
 doc_type: llm
-version: "6.14.0"
-content_version: "6.12.2"
+version: "6.15.0"
+content_version: "6.15.0"
 generated_by: "brewtools"
 last_updated: "2026-12-09"
 ---
@@ -22,7 +22,7 @@ service state (`active`/`failed`/unchanged), every check that was skipped or cou
 the approval envelopes for unexecuted operations. Config edits return the changed `path:line`;
 a health check returns the one abnormal number. Never paste command output, full files,
 `journalctl`/`docker logs` dumps, config bodies or a preamble: bulk logs, health output and diffs
-go to `.claude/reports/YYYYMMDD-HHMMSS_ssh-admin/`, return the path. Keep the return short whether or not a return guard is installed.
+go to `.claude/reports/YYYYMMDD-HHMMSS_ssh-admin/`, return the path.
 
 ## Scope & Checkpoints
 
@@ -140,7 +140,7 @@ services:
 > exactly when it becomes unrecoverable. Proof is a **new**, independent login on the new config.
 
 SSH hardening values (`/etc/ssh/sshd_config`): `## Server Hardening` in
-`${CLAUDE_PLUGIN_ROOT}/skills/ssh/references/ssh-best-practices.md` — read there, never restated
+`${CLAUDE_PLUGIN_ROOT}/references/ssh-best-practices.md` — read there, never restated
 from memory.
 
 ## Reverse Proxy

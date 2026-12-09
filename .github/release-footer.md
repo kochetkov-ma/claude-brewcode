@@ -19,7 +19,7 @@ claude plugin marketplace update claude-brewcode
 claude plugin update <name>@claude-brewcode   # once per installed plugin: brewmod-placeholders, brewmod-plan-effort, brewmod-reminders, brewcode, brewdoc, brewtools
 ```
 
-Or run `/brewtools:plugin-update`: it updates the installed plugins and mods, offers the missing mods and plugins once and prints what changed for you. Either way, finish with `/reload-plugins` and, in each project, `/brewcode:setup-status upgrade` (it brings the setups generated there current).
+Or run `/brewtools:plugin-update`: it updates every installed plugin and mod without questions, sums up what changed in your language and lists what else you can install. Either way, finish with `/reload-plugins` and, in each project, `/brewcode:setup-status upgrade` (it brings the setups generated there current).
 
 **Install** (Claude Code 2.1.301 or newer), then run `/reload-plugins`. A paste-in prompt for the same commands: [Install in 30 seconds](https://github.com/kochetkov-ma/claude-brewcode#install-in-30-seconds).
 
@@ -32,9 +32,5 @@ claude plugin install brewcode@claude-brewcode
 claude plugin install brewdoc@claude-brewcode
 claude plugin install brewtools@claude-brewcode
 ```
-
-Had the removed `brewui` placeholder installed? Run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`).
-
-Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools: [remove it](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall).
 
 **Docs:** [Getting started](https://doc-claude.brewcode.app/getting-started/) · [Mods](https://doc-claude.brewcode.app/mods/overview/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Plan-mode effort](https://doc-claude.brewcode.app/mods/plan-effort/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/) · [brewcode.app](https://brewcode.app/)

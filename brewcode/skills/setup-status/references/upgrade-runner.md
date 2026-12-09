@@ -31,7 +31,7 @@ Keep the `LOCK` path: section 5 removes it, whatever the outcome.
 
 ## 2. Per row: strictly sequential, in plan order, one awaited spawn at a time
 
-Five setups merge into `.claude/settings.json` / `settings.local.json`: two rows at once would race.
+Four setups merge into `.claude/settings.json` / `settings.local.json`: two rows at once would race.
 After each row print one line, `<marker> <i>/<M> <setup>`, so the user can follow the run.
 
 ### 2a. Before
@@ -96,7 +96,7 @@ be cut, which returns no `RESULT` line.
 1. **RESULT.** The last line of the return that starts with `RESULT `. It must match the `update-flow.md` §4
    regex and carry the brief's `ID`; absent, malformed or another id = no `RESULT`.
 2. **Re-probe, the verdict.** Re-run Phases 1, 1b, 2a (the row's plugin), 2b, 2c (row 2 only) and 3 for this
-   row alone (rows 6 and 11: its scope; row 1: its team). Its state and Installed cell are the outcome, never
+   row alone (row 6: its scope; row 1: its team). Its state and Installed cell are the outcome, never
    the subagent's claim.
 3. **Scope, HEAD, stash.** **EXECUTE** using Bash tool, with section 3's two settings files plus the row's
    project prefixes (section 4; a global row passes the settings files alone):
@@ -143,11 +143,11 @@ Never revert, reset, stash or delete what the stopped row wrote: print the `OUTS
 
 ## 3. Common prefixes
 
-Every scope check passes `.claude/settings.json` and `.claude/settings.local.json`: five setups merge
+Every scope check passes `.claude/settings.json` and `.claude/settings.local.json`: four setups merge
 there, and Claude Code writes the local file when a tool is allowed for good. Nothing else is common.
 
 Runtime files that hooks, Claude Code and concurrent sessions write into the project's config dir while a
-row runs (hook logs, semble telemetry, docsync and agent-return state, plans, reports, worktrees, the cron
+row runs (hook logs, semble telemetry, docsync state, plans, reports, worktrees, the cron
 lock) are no prefix here: `scope-guard.sh` skips them itself (its `SKIP` list, untracked files only), so
 this runner and each owner's own gate judge alike. A tracked runtime file that changes still stops the run
 as `OUTSIDE`, in every gate: rare (that output is gitignored by nature), visible, nothing reverted. A
@@ -172,7 +172,6 @@ Project-relative, a trailing `/` = a directory, otherwise a path prefix.
 | 7 agent-router | `.claude/hooks/agent-router.mjs` `.claude/brewtools/agent-router.json` | - |
 | 9 memory-sync | `.claude/skills/memory-sync/` | - |
 | 10 docsync | `.claude/docsync/` `.claude/hooks/docsync-` | - |
-| 11 agent-return | `.claude/hooks/agent-return-` `.claude/agent-return.json` `.claude/agent-return-state/` | `hooks/agent-return-` `agent-return.json` `agent-return-state/` `settings.json` |
 | 12 convention | never runs (class C) | - |
 
 A global row passes only the common prefixes to the scope check: it must leave the project untouched.
@@ -198,9 +197,9 @@ then the list.
 
 | # | Setup | Before | After | Result |
 |---|---|---|---|---|
-| 1 | **agent-return-setup** (global) | 6.5.0 | **6.9.0** | 🟢 upgraded, thresholds kept |
-| 2 | **semble-setup** | 6.6.0 | **6.9.2** | 🟢 upgraded |
-| 3 | **agent-router-setup** | 6.4.0 | **6.8.0** | 🟢 upgraded at level `fast` |
+| 1 | **semble-setup** | 6.6.0 | **6.9.2** | 🟢 upgraded |
+| 2 | **agent-router-setup** | 6.4.0 | **6.8.0** | 🟢 upgraded at level `fast` |
+| 3 | **agent-deadline-setup** (global) | 6.5.0 | **6.9.5** | 🟢 upgraded, budget kept |
 | 4 | **agent-deadline-setup** | 6.7.0 | **6.9.5** | 🟢 upgraded, stays disabled |
 | 5 | **superreview-setup** | 6.6.0 | **6.9.5** | 🟢 upgraded, 2 template changes ported, baseline promoted |
 | 6 | **task-board-setup** | 6.5.6 | 6.5.6 | 🔵 partial: 2 edits wait for your OK |
@@ -219,7 +218,7 @@ then the list.
 | Before / After | the Installed cell before the run and from the re-probe; After bold when it changed |
 | Result | the section 2d cell; `<note>` from the `RESULT` line, reworded to plain language |
 | Below the table | after a STOP, one 🔴 line naming what to review (the `OUTSIDE` paths, `git log --oneline <before>..HEAD`, `git stash list`): nothing was reverted. No git: one 🔵 line, `no git here: scope and HEAD were not checked, review the changed files by hand` |
-| Run these yourself | sorted by the plan's `stage` (1-7, on `auto` and `manual` rows alike); within a stage the run's rows in run order, then the `manual` rows in plan order. Rows: Phase 3b `manual` rows (reason), 🔵 rows (the re-probe's Command), ⚪ rows (the plan Command, the note), the 🔴 row, the rows not reached. A concrete prompt per line, never a bare verb; each line: its number, 🔵, the command in backticks, a colon, the reason |
+| Run these yourself | sorted by the plan's `stage` (1-6, on `auto` and `manual` rows alike); within a stage the run's rows in run order, then the `manual` rows in plan order. Rows: Phase 3b `manual` rows (reason), 🔵 rows (the re-probe's Command), ⚪ rows (the plan Command, the note), the 🔴 row, the rows not reached. A concrete prompt per line, never a bare verb; each line: its number, 🔵, the command in backticks, a colon, the reason |
 
 Then Phase 4's dependency table and task-tools line. A re-run of `/brewcode:setup-status` re-classifies:
 finished rows drop out, so `upgrade` again resumes after a fix (no state file: the stamps are the state).

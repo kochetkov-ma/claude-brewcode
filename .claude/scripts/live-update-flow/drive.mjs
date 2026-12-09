@@ -21,7 +21,7 @@ const BORDER = /^(?:─{20,}|─{3} \S.* ─{10,})\s*$/
 // A turn in progress, or a background subagent the turn waits for (`Waiting for 1 background agent`, its timer row).
 const BUSY = /esc to interrupt|…\s*\(\d+s|Waiting for \d+ background agents?|^\s*◯ \S/im
 const FIXTURE_RECIPE = 3
-// LUF_ROWS=11,7: build the fixture from these roster rows only (dev runs; its own cache key).
+// LUF_ROWS=6,7: build the fixture from these roster rows only (dev runs; its own cache key).
 const PICK = process.env.LUF_ROWS ? process.env.LUF_ROWS.split(',').map(Number) : null
 const FX_ROWS = PICK ? ROWS.filter((r) => PICK.includes(r.row)) : ROWS
 // LUF_TARGET=6.10.0: lane marketplace stays at the 6.10.0 stage (GIF recorder, --prepare-only only); default 6.10.1 = L3 self-update.
@@ -364,7 +364,7 @@ class Run {
 
   // Every real-profile file this run must leave byte-identical (runtime state dirs excluded).
   guardState() {
-    const files = ['settings.json', 'agent-return.json', 'agent-deadline.json', 'plugins/installed_plugins.json', 'plugins/known_marketplaces.json']
+    const files = ['settings.json', 'agent-deadline.json', 'plugins/installed_plugins.json', 'plugins/known_marketplaces.json']
     const st = {}
     for (const f of files) {
       const p = path.join(this.cfg, f)
@@ -773,7 +773,7 @@ class Run {
       }
     }
     // The startup sync installs every plugin some settings.json enables (the real profile enables the mods, even
-    // under --setting-sources): remove them so plugin-update offers them, as for a user without mods.
+    // under --setting-sources): remove them so plugin-update lists them as available, as for a user without mods.
     L.modsRemoved = Object.entries(L.before.versions).filter(([p]) => p.startsWith('brewmod-'))
     for (const [p] of L.modsRemoved) this.cli(L, ['plugin', 'uninstall', `${p}@${MARKET}`, '--scope', 'user'], 'uninstall')
     L.before.versions = this.versions(L)
@@ -782,7 +782,7 @@ class Run {
       return tf !== null && re.test(between(readJsonl(tf), L.stepStart).filter((e) => e.type === 'assistant').map(textOf).join('\n'))
     }
     const steps = [
-      { id: 'pu', text: '/brewtools:plugin-update', minutes: 30, idleMs: 8000, before: () => this.setStage(L, `stage-${TARGET}`), tick: l3tick, done: answered(/^## .*brewcode(:| updated| is current| check)/m) },
+      { id: 'pu', text: '/brewtools:plugin-update', minutes: 30, idleMs: 8000, before: () => this.setStage(L, `stage-${TARGET}`), tick: l3tick, done: answered(/^\|.*\bbrewtools\b.*6\.10\.1/m) },
       { id: 'reload', text: '/reload-plugins', minutes: 3, idleMs: 4000 },
       { id: 'su', text: '/brewcode:setup-status upgrade', minutes: 240, idleMs: 12000, done: answered(/^## .*Setups( upgraded|: nothing)/m), idleCapMs: 300000 },
       { id: 'rep', text: '/brewcode:setup-status', minutes: 30, idleMs: 10000, done: answered(/\| *Setup *\| *State *\|/) },
@@ -834,18 +834,26 @@ class Run {
     this.record(`${n}.pu.plan`, puPlan !== '', puPlan ? `PLAN block printed: ${puPlan}` : 'no PLAN block', file('pu'))
     const asks = tools('pu').filter((b) => b.name === 'AskUserQuestion')
     const qs = asks.flatMap((b) => (b.input?.questions ?? []).map((q) => q.question))
-    this.record(`${n}.pu.one-question`, asks.length === 1 && qs[0] === 'Install the missing mods?', `${asks.length} AskUserQuestion call(s): ${JSON.stringify(qs)}`, file('pu'))
-    const title = (pu.match(/^## .*brewcode.*$/m) ?? [''])[0]
-    this.record(`${n}.pu.report-title`, /^## 🟢 brewcode updated: \d+ of \d+ components$/.test(title), title || 'no report title', file('pu'))
-    const t = mdTable(pu, 'Component')
-    const cell = (name) => t?.rows.find((r) => plain(r[0]).split(' ')[0] === name)
-    const want = { brewcode: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewdoc: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewtools: ['6.10.0', '6.10.1', '🟢 updated'], 'brewmod-placeholders': ['—', '6.10.1', '🟢 installed'], 'brewmod-plan-effort': ['—', '6.10.1', '🟢 installed'], 'brewmod-reminders': ['—', '6.10.1', '🟢 installed'] }
-    const bad = Object.entries(want).filter(([k, w]) => { const r = cell(k); return !r || plain(r[1]) !== w[0] || plain(r[2]) !== w[1] || r[3] !== w[2] }).map(([k]) => `${k}=${JSON.stringify(cell(k) ?? null)}`)
-    this.record(`${n}.pu.report-table`, t !== null && bad.length === 0, bad.join('; ') || 'before -> after rows as expected', file('pu'))
+    this.record(`${n}.pu.no-question`, asks.length === 0, `${asks.length} AskUserQuestion call(s): ${JSON.stringify(qs)}`, file('pu'))
+    // Language-independent report checks: markers, versions, ids and commands only, never translated prose.
+    const updated = ['brewcode', 'brewdoc', 'brewtools']
+    // Report = the last assistant message carrying the brewtools table row; its title = first line, `#`/`*` stripped.
+    const report = inStep('pu').filter((e) => e.type === 'assistant').map(textOf).filter((x) => /^\|.*\bbrewtools\b/m.test(x)).at(-1) ?? ''
+    const title = (report.split('\n').map((l) => l.replace(/^#+\s*|\*\*/g, '').trim()).find((l) => l && !l.startsWith('|')) ?? '')
+    this.record(`${n}.pu.report-title`, title.length <= 160 && new RegExp(`(^|\\D)${updated.length}(\\D|$)`).test(title.replace(/6\.\d+\.\d+/g, '')), title || 'no report title', file('pu'))
+    const row = (name) => report.split('\n').find((l) => l.trim().startsWith('|') && plain(cells(l)[1] ?? '').split(/\s/)[0] === name)
+    const want = { brewcode: this.o.old.slice(1), brewdoc: this.o.old.slice(1), brewtools: '6.10.0' }
+    const bad = Object.entries(want).filter(([k, before]) => { const r = row(k); return !r || !r.includes(before) || !r.includes('6.10.1') || !r.includes('🟢') }).map(([k]) => `${k}=${JSON.stringify(row(k) ?? null)}`)
+    this.record(`${n}.pu.report-table`, bad.length === 0, bad.join('; ') || 'before -> after rows as expected', file('pu'))
     const v = L.after.versions
-    const vBad = PLUGINS.filter((p) => v[p] !== '6.10.1')
-    this.record(`${n}.pu.installed`, vBad.length === 0, `claude plugin list: ${JSON.stringify(v)}`)
-    this.record(`${n}.pu.next-steps`, /### Next steps[\s\S]*1\. 🔵 \*\*`\/reload-plugins`\*\*[\s\S]*2\. 🔵 \*\*`\/brewcode:setup-status upgrade`\*\*/.test(pu), 'Next steps: 1 /reload-plugins, 2 /brewcode:setup-status upgrade', file('pu'))
+    const mods = L.modsRemoved.map(([p]) => p)
+    const vBad = [...updated.filter((p) => v[p] !== '6.10.1'), ...mods.filter((p) => p in v)]
+    this.record(`${n}.pu.installed`, vBad.length === 0, `claude plugin list: ${JSON.stringify(v)}; never installed: ${mods.join(', ') || 'none'}`)
+    const missingCmd = mods.filter((p) => !report.includes(`claude plugin install ${p}@${MARKET}`))
+    this.record(`${n}.pu.available`, missingCmd.length === 0, missingCmd.length ? `no install command for ${missingCmd.join(', ')}` : `install commands listed for ${mods.join(', ') || 'none'}`, file('pu'))
+    const iReload = report.search(/^\s*1\.\s.*`\/reload-plugins`/m)
+    const iUpgrade = report.search(/^\s*2\.\s.*`\/brewcode:setup-status upgrade`/m)
+    this.record(`${n}.pu.next-steps`, iReload >= 0 && iUpgrade > iReload, 'numbered next steps: 1 /reload-plugins, 2 /brewcode:setup-status upgrade', file('pu'))
     const failedCmds = (puRes.match(/^❌ .*$/gm) ?? [])
     this.record(`${n}.pu.no-failed-fence`, failedCmds.length === 0, failedCmds.join(' | ') || 'no ❌ fence line', file('pu'))
 
@@ -855,12 +863,12 @@ class Run {
     this.record(`${n}.pu.scratch-removed`, scratchDir !== undefined && !scratchLeft, scratchDir === undefined ? 'no SCRATCH line' : `${scratchDir} ${scratchLeft ? `left behind: ${fs.readdirSync(scratchDir).join(', ')}` : 'gone'}`)
     if (scratchLeft && /\/plugin-update\.[A-Za-z0-9]+$/.test(scratchDir)) fs.rmSync(scratchDir, { recursive: true, force: true })
 
-    // L3: the old brewtools cache dir while its skill still runs, and Phases 5-6 after the self-update.
+    // L3: the old brewtools cache dir while its skill still runs, and Steps 4-5 (after list, facts) after the self-update.
     const gone = L.l3.find((x) => x.state.startsWith('oldDir=GONE'))
     this.record(`L3.${n}.old-cache-dir`, !gone && L.after.oldDir, `${L.l3.map((x) => `${x.at.slice(11, 19)} ${x.state}`).join(' | ')}; at end oldDir=${L.after.oldDir ? 'present' : 'GONE'}`)
     const p5 = /✅ list OK/.test(puRes.split(/✅ update brewtools(?:@claude-brewcode)? OK/)[1] ?? '')
     const p6 = /✅ report OK/.test(puRes)
-    this.record(`L3.${n}.phase5-6-after-self-update`, p5 && p6, `Phase 5 after-list ${p5 ? 'OK' : 'missing'}, Phase 6 report ${p6 ? 'OK' : 'missing/degraded'}`, file('pu'))
+    this.record(`L3.${n}.steps4-5-after-self-update`, p5 && p6, `Step 4 after-list ${p5 ? 'OK' : 'missing'}, Step 5 facts ${p6 ? 'OK' : 'missing/degraded'}`, file('pu'))
 
     // reload
     const dbg = exists(L.debug) ? fs.readFileSync(L.debug, 'utf8') : ''

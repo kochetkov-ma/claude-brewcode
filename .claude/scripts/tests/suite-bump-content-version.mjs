@@ -29,28 +29,29 @@ DIRS.push(ROOT);
 // Fixtures never see the real HOME or global/system git config (a gpgSign or hooksPath there breaks or hangs them).
 const SANDBOX_ENV = { PATH: process.env.PATH, HOME: ROOT, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const HARNESS = join(ROOT, 'harness.sh');
-writeFileSync(HARNESS, `set -eu\nNEW="$CV_TEST_NEW"\n${extractShFn('strip_meta_for_diff')}\n${extractShFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
+writeFileSync(HARNESS, `set -eu\nNEW="$CV_TEST_NEW"\n${extractShFn('strip_meta_for_diff')}\n${extractShFn('skill_refs_snapshot')}\n${extractShFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
 
 function git(cwd, ...args) {
     const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: SANDBOX_ENV });
     assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr}`);
 }
 
-// files: { path: [kind, bodyAtV1, bodyNow] } -> { path: content_version } per shell, NEW = 2.0.0.
+// files: { path: [kind, bodyAtV1, bodyNow] } -> { path: content_version } per shell, NEW = 2.0.0; kind null = fixture only, v1 null = added later.
 function contentVersions(name, files) {
     const repo = join(ROOT, name);
     mkdirSync(repo);
     git(repo, 'init', '-q');
     git(repo, 'config', 'user.email', 'test@example.com');
     git(repo, 'config', 'user.name', 'test');
-    for (const [p, [, v1]] of Object.entries(files)) writeFileSync(join(repo, p), v1);
+    const put = (p, body) => { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), body); };
+    for (const [p, [, v1]] of Object.entries(files)) if (v1 !== null) put(p, v1);
     git(repo, 'add', '-A');
     git(repo, 'commit', '-q', '-m', 'v1');
     git(repo, 'tag', 'v1.0.0');
-    for (const [p, [, , now]] of Object.entries(files)) writeFileSync(join(repo, p), now);
+    for (const [p, [, , now]] of Object.entries(files)) put(p, now);
     const out = {};
     for (const shell of ['sh', 'bash']) {
-        out[shell] = Object.fromEntries(Object.entries(files).map(([p, [kind]]) => {
+        out[shell] = Object.fromEntries(Object.entries(files).filter(([, [kind]]) => kind !== null).map(([p, [kind]]) => {
             const r = spawnSync(shell, [HARNESS, p, kind], { cwd: repo, encoding: 'utf8', env: { ...SANDBOX_ENV, CV_TEST_NEW: '2.0.0' } });
             assert.equal(r.status, 0, `${shell} content_version_for ${p} failed: ${r.stderr}`);
             return [p, r.stdout.trim()];
@@ -76,12 +77,15 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
         'lib.mjs': ['mjs', `${meta('1.0.0')}\ncode();\n`,
             `${meta('1.0.1')}\n// Copyright (c) 2025-2026 Maksim Kochetkov\n// SPDX-License-Identifier: MIT\ncode();\n`],
         'SKILL.md': ['marker', skill('1.0.0', 'model: opus\n', '# S'), skill('1.0.1', 'model: opus\nlicense: MIT\n', '# S')],
+        'kept/SKILL.md': ['marker', skill('1.0.0', '', '# K'), skill('1.0.1', '', '# K')],
+        'kept/references/emitted.md': [null, `<!-- brewcode-meta: version=1.0.0 content_version=1.0.0 generated_by=b:k -->\nEmit X.\n`,
+            `<!-- brewcode-meta: version=1.0.1 content_version=1.0.0 generated_by=b:k -->\nEmit X.\n`],
     });
-    const same = { 'unchanged.mjs': '1.0.0', 'unchanged-fm.md': '1.0.0', 'agent.md': '1.0.0', 'guard.mjs': '1.0.0', 'lib.mjs': '1.0.0', 'SKILL.md': '1.0.0' };
+    const same = { 'unchanged.mjs': '1.0.0', 'unchanged-fm.md': '1.0.0', 'agent.md': '1.0.0', 'guard.mjs': '1.0.0', 'lib.mjs': '1.0.0', 'SKILL.md': '1.0.0', 'kept/SKILL.md': '1.0.0' };
     assert.deepEqual(keep, { sh: same, bash: same }, 'an unchanged or license-marker-only body must keep the old content_version');
 }
 
-// GIVEN near-miss license shapes, real body edits, an edited prose line naming brewcode-meta:, and no usable prior content_version
+// GIVEN near-miss license shapes, real body or emitted reference/template edits, an edited brewcode-meta: prose line, no usable prior cv
 // WHEN content_version_for runs under sh and bash THEN every file moves to the new release 2.0.0
 {
     const bump = contentVersions('bumps', {
@@ -95,9 +99,13 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
         'body.md': ['marker', skill('1.0.0', '', '# S'), skill('1.0.1', '', '# S\nlicense: MIT')],
         'prose.md': ['marker', skill('1.0.0', '', 'Read the `brewcode-meta:` marker.'),
             skill('1.0.1', '', 'Read the `brewcode-meta:` marker, never PLUGIN_VERSION.')],
+        'ref-edit/SKILL.md': ['marker', skill('1.0.0', '', '# R'), skill('1.0.1', '', '# R')],
+        'ref-edit/references/framework-files.md': [null, 'Return with or without agent-return.\n', 'Return your result.\n'],
+        'tpl-add/SKILL.md': ['marker', skill('1.0.0', '', '# T'), skill('1.0.1', '', '# T')],
+        'tpl-add/templates/intent-guard.md.template': [null, null, 'New emitted guard.\n'],
     });
-    const moved = Object.fromEntries(['code-edit.mjs', 'fm-edit.md', 'no-prior-cv.mjs', 'untagged-cv.mjs', 'agent.md', 'apache.mjs', 'loose.mjs', 'body.md', 'prose.md'].map(p => [p, '2.0.0']));
-    assert.deepEqual(bump, { sh: moved, bash: moved }, 'any body change, near-miss marker, absent content_version or untagged one must move to the new release');
+    const moved = Object.fromEntries(['code-edit.mjs', 'fm-edit.md', 'no-prior-cv.mjs', 'untagged-cv.mjs', 'agent.md', 'apache.mjs', 'loose.mjs', 'body.md', 'prose.md', 'ref-edit/SKILL.md', 'tpl-add/SKILL.md'].map(p => [p, '2.0.0']));
+    assert.deepEqual(bump, { sh: moved, bash: moved }, 'any body or emitted reference/template change, near-miss marker, absent content_version or untagged one must move to the new release');
 }
 
 console.log('suite-bump-content-version: all assertions passed');

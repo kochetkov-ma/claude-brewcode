@@ -212,7 +212,7 @@ test('memory-sync scope wording follows the recursive producer and deadline word
     rmSync(target, { recursive: true, force: true });
   }
   const deadline = readFileSync(path.join(ROOT, 'brewtools/skills/agent-deadline-setup/SKILL.md'), 'utf8');
-  const reference = readFileSync(path.join(ROOT, 'brewcode/skills/agents/references/agent-context-and-execution.md'), 'utf8');
+  const reference = readFileSync(path.join(ROOT, 'brewcode/references/agent-context-and-execution.md'), 'utf8');
   assert.match(reference, /since 2\.1\.246.*partial.*continuation hint/,
     'current source authority must retain partial return and continuation behavior');
   assert.match(deadline, /since 2\.1\.246.*partial-marked result.*continuation hint.*unwritten analysis/,

@@ -1,6 +1,6 @@
 # Plugin Update
 
-Updates every installed brewcode plugin (brewcode, brewdoc, brewtools) and mod (`brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`) in one run, each at the scope it is installed in. It never asks whether to update. The one question offers the mods and plugins you do not have yet. The run ends with one report: versions before and after, what changed for you, and numbered next steps.
+Updates every installed claude-brewcode plugin in one run, each at the scope it is installed in. It never asks a question. The run ends with one report in your language: versions before and after, what changed (summarized from the release notes between your old and new versions), next steps, and the marketplace changes: plugins you could add and plugins that left the marketplace.
 
 ## Install
 
@@ -10,55 +10,48 @@ claude plugin install brewtools@claude-brewcode
 
 ## Usage
 
-| Mode | Command | What it does |
-|------|---------|--------------|
-| Update (default) | `/brewtools:plugin-update` | Refreshes the marketplace, updates every outdated plugin and mod in every scope, asks one question only when mods or plugins are missing |
-| Check only | `/brewtools:plugin-update check` | Prints a report of what can be updated; changes nothing, asks nothing, skips the marketplace refresh |
-| Everything | `/brewtools:plugin-update all` | Update, plus every missing mod and plugin installed without asking, updates of installed plugins from other marketplaces, and a prune of orphaned auto-installed dependencies once per installed scope |
+```text
+/brewtools:plugin-update
+```
 
-A mode word can sit anywhere in a free-form prompt. The prompt never narrows what is updated.
-
-**Requirement:** mods need Claude Code 2.1.301 or newer. Below that, or when the version cannot be read, the skill offers no mod, and the report tells you to run `claude update` when a mod is missing.
+There is one mode. An optional free-form prompt only sets the report language; with no prompt the report follows the language of your recent messages. The prompt never narrows what is updated.
 
 ## The report
 
+An illustrative report (wording follows your language; versions and names are examples):
+
 ```text
-## 🟢 brewcode updated: 5 of 6 components
+## 🟢 2 plugins updated
 
-| Component | Before | After | |
-|---|---|---|---|
-| **brewmod-placeholders** | 6.9.5 | **6.9.6** | 🟢 updated |
-| **brewmod-plan-effort** | — | **6.9.6** | 🟢 installed |
-| **brewmod-reminders** | — | **6.9.6** | 🟢 installed |
-| **brewcode** | 6.9.5 | **6.9.6** | 🟢 updated |
-| **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
-| **brewtools** | 6.9.5 | **6.9.6** | 🟢 updated |
+| Plugin | Before → After | |
+|---|---|---|
+| brewcode | 6.13.12 → 6.14.0 | 🟢 |
+| brewtools | 6.13.12 → 6.14.0 | 🟢 |
+| <plugin> | 6.14.0 → 6.14.0 | ⚪ already current |
 
-### What changed for you (6.9.5 → 6.9.6)
+### What changed (6.13.12 → 6.14.0: brewcode, brewtools)
 
-- **v6.9.6:** <first bullet from that release's "What changed for you">
-- **v6.9.6:** <second bullet>
-- **v6.9.6:** <third bullet>
-- *+2 more:* [release notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md)
+- <migration step from the release notes, if any>
+- <2-6 bullets summarized from "What changed for you">
 
 ### Next steps
 
-1. 🔵 **`/reload-plugins`**: activates the new versions in this session (or `exit`, then `claude`).
-2. 🔵 **`/brewcode:setup-status upgrade`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
+1. 🔵 `/reload-plugins`
+2. 🔵 `/brewcode:setup-status upgrade`
+
+### Marketplace
+
+Also available:
+claude plugin install <name>@claude-brewcode
+
+No longer in the marketplace:
+claude plugin uninstall <name>@claude-brewcode
 ```
 
-Versions and bullet text are illustrative. An install of the removed `brewui` plugin is never updated: the report prints its `claude plugin uninstall brewui@claude-brewcode` command instead, one per install place (project and local installs run from their project with `--scope`).
-
-The report is printed exactly as the skill's script produces it, then the temporary working directory is removed. The titles and cells you meet most often:
-
-| Title or cell | Meaning |
-|---------------|---------|
-| `## ⚪ brewcode is current` | Nothing needed an update |
-| `## 🔴 brewcode: N updated, K failed` | K components are still behind the latest version |
-| `## 🔵 brewcode check: N of M components can be updated` | `check` mode: the table shows Installed and Latest columns, and a row that can be updated reads `🔵 update available` |
-| `⚪ not installed` | The component is not on this machine |
-
-The full list of titles and cells (offline, unreadable plugin list, orphan installs, rows still behind), the release-notes rules, the next-step conditions and the error lines the skill adds below the report is in the [Report section of the docs](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/#report).
+- Release notes come from `RELEASE-NOTES.md` in the refreshed local marketplace copy; large jumps link the full notes.
+- A plugin that left the marketplace is never updated: the report prints one uninstall command per place it is installed (a project or local install runs from its project with `--scope`).
+- The skill never installs or uninstalls: those commands are yours to run.
+- A failed command gets a 🔴 line and the run continues. An install whose project directory is gone is reported with its removal command.
 
 ## Update chain
 
@@ -70,19 +63,11 @@ After a release, run these in order:
 /brewcode:setup-status upgrade
 ```
 
-The skill runs only the first command and never the other two: they are yours to run.
+The skill runs only the first command: the other two are yours to run. Manual equivalent:
+[references/update-commands.md](references/update-commands.md).
 
-Manual equivalent:
-
-```bash
-claude plugin marketplace update claude-brewcode
-for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools; do claude plugin update "$p@claude-brewcode"; done
-```
-
-- **One name per call.** `claude plugin update` updates only the first name and silently ignores the rest, so a list of names or the brace form `{a,b}@claude-brewcode` updates a single plugin.
-- **Skip what is missing.** Drop a mod from the loop if it is not installed.
-- **Scope.** The loop updates `user`-scope installs. For a `project` or `local` install, run `claude plugin update <id> --scope <scope>` from that project directory; `claude plugin list --json` shows each install's scope. The skill does this per row.
-- **Orphans.** An install whose project directory is gone is reported with its removal command and the cell `⚪ orphan install`.
+- **One name per call.** `claude plugin update` updates only the first name and silently ignores the rest.
+- **Scope.** A `project` or `local` install updates from its own project directory with `--scope`; the skill does this per install.
 - **Auto-update.** It is off by default for this marketplace. Switch it in `/plugin` → Marketplaces; the skill never edits settings files.
 
 ## Related
