@@ -1351,17 +1351,49 @@ function generateSpecialResources(plugin, skill, sourceDir, targetDir) {
 description = "Review-only anti-drift check comparing requested and delivered scope."
 developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTIONS)}
 `);
+    // Source pins Claude `Agent(...)` calls and the md agent's tools line; Codex pins spawn_agent payloads and the TOML role.
+    const suite = path.join(targetDir, 'tests', 'suite-template-contract.mjs');
+    let suiteText = fs.readFileSync(suite, 'utf8');
+    for (const [from, to] of [
+      [`  ['emitted skill pins no model; validator alone sets effort', {
+    model: /^model:/m.test(frontmatter(TEMPLATE)),
+    effort: TEMPLATE.match(/effort="high"/g) ?? [],
+  }, { model: false, effort: ['effort="high"'] }, 'model: only binds a typed /superreview; effort is per spawn'],`,
+      `  ['emitted skill pins no model; no spawn_agent payload routes model or effort', {
+    model: /^model:/m.test(frontmatter(TEMPLATE)),
+    routed: TEMPLATE.match(/^spawn_agent\\(.*"(model|effort|reasoning_effort)"/gm) ?? [],
+  }, { model: false, routed: [] }, 'native roles carry their own routing; payloads hold task_name + message only'],`],
+      [`    scopePasses: TEMPLATE.match(/Agent\\(task_role="\\{SCOPE_AGENT_[AB]\\}"/g) ?? [],`,
+        `    scopePasses: TEMPLATE.match(/spawn_agent\\(\\{"task_name":"scope_agent_[ab]_\\d+"/g) ?? [],`],
+      [`    igTools: /^tools: Read, Bash$/m.test(IG),`,
+        `    igTools: read('references/intent-guard.toml.template').includes('Never implement and never mutate project files.'),`],
+      [`    scopePasses: ['native delegation brief (task_role="{SCOPE_AGENT_A}"'],`,
+        `    scopePasses: ['spawn_agent({"task_name":"scope_agent_a_2"'],`],
+    ]) {
+      if (!suiteText.includes(from)) throw new Error(`superreview template-contract projection anchor missing: ${from.split('\n')[0]}`);
+      suiteText = suiteText.replace(from, to);
+    }
+    writeFile(suite, suiteText, 0o755);
   }
 
   if (plugin === 'brewcode' && skill === 'convention-setup') {
     const script = path.join(targetDir, 'scripts', 'convention.sh');
-    writeFile(script, fs.readFileSync(script, 'utf8').replace(
-      'PLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"',
-      'PLUGIN_JSON="$SCRIPT_DIR/../../../package/plugin.json"\n[ -f "$PLUGIN_JSON" ] || PLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"'
-    ).replace(
+    // Codex manifest stays 4.0.6+codex.* (validate-compat VERSION): stamp and restamp-bound the source version, as verify-team.sh does.
+    const pvStart = '  if [ -f "$PLUGIN_JSON" ]; then\n    if $HAS_JQ; then\n      v=$(jq -r \'.version // empty\' "$PLUGIN_JSON"';
+    const scriptText = fs.readFileSync(script, 'utf8');
+    const pvFrom = scriptText.indexOf(pvStart);
+    const pvTo = pvFrom < 0 ? -1 : scriptText.indexOf('\n  fi\n', scriptText.indexOf('\n    fi\n', pvFrom) + 1);
+    if (pvTo < 0) throw new Error('convention plugin_version projection anchor missing');
+    const nativePv = '  v=$(grep -aoE \'brewcode-meta: version=[0-9]+\\.[0-9]+\\.[0-9]+\' "$VERSION_SRC" 2>/dev/null | head -1 | sed \'s/.*version=//\' || true)';
+    const nativeScript = (scriptText.slice(0, pvFrom) + nativePv + scriptText.slice(pvTo + '\n  fi'.length)).replace(
+      '# AND in the installed cache, so the version is read from the manifest and never hardcoded.\nSCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)\nPLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"',
+      '# AND in the installed cache; the source plugin version comes from SKILL.md brewcode-meta, never hardcoded.\nSCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)\nVERSION_SRC="$SCRIPT_DIR/../SKILL.md"'
+    ).replace('(X.Y.Z) from $PLUGIN_JSON -', '(X.Y.Z) from $VERSION_SRC brewcode-meta -').replace(
       '/^version: "[0-9]+\\.[0-9]+\\.[0-9]+"$/',
       '/^version: "[0-9]+\\.[0-9]+\\.[0-9]+(\\+codex\\.[0-9]+)?"$/'
-    ), 0o755);
+    );
+    if (/PLUGIN_JSON/.test(nativeScript) || !nativeScript.includes('VERSION_SRC="$SCRIPT_DIR/../SKILL.md"')) throw new Error('convention VERSION_SRC projection anchor missing');
+    writeFile(script, nativeScript, 0o755);
     // The native mirror has no setup-status skill; its corresponding test checks native discovery.
     const tests = path.join(targetDir, 'tests', 'lifecycle.mjs');
     const sourceTests = fs.readFileSync(tests, 'utf8');

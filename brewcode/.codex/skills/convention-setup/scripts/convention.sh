@@ -3,10 +3,9 @@
 set -eu
 
 # Self-location: scripts/ -> convention-setup/ -> skills/ -> PLUGIN_ROOT. Correct in the dev checkout
-# AND in the installed cache, so the version is read from the manifest and never hardcoded.
+# AND in the installed cache; the source plugin version comes from SKILL.md brewcode-meta, never hardcoded.
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
-PLUGIN_JSON="$SCRIPT_DIR/../../../package/plugin.json"
-[ -f "$PLUGIN_JSON" ] || PLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"
+VERSION_SRC="$SCRIPT_DIR/../SKILL.md"
 GENERATED_BY="brewcode:convention-setup"
 RULE=".codex/rules/convention.md"
 LAYERS_MD="$SCRIPT_DIR/../references/analysis-layers.md"
@@ -279,19 +278,13 @@ layers_cmd() {
 
 plugin_version() {
   v=""
-  if [ -f "$PLUGIN_JSON" ]; then
-    if $HAS_JQ; then
-      v=$(jq -r '.version // empty' "$PLUGIN_JSON" 2>/dev/null || true)
-    else
-      v=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PLUGIN_JSON" 2>/dev/null | head -1 || true)
-    fi
-  fi
+  v=$(grep -aoE 'brewcode-meta: version=[0-9]+\.[0-9]+\.[0-9]+' "$VERSION_SRC" 2>/dev/null | head -1 | sed 's/.*version=//' || true)
   case "$v" in
     [0-9]*.[0-9]*.[0-9]*) printf '%s' "$v"; return 0 ;;
   esac
   # HARD FAIL, never a placeholder: `unknown` evades setup-status PLACEHLD (no `{}<>`) -> `sort -V` prints `AHEAD unknown > X.Y.Z`.
   # Manifest ships in dev checkout and cache alike: unreadable = broken install, stop before anything is stamped.
-  err "❌ cannot resolve the plugin version (X.Y.Z) from $PLUGIN_JSON - refusing to stamp an artifact with a fake version"
+  err "❌ cannot resolve the plugin version (X.Y.Z) from $VERSION_SRC brewcode-meta - refusing to stamp an artifact with a fake version"
   return 1
 }
 

@@ -37,22 +37,22 @@ const CASES = [
   ['no Glob/Grep next to Bash in a tools line', ['SKILL.md', ...EMITTED].filter(rel =>
     /^(tools|allowed-tools):.*\b(Glob|Grep)\b/m.test(frontmatter(read(rel)))), [],
   'Glob, Grep, Bash == Bash on macOS/Linux: the two are silently dropped'],
-  ['emitted skill pins no model; validator alone sets effort', {
+  ['emitted skill pins no model; no spawn_agent payload routes model or effort', {
     model: /^model:/m.test(frontmatter(TEMPLATE)),
-    effort: TEMPLATE.match(/effort="high"/g) ?? [],
-  }, { model: false, effort: ['effort="high"'] }, 'model: only binds a typed /superreview; effort is per spawn'],
+    routed: TEMPLATE.match(/^spawn_agent\(.*"(model|effort|reasoning_effort)"/gm) ?? [],
+  }, { model: false, routed: [] }, 'native roles carry their own routing; payloads hold task_name + message only'],
   ['gates run in parallel with the agents', {
     background: TEMPLATE.includes('execution=foreground'),
     serial: TEMPLATE.includes('BEFORE the fan-out'),
   }, { background: true, serial: false }, 'gates must not delay the fan-out'],
   ['one scope pass, one intent output', {
-    scopePasses: TEMPLATE.match(/Agent\(task_role="\{SCOPE_AGENT_[AB]\}"/g) ?? [],
+    scopePasses: TEMPLATE.match(/spawn_agent\(\{"task_name":"scope_agent_[ab]_\d+"/g) ?? [],
     igReturn: IG.includes('Verdict first, <=30 lines'),
     igSecondCopy: IG.includes('Then a numbered list'),
-    igTools: /^tools: Read, Bash$/m.test(IG),
+    igTools: read('references/intent-guard.toml.template').includes('Never implement and never mutate project files.'),
     igTurns: /^maxTurns: 20$/m.test(IG),
   }, {
-    scopePasses: ['native delegation brief (task_role="{SCOPE_AGENT_A}"'],
+    scopePasses: ['spawn_agent({"task_name":"scope_agent_a_2"'],
     igReturn: true, igSecondCopy: false, igTools: true, igTurns: true,
   }, 'merged scope pass; intent-guard returns verdict + JSON once'],
   ['generator never reads the emit templates whole', {
