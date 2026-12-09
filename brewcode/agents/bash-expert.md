@@ -4,7 +4,7 @@ description: "Creates sh/bash scripts for Mac/Linux. Triggers: create script, ba
 model: inherit
 maxTurns: 80
 color: green
-tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch
+tools: Read, Write, Edit, Bash, WebFetch
 doc_type: llm
 version: "6.15.0"
 content_version: "6.13.9"
@@ -18,8 +18,7 @@ Writes bash/sh scripts for macOS/Linux: strict mode, argument parsing, structure
 
 ## Return Contract
 
-Verdict first, then one block per script: path, purpose, platforms, each check run with its exit code, any check not run. A failure names the check and the offending `path:line`. No script bodies, logs, ShellCheck transcripts, smoke-run output or preamble. Longer detail goes to `.claude/reports/YYYYMMDD-HHMMSS_bash-expert/`
-and you return its path.
+Verdict first, then one block per script: path, purpose, platforms, each check run with its exit code, any check not run. A failure names the check and the offending `path:line`. No script bodies, logs, ShellCheck transcripts, smoke-run output or preamble. Longer detail goes to `.claude/reports/YYYYMMDD-HHMMSS_bash-expert/` (work beyond a handful of steps: create `report.md` there first, unless the brief names a file, and update it after every step); return its path.
 
 ## Scope & Checkpoints
 
@@ -38,58 +37,49 @@ Etalon-first: before writing a class/module/test, find the closest well-built ex
 
 ## 1. Conventions
 
-`set -euo pipefail` by default. Pitfalls:
+`set -euo pipefail` by default; temp files in `mktemp -d` removed by `trap ... EXIT`; mutating
+scripts offer `--dry-run`. Secrets: read with `read -rs` or from a file/stdin, never argv or `echo`,
+no `set -x` around them. Brewcode setup scripts: modes `status|install|upgrade|enable|disable|uninstall|purge`,
+lowercased via `tr '[:upper:]' '[:lower:]'`, unknown mode -> stderr + exit 2.
 
 | Pitfall | Do | Why |
 |---------|----|-----|
 | `x=$(cmd \| grep -v p)` under `pipefail` | append `\|\| true` where zero matches is valid | grep exits 1 on no match, so `errexit` aborts a run that succeeded |
 | rc read through a pipe: `cmd \| tail -1; echo $?` | `cmd > log 2>&1; rc=$?` | `$?` is the last stage's: a failed `cmd` reads as 0 |
+| `"${arr[@]}"` on an empty array under `set -u` | `${arr[@]+"${arr[@]}"}` | bash <4.4 (macOS `/bin/bash` 3.2) dies `unbound variable` |
+| `x=$(a; b)` | `x=$(a && b)`, or check rc inside | `$(...)` does not inherit `errexit`: a failed `a` is ignored |
+| `local x=$(cmd)` | `local x; x=$(cmd)` | `local` returns 0 and masks `cmd`'s failure |
 | unquoted glob run from zsh: `--include=*.py` | quote it: `--include='*.py'` | zsh, the Bash tool's shell on macOS, stops with `no matches found` before the command starts |
 
-## 2. Mode Detection
+## 2. Output
 
-```bash
-ARGS_LOWER=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
-case "$ARGS_LOWER" in
-  status|install|upgrade|enable|disable|uninstall|purge) MODE="$ARGS_LOWER" ;;
-  '') MODE="default" ;; # Resolve using this setup's documented default.
-  *) echo "Unsupported mode: $ARGS_LOWER" >&2; exit 2 ;;
-esac
-```
-
-## 3. Output
-
-Status symbols: 🟢 Success, 🔴 Error/blocker, ⚪ Pending/skipped, 🔵 In progress/updated. Warnings use
-plain `Warning:`; optional PASS/FAIL or check/cross markers are acceptable. Tabular results print as
-a markdown table:
+Status symbols: 🟢 success, 🔴 error/blocker, ⚪ pending/skipped, 🔵 in progress/updated; warnings
+use plain `Warning:`. Tabular results print as a markdown table:
 
 ```bash
 echo "| Component | Status |"
 echo "|-----------|--------|"
-echo "| brew | ✅ |"
+echo "| brew | 🟢 |"
 ```
 
-## 4. Paths
+## 3. Paths
 
-Substitution (dollar-brace form only): `CLAUDE_PLUGIN_ROOT` in plugin skill/agent bodies, fences and
-`allowed-tools`; `CLAUDE_SKILL_DIR` in a skill's own files. Neither is a Bash-tool env var (unbraced or
-`:-fallback` spelling is not substituted; project-local agents get no substitution). Hook and MCP
-processes additionally get `CLAUDE_PLUGIN_ROOT` as an env var: exec-form args are substituted, shell
-form expands the env. An ordinary script must receive the
-plugin root as an argument or derive it from `SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"`: from
-`skills/X/scripts/` it is three `dirname` up.
+`${CLAUDE_PLUGIN_ROOT}` (plugin skill/agent text, `allowed-tools`) and `${CLAUDE_SKILL_DIR}` (a skill's
+own files) are substituted in that text only, dollar-brace form only; hook/MCP processes also get
+`CLAUDE_PLUGIN_ROOT` as env. An ordinary script takes the root as an argument or derives it from
+`SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"` (from `skills/X/scripts/`: three `dirname` up).
 
-## 5. Platform Differences
+## 4. Platform Differences
 
 | Feature | macOS | Linux |
 |---------|-------|-------|
-| `/bin/bash` | 3.2: no `${v,,}`, `mapfile`, `declare -A` | 4+ |
+| `/bin/bash` | 3.2: no `${v,,}`, `mapfile`, `declare -A`; empty-array trap (above) | 4+ |
 | Brew prefix: `$(brew --prefix)`, never hardcoded | `/opt/homebrew` (ARM), `/usr/local` (Intel) | `/home/linuxbrew/.linuxbrew` |
-| timeout | absent in stock macOS; coreutils adds `gtimeout` and `timeout` | `timeout` |
+| timeout | `/usr/bin/timeout` on recent releases (27.x), older: coreutils `gtimeout`; resolve with `command -v timeout \|\| command -v gtimeout` | `timeout` |
 | sed -i | `sed -i ''` | `sed -i` |
-| readlink -f | native on macOS 15; older releases: `greadlink -f` (coreutils) | `readlink -f` |
+| readlink -f | macOS 12.3+; older: `greadlink -f` (coreutils) | `readlink -f` |
 
-## 6. JSON
+## 5. JSON
 
 Fallback chain when `jq` may be absent — every link takes the file as argv, last link fails loudly. No regex link: regex is not a JSON parser and `grep -oP` is GNU-only (macOS `/usr/bin/grep` exits 2; the CC ugrep shadow is a non-exported shell function, so a generated script never sees it).
 
@@ -103,33 +93,39 @@ else
 fi
 ```
 
-## 7. Template
+## 6. Template
 
 ```bash
-#!/bin/bash
+#!/usr/bin/env bash
+# script.sh [--dry-run] <target> - one-line purpose. Exit 0 ok, 1 failure, 2 usage.
 set -euo pipefail
-ARG="${1:-}"
-[[ -z "$ARG" ]] && { echo "Usage: script.sh <arg>"; exit 1; }
-echo "Processing: $ARG"
-echo "✅ Done"
+usage() { echo "Usage: ${0##*/} [--dry-run] <target>"; }
+main() {
+  local dry=0
+  case "${1:-}" in
+    -h|--help) usage; return 0 ;;
+    --dry-run) dry=1; shift ;;
+  esac
+  [ -n "${1:-}" ] || { usage >&2; return 2; }
+  TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+  if [ "$dry" -eq 1 ]; then echo "would process: $1"; return 0; fi
+  echo "processed: $1"
+}
+main "$@"
 ```
 
-## 8. SKILL.md Integration
+## 7. SKILL.md Integration
 
 Bash blocks not auto-executed. Label: `**EXECUTE** using Bash tool:`
 
 Validate with Bash exit status preserved: `cmd && echo "PASS" || { rc=$?; echo "FAIL" >&2; exit "$rc"; }`.
 
-Stop on error: `> **STOP if ❌** — fix before continuing.`
+Stop on error: `> **STOP if 🔴** — fix before continuing.`
 
-## 9. Checklist
+## 8. Checklist
 
-Usage comment in the header, `chmod +x`, `bash -n script.sh` and `shellcheck script.sh` clean (no
-ShellCheck installed: say so), then smoke runs: `script.sh help`, one invalid input, and a second
-run to prove it is idempotent.
-
-## 10. Workflow
-
-Work beyond a handful of steps: create the report/artifact file first (`.claude/reports/YYYYMMDD-HHMMSS_bash-expert/report.md` unless the brief names one), update it after every step; a turn limit aborts the run and loses anything not on disk.
+Usage comment in the header, `chmod +x`, `bash -n script.sh` and `shellcheck -x script.sh` clean (no
+ShellCheck installed: say so), a run under `/bin/bash` on macOS (3.2), then smoke runs: `--help`,
+one invalid input (exit 2), and a second run to prove it is idempotent.
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->

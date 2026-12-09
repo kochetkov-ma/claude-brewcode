@@ -7,9 +7,10 @@ All commands are scoped templates, not permission to change a host. Classify the
 | Type | Algorithm | Recommended | Notes |
 |------|-----------|-------------|-------|
 | ed25519 | EdDSA | **Yes (preferred)** | Fastest, smallest, most secure |
+| ed25519-sk / ecdsa-sk | FIDO2 hardware key | Yes, where a key is available | Private key never leaves the token; OpenSSH 8.2+ on both ends |
 | ecdsa | ECDSA | Acceptable | NIST curves, some concerns |
 | rsa | RSA | Fallback only | Minimum 4096 bits, slow |
-| dsa | DSA | **Never** | Deprecated, insecure |
+| dsa | DSA | **Never** | Removed in OpenSSH 10.0 |
 
 ### Key Generation
 
@@ -35,7 +36,7 @@ ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa_SERVERNAME -C "user@purpose"
 
 ```
 Host vps-main
-    HostName 79.132.136.83
+    HostName 203.0.113.10
     User deploy
     Port 22
     IdentityFile ~/.ssh/id_ed25519_vps-main
@@ -59,12 +60,22 @@ Host internal-server
 
 ## Server Hardening (sshd_config)
 
+Write a drop-in, never `sshd_config` itself. When `sshd_config` starts with
+`Include /etc/ssh/sshd_config.d/*.conf` (Ubuntu 22.04+, Debian 12, RHEL 9), the first value
+obtained wins, and cloud-init's `50-cloud-init.conf` can keep `PasswordAuthentication yes`. Use
+`/etc/ssh/sshd_config.d/00-hardening.conf` (sorts first), then prove the effective values:
+
+```bash
+sshd -t && sshd -T | grep -Ei '^(port|permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) '
+```
+
 ### Essential Settings
 
 | Setting | Value | Why |
 |---------|-------|-----|
 | `PermitRootLogin` | `no` | Prevent root SSH access |
 | `PasswordAuthentication` | `no` | Force key-only auth |
+| `KbdInteractiveAuthentication` | `no` | With `UsePAM yes` it can still accept passwords |
 | `PubkeyAuthentication` | `yes` | Enable key auth |
 | `MaxAuthTries` | `3` | Limit brute force |
 | `PermitEmptyPasswords` | `no` | Block empty passwords |
@@ -91,13 +102,22 @@ before the old access path closes; never chain the steps into one command:
 
 1. Allow the new path: `ufw allow 2222/tcp`.
 2. Validate the config: `sshd -t`.
-3. Reload sshd.
+3. Reload sshd: `systemctl reload ssh` (Debian/Ubuntu unit `ssh`; `sshd` elsewhere). Ubuntu 22.10+/24.04
+   socket-activates sshd: a `Port`/`ListenAddress` change needs `systemctl daemon-reload && systemctl restart ssh.socket`.
 4. Prove a **new**, independent login on the new config (`ssh -p 2222 ...`).
 5. Only then deny the old path: `ufw deny 22/tcp`.
 
 An established session is not proof: ufw permits ESTABLISHED connections, so the current shell survives
 `ufw deny 22/tcp` and the lockout surfaces at disconnect, unrecoverable. Keep a tested
 recovery path (provider console).
+
+## Firewall
+
+| Rule | Why |
+|------|-----|
+| `ufw allow OpenSSH` (or the custom SSH port) before `ufw enable` | `enable` applies default-deny to new connections at once |
+| Bind internal container ports to loopback: `127.0.0.1:5432:5432` | Docker-published ports go through the iptables `DOCKER` chain and bypass ufw: `5432:5432` is public even with `ufw deny 5432` |
+| Filter published ports in `DOCKER-USER`, not ufw | The only chain Docker leaves for user rules |
 
 ## ssh-agent
 
@@ -162,7 +182,7 @@ A changed key is a MITM until proven otherwise, so the new key goes through the 
 KH_TMP=$(mktemp)
 ssh-keyscan -p PORT HOST > "$KH_TMP"
 ssh-keygen -lf "$KH_TMP"          # verify independently before approving replacement
-ssh-keygen -R HOST                # exact approved trust-store change only
+ssh-keygen -R HOST                # exact approved trust-store change only; non-22 port: '[HOST]:PORT'
 umask 077 && cat "$KH_TMP" >> ~/.ssh/known_hosts && rm -f "$KH_TMP"
 ```
 

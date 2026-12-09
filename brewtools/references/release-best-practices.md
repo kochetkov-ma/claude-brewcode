@@ -15,8 +15,8 @@
 3. Update RELEASE-NOTES.md and affected docs; validate the owned change set.
 4. Execute the authorized release as one failure-stop chain:
    git add -- <owned paths> && git commit -m "feat(release): vX.Y.Z <summary>" &&
-   git tag vX.Y.Z && git push origin HEAD && git push origin refs/tags/vX.Y.Z
-   → explicit paths only; git add -A is banned; git push --tags is banned.
+   git push origin HEAD && git tag vX.Y.Z && git push origin refs/tags/vX.Y.Z
+   → tag only after the HEAD push succeeds; explicit paths only; git add -A is banned; git push --tags is banned.
 5. Verify CI for the committed SHA, published release, and served docs provenance/content.
 6. Refresh installed plugin caches: bash .claude/scripts/update-plugin.sh per profile;
    whether this step runs unprompted is the project's release policy.
@@ -120,7 +120,7 @@ check (the live thing reports X.Y.Z). Pick the checks that match what this repo 
 
 | Check | Command | Expected |
 |-------|---------|----------|
-| CI runs | `gh run list -L 20 --json databaseId,headSha`, then `gh run watch <id> --exit-status` for EVERY run whose `headSha` is the release commit | Each exits 0 — correlated to this commit, !=whatever ran last |
+| CI runs | `gh run list --commit SHA --json databaseId`, then `gh run watch <id> --exit-status` for EVERY run of the release commit | Each exits 0 — correlated to this commit, !=whatever ran last |
 | Release created | `gh release view vX.Y.Z` | Exists, not draft |
 | Docs provenance | `curl -fsS https://doc-claude.brewcode.app/build-info.json` | Exact `{version,sha,buildRunId}` matches the successful Docs image/build |
 | Docs content | Fetch affected pages and compare the deployed getting-started HTML hash with the image | HTTP 200, correct version/content; health alone is insufficient |

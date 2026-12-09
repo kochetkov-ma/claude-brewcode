@@ -4,7 +4,7 @@
 
 A registry token must never become model-visible text. There is no model-invisible input channel:
 `AskUserQuestion` answers, prompts and generated commands all land in the transcript. So the user
-prepares the value outside the conversation and the skill only ever pipes it to stdin.
+prepares the value outside the conversation and the agent only ever pipes it to stdin.
 
 | Source | User prepares | Used as |
 |--------|---------------|---------|
@@ -26,13 +26,13 @@ Login changes a credential store: classify/gate it before execution (remote logi
 
 ```bash
 set -o pipefail
-printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
   && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
 ```
 
 | Parameter | Source | Notes |
 |-----------|--------|-------|
-| Local token env (`GITHUB_TOKEN` / `GHCR_TOKEN`) | PAT (classic) | `read:packages` for pull; `write:packages` for push; org SSO if required |
+| `GHCR_TOKEN` (local, every login here) | PAT (classic) | `read:packages` for pull; `write:packages` for push; org SSO if required. Not `GH_TOKEN`/`gh auth token`: the gh CLI token may be OAuth without packages scope |
 | Actions `GITHUB_TOKEN` | Workflow-generated token, not a fine-grained PAT | `packages: read/write` and package access for the workflow repository; cross-repository pull needs explicit access |
 | `USERNAME` | GitHub username | Case-sensitive |
 
@@ -82,7 +82,7 @@ printf '%s' "$DOCKER_TOKEN" | docker login -u USERNAME --password-stdin >/dev/nu
 ```bash
 set -o pipefail
 # GHCR
-printf '%s' "$GH_TOKEN" | docker login ghcr.io -u GH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u GH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
 
 # DockerHub
 printf '%s' "$DH_TOKEN" | docker login -u DH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
@@ -122,7 +122,7 @@ For production servers, use credential helpers instead of plain config:
 
 ```bash
 set -o pipefail
-printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
   && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
 ```
 
