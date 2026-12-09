@@ -30,7 +30,7 @@ const TPL_CONTENT_VERSION = (/^content_version: "([^"]+)"$/m.exec(RULE_TEMPLATE)
 const TPL_VERSION = (/^version: "([^"]+)"$/m.exec(RULE_TEMPLATE) || [])[1];
 
 const SERVER = 'semble_code';
-const PIN_SPEC = 'semble[mcp]==0.6.2';
+const PIN_SPEC = 'semble[mcp]==0.9.0';
 const TOOL_SEARCH = 'mcp__semble_code__search';
 const TOOL_RELATED = 'mcp__semble_code__find_related';
 
@@ -310,7 +310,7 @@ const P1_HASH = createHash('sha256').update(P1).digest('hex');
 const P1_CACHE = join(CACHE_CODE, P1_HASH);
 const P1_INDEX = join(P1_CACHE, 'index-code-config-docs');
 const META = {
-  cache_version: 1,
+  cache_version: 3,
   content_type: ['code', 'docs', 'config'],
   time: 1754150000,
   root_path: P1,
@@ -319,7 +319,7 @@ const META = {
 const META_TEXT = `${JSON.stringify(META)}\n`;
 write(join(P1_INDEX, 'chunks.json'), CHUNKS);
 write(join(P1_INDEX, 'metadata.json'), META_TEXT);
-write(join(P1_INDEX, 'bm25_index'), BM25);
+write(join(P1_INDEX, 'sparse_index'), BM25);
 write(join(P1_INDEX, 'semantic_index'), SEMANTIC);
 const P1_CACHE_BYTES = Buffer.byteLength(CHUNKS) + Buffer.byteLength(META_TEXT)
   + Buffer.byteLength(BM25) + Buffer.byteLength(SEMANTIC);
@@ -351,15 +351,15 @@ check('wired: report top-level keys', keysOf(R),
     'platform', 'prereq', 'projectRoot', 'schema', 'state', 'verdict', 'versions'],
   'every §9.1 section is present in --section all');
 check('wired: versions', R.versions, {
-  pin: '0.6.2', pinSpec: PIN_SPEC,
+  pin: '0.9.0', pinSpec: PIN_SPEC,
   configDir: join(HOME_DIR, '.claude'), configFile: join(HOME_DIR, '.claude.json'),
-  registered: PIN_SPEC, registeredVersion: '0.6.2',
+  registered: PIN_SPEC, registeredVersion: '0.9.0',
   verdict: 'ok', detail: '', action: 'none',
   upstream: { latest: null, status: 'unknown', reason: 'offline', advisory: '' },
 }, 'the entry written by the real `semble-mcp.sh add` reads back as ok at the pin; upstream skipped offline');
 check('wired: schema + platform + projectRoot', [R.schema, R.platform, R.projectRoot],
   [1, PLATFORM, P1], 'header fields carry the resolved project root');
-check('wired: pin', R.pin, { approved: '0.6.2', spec: PIN_SPEC }, 'the approved pin is reported verbatim');
+check('wired: pin', R.pin, { approved: '0.9.0', spec: PIN_SPEC }, 'the approved pin is reported verbatim');
 
 // §SCOPE 1 - not a single section may be an {"error": ...} placeholder.
 const SECTIONS = ['prereq', 'mcp', 'cache', 'guidance', 'agents', 'coverage', 'state'];
@@ -907,7 +907,7 @@ const bigEnv = {
 const BIG_INDEX = join(BIG_CACHE, createHash('sha256').update(P_BIG).digest('hex'), 'index-code-config-docs');
 write(join(P_BIG, 'src/app.py'), 'def main():\n    return 1\n');
 write(join(BIG_INDEX, 'chunks.json'), CHUNKS);
-write(join(BIG_INDEX, 'bm25_index'), BM25);
+write(join(BIG_INDEX, 'sparse_index'), BM25);
 write(join(BIG_INDEX, 'semantic_index'), SEMANTIC);
 function bigMeta(count) {
   const files = {};
@@ -915,7 +915,7 @@ function bigMeta(count) {
     const n = String(i).padStart(5, '0');
     files[`src/pkg_${n}/module_${n}.py`] = { mtime_ns: 1754150000, start: i, count: 1 };
   }
-  return { cache_version: 1, content_type: ['code', 'docs', 'config'], time: 1754150000, root_path: P_BIG, files };
+  return { cache_version: 3, content_type: ['code', 'docs', 'config'], time: 1754150000, root_path: P_BIG, files };
 }
 const BIG_CASES = [['stack-overflow', 4500, 354493], ['e2big', 18000, 1428993]];
 let bigMetaLast = null;

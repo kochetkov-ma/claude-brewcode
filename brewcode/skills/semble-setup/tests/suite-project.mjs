@@ -21,7 +21,7 @@ const MCP_SH = join(SCRIPTS, 'semble-mcp.sh');
 const GUIDANCE_SH = join(SCRIPTS, 'semble-guidance.sh');
 const STATUS_SH = join(SCRIPTS, 'semble-status.sh');
 
-const PIN_SPEC = 'semble[mcp]==0.6.2';
+const PIN_SPEC = 'semble[mcp]==0.9.0';
 const SERVER = 'semble_code';
 
 // Fresh temp base; realpathSync mirrors scripts' `cd && pwd -P`, so expected paths are resolved ones.
@@ -261,6 +261,15 @@ check('coverage.totals', cov.totals,
   'exact per-bucket totals for repo-cov');
 check('coverage.skipped', cov.skipped, { tooLarge: 1, tinyBlank: 1, symlinks: 1, dirs: 2 },
   '>1MB skipped, <128B blank skipped, symlink not followed, node_modules + .git never walked');
+// GIVEN a root .git/info/exclude (semble 0.9.0 reads it) WHEN audit THEN the excluded tree leaves the coverage counts
+for (const [tag, exclude, wantPy] of [['none', '', 2], ['excluded', 'gen/\n', 1]]) {
+  const r = join(BASE, `repo-exclude-${tag}`);
+  write(join(r, 'src/a.py'), `import os\n# ${PAD}\n`);
+  write(join(r, 'gen/b.py'), `import os\n# ${PAD}\n`);
+  write(join(r, '.git/info/exclude'), exclude);
+  const c = safeParse(run(PROJECT_SH, ['audit', '--json'], { SEMBLE_PROJECT_ROOT: r }).stdout).coverage;
+  check(`coverage.git-exclude.${tag}`, c.code, { '.py': wantPy }, '.git/info/exclude prunes the walk like semble 0.9.0');
+}
 check('coverage html not in code', Object.prototype.hasOwnProperty.call(cov.code, '.html'), false,
   '.html never appears in the code bucket');
 check('coverage json not in config', Object.prototype.hasOwnProperty.call(cov.config, '.json'), false,
@@ -904,7 +913,7 @@ function forcePhase(root, phase) {
   if (phase === 'absent') return;
   write(join(dir, 'state.json'), `${JSON.stringify({
     schema: 1, profile: 'code', phase, enabled: true, scope: 'user',
-    projectRoot: root, approvedVersion: '0.6.2', completed: [],
+    projectRoot: root, approvedVersion: '0.9.0', completed: [],
   }, null, 2)}\n`);
 }
 

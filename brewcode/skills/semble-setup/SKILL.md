@@ -359,7 +359,7 @@ bash "$SD/scripts/semble-agents.sh"   audit --scope project --json || RC=1
 
 ### `upgrade`
 
-After a clean preflight run both halves. MCP half: at the pin (`.versions.verdict == ok`) nothing changes; otherwise show the exact transition (`.versions.detail`) and repair only when approved. Never `@latest` or an unpinned `--from semble[mcp]`. Index: from 0.5.5 on the `index-code-config-docs` leaf and format are reused; from 0.5.4 or older the bare `index` is legacy: resume builds the new variant, reindex removes the old one only after metadata match and verified replacement.
+After a clean preflight run both halves. MCP half: at the pin (`.versions.verdict == ok`) nothing changes; otherwise show the exact transition (`.versions.detail`) and repair only when approved. Never `@latest` or an unpinned `--from semble[mcp]`. Index: the `index-code-config-docs` leaf is unchanged since 0.5.5, but 0.9.0 writes `cache_version` 3 (`sparse_index`) and new models, so a 0.6.x index reads `mismatch` and the first call rebuilds it (`resume` warm or `reindex` does it now; the first build downloads the new models). From 0.5.4 or older the bare `index` is legacy: resume builds the new variant, reindex removes the old one only after metadata match and verified replacement.
 
 **Unattended (`--unattended` anywhere in the prompt; set by `/brewcode:setup-status upgrade`).**
 1. A flag, never a mode or name: strip it first. Any resolved mode other than `upgrade` -> no write, `RESULT skipped <id> cv=?->? pending=0 note="not-upgrade"`.

@@ -38,7 +38,7 @@ Unlike most `-setup` skills, `semble-setup` never falls back to `install`: it ru
 |------|------|---------|
 | `status` | full report: prereqs, MCP, cache, guidance, agents, coverage, state | no |
 | `install` | install `uv`, register `semble_code`, wire rule, hooks, permissions, agents; stop at reload | yes |
-| `upgrade` | repair to the pin (`SEMBLE_PIN_VERSION`, currently `0.6.2`), re-sync wiring, delete retired hooks | yes |
+| `upgrade` | repair to the pin (`SEMBLE_PIN_VERSION`, currently `0.9.0`), re-sync wiring, delete retired hooks | yes |
 | `enable` / `disable` | back on (verify, warm) / hooks go silent, nothing deleted | yes |
 | `uninstall` | `integration`, `mcp`, `cli` or `purge` flavour | yes |
 | `purge` | everything of this project, typed confirmation | yes |
@@ -112,7 +112,7 @@ Free text works too: `/brewcode:semble-setup rebuild the index`. `warm the cache
 | Surface | Location |
 |---------|----------|
 | MCP server | profile `.claude.json` `.mcpServers.semble_code`, user scope (`-s user`; CLI default is `local`), `alwaysLoad: true`. Default profile: `~/.claude.json` |
-| Command | `uvx --from 'semble[mcp]==0.6.2' semble --content <SEMBLE_CONTENT_ARGS>` (default `code docs config`) |
+| Command | `uvx --from 'semble[mcp]==0.9.0' semble --content <SEMBLE_CONTENT_ARGS>` (default `code docs config`) |
 | Shared cache | macOS `~/Library/Caches/semble-code`, Linux `${XDG_CACHE_HOME:-$HOME/.cache}/semble-code`; per repo `index` (code-only) and `index-<sorted-content>` siblings |
 | State | `<repo>/.claude/semble/state.json`, gitignored unless a repo rule already covers it |
 | Rule | `<repo>/.claude/rules/semble-first.md` |

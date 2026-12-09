@@ -2,7 +2,7 @@
 
 `semble_code` registration, detection, cache variants, guarded rebuild/removal. Owners: `scripts/semble-mcp.sh`, `scripts/semble-cache.sh`, `scripts/semble-project.sh`, `scripts/semble-remove.sh`, and `scripts/lib/semble-common.sh`.
 
-Verified against the `semble` 0.6.2 wheel (cache naming and metadata unchanged since 0.5.5) and Claude Code 2.1.296; `claude mcp add` still has no `alwaysLoad` flag in 2.1.340. `<pin>` = `SEMBLE_PIN_VERSION` in `scripts/lib/semble-common.sh`, the only place it is set.
+Verified against the `semble` 0.6.2 wheel and re-checked on 0.9.0 (cache naming unchanged since 0.5.5; 0.9.0 changed the index format, below) and Claude Code 2.1.296; `claude mcp add` still has no `alwaysLoad` flag in 2.1.340. `<pin>` = `SEMBLE_PIN_VERSION` in `scripts/lib/semble-common.sh`, the only place it is set.
 
 ## Approved registration
 
@@ -116,7 +116,7 @@ Semble >= 0.5.5 names an exact variant:
 
 `SEMBLE_CONTENT_ARGS="code docs config"` is the default-corpus source of truth. `sc_content_scope`, `sc_index_leaf`, the MCP registration, CLI warm/smoke and staged reindex must agree. Do not hardcode a second default corpus.
 
-Every variant contains `chunks.json`, `metadata.json`, `bm25_index/`, and `semantic_index/`. Metadata includes `root_path`, `time`, `model_path`, `content_type`, `chunk_size`, `cache_version`, and the file manifest. Reuse requires matching model, content set, chunk size, cache version, and the same walked file set with unchanged `mtime_ns`.
+Every variant contains `chunks.json`, `metadata.json`, `semantic_index/` and a sparse index: `bm25_index/` (`cache_version` 1, semble 0.5.5-0.6.x) or `sparse_index/` (`cache_version` 3, semble 0.9.0; adds `sparse_model_path`). Both layouts read complete; only `SEMBLE_CACHE_FORMAT` (the version the pin writes) reads reusable, any other is `mismatch` because semble rebuilds it. Metadata includes `root_path`, `time`, `model_path`, `content_type`, `chunk_size`, `cache_version`, and the file manifest. Reuse requires matching model, content set, chunk size, cache version, and the same walked file set with unchanged `mtime_ns`.
 
 ### Legacy layouts still handled
 

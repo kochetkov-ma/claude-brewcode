@@ -26,7 +26,7 @@ and `.../releases?per_page=30`. Stars != fitness (graphify leads on stars with n
 | Cache | upstream default `.../Caches/semble`; this skill sets one shared `SEMBLE_CACHE_LOCATION` (`semble-code`) |
 | `semble install` | writes a floating `semble` MCP entry, a `~/.claude/CLAUDE.md` block and `~/.claude/agents/semble-search.md`: never run it |
 | 0.5.5 -> 0.6.2 | drop-in: same leaf, `cache_version` 1, `chunk_size` 750, same argv and tool names; per-file `mtime_ns` staleness |
-| 0.6.2 -> 0.9.0 (checked 2026-12-09) | CLI argv and tool names unchanged, but the persisted index changed: `bm25_index` -> `sparse_index`, `cache_version` 1 -> 3, embedding model `potion-code-16M-v2` -> `blink-code-16M-int8` plus sparse model `shimmer`. A real 0.9.0 smoke passes, yet `semble-cache.sh` reports the fresh index `incomplete` (it checks the 0.6.x file set). Bump only together with a cache-reader update |
+| 0.6.2 -> 0.9.0 (pinned 2026-12-09) | CLI argv, tool names, suffix map and cache naming unchanged. Persisted index changed: `bm25_index` -> `sparse_index`, `cache_version` 1 -> 3, embedding model `potion-code-16M-v2` -> `blink-code-16M-int8` plus sparse model `shimmer`, so a 0.6.x index is rebuilt on first use. The walker also reads the root `.git/info/exclude`. Our cache readers accept both layouts; the coverage walker ports the exclude |
 
 ## Measured numbers
 

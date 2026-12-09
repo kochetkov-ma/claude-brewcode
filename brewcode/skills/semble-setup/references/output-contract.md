@@ -142,9 +142,9 @@ mode: status  (reason: default)
 scope: user
 
 ## Before
-cli:      uv absent | uvx absent | semble pin 0.6.2 (uvx-ephemeral) | claude 2.1.223
+cli:      uv absent | uvx absent | semble pin 0.9.0 (uvx-ephemeral) | claude 2.1.223
 mcp:      absent @ user  [unknown]
-version:  not registered (pin 0.6.2) -> run: /brewcode:semble-setup install  [/Users/me/.claude.json]
+version:  not registered (pin 0.9.0) -> run: /brewcode:semble-setup install  [/Users/me/.claude.json]
 upstream: unknown (offline)
 cache:    /Users/me/Library/Caches/semble-code | repo unknown | variant index-code-config-docs | 0 B | absent
 guidance: rule absent | CLAUDE.md absent | hooks 0/4 wired | permissions no

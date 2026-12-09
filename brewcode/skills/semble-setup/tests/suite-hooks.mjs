@@ -30,7 +30,7 @@ mkdirSync(join(HOME, '.claude'), { recursive: true });
 // Hooks read the ACTIVE profile's MCP registration; every spawn inherits this fixture
 // profile (server registered, user scope), never the developer's own ~/.claude.json.
 const CFG = join(BASE, 'cfg');
-const MCP_ENTRY = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.6.2', 'semble'], alwaysLoad: true };
+const MCP_ENTRY = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.9.0', 'semble'], alwaysLoad: true };
 mkdirSync(CFG, { recursive: true });
 writeFileSync(join(CFG, '.claude.json'), JSON.stringify({ mcpServers: { semble_code: MCP_ENTRY } }));
 process.env.CLAUDE_CONFIG_DIR = CFG;
@@ -289,7 +289,7 @@ const READY_STATE = (extra) =>
     schema: 1,
     profile: 'code',
     projectRoot: '/x',
-    approvedVersion: '0.6.2',
+    approvedVersion: '0.9.0',
     phase: 'ready',
     enabled: true,
     scope: 'user',

@@ -18,7 +18,7 @@ const MCP_SH = join(SCRIPTS, 'semble-mcp.sh');
 const CACHE_SH = join(SCRIPTS, 'semble-cache.sh');
 const STATE_SH = join(SCRIPTS, 'semble-state.sh');
 
-const PIN = 'semble[mcp]==0.6.2';
+const PIN = 'semble[mcp]==0.9.0';
 
 // ── isolated base ───────────────────────────────────────────────────────────
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'semble-b-')));
@@ -479,7 +479,7 @@ check('state.unknownkey.exit', okPatch.status, 0, 'patch succeeds');
 check('state.unknownkey.preserved', afterPatch.customKey, { a: 1 }, 'unknown top-level keys survive verbatim');
 check('state.unknownkey.phase', afterPatch.phase, 'prereq_ready', 'the patched key is applied');
 check('state.unknownkey.projectRoot', afterPatch.projectRoot, PROJ, 'projectRoot is rewritten from sc_project_root');
-check('state.unknownkey.version', afterPatch.approvedVersion, '0.6.2', 'approvedVersion is the pin');
+check('state.unknownkey.version', afterPatch.approvedVersion, '0.9.0', 'approvedVersion is the pin');
 
 // `disabled` is not healable from absent: nothing was ever set up to disable.
 resetProject();
@@ -774,7 +774,7 @@ for (const [label, args] of [
   check(`refresh.${label}.prompt`, after.resumePrompt, LIVE_PROMPT, 'resumePrompt is rewritten from the constant');
   check(`refresh.${label}.cacheRoot`, after.cacheRoot, CODE_ROOT, 'cacheRoot is recomputed from the environment');
   check(`refresh.${label}.repoHash`, after.repoHash, PROJ_HASH, 'repoHash is recomputed from the project root');
-  check(`refresh.${label}.version`, after.approvedVersion, '0.6.2', 'approvedVersion stays the pin');
+  check(`refresh.${label}.version`, after.approvedVersion, '0.9.0', 'approvedVersion stays the pin');
   check(`refresh.${label}.enabled`, after.enabled, true, 'enabled is NOT reset as a side effect');
   check(`refresh.${label}.completed`, after.completed,
     label === 'complete' ? ['mcp', 'warm', 'smoke', 'guidance'] : ['mcp', 'warm', 'smoke'],
@@ -893,14 +893,14 @@ check('cache.resolve.legacy', res.legacyIndexDir, join(CODE_ROOT, hashA.out, 'in
 const CONTENT_CSV = 'code,config,docs';
 
 function makeIndex(repo, {
-  contentType = ['code', 'docs', 'config'], version = 1, files = {}, complete = true,
-  leaf = 'index-code-config-docs', reset = true,
+  contentType = ['code', 'docs', 'config'], version = 3, files = {}, complete = true,
+  leaf = 'index-code-config-docs', reset = true, sparse = 'sparse_index',
 } = {}) {
   const h = sh('sc_repo_hash "$T_ARG"', { T_ARG: repo }).out;
   const idx = join(CODE_ROOT, h, leaf);
   if (reset) rmSync(join(CODE_ROOT, h), { recursive: true, force: true });
   else rmSync(idx, { recursive: true, force: true });
-  mkdirSync(join(idx, 'bm25_index'), { recursive: true });
+  if (sparse) mkdirSync(join(idx, sparse), { recursive: true });
   mkdirSync(join(idx, 'semantic_index'), { recursive: true });
   writeFileSync(join(idx, 'chunks.json'), '[]');
   const meta = {
@@ -908,7 +908,7 @@ function makeIndex(repo, {
     content_type: contentType, chunk_size: 512, cache_version: version, files,
   };
   writeFileSync(join(idx, 'metadata.json'), JSON.stringify(meta));
-  if (!complete) rmSync(join(idx, 'bm25_index'), { recursive: true, force: true });
+  if (!complete) rmSync(join(idx, 'semantic_index'), { recursive: true, force: true });
   return h;
 }
 
@@ -948,8 +948,20 @@ check('cache.info.oldset.mismatch', json(run(CACHE_SH, ['info', '--repo', REPO_C
 makeIndex(REPO_C, { contentType: ['code'] });
 check('cache.info.mismatch', json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], { SEMBLE_NO_NETWORK: undefined })).staleness, 'mismatch', 'content_type != {code,docs,config} -> mismatch');
 
-makeIndex(REPO_C, { version: 2 });
-check('cache.info.version', json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], { SEMBLE_NO_NETWORK: undefined })).staleness, 'mismatch', 'cache_version != 1 -> mismatch');
+// GIVEN each persisted layout WHEN info + project audit read it THEN complete layouts never read `incomplete`;
+// only the format the pinned semble writes (SEMBLE_CACHE_FORMAT=3) is reusable, any other is rebuilt -> mismatch.
+for (const [tag, version, sparse, want] of [
+  ['v3-sparse', 3, 'sparse_index', 'fresh'],
+  ['v1-bm25', 1, 'bm25_index', 'mismatch'],
+  ['v2', 2, 'sparse_index', 'mismatch'],
+  ['no-sparse', 3, '', 'incomplete'],
+]) {
+  makeIndex(REPO_C, { version, sparse });
+  const env = { SEMBLE_NO_NETWORK: undefined, SEMBLE_PROJECT_ROOT: REPO_C };
+  check(`cache.format.${tag}`, [json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], env)).staleness,
+    json(run(join(SCRIPTS, 'semble-project.sh'), ['audit', '--json'], env)).cache.staleness], [want, want],
+  'both staleness readers agree on the layout and the cache_version the pin writes');
+}
 
 makeIndex(REPO_C, { files: { 'x.py': { mtime_ns: 1, start: 0, count: 1 } } });
 const future = new Date(Date.now() + 600000);
@@ -995,7 +1007,7 @@ const BIG_ROOT = join(BASE, 'cache-big', 'semble-code');
 mkdirSync(REPO_BIG, { recursive: true });
 const hBig = sh('sc_repo_hash "$T_ARG"', { T_ARG: REPO_BIG }).out;
 const bigIdx = join(BIG_ROOT, hBig, 'index-code-config-docs');
-mkdirSync(join(bigIdx, 'bm25_index'), { recursive: true });
+mkdirSync(join(bigIdx, 'sparse_index'), { recursive: true });
 mkdirSync(join(bigIdx, 'semantic_index'), { recursive: true });
 writeFileSync(join(bigIdx, 'chunks.json'), '[]');
 const bigFiles = {};
@@ -1004,7 +1016,7 @@ for (let i = 0; i < 18000; i += 1) {
   bigFiles[`src/pkg_${n}/module_${n}.py`] = { mtime_ns: 1, start: i, count: 1 };
 }
 const bigMeta = {
-  root_path: REPO_BIG, time: 1754150000, content_type: ['code', 'docs', 'config'], cache_version: 1, files: bigFiles,
+  root_path: REPO_BIG, time: 1754150000, content_type: ['code', 'docs', 'config'], cache_version: 3, files: bigFiles,
 };
 const bigMetaText = JSON.stringify(bigMeta);
 writeFileSync(join(bigIdx, 'metadata.json'), bigMetaText);
@@ -1232,12 +1244,12 @@ check('timeout.path.stub', sh('sc_timeout_path', { SEMBLE_TIMEOUT_BIN: TIMEOUT_S
   'the backing binary is reported by absolute path');
 
 // Delegation to a real binary keeps every argument its own argv element.
-const delegated = sh(`sc_timeout 42 printf '%s|%s\\n' 'semble[mcp]==0.6.2' two`,
+const delegated = sh(`sc_timeout 42 printf '%s|%s\\n' 'semble[mcp]==0.9.0' two`,
   { SEMBLE_TIMEOUT_BIN: TIMEOUT_STUB });
-check('timeout.delegate.stdout', delegated.out, 'semble[mcp]==0.6.2|two',
+check('timeout.delegate.stdout', delegated.out, 'semble[mcp]==0.9.0|two',
   'the wrapped command runs with its argv intact');
 check('timeout.delegate.log', readFileSync(TIMEOUT_LOG, 'utf8'),
-  "42 printf %s|%s\\n semble[mcp]==0.6.2 two\n",
+  "42 printf %s|%s\\n semble[mcp]==0.9.0 two\n",
   'the binary was invoked with the seconds first and the pin as one word');
 
 // Tolerance window `Math.abs(elapsed - centre) <= tol`: centre = (secs + 1) * 1000 (SECONDS whole-second tick + 0.1 s TERM->KILL),
@@ -1302,12 +1314,12 @@ check('timeout.watch.stderr',
 
 // ── probe argv gate ────────────────────────────────────────────────────────
 // `--version` joined semble's _CLI_DISPATCH_ARGS in 0.5.4 (older pins -> blocking stdio server): argv from pin, exact strings.
-check('probearg.pin', sh('printf %s "$SEMBLE_PIN_VERSION"').out, '0.6.2',
-  'the shipped pin is 0.6.2');
+check('probearg.pin', sh('printf %s "$SEMBLE_PIN_VERSION"').out, '0.9.0',
+  'the shipped pin is 0.9.0');
 check('probearg.default', sh('sc_semble_probe_arg').out, '--version',
   'the shipped pin dispatches --version');
 for (const [v, want] of [
-  ['0.5.4', '--version'], ['0.5.5', '--version'], ['0.6.0', '--version'], ['0.6.2', '--version'], ['1.0.0', '--version'],
+  ['0.5.4', '--version'], ['0.5.5', '--version'], ['0.6.0', '--version'], ['0.9.0', '--version'], ['1.0.0', '--version'],
   ['0.5.3', '--help'], ['0.5.2', '--help'], ['0.4.9', '--help'], ['0.5.10', '--version'],
   ['', '--help'], ['0.5', '--help'], ['garbage', '--help'], ['0.5.x', '--help'],
 ]) {

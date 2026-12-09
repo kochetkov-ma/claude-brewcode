@@ -65,7 +65,7 @@ fi
 # ── shared node walker: size/entries/staleness/otherRepos ───────────────────
 cache_info_json() {
   SC_CODE="$CODE_ROOT" SC_HASH="$HASH" SC_REPO="$REPO_ABS" \
-  SC_WANT_CT="$(sc_content_set_csv)" SC_WANT_LEAF="$INDEX_LEAF" \
+  SC_WANT_CT="$(sc_content_set_csv)" SC_WANT_LEAF="$INDEX_LEAF" SC_FORMAT="$SEMBLE_CACHE_FORMAT" \
   SC_NONET="${SEMBLE_NO_NETWORK:-}" node -e '
 const fs=require("fs"),path=require("path");
 const code=process.env.SC_CODE, hash=process.env.SC_HASH;
@@ -86,13 +86,15 @@ function metaAt(indexDir){ const f=path.join(indexDir,"metadata.json");
   try{ return JSON.parse(fs.readFileSync(f,"utf8")); }catch(e){ return undefined; } }
 function staleness(idx,m){
   if(!idx||!fs.existsSync(idx)) return "absent";
-  const need=["chunks.json","metadata.json","bm25_index","semantic_index"];
+  // Both persisted layouts are complete: bm25_index (cache_version 1) or sparse_index (3, semble 0.9.0).
+  const need=["chunks.json","metadata.json","semantic_index"];
   for(const n of need) if(!fs.existsSync(path.join(idx,n))) return "incomplete";
+  if(!["bm25_index","sparse_index"].some(n=>fs.existsSync(path.join(idx,n)))) return "incomplete";
   if(process.env.SC_NONET==="1") return "unknown";
   if(!m) return "unknown";
   const ct=Array.isArray(m.content_type)?m.content_type.slice().sort().join(","):"";
   if(ct!==process.env.SC_WANT_CT) return "mismatch";
-  if(Number(m.cache_version)!==1) return "mismatch";
+  if(Number(m.cache_version)!==Number(process.env.SC_FORMAT)) return "mismatch";
   const t=Number(m.time);
   if(!isFinite(t)) return "unknown";
   const files=(m.files&&typeof m.files==="object")?m.files:{};

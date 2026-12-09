@@ -86,7 +86,7 @@ SETTINGS_LOCAL="$ROOT/.claude/settings.local.json"
 USER_SETTINGS="$(sc_user_settings)"
 CLAUDEMD="$ROOT/CLAUDE.md"
 GITIGNORE="$ROOT/.gitignore"
-# semble reads only per-dir ./.gitignore + ./.sembleignore (no core.excludesFile, no global ignore):
+# semble reads per-dir ./.gitignore + ./.sembleignore and the root .git/info/exclude (no core.excludesFile, no global ignore):
 # a repo-root .sembleignore is the only way to keep globally-ignored trees (`.claude/`) out of the index.
 IGNOREFILE="$ROOT/.sembleignore"
 

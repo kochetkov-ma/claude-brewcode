@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # semble-common.sh: shared lib for semble-setup scripts; Bash 3.2, no jq (JSON via `node -e`); sourced as `. "$SC_DIR/lib/semble-common.sh"`.
 
-SEMBLE_PIN_VERSION="${SEMBLE_PIN_VERSION:-0.6.2}"
+SEMBLE_PIN_VERSION="${SEMBLE_PIN_VERSION:-0.9.0}"
+# Index format the pinned semble writes (index/types.py CACHE_FORMAT_VERSION): 0.5.5-0.6.x = 1 + bm25_index,
+# 0.9.0 = 3 + sparse_index. semble rebuilds any other version, so cache readers report it `mismatch`.
+SEMBLE_CACHE_FORMAT="${SEMBLE_CACHE_FORMAT:-3}"
 SEMBLE_PIN_SPEC="semble[mcp]==${SEMBLE_PIN_VERSION}"
 SEMBLE_SERVER_NAME="semble_code"
 SEMBLE_UPSTREAM_NAME="semble"
