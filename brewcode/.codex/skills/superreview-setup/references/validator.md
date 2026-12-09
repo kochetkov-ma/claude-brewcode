@@ -9,7 +9,7 @@ last_updated: "{LAST_UPDATED}"
 # Validator procedure (superreview Phase 3)
 
 Single home of the per-finding validation, the P0-P3 priority map and the validator JSON. `SKILL.md` spawns one
-validator per batch with `effort: "high"` and a brief that points here; the coordinator merges the batches.
+validator per batch with a brief that points here; the coordinator merges the batches.
 
 **GOAL:** every candidate in your batch is CONFIRMed or REJECTed against the real code before a human sees it.
 Candidates come from parallel owners who each saw one file group: some are already fixed, misread, out of scope or

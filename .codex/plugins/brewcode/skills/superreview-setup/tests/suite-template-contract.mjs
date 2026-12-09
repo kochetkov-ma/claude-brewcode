@@ -40,7 +40,10 @@ const CASES = [
   ['emitted skill pins no model; no spawn_agent payload routes model or effort', {
     model: /^model:/m.test(frontmatter(TEMPLATE)),
     routed: TEMPLATE.match(/^spawn_agent\(.*"(model|effort|reasoning_effort)"/gm) ?? [],
-  }, { model: false, routed: [] }, 'native roles carry their own routing; payloads hold task_name + message only'],
+    effortProse: filesMatching(/effort: "high"/),
+    backgroundGates: TEMPLATE.match(/background (Bash|gate)|run in background/g) ?? [],
+  }, { model: false, routed: [], effortProse: [], backgroundGates: [] },
+  'native roles carry their own routing; gates run as one foreground call'],
   ['gates run in parallel with the agents', {
     background: TEMPLATE.includes('execution=foreground'),
     serial: TEMPLATE.includes('BEFORE the fan-out'),

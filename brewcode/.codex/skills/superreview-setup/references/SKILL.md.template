@@ -52,7 +52,7 @@ MODE:   {MODE} — {which rule resolved it: whole-project request | explicit tok
         {if EXTENDED: "full fan-out: domain experts + scope pass + validation, plus the intent pass"}
 SCOPE:  Branch: {BRANCH}; Scope: {commit range | branch-vs-main | folder | working-tree diff vs HEAD | full project}
         Files: {COUNT} ({displayed list}); Focus: {resolved focus}
-DO:     Gates: run in background, parallel with the agents
+DO:     Gates: one foreground Bash call, parallel with the agents
         Intent pass: intent-guard {will run | NOT RUN — agent file missing}
         Scope baseline: task {T-ID|none} / issue {id|not reached|none} / {K} of {COUNT} files outside it | not run (QUICK)
         Experts (derived from live roster): {group -> agent, ...}{, DEGRADED: <group> -> generic} | none (QUICK)
@@ -69,7 +69,7 @@ RESULT: one merged, validated report + chat summary
 | 0 | Preflight, resolve MODE + DEPTH + FOCUS, ANNOUNCE | Phase 0 | yes | yes |
 | 1 | Scope baseline — `references/scope.md` section 1 | Phase 0 | — | yes |
 | 2 | Route changed-file groups to experts from the live roster | Phase 1 | — | yes |
-| 3 | ONE message: gates (background Bash) + `intent-guard` | Phase 2 | yes | yes |
+| 3 | ONE message: gates (foreground Bash) + `intent-guard` | Phase 2 | yes | yes |
 | 4 | Same message: domain experts + ONE scope pass + 0-2 general agents | Phase 2 | — | yes |
 | 5 | Per-finding validation (`references/validator.md`) + scope gate (`references/scope.md` section 5) | Phase 3 | — | yes |
 | 6 | Merge, rank, verdict — in-session | Phase 3 | yes | yes |
@@ -166,7 +166,7 @@ generation-time result; disagreement -> the **live roster wins**.
 |-------|------|
 | Domain expert first | every non-empty group goes to the agent whose description claims that path MOST specifically; a generic agent on a domain surface is DEGRADED — say so in the report |
 | No confident match | built-in `Explore`; note the fallback |
-| Model / effort | pass no `model`; pass no `effort` except the validator's `effort: "high"` (Phase 3) |
+| Model / effort | pass no `model` or `effort`: native roles carry their own routing |
 
 {DOMAIN_AGENTS_TABLE}
 
@@ -240,11 +240,11 @@ A non-empty `tests` group also carries the test-bloat block of `references/agent
 
 ### Phase 2 — ONE parallel message (steps 3-4)
 
-Send ONE message containing every call below. In an interactive session spawns and the background Bash run in the
-background: Phase 3 starts only after the gate run and EVERY spawn has reported back — count returned, failed and
+Send ONE message containing every call below. Spawned agents work in parallel while the foreground gate call runs:
+Phase 3 starts only after the gate run and EVERY spawn has reported back — count returned, failed and
 partial-marked results.
 
-**Gates — one background Bash call** (`execution=foreground`; captured exit codes, a subshell for any `cd`, a
+**Gates — one foreground Bash call** (`execution=foreground`; captured exit codes, a subshell for any `cd`, a
 guard that SKIPS when the toolchain is missing):
 
 ```bash

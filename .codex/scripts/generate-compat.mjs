@@ -376,6 +376,22 @@ const TEXT_OVERRIDES = {
     ],
     // The roster lists `.codex/agents/*.toml`; stripping `.md` left `expert.toml`, so every local agent was "unknown".
     ['_an="$(basename "$_af" .md)"', '_an="$(basename "$_af" .toml)"']
+  ],
+  // `run_in_background: true` projects to `execution=foreground`, and spawn_agent payloads carry no effort: drop both claims.
+  'brewcode/skills/superreview-setup/references/SKILL.md.template': [
+    ['DO:     Gates: run in background, parallel with the agents', 'DO:     Gates: one foreground Bash call, parallel with the agents'],
+    ['gates (background Bash) + `intent-guard`', 'gates (foreground Bash) + `intent-guard`'],
+    ['In an interactive session spawns and the background Bash run in the\nbackground: Phase 3 starts',
+      'Spawned agents work in parallel while the foreground gate call runs:\nPhase 3 starts'],
+    ['**Gates — one background Bash call** (`execution=foreground`;', '**Gates — one foreground Bash call** (`execution=foreground`;'],
+    ['pass no `model`; pass no `effort` except the validator\'s `effort: "high"` (Phase 3)',
+      'pass no `model` or `effort`: native roles carry their own routing']
+  ],
+  'brewcode/skills/superreview-setup/references/validator.md': [
+    ['validator per batch with `effort: "high"` and a brief', 'validator per batch with a brief']
+  ],
+  'brewcode/skills/superreview-setup/README.md': [
+    ['(parallel batches, `effort: high`)', '(parallel batches)']
   ]
 };
 
@@ -1362,7 +1378,10 @@ developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTI
       `  ['emitted skill pins no model; no spawn_agent payload routes model or effort', {
     model: /^model:/m.test(frontmatter(TEMPLATE)),
     routed: TEMPLATE.match(/^spawn_agent\\(.*"(model|effort|reasoning_effort)"/gm) ?? [],
-  }, { model: false, routed: [] }, 'native roles carry their own routing; payloads hold task_name + message only'],`],
+    effortProse: filesMatching(/effort: "high"/),
+    backgroundGates: TEMPLATE.match(/background (Bash|gate)|run in background/g) ?? [],
+  }, { model: false, routed: [], effortProse: [], backgroundGates: [] },
+  'native roles carry their own routing; gates run as one foreground call'],`],
       [`    scopePasses: TEMPLATE.match(/Agent\\(task_role="\\{SCOPE_AGENT_[AB]\\}"/g) ?? [],`,
         `    scopePasses: TEMPLATE.match(/spawn_agent\\(\\{"task_name":"scope_agent_[ab]_\\d+"/g) ?? [],`],
       [`    igTools: /^tools: Read, Bash$/m.test(IG),`,

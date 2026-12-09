@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, 'Bash(bash ${CLAUDE_SKILL_D
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.15.0 content_version=6.15.0 generated_by=brewcode:e2e -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewcode:e2e -->
 
 <instructions>
 

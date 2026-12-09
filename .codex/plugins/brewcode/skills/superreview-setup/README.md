@@ -41,7 +41,7 @@ No arguments: `status` when the skill is already emitted, `install` when it is n
 | Mechanical gates (real build, lint, type, test commands) | yes | yes |
 | Domain experts, selected from the live agent roster | no | yes |
 | Scope discipline (one scope pass: creep, delivery, closeout) | no | yes |
-| Adversarial per-finding validation (parallel batches, `effort: high`) | no | yes |
+| Adversarial per-finding validation (parallel batches) | no | yes |
 
 Output: one merged P0-P3 report at `.codex/reports/{TIMESTAMP}_superreview/REPORT.md`.
 
