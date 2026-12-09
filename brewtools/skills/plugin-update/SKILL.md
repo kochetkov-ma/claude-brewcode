@@ -56,8 +56,6 @@ RESULT: <updated plugins, a report in <language>, the next steps>
 
 ## Step 1 — Inventory
 
-The PLAN block is already above in your reply, as plain text; not yet -> print it now, before this first tool call.
-
 **EXECUTE** using Bash tool:
 ```bash
 J="$(claude plugin list --json)" && D="$(mktemp -d "${TMPDIR:-/tmp}/plugin-update.XXXXXX")" && echo "SCRATCH $D" && printf '%s\n' "$J" > "$D/before.json" && echo "✅ list OK" || echo "❌ list FAILED"
@@ -83,7 +81,9 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/plugin-update/scripts/update-flow.mjs" plan "
 
 One JSON line: `update[]` = the rows Step 3 updates, in order (`id`, `scope`, `projectPath`, `before`, `latest`,
 `orphan`); `catalog: "unreadable"` -> every installed claude-brewcode row is in `update[]` (a no-op when current).
-`"error":"no-inventory"` -> skip to Step 5. Plugins no longer in the marketplace are never in `update[]`.
+`"error":"no-inventory"` -> skip to Step 5. `{"error":"no-data"}` (the skill's data block is unreadable: brewtools
+cache corrupt) -> run the Step 6 removal fence, then report its stderr line and "reinstall brewtools"; nothing was
+updated. Plugins no longer in the marketplace are never in `update[]`.
 
 ## Step 3 — Update
 

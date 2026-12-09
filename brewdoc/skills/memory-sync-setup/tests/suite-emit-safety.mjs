@@ -425,6 +425,28 @@ for (const c of IGNORED) {
     [0, true, 0, true, 0, [`REMOVED: ${SKILL}/scripts/verify.sh`, 'REMOVED: .git/memory-sync.state (last-sync state)'], false]);
 }
 
+// ── 17. upgrade scope fences: <target> is the git toplevel, so a project in a repo subdir needs no show-prefix ─
+{
+  const top = project('subdir-scope');
+  const sub = join(top, 'sub');
+  mkdirSync(sub);
+  spawnSync('git', ['init', '-q'], { cwd: top });
+  const env = { ...process.env };
+  delete env.MEMORY_SYNC_ROOT;
+  const upgrade = read(join(HERE, '..', 'SKILL.md')).split('\n### Mode: upgrade')[1]?.split('\n### ')[0] ?? '';
+  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n[ ]*```/g)].map(m => m[1].replace(/^ {3}/gm, ''))
+    .filter(f => f.includes('scope-guard.sh')).map(f => f.replaceAll('${CLAUDE_SKILL_DIR}', join(HERE, '..')));
+  const sh = fence => spawnSync('bash', ['-c', fence], { cwd: sub, encoding: 'utf8', env }).stdout.trim().split('\n');
+  const em = spawnSync('bash', [GEN, 'emit'], { cwd: sub, encoding: 'utf8', env }).status;
+  sh(fences[0] ?? 'false');
+  write(join(top, SKILL, 'SKILL.md'), `${read(join(top, SKILL, 'SKILL.md'))}\nedited\n`);
+  write(join(top, 'outside.txt'), 'z\n');
+  const out = sh(fences[1] ?? 'false');
+  check('GIVEN a project in a repo subdir WHEN emit, an owned edit and a foreign write meet the upgrade scope fences THEN only the foreign file is OUTSIDE',
+    [fences.length, em, existsSync(join(sub, '.claude')), out.filter(l => l.startsWith('OUTSIDE ')), out.at(-1)],
+    [2, 0, false, ['OUTSIDE outside.txt'], '❌ FAILED scope']);
+}
+
 rmSync(BASE, { recursive: true, force: true });
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${passed} failed=${failed}`);
 process.exit(failed === 0 ? 0 : 1);

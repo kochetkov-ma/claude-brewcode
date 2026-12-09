@@ -28,6 +28,9 @@ assert.deepEqual({
   languageLines: pin(/language|english|russian/i),
   mutateLines: pin(/\b(un)?install\b|\bprune\b|\b(enable|disable)\b/i),
   heads: SECTIONS.slice(1).map(s => s.head),
+  planReminders: SKILL.split('PLAN block').length - 1,
+  planErrors: ['no-inventory', 'no-data'].map(code => (SECTIONS.find(s => s.head.startsWith('## Step 2')).body.replace(/\n/g, ' ')
+    .match(new RegExp(`"error":"${code}"\\}?\` [^>]*-> ([^.]+)\\.`)) || [])[1]),
   fences: FENCES,
   fenced: SECTIONS.flatMap(s => [...s.body.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap(m => m[1].match(CLI) || [])),
 }, {
@@ -49,7 +52,6 @@ assert.deepEqual({
       're -> after, what changed from the release notes, what else is in the marketplace and what left it. Triggers - update plugins, update brewcode, обнови плагины.',
     '> Updates every installed claude-brewcode plugin at its own scope, with no question at any point, then writes one',
     '3. Ask: never. No question in any run (owner ruling: updating is automatic); an open point goes into the report.',
-    'The PLAN block is already above in your reply, as plain text; not yet -> print it now, before this first tool call.',
   ],
   languageLines: [
     "> report in the user's language: versions before -> after, what changed, next steps, and the install and uninstall",
@@ -70,6 +72,9 @@ assert.deepEqual({
   ],
   heads: ['## Prompt contract', '## Critical Rules', '## Step 1 — Inventory', '## Step 2 — Refresh and Plan', '## Step 3 — Update',
     '## Step 4 — After Snapshot', '## Step 5 — Facts', '## Step 6 — Report'],
+  planReminders: 1,
+  planErrors: ['skip to Step 5',
+    'run the Step 6 removal fence, then report its stderr line and "reinstall brewtools"; nothing was updated'],
   fences: [
     ['## Step 1 — Inventory', 'list'],
     ['## Step 2 — Refresh and Plan', 'marketplace update'], ['## Step 2 — Refresh and Plan', 'plan'],
@@ -77,5 +82,5 @@ assert.deepEqual({
     ['## Step 4 — After Snapshot', 'list'], ['## Step 5 — Facts', 'report'], ['## Step 6 — Report', 'scratch removed'],
   ],
   fenced: ['claude plugin list', 'claude plugin marketplace update', 'claude plugin update', 'claude plugin update', 'claude plugin list'],
-}, 'no question of any kind; the report follows the user language; fences only list, refresh and update; install/uninstall live only in report text');
+}, 'no question of any kind; one PLAN reminder; every plan error has its action; the report follows the user language; fences only list, refresh and update; install/uninstall live only in report text');
 console.log('suite-default: PASS');
