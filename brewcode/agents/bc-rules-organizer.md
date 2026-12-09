@@ -101,7 +101,7 @@ last_updated: "2026-09-12"
 
 `doc_type` is the one unquoted value (`doc_type: llm` exactly); `version` a quoted `X.Y.Z`;
 `last_updated` a quoted `YYYY-MM-DD`. Quote every glob, brace expansion too (`"**/*.tsx"`,
-`"{src,lib}/**"`); array form only (`paths: ["**/*.ts"]`, not a bare string).
+`"{src,lib}/**"`; nested braces need CC 2.1.334+); array form only (`paths: ["**/*.ts"]`, not a bare string).
 `"*.md"` matches root MD files only.
 
 ### Loading
