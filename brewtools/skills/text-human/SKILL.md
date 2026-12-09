@@ -3,7 +3,7 @@ name: text-human
 description: "Rewrites AI-sounding, robotic or salesy text so it reads human, adding no facts: README/docs, commit/PR text, comments, articles, reddit/slack posts; RU/EN. Use when text sounds like ChatGPT/AI, marketing or unnatural. Triggers: humanize, sound natural, less marketing-y, очеловечь, как нейросеть."
 user-invocable: true
 disable-model-invocation: false
-argument-hint: "[prompt] [path|commit|folder|text] [custom instructions]"
+argument-hint: "[prompt] [path|commit|folder|text] [--typos|--no-typos] [custom instructions]"
 allowed-tools: [Read, Grep, Glob, Agent, AskUserQuestion]
 model: sonnet
 license: MIT
@@ -18,8 +18,9 @@ claims to detect AI authorship. Pasted text and small prose files take the Fast 
 ## Prompt contract
 
 `$ARGUMENTS` is one free-form RU/EN prompt; flow keywords, paths and hashes may sit anywhere in it.
-There are no mode flags: Phase 0 is this skill's resolution algorithm; its Flow table carries the
-EN/RU keywords, `Mutates?` and the rule files each flow reads.
+Phase 0 is this skill's resolution algorithm; its Flow table carries the EN/RU keywords, `Mutates?`
+and the rule files each flow reads. One flag pair, not a mode: `--typos` / `--no-typos` (also "with
+typos", "no typos", «с опечатками», «без опечаток»; the last one wins) forces slips on or off.
 
 1. Flow: scope picks the target, a keyword picks the flow or sub-profile (table below); unresolved
    cases fall through Phase 0 order (keyword -> path/extension -> content sniff). A preview keyword
@@ -43,7 +44,7 @@ target paths; for `mixed`, the block list:
 PLAN — brewtools:text-human
 INPUT:  <arguments verbatim, or "(empty)">
 MODE:   <resolved flow[/sub-profile]> — <explicit | matched keyword: X | path | content-sniff | AskUserQuestion>
-SCOPE:  <resolved target paths (file/commit/folder/text), fast or full path, preview or write, custom instructions if any>
+SCOPE:  <resolved target paths (file/commit/folder/text), fast or full path, preview or write, slips on|off, custom instructions if any>
 DO:     <2-5 imperative bullets>
 RESULT: <what the user ends up holding>
 ```
@@ -86,9 +87,14 @@ already loaded the project's CLAUDE.md and rules. Four steps:
    Globs `commitlint.config.*`, `.commitlintrc*`, `CONTRIBUTING*`.
 2. **Read in one message:** in parallel the target Read (or `git log -1 --format=%B <hash>`)
    and, for a write run, the Phase 0.5 gate. Inline text needs no call.
-3. **Rewrite + self-check** with the card: PASS 1, then PASS 2 on changed passages only. Compare
+3. **Rewrite + self-check** with the card. Trigger check first: list the HIGH hits, MED clusters,
+   sec 7 actions and explicit `customPrompt` rules. None -> stop rule: the reply is the PLAN and
+   `No humanization required`, nothing rewritten, no slips. A generic ask ("humanize", "sound
+   natural", "make it human", «очеловечь») is not a rule and never bypasses this. Else PASS 1,
+   then PASS 2 on changed passages only. Compare
    protected spans and facts of input and output; any span changed or fact added -> revert that
-   edit. No card tell left in a rewritten sentence; nothing left that would trigger a second run.
+   edit; a slip outside its register, budget or kinds -> revert it. No card tell left in a
+   rewritten sentence; nothing left that would trigger a second run.
 4. **Write or print, then reply:** one `Write` (short file rewritten throughout) or targeted
    `Edit`s; inline text, commit messages and preview print. No post-write Grep. The final reply
    is exactly Output: PLAN block, rewritten text (printed runs), 1-3 report lines.
@@ -115,7 +121,23 @@ Rule card (summary of `ai-patterns.md` sec 1/2/4/6/7 and `ru-patterns.md`; the f
   examples; commit/PR -- terse subject <=50 chars (72 max), what + why only if the input has it,
   project convention for the format; social -- fragments and lowercase OK, a list becomes prose
   with the same points, emoji rare, no slang the poster would not use; article -- vary sentence
-  length, keep the stance the text already takes. Never typos, never new detail.
+  length, keep the stance the text already takes. Never new detail.
+- One name per thing, every prose register: reuse the previous sentence's noun (or an unambiguous
+  pronoun) instead of cycling synonyms ("the cache ... this layer ... the store"); plain verbs
+  (is/has/used/tried over serves as/boasts/utilized/attempted). Never merge two things under one word.
+- Slips (deliberate human mistakes): social ON by default, article only on `--typos`, `--no-typos`
+  turns them off; docs, commit/PR, code, API docs never, whatever the flag. Budget: none under 25
+  words of output (count them), 25-150 words -> 1, 151-250 -> 2, more -> 3; ON adds exactly that; only in rewritten sentences, one per
+  sentence, not the first or last. Scan the input first: every slip already there (any kind below,
+  a missed comma included) counts against the budget, and its sentence stays as is, never fixed;
+  at budget add none. The first slip is a spelling kind (a missed comma alone reads as nothing);
+  mix kinds after that. EN: dont/cant/im, its<->it's, definately/seperate/recieve/untill/alot,
+  missed comma. RU: missed comma before что/который or after кстати/короче, «что то», ё -> е
+  (rewritten sentences, not counted), тся/ться once at most. Both: a doubled/dropped/swapped
+  letter in a common word of 5+ letters. Never in a protected span (a number keeps its unit, even
+  in a range: «с 12 минут до 4 минут»), a negation, a number or fact word, a heading or list item;
+  never one that forms another real word with a different meaning. Report each: "+N slips
+  (<word>: <kind>, ...)".
 - Typography: EN and RU prose keep dashes, quotes, `…`, NBSP; RU ` - `/` -- ` between words ->
   ` — `; commit messages go ASCII (`--`, `->`, straight quotes).
 
@@ -124,7 +146,8 @@ Rule card (summary of `ai-patterns.md` sec 1/2/4/6/7 and `ru-patterns.md`; the f
 1. **Parse arguments.** Check every token, not only the first: an existing file/folder path ->
    scope. A hex-looking token (7-40 chars) is a commit only if
    `git rev-parse --verify --quiet <tok>^{commit}` succeeds; words like `defaced` or ticket numbers
-   otherwise stay prose. The rest is `customPrompt`; its rules win over flow defaults. Several
+   otherwise stay prose. The typos flag pair is read and removed. The rest is `customPrompt`; its
+   rules win over flow defaults. Several
    candidate targets -> the one scoping question. No args -> `AskUserQuestion` "What to humanize?"
    (commit / file / folder / paste text).
 2. **Detect the flow** (priority order): intent keyword from the table (javadoc/jsdoc/kdoc/
@@ -188,7 +211,9 @@ Inline text, a commit hash's message and preview runs skip this gate.
 - PASS 1 STRIP per `ai-patterns.md` (+ `ru-patterns.md` for Cyrillic): HIGH acts on one instance,
   MED only on a cluster, sec 5 items are surfaced, never edited.
 - PASS 2 INJECT per `human-patterns.md`, gated by the stop rule and by domain: off for code, API
-  docs, formal contracts. Never typos, errors, fabricated references or new content.
+  docs, formal contracts. Lexical repetition (one name per thing) on every prose register. Slips
+  only per `human-patterns.md` Slips (social default ON, article on `--typos`, never elsewhere).
+  Never fabricated references or new content.
 - Self-check before writing: list protected spans and facts of input and output; any span changed
   or any fact added -> revert that edit. A sentence you rewrite carries no `ai-patterns.md` /
   `ru-patterns.md` hit at all (stricter than the cluster threshold). Then re-run PASS 1 detection on
@@ -214,7 +239,7 @@ of every removed word, no bullet list. Labels optional, content required even un
 reply style:
 
 ```
-<path | text | commit <hash> message> (<flow>, <written | printed | preview>): <what changed, a few words>
+<path | text | commit <hash> message> (<flow>, <written | printed | preview>): <what changed, a few words>[; +N slips (<word>: <kind>, ...)]
 Surfaced: <line -- issue>, ...        (only when something was surfaced)
 Review: git diff -- <path>            (written runs only)
 ```

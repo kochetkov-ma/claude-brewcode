@@ -36,3 +36,7 @@ Tell regex (Grep, post-write check; a rewritten sentence must not match):
   «make run», `make run` stays `make run`.
 - Register: chat may drop capitals and use «по-моему» only when the input states that opinion;
   docs stay neutral (вы-form unless the file uses ты).
+- Synonym cycling is a tell in Russian too («решение … инструмент … платформа» for one thing):
+  repeat the noun or use «он/она/это» (`human-patterns.md` Lexical repetition).
+- Chat slips (RU column of `human-patterns.md` Slips): missed comma, «что то», ё -> е, rare
+  тся/ться; never in docs, commits or comments.

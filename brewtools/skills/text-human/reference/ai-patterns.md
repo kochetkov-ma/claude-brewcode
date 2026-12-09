@@ -64,7 +64,8 @@ Tell regex (Grep, post-write check; a rewritten sentence must not match):
 | "a wide range / myriad of / treasure trove of / diverse array" | rewrite | hyacinth.ai |
 | Empty hedge "both approaches have merit / it depends" with no stance | strip (never supply the missing stance) | DeGPT |
 | Negative parallelism "It's not X, it's Y" / "not just X, but Y" -- density only, common in humans | rewrite | Wikipedia |
-| Low burstiness / metronomic cadence (sentences 18-24 words, uniform paragraphs) | flag-rewrite | duey.ai |
+| Low burstiness / metronomic cadence (sentences 18-24 words, uniform paragraphs) | flag-rewrite | duey.ai; Muñoz-Ortiz 2023 (human sentence lengths more scattered) |
+| Elegant variation: one referent named 3+ different ways in a paragraph ("the tool ... the solution ... the platform"); counts as one hit | rewrite to one name (`human-patterns.md` Lexical repetition) | Wikipedia (WP:AIELEVAR) |
 | Section-banner overuse `# ===== HELPERS =====` in trivial files | strip | Diatom |
 | Hype verbs/nouns: game-changer, unlock, elevate, empower, supercharge, unleash | rewrite | house (2026 review) |
 | Tutorial hooks / closers: "Let's dive in", "Let's delve into", "In summary", "Overall," as a closing line, "Ultimately," | rewrite/strip | house (2026 review) |
