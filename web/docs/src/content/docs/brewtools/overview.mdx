@@ -10,7 +10,7 @@ import { Card, CardGrid, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '
 
 Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, plugin updates, opt-in guards for subagents, and agents for SSH server administration and GitHub Actions deployment. The utility skills work with no setup; the `-setup` skills install their mechanism first.
 
-**6 skills · 3 agents · no registered hooks.**
+**6 skills · 2 agents · no registered hooks.**
 
 ## Install
 
@@ -23,7 +23,7 @@ Brewtools is a utility plugin for Claude Code: token-efficient text optimization
 - Opt-in guards: `agent-deadline-setup`, `agent-router-setup` (experimental).
 - Task board: `task-board-setup`, a file-based Kanban with anti-drift timers.
 
-Per-skill detail: [Skills](/brewtools/skills/). Agents: `text-optimizer`, `ssh-admin`, `deploy-admin` ([Agents](/brewtools/agents/)).
+Per-skill detail: [Skills](/brewtools/skills/). Agents: `ssh-admin`, `deploy-admin` ([Agents](/brewtools/agents/)).
 
 ## Example
 
@@ -79,7 +79,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
 
 <Spoiler id="plugin-structure" title="Plugin structure and hooks">
 
-`brewtools/` holds `skills/` (6) and `agents/` (3). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
+`brewtools/` holds `skills/` (6) and `agents/` (2). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
 
 </Spoiler>
 
@@ -90,7 +90,7 @@ Every `-setup` skill stamps what it writes with `version`, `content_version` and
     All 6 brewtools skills.
   </Card>
   <Card title="Agents" icon="user" href="/brewtools/agents/">
-    The three specialist agents and the shared scope guard.
+    The two specialist agents and the shared scope guard.
   </Card>
   <Card title="brewcode mods" icon="puzzle" href="/mods/overview/">
     Prompt placeholders and plan-mode effort.

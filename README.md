@@ -9,7 +9,7 @@
 
 **Claude Code mods:** type `++r` and get a whole review block; read it before you send, add your own with `/placeholders`. Plan mode raises effort to `xhigh`. `/remind` keeps a reminder in a file until a later session shows it. [See the mods](#claude-code-mods)
 
-**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 3 plugins, 15 skills, 10 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
+**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 3 plugins, 15 skills, 7 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
 
 > **Security.** Gitleaks scans Git history when a stable `vX.Y.Z` release tag is pushed or the workflow is started manually. No personal data is collected or transmitted. [Gitleaks](https://github.com/kochetkov-ma/claude-brewcode/actions/workflows/gitleaks.yml).
 
@@ -238,7 +238,7 @@ Install either self-contained `brewpage-publish` folder in a compatible skill ho
 | `brewpage-publish` | Claude Code and compatible skill hosts | [`skills/brewpage-publish`](skills/brewpage-publish/) |
 | `brewpage-publish` | OpenClaw | [`openclaw/brewpage-publish`](openclaw/brewpage-publish/) |
 
-## Agents (10 total)
+## Agents (7 total)
 
 | Agent | Plugin | Model | Purpose |
 |-------|--------|-------|---------|
@@ -247,13 +247,10 @@ Install either self-contained `brewpage-publish` folder in a compatible skill ho
 | hook-creator | brewcode | inherit | Create and debug Claude Code hooks |
 | bash-expert | brewcode | inherit | Create professional shell scripts |
 | mod-creator | brewcode | inherit | Create, test and ship Claude Code mods |
-| bc-rules-organizer | brewcode | haiku | Internal: spawned by /brewcode:convention-setup |
-| setup-upgrader | brewcode | inherit | Internal: spawned by /brewcode:setup-status upgrade, one stale setup per spawn |
-| text-optimizer | brewtools | sonnet | Optimize text and docs for LLM efficiency |
 | ssh-admin | brewtools | inherit | Linux server administration via SSH |
 | deploy-admin | brewtools | inherit | GitHub Actions deployment and CI/CD |
 
-Every public agent stops and returns a split proposal when a task exceeds one bounded unit: [scope guard](https://doc-claude.brewcode.app/brewcode/agents/#scope-guard). The two internal agents take one bounded unit by design.
+Every agent stops and returns a split proposal when a task exceeds one bounded unit: [scope guard](https://doc-claude.brewcode.app/brewcode/agents/#scope-guard). `/brewcode:convention-setup`, `/brewcode:setup-status upgrade` and `/brewtools:text-optimize` run their own worker prompts (each skill's `agents/` folder) as `general-purpose` subagents, one bounded unit per spawn.
 
 ## Documentation
 

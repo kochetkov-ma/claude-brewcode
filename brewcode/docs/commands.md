@@ -64,9 +64,8 @@ Run setup skills one at a time, ideally one per fresh session: each is an intera
 | `hook-creator` | inherit | Create/debug Claude Code hooks |
 | `bash-expert` | inherit | Professional sh/bash scripts for Mac/Linux |
 | `mod-creator` | inherit | Create/test/ship Claude Code mods (hooks-module plugins) |
-| `bc-rules-organizer` | haiku | Create/optimize `.claude/rules/*.md` -- internal, spawned only by `/brewcode:convention-setup` (`scripts/rules.sh`) |
 
-The three creator AGs are pinned by `agents/tests/suite-creator-contract.mjs`.
+The three creator AGs are pinned by `agents/tests/suite-creator-contract.mjs`. Skill-local worker prompts (run as `general-purpose`, not plugin AGs): `skills/convention-setup/agents/bc-rules-organizer.md`, `skills/setup-status/agents/setup-upgrader.md`.
 
 ---
 
@@ -82,7 +81,7 @@ Dashboard over every setup skill in the suite (BC + BT + BD). Reports one state 
 | Deps | none |
 | Tools | Read, Bash, Glob, Grep, AskUserQuestion, Agent |
 
-`report` writes nothing. `upgrade` runs each stale setup's own `upgrade --unattended` in one `setup-upgrader` AG per setup; `install`, `purge`, `--force` and `convention-setup` stay with the user.
+`report` writes nothing. `upgrade` runs each stale setup's own `upgrade --unattended` in one `general-purpose` AG per setup running `agents/setup-upgrader.md`; `install`, `purge`, `--force` and `convention-setup` stay with the user.
 
 | Plugin | Covered setups |
 |--------|----------------|
@@ -116,7 +115,7 @@ GENERATOR (human-invoked): analyzes the TARGET project and writes a project-loca
 | Context | session |
 | Model | opus |
 | Deps | none |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion |
+| Tools | Read, Write, Edit, Bash, Agent, AskUserQuestion |
 
 | Verb | Effect |
 |------|--------|
@@ -222,7 +221,7 @@ Full-cycle E2E testing: testing AGs, BDD scenarios, autotests, QR. Stack-agnosti
 | `rules` | Read + rewrite the project's live rules file; never writes into the plugin |
 | `status` | Report e2e infra, AGs, coverage |
 
-Six modes only: `detect-mode.sh` rejects `uninstall`, `purge`, `upgrade`, `enable`, `disable` with `ERROR:e2e has no <verb> mode` (exit 1). No mode word: `status` when 3+ `e2e-*` agents exist, else `install`. To remove: delete `.claude/agents/e2e-*.md` and `.claude/e2e/`.
+Six modes only: `detect-mode.sh` rejects `uninstall`, `purge`, `upgrade`, `enable`, `disable` with `ERROR:e2e has no <verb> mode` (exit 1). No mode word: `status` when any `.claude/agents/e2e-*.md` or `.claude/e2e/config.json` exists, else `install`. To remove: delete `.claude/agents/e2e-*.md` and `.claude/e2e/`.
 
 `install` merges base rules with accepted `[WEB]` + `[PROJECT]` findings into `.claude/e2e/e2e-rules.md`; `config.rulesPath` points at it, and generated agents load it by repo-relative path (STOP if missing).
 

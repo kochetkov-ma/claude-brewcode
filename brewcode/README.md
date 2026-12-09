@@ -8,7 +8,7 @@
 |-------|-------|
 | Version | 6.15.0 |
 | Skills | 6 |
-| Agents | 7 |
+| Agents | 5 |
 | Hooks | 2 |
 | Model | opus |
 
@@ -92,7 +92,7 @@ A `-setup` suffix marks a skill that installs a mechanism you use afterwards; ba
 
 | Skill | Purpose |
 |-------|---------|
-| [`/brewcode:setup-status`](skills/setup-status/README.md) | Dashboard of 9 setups and 17 stamp carriers, with the next command (`report` \| `upgrade`). `upgrade` runs every stale setup whose fix is the setup's own `upgrade`, one `setup-upgrader` subagent per setup: quick ones on sonnet, long ones on the owner's model with their questions declined and reported as pending. `convention-setup` and rows that are modified, custom, parked or need `--force` stay with you |
+| [`/brewcode:setup-status`](skills/setup-status/README.md) | Dashboard of 9 setups and 17 stamp carriers, with the next command (`report` \| `upgrade`). `upgrade` runs every stale setup whose fix is the setup's own `upgrade`, one `general-purpose` subagent per setup running the skill's upgrade worker prompt: quick ones on sonnet, long ones on the owner's model with their questions declined and reported as pending. `convention-setup` and rows that are modified, custom, parked or need `--force` stay with you |
 | [`/brewcode:superreview-setup`](skills/superreview-setup/README.md) | Generate a project-tailored deep-review skill: `QUICK` (default) or `EXTENDED` |
 | [`/brewcode:teams-setup`](skills/teams-setup/README.md) | Create, manage and track dynamic agent teams; one review-only `intent-guard` |
 | [`/brewcode:semble-setup`](skills/semble-setup/README.md) | Pinned semble_code MCP, semble-first rule + hooks, agent migration |
@@ -110,10 +110,8 @@ A `-setup` suffix marks a skill that installs a mechanism you use afterwards; ba
 | [hook-creator](agents/hook-creator.md) | inherit | Creates and debugs hooks |
 | [bash-expert](agents/bash-expert.md) | inherit | Creates sh/bash scripts for Mac/Linux |
 | [mod-creator](agents/mod-creator.md) | inherit | Creates, tests and ships Claude Code mods |
-| [bc-rules-organizer](agents/bc-rules-organizer.md) | haiku | Internal: spawned by /brewcode:convention-setup |
-| [setup-upgrader](agents/setup-upgrader.md) | inherit | Internal: spawned only by /brewcode:setup-status upgrade, one setup per spawn; runs that owner's `upgrade` with `--unattended`, every gate declined and left pending |
 
-No generic agents ship: generate them with `/brewcode:teams-setup install`.
+No generic agents ship: generate them with `/brewcode:teams-setup install`. `convention-setup` and `setup-status` keep their worker prompts in their own `agents/` folder and run them as `general-purpose` subagents.
 
 ## Hooks
 

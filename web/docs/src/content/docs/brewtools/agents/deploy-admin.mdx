@@ -51,7 +51,7 @@ Round 1: the agent applies the version and changelog edits in the working tree, 
   <li><div><strong>Read context</strong><p>Checks <code>gh auth status</code> and resolves repo, workflow and host. A wrong user stops the run before any resource is touched.</p></div></li>
   <li><div><strong>Classify and envelope</strong><p>Each command gets a safety level; a pipeline takes its highest part. READ and LOCAL run; everything else becomes an envelope (see Approval contract).</p></div></li>
   <li><div><strong>Execute approved ids</strong><p>Runs only what <code>APPROVED:</code> names, rechecks each precondition, and checkpoints every completed command.</p></div></li>
-  <li><div><strong>Verify</strong><p>Lists every run for the pushed SHA with <code>gh run list --commit</code>, watches each with <code>gh run watch --exit-status</code>, and exits non-zero if any fails. Then checks release state and health.</p></div></li>
+  <li><div><strong>Verify</strong><p>Lists every run for the pushed SHA with `gh run list --commit`, watches each with `gh run watch --exit-status`, and exits non-zero if any fails. Then checks release state and health.</p></div></li>
 </Steps>
 
 ## Approval contract

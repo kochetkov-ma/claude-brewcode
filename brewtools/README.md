@@ -6,7 +6,7 @@
 |-------|-------|
 | Version | 6.15.0 |
 | Skills | 6 |
-| Agents | 3 |
+| Agents | 2 |
 | Hooks | 0 |
 
 ## Install
@@ -98,9 +98,10 @@ Arguments for every command: [Brewtools overview](https://doc-claude.brewcode.ap
 
 | Agent | Model | Purpose |
 |-------|-------|---------|
-| [text-optimizer](agents/text-optimizer.md) | sonnet | Optimizes text/docs for LLM token efficiency |
 | [ssh-admin](agents/ssh-admin.md) | inherit | Linux server admin: SSH, Docker, systemd, Nginx, SSL |
 | [deploy-admin](agents/deploy-admin.md) | inherit | GitHub Actions deployment: workflows, releases, GHCR, CI/CD |
+
+`text-optimize` runs its own worker prompt (`skills/text-optimize/agents/text-optimizer.md`) as `general-purpose` subagents, not as a plugin agent.
 
 Each agent stops and proposes a split when a task exceeds one bounded unit (one deliverable, ~5 files): [scope guard](https://doc-claude.brewcode.app/brewtools/agents/#scope-guard).
 
@@ -110,7 +111,7 @@ Each agent stops and proposes a split when a task exceeds one bounded unit (one 
 brewtools/
 +-- .claude-plugin/plugin.json
 +-- skills/       # 6 skills, one directory each
-+-- agents/       # text-optimizer, ssh-admin, deploy-admin
++-- agents/       # ssh-admin, deploy-admin
 ```
 
 Brewtools covers text, ops and subagent control; [Brewcode](../brewcode/README.md) is the authoring toolkit. Both install from the same marketplace and work independently.

@@ -89,7 +89,7 @@ All four carry provenance metadata that `setup-status` reads. Extra project rule
   <li><div><strong>Resolve intent and report status</strong><p>The skill prints its PLAN block and probes the installation. Read-only status asks no questions; ownership or live/disabled collisions stop the operation.</p></div></li>
   <li><div><strong>Scan once</strong><p>One script pass detects the stack and writes a file list per layer agent. Layers the stack does not use, or with no matching files, start no agent.</p></div></li>
   <li><div><strong>Analyze active layers</strong><p>Up to ten read-only agents start together, each from its own file list, and score candidate reference implementations.</p></div></li>
-  <li><div><strong>Generate and review</strong><p>Three writers on Sonnet start together and each picks its own references from the scored tables. Text optimization runs only with <code>--optimize</code> (it needs brewtools).</p></div></li>
+  <li><div><strong>Generate and review</strong><p>Three writers on Sonnet start together and each picks its own references from the scored tables. Text optimization runs only with `--optimize` (it needs brewtools).</p></div></li>
   <li><div><strong>Organize accepted rules</strong><p>The skill proposes avoid and best-practice rules for you to accept. One internal organizer worker per rule-file pair creates the files, removes duplicates and validates them. CLAUDE.md references are added only on request.</p></div></li>
   <li><div><strong>Validate and install the loader</strong><p>Validate the documents, then install or refresh the loading rule. Existing wording is kept; a disabled loader stays disabled.</p></div></li>
 </Steps>
