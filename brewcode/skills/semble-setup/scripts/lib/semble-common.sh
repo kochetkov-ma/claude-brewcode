@@ -9,7 +9,7 @@ SEMBLE_UPSTREAM_NAME="semble"
 # `markdown` in _DOC_LANGUAGES). Since semble 0.5.5 each sorted set has its own variant: this one = `index-code-config-docs`.
 SEMBLE_CONTENT_ARGS="code docs config"
 # alwaysLoad: tools never deferred behind ToolSearch, else ENABLE_TOOL_SEARCH=true hides mcp__semble_code__* from every nudge.
-# Verified CC 2.1.226: top-level stdio boolean, isDeferredTool() -> false; no `claude mcp add` flag, only add-json.
+# Verified CC 2.1.226: top-level stdio boolean, isDeferredTool() -> false; no `claude mcp add` flag (re-checked 2.1.340), only add-json.
 SEMBLE_ALWAYS_LOAD=true
 # The same set in the shapes semble persists and names it. Every cache reader
 # derives both forms from THIS value, never a second literal.
@@ -447,7 +447,7 @@ console.log(d.upstreamUser||d.upstreamLocal?"upstream_unpinned":"correct");
 '
 }
 
-# Preview/fallback only: `claude mcp add` has NO alwaysLoad flag (verified 2.1.226), so this form is drift by design;
+# Preview/fallback only: `claude mcp add` has NO alwaysLoad flag (verified 2.1.226, re-checked 2.1.340): drift by design;
 # add-json alone produces the approved entry.
 sc_mcp_add_cmd() {
   printf '%s mcp add %s -s user -e SEMBLE_CACHE_LOCATION=%s -- uvx --from %s semble --content %s\n' \

@@ -257,6 +257,15 @@ check('detect.correct.expected', detCorrect.expected, { command: 'uvx', args: CO
 check('detect.correct.conn', detCorrect.connectivity, 'connected', 'connectivity comes from `claude mcp get` exit status only');
 check('detect.correct.schema', detCorrect.schema, 1, 'detect --json carries schema 1');
 
+// GIVEN no semble_code in any scope WHEN detect THEN no bounded `claude mcp get` probe runs, connectivity unknown
+for (const name of ['absent', 'upstream', 'malformed']) {
+  writeClaudeJson(FIXTURES[name]);
+  resetLog();
+  const det = json(run(MCP_SH, ['detect', '--json']));
+  check(`detect.${name}.noprobe`, [det.state, det.connectivity, readFileSync(LOG, 'utf8')],
+    [EXPECTED_STATE[name], 'unknown', ''], 'nothing registered -> nothing to probe');
+}
+
 writeClaudeJson(FIXTURES.stale);
 const detStale = json(run(MCP_SH, ['detect', '--json']));
 check('detect.stale.state', detStale.state, 'stale_args', 'floating pin is detected as stale_args');
@@ -792,10 +801,11 @@ check('refresh.refused.bytes', sha(STATE_FILE), shaStale,
 
 // ── 10g. the SD fallback resolves both plugin-cache layouts ───────────────
 // D6: fallback globbed only `skills/semble-setup`, missed pre-rename `skills/semble` (brewcode/4.10.1); D7: `${CLAUDE_SKILL_DIR}` substitutes BARE only, `SD="${CLAUDE_SKILL_DIR:-$(find ...)}"` never.
+// F4: the fallback searches the ACTIVE profile's cache (CLAUDE_CONFIG_DIR), never a hardcoded ~/.claude.
 const SD_LINES = [...SKILL_MD.matchAll(
-  /^SD="\$\{CLAUDE_SKILL_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find [^\n]*\)"$/gm)].map((m) => m[0]);
-// Count includes Step 3.3b guidance+agents block: sole writer of the version-stamped rule file, so `upgrade` clears `stale`.
-check('sd.count', SD_LINES.length, 18, 'every EXECUTE block re-resolves the skill dir');
+  /^SD="\$\{CLAUDE_SKILL_DIR\}"; C="\$\{CLAUDE_CONFIG_DIR:-\$HOME\/\.claude\}"; export CLAUDE_PROJECT_DIR="\$\{CLAUDE_PROJECT_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find "\$C\/plugins\/cache\/[^\n]*\)"$/gm)].map((m) => m[0]);
+// Count includes the Step 3.2b guidance+agents block: sole writer of the version-stamped rule file, so `upgrade` clears `stale`.
+check('sd.count', SD_LINES.length, 14, 'every bash block re-resolves the skill dir');
 check('sd.identical', new Set(SD_LINES).size, 1, 'all of them are the same block, character for character');
 // Prose may NAME the broken spelling (Step 0 explains why it is broken); no
 // assignment may USE it.
@@ -805,9 +815,10 @@ check('sd.noglob', SD_LINES[0].includes('ls -d'), false,
   'the fallback uses find, not a shell glob that zsh turns into a hard error');
 // Row 45: the Bash tool has no CLAUDE_PROJECT_DIR; the braced token is substituted to the dir hooks get.
 const PD_LINE = 'export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}"';
-check('sd.projectDir', [...SKILL_MD.matchAll(
-  /^SD="\$\{CLAUDE_SKILL_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find [^\n]*\)"\n(.*)$/gm)].map((m) => m[1]),
-Array(SD_LINES.length).fill(PD_LINE), 'every SD block exports the substituted project dir on its third line');
+check('sd.projectDir', SD_LINES.map((l) => l.split('\n')[0].endsWith(PD_LINE)),
+  Array(SD_LINES.length).fill(true), 'every SD block exports the substituted project dir on its first line');
+check('sd.cacheWarn', SKILL_MD.includes('case "$SD" in "$C"/plugins/cache/*)'), true,
+  'the cache warning watches the active profile cache, not a hardcoded ~/.claude');
 {
   const g = join(BASE, 'pd-git');
   mkdirSync(join(g, 'sub'), { recursive: true });
@@ -819,12 +830,12 @@ Array(SD_LINES.length).fill(PD_LINE), 'every SD block exports the substituted pr
     'substituted -> the session dir wins over the git toplevel; unsubstituted (empty) -> git toplevel');
 }
 
-function sdResolve(layouts) {
+function sdResolve(layouts, cfg = '') {
   const h = mkdtempSync(join(BASE, 'sdhome-'));
   for (const rel of layouts) mkdirSync(join(h, rel), { recursive: true });
   const r = spawnSync('bash', ['-c', `${SD_LINES[0]}\nprintf '%s' "$SD"`], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: h, CLAUDE_SKILL_DIR: '' },
+    env: { ...process.env, HOME: h, CLAUDE_SKILL_DIR: '', CLAUDE_CONFIG_DIR: cfg && join(h, cfg) },
     timeout: 20000,
   });
   return (r.stdout || '').replace(h, '<HOME>');
@@ -846,6 +857,10 @@ check('sd.layout.version-order', sdResolve([`${CACHE}/4.9.0/skills/semble-setup`
   `<HOME>/${CACHE}/4.10.1/skills/semble`,
   'sort -V orders 4.10.1 above 4.9.0 instead of sorting them as strings');
 check('sd.layout.none', sdResolve([]), '', 'no cache at all yields an empty SD, which the Step 0 guard turns into ❌');
+const CACHE_A = '.claude-a/plugins/cache/claude-brewcode/brewcode';
+check('sd.layout.profile', sdResolve([`${CACHE}/9.0.0/skills/semble-setup`, `${CACHE_A}/4.11.0/skills/semble-setup`], '.claude-a'),
+  `<HOME>/${CACHE_A}/4.11.0/skills/semble-setup`,
+  'CLAUDE_CONFIG_DIR set -> that profile cache answers, even when ~/.claude holds a newer version');
 check('sd.layout.decoy', sdResolve([`${CACHE}/4.11.0/skills/superreview`, `${CACHE}/4.11.0/agents/semble`]),
   '', 'neither a same-named agents dir nor a sibling skill is mistaken for the skill dir');
 // And the case the old spelling could never reach: the substitution DID happen,

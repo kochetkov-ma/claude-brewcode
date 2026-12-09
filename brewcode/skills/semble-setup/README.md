@@ -2,7 +2,7 @@
 
 <p align="center"><img src="../../../assets/demos/semble.gif" width="800" alt="Terminal animation of semble-setup: one install command, a reload and resume, then a behaviour question answered by a semble_code search with ranked file hits, ending on a status card."><br><sub>Illustrative animation: install wires the server → resume warms the index → a behaviour question runs a semantic search → a status card closes. File names, scores and timings are invented.</sub></p>
 
-Lifecycle skill for **`semble_code`**, a semantic repository-search MCP server ([semble](https://pypi.org/project/semble/), pinned to exact `semble[mcp]==0.6.2`) wired into any project: install, audit, configure, repair, upgrade, enable, disable, reindex, uninstall.
+Lifecycle skill for **`semble_code`**, a semantic repository-search MCP server ([semble](https://pypi.org/project/semble/), pinned to an exact version: `SEMBLE_PIN_VERSION` in `scripts/lib/semble-common.sh`) wired into any project: install, audit, configure, repair, upgrade, enable, disable, reindex, uninstall.
 
 One command covers the whole lifecycle. It reports the current state **before** it changes anything; every mutation is delegated to a script.
 
@@ -29,7 +29,7 @@ Free text in Russian or English routes to one mode (`references/intent-routing.m
 |------|--------|---------|
 | `status` | full report: prereqs, MCP, version check (registered vs pin vs upstream), cache, guidance, agents, coverage, state | no |
 | `install` | install `uv` (and, if you accept, `coreutils`), register `semble_code` at user scope, **wire the rule, the CLAUDE.md block, the three hooks, the permissions and the agent frontmatter**, checkpoint for reload | yes |
-| `upgrade` | re-check pin `0.6.2` and registration, re-sync rule, `.sembleignore`, hooks and settings; hand-edited files are skipped with a diff, `--force` backs up first | yes |
+| `upgrade` | re-check the pin and registration, re-sync rule, `.sembleignore`, hooks and settings; hand-edited files are skipped with a diff, `--force` backs up first | yes |
 | `enable` | back on: verify, warm, `phase=ready` | yes |
 | `disable` | `enabled=false` — hooks go silent, nothing is deleted | yes |
 | `uninstall` | four flavours: `integration` / `mcp` / `cli` / `purge` | yes |

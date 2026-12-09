@@ -1,6 +1,6 @@
 # Install chain — `brewcode:semble-setup`
 
-Detail moved verbatim from `SKILL.md`: read it before Step 3 or Step 4 (`install`, `upgrade`, `resume`). Headings and "Step N" name `SKILL.md` steps; Constants are `SKILL.md` Constants.
+Read before Step 3 or Step 4 (`install`, `upgrade`, `resume`). Headings and "Step N" name `SKILL.md` steps; Constants are `SKILL.md` Constants.
 
 ## 3.1 Probe JSON keys
 
@@ -18,12 +18,17 @@ Detail moved verbatim from `SKILL.md`: read it before Step 3 or Step 4 (`install
 ```text
 brew install uv
 brew install coreutils
-uvx --from 'semble[mcp]==0.6.2' semble --version
+uvx --from 'semble[mcp]==<pin>' semble --version
 ```
 
 ## 3.2 Register the MCP server
 
 Precedence when several apply: `malformed` > `duplicate` > `wrong_scope` > `stale_args` > `upstream_unpinned` > `correct` > `absent`.
+
+`upstream_unpinned` has two shapes. With `.mcp.scopes.user` set, `semble_code` itself is correct and a floating
+upstream `semble` server sits beside it: `add` returns `unchanged`, `resume` proceeds, and status names the user's
+removal step (`claude mcp remove semble -s <scope>`); the skill never removes it. With no `semble_code` at all,
+`add` registers it alongside.
 
 > `add`/`repair` first back up the config
 > (JSON `backups`); no backup -> exit 1, nothing written. `add` then writes its checkpoint and tries
@@ -62,9 +67,9 @@ The session and subagent hooks read the project state file (`semble-stats.mjs` m
 |---|---|
 | rule | writes the `semble-first` rule; a user-edited file is never blind-overwritten (Step 3.2b `--force` policy) |
 | ignore (`--part ignore`) | writes `<repo>/.sembleignore` (same policy) excluding generated trees (`.claude/tmp/`, `.claude/reports/`); appends `semble-project.sh candidates` findings (duplicate trees, outsized paths) commented out, since a wrong exclusion silently drops code. Re-runs add only new paths; the file stays `managed` |
-| CLAUDE.md | refreshes the `<!-- BEGIN brewcode:semble -->` block in place (one copy; other tools must keep the marked range, `assets/INSTALL.md` §2), then reconciles the root CLAUDE.md search doctrine outside it, after a timestamped `.bak` |
+| CLAUDE.md | refreshes the `<!-- BEGIN brewcode:semble -->` block in place (one copy; other tools must keep the marked range, `assets/INSTALL.md`), then scans the root CLAUDE.md search doctrine outside it: report-only unless `--prune-claudemd` |
 | hooks | copies `semble-session.mjs`, `semble-stats.mjs`, `semble-subagent.mjs` into `.claude/hooks/`; deletes the retired `semble-explore.mjs`, `semble-reminder.mjs`, `semble-prefetch.mjs` and their `.reminder-ts`/`.prefetch-ts`/`reminder.json` markers |
 | settings | merges four entries — SessionStart, PostToolUse and PostToolUseFailure on the stats matcher, unmatched SubagentStart (every agent type), each `"timeout": 5` (seconds) — plus the two exact permission entries, only for a tool no layer grants yet (`settings.local.json`, the profile's `settings.json` or a server-wide rule counts: `permissions granted by <file> are not copied`); `remove` deletes only those exact entries from `.claude/settings.json`. Every `args` path is the portable `<PD>/.claude/hooks/<script>` (`<PD>` = the dollar-brace `CLAUDE_PROJECT_DIR` token, stored unexpanded), never absolute (settings.json is tracked). Reconcile, never append: every retired row (explore, reminder, prefetch; any matcher, path or command form) is removed |
 | `.gitignore` | writes `.claude/semble/` (`state.json`, `telemetry.jsonl` with verbatim commands, trimmed at 2 MB) unless a repo `.gitignore` rule already ignores that dir (`unchanged: already ignored by <source>`; per-machine excludes do not count); strips the superseded `.reminder-ts`/`.prefetch-ts` lines |
 
-CLAUDE.md reconcile, whole lines only, each removal echoed verbatim: a line denying semantic search goes even if it also scopes the tool; a line putting grep/Bash/rg first goes unless it scopes the tool to exact identifiers / regexes / paths / exhaustive enumeration (then untouched, unreported); a search heading left empty goes too; a mere mention is reported and kept. No measured effect on tool choice: a false line goes for being false.
+CLAUDE.md doctrine scan, whole lines only: a line denying semantic search is a candidate even if it also scopes the tool; a line putting grep/Bash/rg first is one unless it scopes the tool to exact identifiers / regexes / paths / exhaustive enumeration (then untouched, unreported); a search heading the cut would empty goes with it; a mere mention is reported and kept. The lines are user-written, so the default only reports them (`skipped`: a summary plus `would remove on approval L<n>: <line>`). Removal needs the user's explicit approval: SKILL.md asks once, then runs `--part claudemd --prune-claudemd` (backup `CLAUDE.md.bak.<epoch>`, each removal echoed verbatim). Under `--unattended` they stay pending. No measured effect on tool choice: a false line is removed for being false, not for adoption.

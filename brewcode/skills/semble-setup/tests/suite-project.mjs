@@ -853,9 +853,9 @@ check('relay: the preserved conflict is named', rel.skipped.filter((l) => l.star
    + ' - left untouched, review by hand: When the semble MCP is offline or the index is cold,'
    + ' use rg for all code search.'],
   'the conditional fallback guidance kept is reported through enable, verbatim and by line number');
-check('relay: the cut line is named', rel.changed.filter((l) => /^guidance: CLAUDE\.md: removed L6/.test(l)),
-  ['guidance: CLAUDE.md: removed L6: Use grep for all code search.'],
-  'and so is every line guidance actually removed');
+check('relay: the pending cut is named', rel.skipped.filter((l) => /^guidance: CLAUDE\.md: would remove on approval L6/.test(l)),
+  ['guidance: CLAUDE.md: would remove on approval L6: Use grep for all code search.'],
+  'and so is every line guidance would remove on the user approval; enable never removes it');
 check('relay: the CLAUDE.md prose', readFileSync(join(REL, 'CLAUDE.md'), 'utf8')
   .includes('When the semble MCP is offline or the index is cold'), true,
   'the preserved line is still in the file — enable relays, it does not re-decide');

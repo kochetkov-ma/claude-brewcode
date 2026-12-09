@@ -2,14 +2,14 @@
 
 `semble_code` registration, detection, cache variants, guarded rebuild/removal. Owners: `scripts/semble-mcp.sh`, `scripts/semble-cache.sh`, `scripts/semble-project.sh`, `scripts/semble-remove.sh`, and `scripts/lib/semble-common.sh`.
 
-Verified against the `semble` 0.6.2 wheel (cache naming and metadata unchanged since 0.5.5) and Claude Code 2.1.296.
+Verified against the `semble` 0.6.2 wheel (cache naming and metadata unchanged since 0.5.5) and Claude Code 2.1.296; `claude mcp add` still has no `alwaysLoad` flag in 2.1.340. `<pin>` = `SEMBLE_PIN_VERSION` in `scripts/lib/semble-common.sh`, the only place it is set.
 
 ## Approved registration
 
 | Item | Contract |
 |---|---|
 | Server | `semble_code`, stdio |
-| Package | `'semble[mcp]==0.6.2'`; exact pin, single-quoted in shell because zsh globs brackets |
+| Package | `'semble[mcp]==<pin>'`; exact pin, single-quoted in shell because zsh globs brackets |
 | Scope | `user`; Claude CLI defaults to `local`, so `-s user` is mandatory |
 | Default corpus | `--content code docs config`, in that argv order; `docs` makes Markdown searchable |
 | Cache | one absolute `SEMBLE_CACHE_LOCATION`: macOS `$HOME/Library/Caches/semble-code`; Linux `${XDG_CACHE_HOME:-$HOME/.cache}/semble-code` |
@@ -21,7 +21,7 @@ The `[mcp]` extra is required: without it the CLI exits non-zero.
 Primary registration:
 
 ```bash
-claude mcp add-json semble_code -s user '{"type":"stdio","command":"uvx","args":["--from","semble[mcp]==0.6.2","semble","--content","code","docs","config"],"env":{"SEMBLE_CACHE_LOCATION":"<ABSOLUTE SHARED ROOT>"},"alwaysLoad":true}'
+claude mcp add-json semble_code -s user '{"type":"stdio","command":"uvx","args":["--from","semble[mcp]==<pin>","semble","--content","code","docs","config"],"env":{"SEMBLE_CACHE_LOCATION":"<ABSOLUTE SHARED ROOT>"},"alwaysLoad":true}'
 ```
 
 Degraded fallback when `add-json` fails:
@@ -29,7 +29,7 @@ Degraded fallback when `add-json` fails:
 ```bash
 claude mcp add semble_code -s user \
   -e SEMBLE_CACHE_LOCATION="$HOME/Library/Caches/semble-code" \
-  -- uvx --from 'semble[mcp]==0.6.2' semble --content code docs config
+  -- uvx --from 'semble[mcp]==<pin>' semble --content code docs config
 ```
 
 The fallback cannot set `alwaysLoad`; detection therefore returns `stale_args` and the next repair must use `add-json`. `add-json` does not overwrite an existing entry: approved repair removes `semble_code` from EVERY detected scope (`claude mcp remove semble_code -s <scope>`), then re-adds user scope. `-s user` alone removes only the user entry.
@@ -65,11 +65,11 @@ Active config file = `$CLAUDE_CONFIG_DIR/.claude.json` when the variable is set 
 
 | State | Meaning |
 |---|---|
-| `correct` | One user entry; no upstream `semble` conflict; `uvx`; exact 0.6.2 args/default corpus/shared root; `type` absent or `stdio`; `alwaysLoad === true` |
+| `correct` | One user entry; no upstream `semble` conflict; `uvx`; exact pinned args/default corpus/shared root; `type` absent or `stdio`; `alwaysLoad === true` |
 | `stale_args` | Pin, command, env, type, content argv, or `alwaysLoad` differs |
 | `wrong_scope` | One local/project entry; scope precedence wins even if its args also drift |
 | `duplicate` | More than one `semble_code` scope; show ALL removals + the user-scoped replacement, back up affected config files, repair only after approval. Keeping local/project skips repair and reports the gap |
-| `upstream_unpinned` | A server literally named `semble` exists, with or without `semble_code`; it uses a floating package, default code-only corpus, and `mcp__semble__*` names; report, never auto-remove |
+| `upstream_unpinned` | A server literally named `semble` exists, with or without `semble_code`; it uses a floating package, default code-only corpus, and `mcp__semble__*` names; report, never auto-remove. Beside a correct user `semble_code` it counts as installed: status names `claude mcp remove semble -s <scope>` as the user's step (no `install` loop) |
 | `malformed` | A config file is unparseable; stop, write nothing |
 | `absent` | No `semble_code` entry |
 
@@ -86,7 +86,7 @@ Version check (`sc_versions_json`, `semble-status.sh --versions [--all-profiles]
 
 `projectEnabled === false` is a separate disabled-at-project signal. A newly registered server needs a new session.
 
-Never run bare `semble`, an unknown argument, or `semble install/uninstall`: unrecognized argv starts the blocking MCP server, while upstream install writes a floating server named `semble` (0.6.2 also a `~/.claude/CLAUDE.md` block and `~/.claude/agents/semble-search.md`). Safe version probing uses `--version` only for pins `>=0.5.4`; older pins use `--help`. The server has no watcher/daemon; local staleness is checked during calls behind an upstream cooldown, and the embedding model is loaded at startup. Offline calls fail when that model is absent from the local Hugging Face cache.
+Never run bare `semble`, an unknown argument, or `semble install/uninstall`: unrecognized argv starts the blocking MCP server, while upstream install writes a floating server named `semble` (since 0.6.2 also a `~/.claude/CLAUDE.md` block and `~/.claude/agents/semble-search.md`). Safe version probing uses `--version` only for pins `>=0.5.4`; older pins use `--help`. The server has no watcher/daemon; local staleness is checked during calls behind an upstream cooldown, and the embedding model is loaded at startup. Offline calls fail when that model is absent from the local Hugging Face cache.
 
 Project permissions contain exactly:
 

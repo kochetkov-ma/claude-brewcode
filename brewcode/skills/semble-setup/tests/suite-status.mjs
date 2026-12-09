@@ -539,6 +539,24 @@ cat "\${SEMBLE_STUB_GUIDANCE:?}"
   check('38-nocounts-verdict', noCounts.verdict, 'ready',
     'wantCount=0 means the counts were not reported - never downgrade on a missing measurement');
 
+  // GIVEN correct semble_code + a stray upstream `semble` WHEN status runs THEN the user removal step, never `install` (loop)
+  const UP = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]', 'semble'], env: {} };
+  const RM = 'claude mcp remove semble -s ';
+  for (const [tag, upUser, upLocal, payload, want] of [
+    ['user', UP, null, healthy, ['partial', `User step (the skill never removes the upstream server): ${RM}user`,
+      'unpinned upstream `semble` server also registered (user)']],
+    ['both+retired', UP, UP, withHooks({ retired: ['semble-explore.mjs'] }), ['partial',
+      `Run /brewcode:semble-setup upgrade\nThen remove the unpinned upstream server: ${RM}user && ${RM}local`,
+      'stale (remove via upgrade): semble-explore.mjs; unpinned upstream `semble` server also registered (user, local)']],
+  ]) {
+    setDetect({ schema: 1, state: 'upstream_unpinned', dump: { ...dump, upstreamUser: upUser, upstreamLocal: upLocal },
+      expected: {}, diff: [], connectivity: 'connected' });
+    const r = guidRun(payload);
+    check(`38c-stray-${tag}`, [r.verdict, r.nextStep, r.__reason], want,
+      'a stray upstream server beside a correct semble_code names its removal command');
+  }
+  setDetect({ schema: 1, state: 'correct', dump, expected: {}, diff: [], connectivity: 'connected' });
+
   // GIVEN a hand-edited rule with an old stamp WHEN status runs THEN nextStep is the user's review + --force, no hand merge
   const RULE = join(PROJECT, '.claude', 'rules', 'semble-first.md');
   const RULE_TPL = join(BASE, 'assets', 'semble-first.md.template');

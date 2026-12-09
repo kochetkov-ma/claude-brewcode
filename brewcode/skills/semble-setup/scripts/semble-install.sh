@@ -7,7 +7,7 @@ SC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SC_DIR/lib/semble-common.sh"
 
 usage() {
-  cat <<'EOF'
+  cat <<EOF
 semble-install.sh <check|uv|coreutils|semble|all> [--yes] [--json] [--tool]
 
   check      read-only prereq report (exit 3 when uv/uvx missing)
@@ -18,7 +18,7 @@ semble-install.sh <check|uv|coreutils|semble|all> [--yes] [--json] [--tool]
 
   --yes    confirm the mutating steps
   --json   emit a single JSON object (schema: DESIGN 9.2)
-  --tool   also `uv tool install 'semble[mcp]==0.6.2'` (requires --yes)
+  --tool   also \`uv tool install '$SEMBLE_PIN_SPEC'\` (requires --yes)
   -h/--help
 
 Honours SEMBLE_DRY_RUN=1 (print DRY <cmd>, change nothing) and
@@ -188,8 +188,8 @@ do_coreutils() {
   fi
 }
 
-# ── semble ── uvx-ephemeral (bare `semble` on PATH = blocking MCP server): `uvx --from 'semble[mcp]==0.6.2' semble --version`;
-# --tool adds `uv tool install 'semble[mcp]==0.6.2'`. Probe argv per pin (sc_semble_probe_arg): `--version` >= 0.5.4, else `--help`.
+# ── semble ── uvx-ephemeral (bare `semble` on PATH = blocking MCP server): `uvx --from '<pin spec>' semble --version`;
+# --tool adds `uv tool install '<pin spec>'`. Probe argv per pin (sc_semble_probe_arg): `--version` >= 0.5.4, else `--help`.
 do_semble() {
   local before_tool
   before_tool="$(sc_semble_tool_version)"

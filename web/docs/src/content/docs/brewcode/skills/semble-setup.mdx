@@ -38,7 +38,7 @@ Unlike most `-setup` skills, `semble-setup` never falls back to `install`: it ru
 |------|------|---------|
 | `status` | full report: prereqs, MCP, cache, guidance, agents, coverage, state | no |
 | `install` | install `uv`, register `semble_code`, wire rule, hooks, permissions, agents; stop at reload | yes |
-| `upgrade` | repair to the pin `0.6.2`, re-sync wiring, delete retired hooks | yes |
+| `upgrade` | repair to the pin (`SEMBLE_PIN_VERSION`, currently `0.6.2`), re-sync wiring, delete retired hooks | yes |
 | `enable` / `disable` | back on (verify, warm) / hooks go silent, nothing deleted | yes |
 | `uninstall` | `integration`, `mcp`, `cli` or `purge` flavour | yes |
 | `purge` | everything of this project, typed confirmation | yes |
@@ -130,12 +130,12 @@ Prerequisites: `uv`/`uvx` (`brew install uv`) is required and asked first; the f
 
 <Spoiler id="claudemd-conflict-scan" title="CLAUDE.md conflict scan">
 
-`install --part claudemd` scans the root `CLAUDE.md` outside the marked block, backs it up to a timestamped `.bak` first and removes whole lines only, echoed verbatim.
+`install --part claudemd` scans the root `CLAUDE.md` outside the marked block. These lines are user-written, so by default it only reports them (`would remove on approval L<n>: ...`). The skill asks once before removing anything; on approval it runs `--prune-claudemd`, which backs the file up to a timestamped `.bak` first and removes whole lines only, echoed verbatim. Under `--unattended` the lines stay and count as pending.
 
 | Line | Result |
 |------|--------|
-| denies semantic search (`Grep/Glob are no-ops`, `never use semble`) | removed, even if it also scopes the tool |
-| puts grep/Bash/rg first (`grep-first`, `search via the Bash tool`) | removed unless it scopes the tool to exact identifiers, regexes, paths or enumeration |
+| denies semantic search (`Grep/Glob are no-ops`, `never use semble`) | removal candidate, even if it also scopes the tool |
+| puts grep/Bash/rg first (`grep-first`, `search via the Bash tool`) | removal candidate unless it scopes the tool to exact identifiers, regexes, paths or enumeration |
 | merely mentions a search tool | reported, untouched |
 
 An unpaired or duplicated marker is `malformed`: exit `3`, nothing changes. `SEMBLE_DRY_RUN=1` previews. A controlled A/B found no conversion effect (36% with the line vs 22% without, p = 0.45, n = 32), so this is hygiene for false statements, not an adoption fix.
@@ -166,7 +166,7 @@ Measured on CC 2.1.226: `SubagentStart` text reached 8/8 subagents when installe
 
 <Spoiler id="version-tracking" title="Version tracking and upgrade verdicts">
 
-`status` compares the version stamped in the installed rule (frontmatter `version:`) and hooks (line 2, `// brewcode-meta:`) against the running plugin; a mismatch drops `ready` to `partial` with Next Step `upgrade`. The resolver refuses to stamp a value it cannot resolve.
+`status` compares the installed rule's frontmatter `content_version` with the shipped template's; `version:` is informational only. An older or missing stamp drops `ready` to `partial` with Next Step `upgrade` (a hand-edited rule gets the user's review instead). Hook files are checked for presence and wiring only, not by stamp.
 
 Rule and `.sembleignore` are compared with the stamp stripped: identical is `unchanged`; metadata-only is re-synced; a byte-pristine v4.5.0-v6.4.0 copy is `upgraded (pristine prior-release copy)` without `--force` or backup; anything else is `user_modified`, skipped with a diff, replaced only by `--force` after a backup. Absolute-path hook rows (`<= 6.5.0` shape) are `drifted`; `upgrade` and `install` rewrite them to `${CLAUDE_PROJECT_DIR}/.claude/hooks/...`. Leftover retired hooks print `retired: <names> - stale (remove via upgrade)`.
 
@@ -195,12 +195,12 @@ The registered corpus is `code docs config` in `index-code-config-docs`; `all` r
 |------|-------------|
 | No watcher, no daemon | staleness is re-checked per call behind a `3x last-build-duration` cooldown; nothing runs in the background |
 | Cold cache | first query downloads the embedding model, up to 600 s; offline fails |
-| Retrieval split (0.5.4, 16 questions, not rerun on 0.6.2) | semble won 8 of 9 behaviour questions, lost 2 of 5 exhaustive ones |
+| Retrieval split (0.5.4, 16 questions, not rerun on the current pin) | semble won 8 of 9 behaviour questions, lost 2 of 5 exhaustive ones |
 | `semble clear index` wipes every index under the shared root | `reindex` stages and proves a replacement, then swaps only `index-code-config-docs`; siblings stay live |
 | New MCP server invisible to the running session | `install` stops at a reload checkpoint; `resume` finishes |
 | Staleness detection approximates semble's own | reported as likely stale, offers `reindex`, never acts alone |
 | Upstream server named `semble` (from `semble install`) | reported as a conflict, never removed automatically |
-| Windows | unsupported; every mutation refused |
+| Windows | unsupported and untested: no script detects it; use WSL, which runs as Linux |
 | Config backups `<file>.bak.<epoch>` | mode `0600`, newest 3 kept, each pruned one named on stderr |
 
 </Spoiler>
@@ -245,7 +245,7 @@ MCP removal covers the active profile only. `purge` prints every path first and 
 | `references/intent-routing.md` | routing table, 5-step resolution, worked examples |
 | `references/output-contract.md` | the report template |
 | `references/mcp-and-cache.md`, `language-coverage.md`, `project-agent-migration.md`, `engine-landscape.md` | registration and cache layout, indexed suffixes, agent migration, engine decision record |
-| `assets/INSTALL.md` | runbook for the guidance and hooks install |
+| `assets/INSTALL.md` | file -> target -> event map and the contracts other tools must keep; the scripts are the source of truth |
 
 Every script takes `--json`. Exit codes: `0` ok, `1` hard failure, `2` bad usage, `3` recoverable precondition or skipped verification, `4` confirmation required.
 

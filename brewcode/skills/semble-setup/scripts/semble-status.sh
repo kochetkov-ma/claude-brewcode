@@ -750,6 +750,12 @@ if (projRaw === null || isErr(projRaw)) {
 // ── verdict ────────────────────────────────────────────────────────────────
 const mcpState = (mcpSec && !isErr(mcpSec)) ? mcpSec.state : "unknown";
 const phase = stateSec.phase;
+// upstream_unpinned + a user semble_code = semble_code correct (sc_mcp_state precedence) beside a stray upstream server:
+// `install` leaves it `unchanged`, so routing it there loops; only the user removes the stray one.
+const strayScopes = (mcpState === "upstream_unpinned" && mcpSec.scopes.user)
+  ? ["user", "local"].filter(function (s) { return mcpSec.upstream[s]; }) : [];
+const codeOk = mcpState === "correct" || strayScopes.length > 0;
+const strayCmd = strayScopes.map(function (s) { return "claude mcp remove semble -s " + s; }).join(" && ");
 let verdict;
 let reason;
 if (mcpState === "malformed") { verdict = "error"; reason = "MCP config is unparseable"; }
@@ -758,7 +764,7 @@ else if (phase === "disabled" || stateSec.enabled === false) { verdict = "disabl
 else if (phase === "awaiting_reload") { verdict = "reload_required"; reason = "MCP registered, waiting for a new session"; }
 else if (phase === "verifying") { verdict = "verifying"; reason = "registration observed, smoke query not confirmed yet"; }
 else if (mcpState === "absent" && (phase === "absent" || phase === "prereq_ready")) { verdict = "not_installed"; reason = "semble_code is not registered"; }
-else if (mcpState === "correct" && phase === "ready") { verdict = "ready"; reason = "pinned server registered at user scope and verified"; }
+else if (codeOk && phase === "ready") { verdict = "ready"; reason = "pinned server registered at user scope and verified"; }
 else { verdict = "partial"; reason = "mcp=" + mcpState + ", phase=" + phase; }
 
 // `ready` = every required check, not phase alone (v1 repo / unsmoked install): each unmet one -> own clause, `partial`.
@@ -832,6 +838,10 @@ if (verdict === "ready") {
       (guidSec.version ? " (version " + guidSec.version + ")" : ""));
   }
   if (why.length) { verdict = "partial"; reason = why.join("; "); }
+  if (strayScopes.length) {
+    verdict = "partial";
+    reason = why.concat(["unpinned upstream `semble` server also registered (" + strayScopes.join(", ") + ")"]).join("; ");
+  }
 }
 
 // A hand-edited rule keeps its old stamp through `upgrade` (never overwritten): plain `upgrade` would loop.
@@ -860,6 +870,8 @@ if (verdict === "ready") {
   // P1: user decision only; the skill never edits a hand-edited rule, nor invites a hand merge.
   nextStep = "User review (the skill never edits a hand-edited rule): diff -u " + E.SC_RULE_FILE + " " + E.SC_RULE_TEMPLATE +
     "\nTo replace it with the template: /brewcode:semble-setup upgrade --force (backs up " + E.SC_RULE_FILE + ".bak.<epoch> first)";
+} else if (strayScopes.length && !why.length) {
+  nextStep = "User step (the skill never removes the upstream server): " + strayCmd;
 } else if (pinMoved || retiredLeft.length || (guidSec && guidSec.rule === "stale")) {
   nextStep = "Run /brewcode:semble-setup upgrade";
 } else if ((absWhy || upgradeWhy) && absWhy + upgradeWhy + verifyWhy.length + resumeWhy === why.length) {
@@ -872,6 +884,8 @@ if (verdict === "ready") {
 } else {
   nextStep = "Run /brewcode:semble-setup install";
 }
+
+if (strayScopes.length && why.length) { nextStep += "\nThen remove the unpinned upstream server: " + strayCmd; }
 
 // ── emit ───────────────────────────────────────────────────────────────────
 const report = {

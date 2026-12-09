@@ -3,6 +3,8 @@
 Normative for `SKILL.md`: strip the `--unattended` flag first (set by `/brewcode:setup-status upgrade`; never a
 mode, keyword or name; only `upgrade` honours it, SKILL.md `upgrade`), then lowercase free-text RU/EN `$ARGUMENTS`,
 strip punctuation, match whole words; multi-word keywords (`set up`, `turn off`, `удали полностью`) match whole phrases.
+**Longest match first:** a matched phrase consumes its words, so a keyword inside it never scores on its own
+(`проверь после перезапуска` = `resume` only, `обнови индекс` = `reindex` only, `настрой лучше` = `optimize` only).
 
 ## Routing table
 
@@ -11,8 +13,8 @@ strip punctuation, match whole words; multi-word keywords (`set up`, `turn off`,
 | `status` | *(empty input)*, `status`, `doctor`, `check`, `health`, `what`, `show`, `audit` | `статус`, `проверь`, `проверка`, `состояние`, `что стоит`, `покажи`, `здоровье` | no |
 | `install` | `install`, `setup`, `configure`, `set up`, `repair`, `fix`, `reconcile`, `init` | `настрой`, `установи`, `поставь`, `почини`, `исправь`, `сконфигурируй` | yes |
 | `upgrade` | `upgrade`, `update`, `bump`, `new version` | `обнови`, `апгрейд`, `новая версия` | yes |
-| `enable` | `enable`, `on`, `turn on`, `activate` | `включи`, `активируй`, `верни` | yes |
-| `disable` | `disable`, `off`, `turn off`, `pause`, `mute` | `выключи`, `отключи`, `пауза`, `приглуши` | yes |
+| `enable` | `enable`, `turn on`, `activate` | `включи`, `активируй`, `верни` | yes |
+| `disable` | `disable`, `turn off`, `pause`, `mute` | `выключи`, `отключи`, `пауза`, `приглуши` | yes |
 | `uninstall` | `uninstall`, `remove`, `delete integration`, `unwire` | `удали`, `убери`, `сними`, `деинсталлируй` | yes |
 | `purge` | `purge`, `wipe`, `remove everything`, `nuke`, `clean cache` | `вычисти`, `снеси`, `удали полностью`, `почисти кеш` | yes, destructive |
 | `reindex` | `reindex`, `rebuild`, `refresh`, `reset index`, `warm` | `переиндексируй`, `пересобери`, `обнови индекс`, `прогрей` | yes |
@@ -21,7 +23,7 @@ strip punctuation, match whole words; multi-word keywords (`set up`, `turn off`,
 
 ## Mode -> script routing
 
-Moved verbatim from `SKILL.md` Step 2; Step N names `SKILL.md` steps.
+Step N names `SKILL.md` steps.
 
 | Mode | Route |
 |------|-------|
@@ -40,7 +42,8 @@ Moved verbatim from `SKILL.md` Step 2; Step N names `SKILL.md` steps.
 
 1. **Empty / whitespace-only `$ARGUMENTS` -> `status`** (the default): read-only, no questions, never mutates.
 2. If `state.json.phase == "awaiting_reload"` **and** the prompt does not name a mode explicitly -> `resume`.
-3. Score each mode by the count of distinct matched keywords. Highest unique score wins.
+3. A literal mode name (`status` ... `resume`, column 1) wins outright; two different mode names -> score as below.
+   Otherwise score each mode by the count of distinct matched keywords (longest match first). Highest unique score wins.
 4. **Tie-break:**
    - Any tie that includes a destructive mode (`uninstall`, `purge`) -> `AskUserQuestion`. Never guess destructive.
    - Non-destructive tie including `status` -> `status` (read-only).
@@ -68,9 +71,9 @@ Moved verbatim from `SKILL.md` Step 2; Step N names `SKILL.md` steps.
 | E3 | `"set up semantic search for this repo"` | `install`: `set up` = 1 (`search` is no keyword), unique | `matched keyword: set up`. Status, then the `install` chain, then the reload checkpoint (PLAN below) |
 | E4 | `"rebuild the index"` | `reindex`: `rebuild` = 1 (phrase `reset index` absent), unique | `matched keyword: rebuild`. Rule 5d: one `AskUserQuestion` confirming staged replacement of the resolved `<shared root>/<64-hex>/index-code-config-docs` variant (printed with its size) before `semble-project.sh reindex --yes`; sibling content variants are preserved |
 | E5 | `"remove everything"` | `uninstall` (`remove`) 1 vs `purge` (`remove everything`) 1; destructive tie -> `AskUserQuestion` (4a) | The question offers the four removal flavours `integration`, `mcp`, `cli`, `purge`, each with the exact list of what it deletes. `purge` additionally requires the typed confirmation `purge semble code cache` |
-| E6 | `"turn off code search"` | `disable`: `turn off` + `off` = 2 distinct, unique | `matched keywords: turn off, off`. Deletes nothing: `state.enabled=false`, phase -> `disabled`; MCP registration, rule, hooks and cache retained; the hooks read `enabled` and go silent |
+| E6 | `"turn off code search"` | `disable`: `turn off` = 1, unique (bare `on`/`off` are no keywords: "focus on" never enables) | `matched keyword: turn off`. Deletes nothing: `state.enabled=false`, phase -> `disabled`; MCP registration, rule, hooks and cache retained; the hooks read `enabled` and go silent |
 | R1 | `"снеси всё"` | `purge`: `снеси` = 1 (`сними` != `снеси`), unique, so no routing question | A unique winner != permission: `purge` still needs `--yes` and `--confirm-text "purge semble code cache"`, and the confirmation names every directory that will be deleted |
-| R2 | `"обнови"` | `upgrade`: `обнови` = 1; `обнови индекс` is a phrase and does not match a bare `обнови` | `matched keyword: обнови`. Compare with approved `0.6.2`; identical/correct -> MCP half unchanged, project guidance/hooks/permissions/agents still refreshed. State that upgrade refreshes both applicable halves, not the index; offer `reindex` in Detection; Next Step follows the actual post-write status |
+| R2 | `"обнови"` | `upgrade`: `обнови` = 1; `обнови индекс` is a phrase and does not match a bare `обнови` | `matched keyword: обнови`. Compare with the pin (Constants); identical/correct -> MCP half unchanged, project guidance/hooks/permissions/agents still refreshed. State that upgrade refreshes both applicable halves, not the index; offer `reindex` in Detection; Next Step follows the actual post-write status |
 | R3 | `"настрой semble"` | `install`: `настрой` = 1; phrase `настрой лучше` does not match | `matched keyword: настрой` |
 | R4 | `"переиндексируй проект"` | `reindex`: `переиндексируй` = 1 | Same rule-5d confirmation as E4 |
 | R5 | `"удали"` | `uninstall`: `удали` = 1; `удали полностью` needs the full phrase | A unique win still asks the E5 flavour question (5b), each option listing exactly what is deleted and what is kept |
@@ -96,6 +99,9 @@ RESULT: registered MCP pending a new-session reload, plus the resume command
 |--------|------------|------|
 | `"покажи статус и почини"` | `status` 2 (`покажи`, `статус`) vs `install` 1 (`почини`) -> `status` by score; offer `install` in Next Step | 3 |
 | `"проверь"` + phase `awaiting_reload` | `проверь` names `status` explicitly, so step 2 does not fire -> `status` | 2 |
+| `"проверь после перезапуска"` | the phrase consumes `проверь` -> `resume` 1, `status` 0 -> `resume` | 3 |
+| `"обнови индекс"` | the phrase consumes `обнови` -> `reindex` 1, `upgrade` 0 -> `reindex` (rule 5d confirmation) | 3 |
+| `"настрой лучше"` | the phrase consumes `настрой` -> `optimize` 1, `install` 0 -> read-only `optimize` | 3 |
 | `"почисти кеш"` | `purge`: `почисти кеш` = 1 -> `purge`, then the typed confirmation | 3 + 5 |
 | `"install and update"` | `install` 1 vs `upgrade` 1, both mutating, neither destructive -> `install` (appears first) | 4c |
 | `"check what is installed"` | `status`: `check`, `what` = 2 vs `install`: `install` = 1 -> `status` | 3 |
