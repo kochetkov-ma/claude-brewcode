@@ -33,6 +33,8 @@ claude plugin install brewdoc@claude-brewcode
 claude plugin install brewtools@claude-brewcode
 ```
 
-Had the removed `brewui` placeholder installed? Run `claude plugin uninstall brewui@claude-brewcode`.
+Had the removed `brewui` placeholder installed? Run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`).
+
+Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools: [remove it](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall).
 
 **Docs:** [Getting started](https://doc-claude.brewcode.app/getting-started/) · [Mods](https://doc-claude.brewcode.app/mods/overview/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Plan-mode effort](https://doc-claude.brewcode.app/mods/plan-effort/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/) · [brewcode.app](https://brewcode.app/)

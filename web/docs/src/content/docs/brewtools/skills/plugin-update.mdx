@@ -163,7 +163,7 @@ A plugin update does not replace files a setup already copied into a project, so
 
 In `check` mode with updates available, the first step is `/brewtools:plugin-update`, which applies the N updates.
 
-**Below the table.** An install of the removed `brewui` placeholder is never updated: one line gives its `claude plugin uninstall brewui@claude-brewcode` command. Each missing mod and plugin the run did not install is listed with its `claude plugin install` command. When a mod is missing and Claude Code is below 2.1.301 or unreadable, a line tells you to run `claude update` instead of listing a mod install command.
+**Below the table.** An install of the removed `brewui` placeholder is never updated: one line gives its `claude plugin uninstall brewui@claude-brewcode` command for each place it is installed (a project or local install runs from its project with `--scope`). Each missing mod and plugin the run did not install is listed with its `claude plugin install` command. When a mod is missing and Claude Code is below 2.1.301 or unreadable, a line tells you to run `claude update` instead of listing a mod install command.
 
 **Below the report.** The skill adds `🔴 <command>: <first error line>` for each failed marketplace refresh, update, install, prune or prune preview, and one line per orphan install with its removal command. A report flagged degraded (a latest version unknown, or the after list unreadable) is still complete and printed in full. Auto-update stays a user switch (`/plugin` → Marketplaces → claude-brewcode): the skill never edits `settings.json` or `known_marketplaces.json`.
 

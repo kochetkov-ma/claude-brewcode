@@ -4,7 +4,7 @@ description: Detailed description of all brewdoc plugin commands
 
 # Brewdoc Plugin Commands
 
-> **Version:** 6.13.12 | **Author:** Maksim Kochetkov | **License:** MIT
+> **Version:** 6.14.0 | **Author:** Maksim Kochetkov | **License:** MIT
 
 ## Quick Reference
 

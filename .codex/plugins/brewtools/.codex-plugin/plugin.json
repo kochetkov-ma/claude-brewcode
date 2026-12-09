@@ -1,7 +1,7 @@
 {
   "name": "brewtools",
   "version": "4.0.6+codex.20260713124026",
-  "description": "Codex-native text utilities plus user-invoked task-board and terse-hook workflows.",
+  "description": "Codex-native text utilities plus user-invoked task-board workflows.",
   "author": { "name": "Maksim Kochetkov", "email": "apmatypa88@gmail.com", "url": "https://github.com/kochetkov-ma" },
   "homepage": "https://github.com/kochetkov-ma/claude-brewcode",
   "repository": "https://github.com/kochetkov-ma/claude-brewcode.git",
@@ -11,7 +11,7 @@
   "interface": {
     "displayName": "Brewtools",
     "shortDescription": "Codex utility workflows",
-    "longDescription": "Reusable Codex text optimization and humanization, plus explicitly invoked task-board and terse-hook configuration.",
+    "longDescription": "Reusable Codex text optimization and humanization, plus explicitly invoked task-board configuration.",
     "developerName": "Maksim Kochetkov",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write", "Interactive"],

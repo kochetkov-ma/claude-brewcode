@@ -2,6 +2,30 @@
 
 ---
 
+## v6.14.0 (2026-12-09)
+
+> Docs: [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Hook Creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) · [Mod Creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) · [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Full setup](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall) · [Installation](https://doc-claude.brewcode.app/installation/)
+
+**What changed for you**
+
+- The skill, agent, hook and mod creators now follow Claude Code 2.1.340: all 35 hook events, the 2.1.340 mods API, and the current skill and agent fields.
+- Skill validation fails a frontmatter over 64 KB (65536 characters): Claude Code 2.1.340 does not load such a skill.
+- `/brewtools:plugin-update` and `/brewcode:setup-status` print one `claude plugin uninstall` command per place a removed plugin is installed; a project or local install runs from its project with `--scope`.
+- Codex: the update script names a still-installed `brewdoc` Codex plugin with its `codex plugin remove` command.
+
+**Removed**
+
+- brewtools: `secrets-scan`, `provider-switch`, `manager-setup` with the brewtools plugin hooks, and `context-slim`.
+- brewdoc: `md-to-pdf` and `my-claude`. The brewdoc Codex plugin is gone; brewdoc stays a Claude Code plugin.
+- The empty `brewui` placeholder plugin.
+
+**Migration:**
+
+- Had `brewui` installed? Run `claude plugin uninstall brewui@claude-brewcode`; for a project install, run it inside that project with `--scope project`.
+- Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools: [remove it](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall).
+
+---
+
 ## v6.13.12 (2026-12-08)
 
 > Docs: [Placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Plan Effort](https://doc-claude.brewcode.app/mods/plan-effort/)

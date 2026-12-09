@@ -210,7 +210,7 @@ Disabled wins over the repair verdicts. A disabled row behind the plugin gets `u
 | `generated_by` | Did the owning setup write this path? |
 | `cmp` comparison | Was a copied asset refreshed, or has its body drifted? |
 
-The content version is compared with the plugin source for that same artifact, so an unrelated release does not make an install stale. The `STAMPS` table in `references/phase2-stamps.md` holds **23 carrier entries: 7 brewcode, 13 brewtools, 3 brewdoc**; counts describe carriers, not setups. Copied-byte checks cover the hooks, rules, guards and references the roster names; semble wiring is checked separately and its root `.sembleignore` is excluded. Hook entries still using absolute paths (releases up to 6.5.0) are the one drift sent to `upgrade`; other stale or missing wiring keeps `install`.
+The content version is compared with the plugin source for that same artifact, so an unrelated release does not make an install stale. The `STAMPS` table in `references/phase2-stamps.md` holds **21 carrier entries: 7 brewcode, 11 brewtools, 3 brewdoc**; counts describe carriers, not setups. Copied-byte checks cover the hooks, rules, guards and references the roster names; semble wiring is checked separately and its root `.sembleignore` is excluded. Hook entries still using absolute paths (releases up to 6.5.0) are the one drift sent to `upgrade`; other stale or missing wiring keeps `install`.
 
 </Spoiler>
 

@@ -176,7 +176,7 @@ flowchart TD
 | [brewdoc](brewdoc/README.md) | Documentation tools: docsync, memory-sync generation, publishing | 3 |
 | [brewtools](brewtools/README.md) | Text optimization, SSH and deploy, subagent guards, task board, plugin updates | 9 |
 
-The empty `brewui` placeholder plugin was removed; if you installed it, run `claude plugin uninstall brewui@claude-brewcode`.
+The empty `brewui` placeholder plugin was removed; if you installed it, run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`).
 
 ## Installation
 
