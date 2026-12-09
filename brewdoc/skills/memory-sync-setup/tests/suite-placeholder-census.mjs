@@ -9,7 +9,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.MEMORY_SYNC_SKILL_DIR || join(HERE, '..');
 
 // Adding a placeholder updates this line in lockstep with its three homes (templates, generate.sh, SKILL.md).
-const N_SCALARS = 8, N_BLOCKS = 13, N_RUNTIME = 12;
+const N_SCALARS = 8, N_BLOCKS = 13, N_RUNTIME = 15;
 
 let passed = 0, failed = 0;
 function check(name, actual, expected) {

@@ -38,6 +38,11 @@ TARGET=".claude/skills/memory-sync"
 TARGET_REFS="$TARGET/references"
 EMITTED_REFS="memory-guide.md agent-audit.md hard-sync.md prompting-guide.md"
 EMITTED_N=4
+# Mechanical script, no project content: emitted from references/, re-copied by restamp whenever it differs.
+TARGET_SCRIPTS="$TARGET/scripts"
+EMITTED_SCRIPTS="verify.sh"
+# Last-sync state the emitted verify.sh writes (`mark`): inside the git dir, never tracked; non-git -> in the skill dir.
+STATE_NONGIT="$TARGET/.sync-state"
 # The parked name of SKILL.md (see enable/disable). Declared here, next to the rest of the owned set,
 # because `emit`'s guard has to see it - a disabled install is still an install.
 DISABLED_MARK="$TARGET/SKILL.md.disabled"
@@ -51,11 +56,20 @@ _live_artifacts() {
   for _r in $EMITTED_REFS; do
     [ -f "$TARGET_REFS/$_r" ] && printf '%s\n' "references/$_r"
   done
+  for _r in $EMITTED_SCRIPTS; do
+    [ -f "$TARGET_SCRIPTS/$_r" ] && printf '%s\n' "scripts/$_r"
+  done
   return 0
 }
 
 # The same set as one space-separated line, for messages and `[ -n ]` tests.
 _live_artifact_list() { _live_artifacts | tr '\n' ' ' | sed 's/[[:space:]]*$//'; }
+
+# Owned paths besides SKILL.md: the 4 references + the mechanical script (source path in the plugin: $REFS/<name>).
+_owned_paths() {
+  for _r in $EMITTED_REFS; do echo "$TARGET_REFS/$_r"; done
+  for _r in $EMITTED_SCRIPTS; do echo "$TARGET_SCRIPTS/$_r"; done
+}
 
 # Provenance lives in the emitted SKILL.md's YAML FRONTMATTER (the artifact-metadata standard):
 # doc_type / version / content_version / generated_by / last_updated, then the skill-specific surface_files.
@@ -65,12 +79,12 @@ META_KEYS="doc_type version content_version generated_by last_updated surface_fi
 # Pre-5.0 installs stamped a tail comment instead. Kept ONLY to recognise them and report stale-legacy.
 LEGACY_STAMP_PREFIX="<!-- memory-sync template v"
 # Runtime tokens the emitted skill resolves per RUN - allow-listed by validate, MUST survive emit.
-RUNTIME_ALLOW="SCOPE FOCUS DEPTH REACH BATCH FILE_LIST FACTS BROKEN_REFS DATE N M K"
+RUNTIME_ALLOW="SCOPE LEVEL FOCUS DEPTH REACH BATCH FILE_LIST FACTS FACT_ROWS INVARIANT_ROWS BROKEN_REFS DATE N M K"
 # Every temp dir goes through $_bd; the trap makes leaks (and partial installs) impossible on any exit path.
 _bd=""
 trap '[ -n "$_bd" ] && rm -rf "$_bd" || true' EXIT
-# Shared find pruning - deps/build output, run-artifact snapshots (.claude/reports) and worktree checkouts are never memory.
-FIND_EXCL='-not -path "*/node_modules/*" -not -path "*/.git/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/.next/*" -not -path "*/vendor/*" -not -path "*/.claude/reports/*" -not -path "*/.claude/worktrees/*"'
+# Shared find pruning - deps/build output, run-artifact snapshots (.claude|.codex reports) and worktree checkouts are never memory.
+FIND_EXCL='-not -path "*/node_modules/*" -not -path "*/.git/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/.next/*" -not -path "*/vendor/*" -not -path "*/.claude/reports/*" -not -path "*/.codex/reports/*" -not -path "*/.claude/worktrees/*"'
 
 # `find | sort` exits 0 when empty, so a bare `find ... || echo "(none)"` never prints the fallback.
 # `|| true`: a missing dir makes find exit 1, and a failing substitution in an assignment aborts under `set -e`.
@@ -83,7 +97,7 @@ _count() { _o=$(eval "$1" 2>/dev/null || true); if [ -z "$_o" ]; then echo 0; el
 _count_md() { { find "$1" -maxdepth "${2:-1}" -type f -name '*.md' 2>/dev/null || true; } | wc -l | tr -d ' '; }
 
 validate_templates() {
-  for t in "$REFS/SKILL.md.template" "$REFS/memory-guide.md" "$REFS/agent-audit.md" "$REFS/hard-sync.md" "$REFS/prompting-guide.md"; do
+  for t in "$REFS/SKILL.md.template" "$REFS/memory-guide.md" "$REFS/agent-audit.md" "$REFS/hard-sync.md" "$REFS/prompting-guide.md" "$REFS/verify.sh"; do
     [ -f "$t" ] || { echo "❌ FAILED: emit template not found: $t - reinstall brewdoc"; exit 1; }
   done
   # A stamp is only worth writing if it names a real plugin version.
@@ -184,8 +198,25 @@ derive_tracker_note() {
 # Per-batch counts; the emitted skill dir is excluded EVERYWHERE (scan, emit stamp, status), else a fresh install
 # looks drifted (absent at analysis time). The emitted skill's Phase 4 subtracts its own files likewise.
 count_root_md()   { _count "find . -maxdepth 1 -type f \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' -o -name 'CONVENTIONS.md' -o -name 'CONTRIBUTING.md' \\)"; }
-count_nested_md() { _count "find . -mindepth 2 -type f -name 'CLAUDE.md' $FIND_EXCL"; }
-count_agents_md() { _count "find . \\( -type f -o -type l \\) -name 'AGENTS.md' $FIND_EXCL"; }
+# A nested CLAUDE.md/AGENTS.md inside a git-IGNORED dir is a runtime/scratch copy (task workspace, local instance), never memory.
+# Root files pass untouched; a non-git dir keeps every path. One `git check-ignore --stdin` call per listing.
+_drop_ignored_dirs() {
+  _in=$(cat)
+  [ -n "$_in" ] || return 0
+  git rev-parse --git-dir >/dev/null 2>&1 || { printf '%s\n' "$_in"; return 0; }
+  _ign=$(printf '%s\n' "$_in" | sed -n -e 's|^\./||' -e 's|/[^/]*$|/|p' | awk '!s[$0]++' | { git check-ignore --stdin 2>/dev/null || true; })
+  [ -n "$_ign" ] || { printf '%s\n' "$_in"; return 0; }
+  awk 'NR == FNR { d[$0] = 1; next } { p = $0; sub(/^\.\//, "", p); dir = p; if (sub(/\/[^\/]*$/, "/", dir) && (dir in d)) next; print }' \
+    <(printf '%s\n' "$_ign") <(printf '%s\n' "$_in")
+}
+_nested_md() {
+  case "$1" in
+    CLAUDE.md) { eval "find . -mindepth 2 -type f -name 'CLAUDE.md' $FIND_EXCL" 2>/dev/null || true; } ;;
+    *)         { eval "find . \\( -type f -o -type l \\) -name 'AGENTS.md' $FIND_EXCL" 2>/dev/null || true; } ;;
+  esac | _drop_ignored_dirs | LC_ALL=C sort
+}
+count_nested_md() { _nested_md CLAUDE.md | grep -c . || true; }
+count_agents_md() { _nested_md AGENTS.md | grep -c . || true; }
 count_skills()    { { find .claude/skills -type f -name '*.md' -not -path '*/memory-sync/*' 2>/dev/null || true; } | wc -l | tr -d ' '; }
 _rules_md()       { { eval "find .claude/rules -type f -name '*.md' $FIND_EXCL" 2>/dev/null || true; } | sort; }
 
@@ -301,11 +332,11 @@ _fm_list() {
 scan_target() {
   echo "=== memory-sync-setup: target scan ==="
   echo "Target: $ROOT"
-  _hdr "CLAUDE.md tree (root + nested, any depth)"
-  _list "find . -type f \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \\) $FIND_EXCL | sort"
+  _hdr "CLAUDE.md tree (root + nested, any depth; git-ignored dirs skipped)"
+  _list "find . -type f \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \\) $FIND_EXCL | _drop_ignored_dirs | LC_ALL=C sort"
 
-  _hdr "AGENTS.md family (SYMLINK / vendor-marked = VERIFY-ONLY)"
-  _list "find . \\( -type f -o -type l \\) -name 'AGENTS.md' $FIND_EXCL | sort" | while IFS= read -r f; do
+  _hdr "AGENTS.md family (SYMLINK / vendor-marked = VERIFY-ONLY; git-ignored dirs skipped)"
+  _list "_nested_md AGENTS.md" | while IFS= read -r f; do
     [ -e "$f" ] || [ -L "$f" ] || { echo "$f"; continue; }   # the "(none)" fallback row
     if [ -L "$f" ]; then echo "$f :: SYMLINK -> $(readlink "$f" 2>/dev/null || echo '?') :: VERIFY-ONLY (another tool owns it)"; continue; fi
     _first=$(grep -m1 -v '^[[:space:]]*$' "$f" 2>/dev/null || true)
@@ -463,25 +494,28 @@ emit_skill() {
   fi
 
   resolve_scalars
-  # STAGED on the same FS, then renames of the 5 OWNED paths: a mid-way failure leaves no half install to FORCE past.
+  # STAGED on the same FS, then renames of the 6 OWNED paths: a mid-way failure leaves no half install to FORCE past.
   _parent=$(dirname "$TARGET")
   mkdir -p "$_parent" || _emit_abort
   _bd=$(mktemp -d "$ROOT/$_parent/.memory-sync-emit.XXXXXX" 2>/dev/null) || _emit_abort
   _stage="$_bd/memory-sync"
-  mkdir -p "$_stage/references" || _emit_abort
+  mkdir -p "$_stage/references" "$_stage/scripts" || _emit_abort
 
   _subst "$REFS/SKILL.md.template" "$_stage/SKILL.md" || _emit_abort
   # Provenance stamp - YAML frontmatter of the emitted SKILL.md; `status`, `validate` and `upgrade` read it.
   _stamp_frontmatter "$_stage/SKILL.md" || _emit_abort
   for r in $EMITTED_REFS; do cp "$REFS/$r" "$_stage/references/$r" || _emit_abort; done
+  for r in $EMITTED_SCRIPTS; do cp "$REFS/$r" "$_stage/scripts/$r" || _emit_abort; done
 
-  # Selective placement: only the 5 paths this generator owns are removed and re-created. Anything else
+  # Selective placement: only the 6 paths this generator owns are removed and re-created. Anything else
   # in $TARGET (user notes, a foreign reference, an unrelated subdir) is never touched.
-  mkdir -p "$TARGET_REFS" || _emit_abort
+  mkdir -p "$TARGET_REFS" "$TARGET_SCRIPTS" || _emit_abort
   rm -f "$TARGET/SKILL.md" || _emit_abort
   for r in $EMITTED_REFS; do rm -f "$TARGET_REFS/$r" || _emit_abort; done
+  for r in $EMITTED_SCRIPTS; do rm -f "$TARGET_SCRIPTS/$r" || _emit_abort; done
   mv "$_stage/SKILL.md" "$TARGET/SKILL.md" || _emit_abort
   for r in $EMITTED_REFS; do mv "$_stage/references/$r" "$TARGET_REFS/$r" || _emit_abort; done
+  for r in $EMITTED_SCRIPTS; do mv "$_stage/scripts/$r" "$TARGET_SCRIPTS/$r" || _emit_abort; done
   _sweep_stale_refs
   rm -rf "$_bd"; _bd=""
 
@@ -489,6 +523,7 @@ emit_skill() {
   for r in $EMITTED_REFS; do
     echo "✅ $TARGET_REFS/$r ($(awk 'END { print NR }' "$TARGET_REFS/$r") lines, verbatim)"
   done
+  for r in $EMITTED_SCRIPTS; do echo "✅ $TARGET_SCRIPTS/$r (mechanical checks, verbatim)"; done
 
   echo ""
   echo "Scalars applied:"
@@ -612,6 +647,11 @@ refresh_refs() {
       echo "              prose that moved in a newer release). Diff the two and port changes by hand."
     fi
   done
+  for r in $EMITTED_SCRIPTS; do
+    _src="$REFS/$r"; _dst="$TARGET_SCRIPTS/$r"
+    if cmp -s "$_src" "$_dst"; then echo "SCRIPT OK:    $_dst (byte-identical to the plugin source)"; continue; fi
+    mkdir -p "$TARGET_SCRIPTS" && cp "$_src" "$_dst" && echo "SCRIPT RECOPIED: $_dst (mechanical, no project content - plugin copy wins)"
+  done
 }
 
 # ── validate ────────────────────────────────────────────────────────────────────
@@ -646,7 +686,10 @@ validate_emit() {
     # missing reference from the plugin, which is lossless because there is no local content to keep.
     if [ ! -f "$TARGET_REFS/$r" ]; then echo "❌ FAILED: missing emitted file: $TARGET_REFS/$r - run 'generate.sh restamp' to restore it from the plugin"; _missing=1; _errors=$((_errors+1)); fi
   done
-  [ "$_missing" -eq 0 ] && echo "✅ all emitted files present (SKILL.md + $EMITTED_N references)"
+  for r in $EMITTED_SCRIPTS; do
+    [ -f "$TARGET_SCRIPTS/$r" ] || { echo "❌ FAILED: missing emitted file: $TARGET_SCRIPTS/$r - run 'generate.sh restamp' to restore it from the plugin"; _missing=1; _errors=$((_errors+1)); }
+  done
+  [ "$_missing" -eq 0 ] && echo "✅ all emitted files present (SKILL.md + $EMITTED_N references + scripts/$EMITTED_SCRIPTS)"
 
   [ -f "$TARGET/SKILL.md" ] || { echo "❌ FAILED: $TARGET/SKILL.md absent - remaining checks skipped"; exit "$_errors"; }
 
@@ -745,7 +788,7 @@ status_report() {
     echo "META_DOC_TYPE=none"; echo "META_VERSION=none"; echo "META_CONTENT_VERSION=none"; echo "META_GENERATED_BY=none"
     echo "META_LAST_UPDATED=none"; echo "META_SURFACE=none"
     echo "SURFACE_FILES_NOW=$(surface_total)"; echo "SURFACE_FILES_STAMPED=unknown"
-    echo "MISSING_FILES=$(( 1 + EMITTED_N ))"
+    echo "MISSING_FILES=$(( 1 + EMITTED_N + 1 ))"
     echo "OPEN_PLACEHOLDERS=$( { _open_tokens || true; } | awk '{ print $NF }' | sort -u | wc -l | tr -d ' ')"
     echo "DEFAULT_BRANCH=$(derive_branch)"; echo "GIT_VISIBILITY=$(derive_git_visibility)"
     echo "DRIFTS=0"; echo "VERDICT=NOT INSTALLED"
@@ -807,11 +850,13 @@ status_report() {
   echo "SURFACE_FILES_STAMPED=$_stamped_n"
   if [ "$_stamped_n" != "unknown" ] && [ "$_stamped_n" -ne "$_now" ]; then
     echo "NOTE_SURFACE=surface moved $_stamped_n -> $_now files"; _drifts=$((_drifts+1))
+  elif [ "$_fmt" = frontmatter ] && [ "$_stamped_n" = "unknown" ]; then
+    echo "NOTE_SURFACE=surface_files key missing - \`generate.sh restamp\` adds it"; _drifts=$((_drifts+1))
   fi
 
   _miss=0; _misslist=""
-  for r in $EMITTED_REFS; do
-    [ -f "$TARGET_REFS/$r" ] || { _misslist="$_misslist${_misslist:+, }$TARGET_REFS/$r"; _miss=$((_miss+1)); }
+  for _p in $(_owned_paths); do
+    [ -f "$_p" ] || { _misslist="$_misslist${_misslist:+, }$_p"; _miss=$((_miss+1)); }
   done
   [ "$_miss" -eq 0 ] || echo "NOTE_MISSING=$_misslist"
   echo "MISSING_FILES=$_miss"
@@ -863,6 +908,14 @@ toggle_skill() {
 
 # ── uninstall / purge ───────────────────────────────────────────────────────────
 # Emit manifest = removal manifest: uninstall deletes exactly it (user files kept, listed); purge = whole dir + staging.
+# The last-sync state verify.sh `mark` writes is runtime state of this install: it goes with the skill.
+_remove_state() {
+  for _sf in "$STATE_NONGIT" "$(git rev-parse --git-path memory-sync.state 2>/dev/null || true)"; do
+    [ -n "$_sf" ] && [ -f "$_sf" ] && { rm -f "$_sf"; echo "REMOVED: $_sf (last-sync state)"; }
+  done
+  return 0
+}
+
 remove_skill() {
   _purge="$1"   # 0 = uninstall, 1 = purge
   _label=$([ "$_purge" = "1" ] && echo purge || echo uninstall)
@@ -878,6 +931,7 @@ remove_skill() {
   if [ "$_purge" = "1" ]; then
     rm -rf "$TARGET"
     echo "REMOVED: $TARGET/ (whole directory, user-added files included)"
+    _remove_state
     _stale=$({ find "$(dirname "$TARGET")" -maxdepth 1 -type d -name '.memory-sync-emit.*' 2>/dev/null || true; } | sort)
     if [ -n "$_stale" ]; then
       printf '%s\n' "$_stale" | while IFS= read -r _d; do
@@ -898,7 +952,11 @@ remove_skill() {
   for r in $EMITTED_REFS; do
     [ -f "$TARGET_REFS/$r" ] && { rm -f "$TARGET_REFS/$r"; echo "REMOVED: $TARGET_REFS/$r"; }
   done
-  rmdir "$TARGET_REFS" 2>/dev/null || true
+  for r in $EMITTED_SCRIPTS; do
+    [ -f "$TARGET_SCRIPTS/$r" ] && { rm -f "$TARGET_SCRIPTS/$r"; echo "REMOVED: $TARGET_SCRIPTS/$r"; }
+  done
+  _remove_state
+  rmdir "$TARGET_REFS" "$TARGET_SCRIPTS" 2>/dev/null || true
   rmdir "$TARGET" 2>/dev/null || true
 
   if [ -d "$TARGET" ]; then
@@ -925,7 +983,7 @@ case "$MODE" in
     echo "Usage: generate.sh <scan|emit|validate|restamp|status|enable|disable|uninstall|purge>   (default: emit)"
     echo "  scan      read-only surface report + derived DEFAULT_BRANCH= / GIT_VISIBILITY= / MEMORY_DIR= /"
     echo "            TRACKER_NOTE= / SURFACE_COUNTS= / PROJECT_NAME= for pass-back to emit"
-    echo "  emit      write the 5 owned paths under $TARGET, staged (other files in that dir survive);"
+    echo "  emit      write the 6 owned paths under $TARGET, staged (other files in that dir survive);"
     echo "            refuses over a live install (MEMORY_SYNC_FORCE=1 overrides) and over a PARKED one"
     echo "            (no override - run \`enable\`, \`uninstall\` or \`purge\` first)"
     echo "  validate  fail on unresolved {PLACEHOLDER}, missing file, broken reference, missing/stale provenance frontmatter"
@@ -937,7 +995,8 @@ case "$MODE" in
     echo "  enable    rename $TARGET/SKILL.md.disabled back to SKILL.md"
     echo "  disable   rename $TARGET/SKILL.md to SKILL.md.disabled - /memory-sync stops being discovered;"
     echo "            the references and every SELF-SYNC hand-edit stay on disk, reversible"
-    echo "  uninstall delete exactly what emit wrote (SKILL.md + $EMITTED_N references); user-added files in"
+    echo "  uninstall delete exactly what emit wrote (SKILL.md + $EMITTED_N references + scripts/verify.sh) and the"
+    echo "            last-sync state; user-added files in"
     echo "            that dir are KEPT and listed"
     echo "  purge     delete $TARGET/ outright + any .memory-sync-emit.* staging leftovers"
     exit 1
