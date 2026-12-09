@@ -7,6 +7,8 @@ dir=$(mktemp -d "$base/setup-status.XXXXXX") || { echo "❌ FAILED: mktemp -d un
 trap 'rm -rf -- "$dir"' EXIT
 chmod 700 "$dir" || exit 1
 cat > "$dir/fence.sh" || exit 1
+# 077 guards only the temp dir; fence writes into .claude/ get the usual 0644.
+umask 022
 rc=0
 bash "$dir/fence.sh" "$@" || rc=$?
 exit "$rc"

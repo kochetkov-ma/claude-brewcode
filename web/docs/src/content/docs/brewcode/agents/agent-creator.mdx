@@ -19,7 +19,7 @@ import { Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } fro
 |-------|-------|
 | Triggers | "create agent", "improve agent", "scaffold agent" |
 | Model | `inherit`: runs on the session's model |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch |
+| Tools | Read, Write, Edit, Bash, WebFetch, WebSearch |
 | Output | Agent file path, validation verdict, assumptions |
 
 Describe the role, allowed files and expected result. Agent Creator drafts frontmatter and a system prompt, validates them, and returns paths and a verdict. Its references were checked against Claude Code documentation through 2.1.340.
@@ -75,7 +75,7 @@ The main caller invokes the Brewtools [`text-optimize` skill](/brewtools/skills/
 Skill(skill: "brewtools:text-optimize", args: "<created paths> medium --allow-dirty")
 ```
 
-`--allow-dirty` covers the files just written. The skill owns the snapshot, `RUN_DIR`, optimizers and `verify --no-restore`; the main caller then spawns a fresh read-only verifier that compares original and current files for 100% meaning preservation, repairs losses, and reruns the gates. Optimization stays requested or pending until gate evidence returns; without Brewtools it is skipped and the agent remains usable. Manual start: `/brewtools:text-optimize Optimize .claude/agents/reviewer.md in Medium mode, preserving all meaning.`
+`--allow-dirty` covers the files just written. The skill owns the snapshot, `RUN_DIR`, optimizers and `verify --no-restore`; the main caller then spawns a fresh read-only verifier that compares `RUN_DIR/orig/` with the current files read from disk, without writer reports, for 100% meaning preservation (names, numbers, paths, examples, negations, scope); it repairs losses while preserving concurrent bytes, refreshes checkpoints, and reruns the gates plus the Validation Checklist, or refuses acceptance. Optimization stays requested or pending until gate evidence returns; without Brewtools it is skipped and the agent remains usable. Manual start: `/brewtools:text-optimize Optimize .claude/agents/reviewer.md in Medium mode, preserving all meaning.`
 
 </Spoiler>
 
@@ -123,7 +123,7 @@ experimental: {cacheTtl: "5m"} # OPT: file definitions only
 **Do not set `isolation` or `permissionMode: bypassPermissions` by default.** A worktree per spawn costs setup and disk, with a known data-loss bug alongside `bypassPermissions` ([#29110](https://github.com/anthropics/claude-code/issues/29110)). `bypassPermissions` equals `--dangerously-skip-permissions`: use it only in sandboxed CI. `permissionMode` is local-only, and the main session's mode can override it (table above).
 </Callout>
 
-House description budget: at most 150 tokens (~600 characters), lead sentence at most 160 characters, 3-7 English trigger terms.
+House description budget: at most 150 tokens (~600 characters), lead sentence at most 160 characters, 3-7 trigger terms (English lead; non-English trigger words allowed where users write that language). Each generated prompt states a `Done when:` end state under its role.
 
 | Overlap | Format | Example |
 |---------|--------|---------|
@@ -190,7 +190,7 @@ All under `brewcode/references/`:
 
 <Spoiler id="return-contract" title="Return contract">
 
-Verdict first, `<=30 lines`, `path:line`; no agent bodies or analysis transcripts. Per generated agent: file path, one-line role, `model`/`maxTurns`/`tools` on one line, validation verdict, text-optimize run or skipped, assumptions. Longer material goes to `.claude/reports/<YYYYMMDD-HHMMSS>_agent-creator/`, path only.
+Verdict first, `<=30 lines`, `path:line`; no agent bodies or analysis transcripts. One `=== AGENT ===` block per generated agent: file path, one-line role, `model`/`maxTurns`/`tools` on one line, validation verdict, optimization requested/pending or skipped, assumptions and checks not run. Longer material goes to `.claude/reports/<YYYYMMDD-HHMMSS>_agent-creator/`, path only.
 
 </Spoiler>
 

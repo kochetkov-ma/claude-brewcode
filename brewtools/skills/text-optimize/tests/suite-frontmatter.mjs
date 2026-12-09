@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Invocation contract: model-invocable frontmatter, one scoped text-guard rule matching every shipped bash fence and agent call.
+// Invocation contract: model-invocable frontmatter, one scoped text-guard rule matching every shipped bash fence.
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,13 +40,15 @@ check('fences.shape', fences.map((f) => [
   f.startsWith(RULE + ' '), f.includes('\n'), /[;&|$`()<>"\\]/.test(outsideQuotes(f.slice(RULE.length))),
 ]), Array(4).fill([true, false, false]),
 'GIVEN the rule prefix WHEN each fence is checked THEN it starts with it, is one line, no operator, double quote or expansion outside single quotes');
-check('fences.subcommands', fences.map((f) => f.split(' ')[2]), ['snapshot', 'checkpoint', 'verify', 'restore'],
-  'GIVEN the shipped fences WHEN their subcommands are listed THEN snapshot, checkpoint, verify and restore are covered');
-// GIVEN the writer agent WHEN it checkpoints THEN its command resolves to the same rule prefix, unquoted.
-const AGENT = readFileSync(join(HERE, '..', '..', '..', 'agents', 'text-optimizer.md'), 'utf8');
-check('agent.checkpointShape', [...AGENT.matchAll(/`(bash [^`]*text-guard\.sh[^`]*)`/g)].map((m) => m[1]), [
-  "bash ${CLAUDE_PLUGIN_ROOT}/skills/text-optimize/scripts/text-guard.sh checkpoint --run-dir '<RUN_DIR>' '<file>'",
-], 'GIVEN text-optimizer.md WHEN its text-guard commands are listed THEN only the unquoted checkpoint matching the skill rule remains');
+check('fences.subcommands', fences.map((f) => f.split(' ')[2]), ['snapshot', 'verify', 'commit', 'restore'],
+  'GIVEN the shipped fences WHEN their subcommands are listed THEN snapshot, verify, commit and restore are covered');
+check('inline.checkpoint', [...SKILL.matchAll(/`(bash [^`]*text-guard\.sh[^`]*)`/g)].map((m) => m[1]),
+  [`${RULE} checkpoint --run-dir '<RUN_DIR>' '<file>'`],
+  'GIVEN prose guard commands WHEN listed THEN only checkpoint (outside repairs) remains, in the rule shape');
+// GIVEN the skill-local worker WHEN its guard commands are listed THEN none: only the skill calls the guard.
+const AGENT = readFileSync(join(HERE, '..', 'agents', 'text-optimizer.md'), 'utf8');
+check('agent.noGuardCalls', [...AGENT.matchAll(/`(bash [^`]*text-guard\.sh[^`]*)`/g)].map((m) => m[1]), [],
+  'GIVEN text-optimizer.md WHEN its text-guard commands are listed THEN the worker runs none');
 check('body.pluginRootGuardPath', SKILL.includes('${CLAUDE_PLUGIN_ROOT}/skills/text-optimize/scripts/text-guard.sh'), false,
   'GIVEN the skill body WHEN the guard path is spelled THEN the old quoted plugin-root form the rule cannot match is gone');
 

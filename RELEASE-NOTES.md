@@ -2,6 +2,32 @@
 
 ---
 
+## v6.16.0 (2026-12-09)
+
+> Docs: [Text Optimize](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) · [Text Human](https://doc-claude.brewcode.app/brewtools/skills/text-human/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Memory Sync Setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) · [Semble Setup](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/)
+
+**What changed for you**
+
+- `/brewtools:text-optimize` has three modes: medium, standard (the default) and a rebuilt deep for strong-model readers. On real dense files the new deep saves 2.7-4.4% Claude tokens against 0.7-4.2% for the old one, with Opus accuracy unchanged. It also drops stale dates, merges facts repeated across files, translates to English only with `--to-en`, and takes per-file acks: `--ack '<file>=<class:value>'`.
+- `/brewtools:text-human` keeps one name per thing, adds deliberate human slips only where the register fits (`--typos` / `--no-typos` force them on or off), and takes a fast path for short text.
+- `/brewcode:convention-setup` runs as a 3-stage pipeline, and an upgrade with no content change only restamps. `/brewdoc:memory-sync-setup` generates a skill that runs a quick sync by default. `/brewcode:superreview-setup` generates a skill 60% smaller.
+- `/brewcode:semble-setup` pins semble 0.9.0; the first search after the update rebuilds the index. `/brewcode:e2e`, `/brewcode:teams-setup` and `/brewcode:setup-status` got fixes.
+- Skills write into the protected `.claude/` directory through pre-approved scripts, because Claude Code 2.1.340 blocks Write and Edit there.
+
+**Removed**
+
+- Plugin agents `brewtools:text-optimizer`, `brewcode:setup-upgrader` and `brewcode:bc-rules-organizer`: they are now workers inside their skills.
+- text-optimize modes light and max: `-l`/`--light` run medium, `-x`/`--max` run deep.
+- Repo-local `eurodns` skill (it never shipped in a plugin).
+
+**Migration:**
+
+- Spawned `brewtools:text-optimizer`, `brewcode:setup-upgrader` or `brewcode:bc-rules-organizer` directly? Call `/brewtools:text-optimize`, `/brewcode:setup-status upgrade` or `/brewcode:convention-setup` instead. agent-deadline `byAgentType` keys with these names no longer match anything and can be deleted.
+- text-optimize run folders now live in `<project>/.text-optimize/`, which is added to `.gitignore` for you. Old run folders under `.claude/reports/*_text-optimize` can be deleted.
+- Update with `/brewtools:plugin-update`.
+
+---
+
 ## v6.15.0 (2026-12-09)
 
 > Docs: [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Text Human](https://doc-claude.brewcode.app/brewtools/skills/text-human/) · [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Deploy Admin](https://doc-claude.brewcode.app/brewtools/agents/deploy-admin/) · [SSH Admin](https://doc-claude.brewcode.app/brewtools/agents/ssh-admin/)

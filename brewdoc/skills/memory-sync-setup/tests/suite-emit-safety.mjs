@@ -366,6 +366,87 @@ const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFi
     [0, ['SURFACE_FILES_NOW=3', 'SURFACE_FILES_STAMPED=3']]);
 }
 
+// ── 14. nested copies in git-ignored dirs and .codex/reports never inflate the surface ──
+// brewai-hub: 119 nested CLAUDE.md under ignored workspaces + 4 .codex/reports AGENTS.md -> false STALE 69 -> 215.
+const IGNORED = [
+  { name: 'GIVEN ignored workspace dirs and .codex/reports copies WHEN scan and status THEN only the real files count',
+    gitignore: '.claude/workspace/\nruntime/\n.codex/reports/\n',
+    files: ['CLAUDE.md', 'AGENTS.md', 'app/CLAUDE.md', '.claude/workspace/t1/CLAUDE.md', '.claude/workspace/t2/sub/CLAUDE.md',
+      'runtime/groups/g/CLAUDE.md', '.codex/reports/r1/orig/AGENTS.md', 'runtime/AGENTS.md'],
+    want: '3 files: 1 root, 1 nested CLAUDE.md, 1 AGENTS.md, 0 rules, 0 conventions, 0 agents, 0 skill files' },
+  { name: 'GIVEN CLAUDE.md ignored by NAME (not its dir) WHEN scan THEN a nested file still counts',
+    gitignore: 'CLAUDE.md\n', files: ['CLAUDE.md', 'app/CLAUDE.md', 'lib/deep/CLAUDE.md'],
+    want: '3 files: 1 root, 2 nested CLAUDE.md, 0 AGENTS.md, 0 rules, 0 conventions, 0 agents, 0 skill files' },
+];
+for (const c of IGNORED) {
+  const root = project(`ignored-${IGNORED.indexOf(c)}`);
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  write(join(root, '.gitignore'), c.gitignore);
+  c.files.forEach(f => write(join(root, f), '# m\n'));
+  const scan = run(root, 'scan');
+  run(root, 'emit');
+  const status = run(root, 'status');
+  const total = c.want.split(' ')[0];
+  check(c.name, [scan.out.split('\n').filter(l => l.startsWith('SURFACE_COUNTS=')),
+    status.out.split('\n').filter(l => /^(SURFACE_FILES_(NOW|STAMPED)|NOTE_SURFACE)=/.test(l))],
+  [[`SURFACE_COUNTS=${c.want}`], [`SURFACE_FILES_NOW=${total}`, `SURFACE_FILES_STAMPED=${total}`]]);
+}
+
+// ── 15. a frontmatter stamp without surface_files is a drift, never a silent pass ─
+{
+  // GIVEN an emitted skill whose surface_files key was hand-deleted (brewpage-app shape).
+  const root = project('no-surface-key');
+  run(root, 'emit');
+  const skill = join(root, SKILL, 'SKILL.md');
+  write(skill, read(skill).split('\n').filter(l => !l.startsWith('surface_files:')).join('\n'));
+  // WHEN status runs THEN the missing key is reported as its own drift note.
+  const status = run(root, 'status');
+  check('GIVEN no surface_files key WHEN status THEN NOTE_SURFACE names the restamp remedy',
+    status.out.split('\n').filter(l => /^(SURFACE_FILES_STAMPED|NOTE_SURFACE)=/.test(l)),
+    ['SURFACE_FILES_STAMPED=unknown', 'NOTE_SURFACE=surface_files key missing - `generate.sh restamp` adds it']);
+}
+
+// ── 16. scripts/verify.sh is part of the owned set: emitted, restored, uninstalled with its state ─
+{
+  const root = project('verify-script-owned');
+  spawnSync('git', ['init', '-q'], { cwd: root });
+  const src = join(HERE, '..', 'references', 'verify.sh');
+  const dst = join(root, SKILL, 'scripts/verify.sh');
+  const em = run(root, 'emit');
+  const emitted = hash(dst) === hash(src);
+  rmSync(dst, { force: true });
+  const re = run(root, 'restamp');
+  const restored = hash(dst) === hash(src);
+  write(join(root, '.git/memory-sync.state'), 'commit=none\n');
+  const un = run(root, 'uninstall');
+  check('GIVEN emit, a deleted script, restamp and a last-sync state WHEN uninstall THEN script and state are owned',
+    [em.code, emitted, re.code, restored, un.code,
+      un.out.split('\n').filter(l => l.startsWith('REMOVED:') && /verify\.sh|state/.test(l)), existsSync(join(root, SKILL))],
+    [0, true, 0, true, 0, [`REMOVED: ${SKILL}/scripts/verify.sh`, 'REMOVED: .git/memory-sync.state (last-sync state)'], false]);
+}
+
+// ── 17. upgrade scope fences: <target> is the git toplevel, so a project in a repo subdir needs no show-prefix ─
+{
+  const top = project('subdir-scope');
+  const sub = join(top, 'sub');
+  mkdirSync(sub);
+  spawnSync('git', ['init', '-q'], { cwd: top });
+  const env = { ...process.env };
+  delete env.MEMORY_SYNC_ROOT;
+  const upgrade = read(join(HERE, '..', 'SKILL.md')).split('\n### Mode: upgrade')[1]?.split('\n### ')[0] ?? '';
+  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n[ ]*```/g)].map(m => m[1].replace(/^ {3}/gm, ''))
+    .filter(f => f.includes('scope-guard.sh')).map(f => f.replaceAll('${CLAUDE_SKILL_DIR}', join(HERE, '..')));
+  const sh = fence => spawnSync('bash', ['-c', fence], { cwd: sub, encoding: 'utf8', env }).stdout.trim().split('\n');
+  const em = spawnSync('bash', [GEN, 'emit'], { cwd: sub, encoding: 'utf8', env }).status;
+  sh(fences[0] ?? 'false');
+  write(join(top, SKILL, 'SKILL.md'), `${read(join(top, SKILL, 'SKILL.md'))}\nedited\n`);
+  write(join(top, 'outside.txt'), 'z\n');
+  const out = sh(fences[1] ?? 'false');
+  check('GIVEN a project in a repo subdir WHEN emit, an owned edit and a foreign write meet the upgrade scope fences THEN only the foreign file is OUTSIDE',
+    [fences.length, em, existsSync(join(sub, '.claude')), out.filter(l => l.startsWith('OUTSIDE ')), out.at(-1)],
+    [2, 0, false, ['OUTSIDE outside.txt'], '❌ FAILED scope']);
+}
+
 rmSync(BASE, { recursive: true, force: true });
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${passed} failed=${failed}`);
 process.exit(failed === 0 ? 0 : 1);

@@ -37,7 +37,7 @@ for line in sys.stdin:
                   'agents': {'enabled': mode != 'disabled-agents', **json.loads(os.environ['SETUP_PROBE_AGENT_DEFAULTS'])},
                   'features': {'plugins': False, 'remote_plugin': False}}}
     if method == 'skills/list':
-        names = ['docs', 'superreview', 'brewcode-review', 'memory-sync', 'claude-plugin-guide', 'eurodns']
+        names = ['docs', 'superreview', 'brewcode-review', 'memory-sync', 'claude-plugin-guide']
         result = {'data': [{'skills': [{'name': name, 'path': root + '/.codex/skills/' + name + '/SKILL.md',
                                        'enabled': mode != 'disabled-skills'} for name in names], 'errors': []}]}
     if method == 'hooks/list':
@@ -73,7 +73,7 @@ class LoaderRegressionTests(unittest.TestCase):
                 # WHEN: the real probe consumes them.
                 result = loader.probe(self.root, self.root, timeout=1)
                 # THEN: discovery succeeds and the producer is stopped.
-                self.assertEqual([item['enabled'] for item in result['project_skills']], [True] * 6, 'all project skills must be enabled')
+                self.assertEqual([item['enabled'] for item in result['project_skills']], [True] * 5, 'all project skills must be enabled')
                 self.assertEqual(result['prompt_summary']['project_instructions_present'], True, 'root instructions must load')
                 self.assert_producer_stopped()
 

@@ -21,7 +21,7 @@ SG_LIVE='["semble-session.mjs","semble-stats.mjs","semble-subagent.mjs"]'
 SG_PRIOR_RULE='6774b885f0ec16626539298c1bfb3c4cc55e06793c31c3d69876326f0b3641eb 2601375fc01a30f5a84e4c9d5dedcd70ea972afa1f9dbd66e0bc98b9f232c082 d218b55b788739d7ad31b09723dc60530f3d9c92b91fe869252a0a82e7c0a295 4be1e6db21e5c592577b085406697121031f6de30b63672ff6824abf242cefff 93b6576b3a8686e062fce2479dd7af3560b01fed2b17a02f378d103d2ddc51a5'
 SG_PRIOR_IGNORE='c82e8a101d35964fc08714fb168356e46e7c02342d631dd716f1d4041c4b3c96 3fe888246c92ccc3d17da45b86fb5524cf0dd3e0c0e5f6875349e5260a711ff5'
 
-# Want table [event, matcher, script, timeout s], mirrored in assets/INSTALL.md §4; `|`-only matcher = exact list.
+# Want table [event, matcher, script, timeout s]; `|`-only matcher = exact list.
 # Stats needs PostToolUseFailure too (a failed call skips PostToolUse); no SubagentStart matcher = every agent type.
 SG_STATS_MATCHER='mcp__semble_code__search|mcp__semble_code__find_related|Bash|Grep|Glob|Read'
 # Portable hook path written into tracked settings.json (CC substitutes it per exec-form arg); never an abs path.
@@ -33,15 +33,19 @@ MODE=""
 PART="all"
 JSON=0
 FORCE=0
+# CLAUDE.md lines are user-written: removal only on the user's explicit approval (default report-only).
+PRUNE_CLAUDEMD=0
 
 usage() {
   cat <<'EOF'
 semble-guidance.sh status  [--json]
-semble-guidance.sh install [--part rule|ignore|claudemd|hooks|permissions|all] [--json] [--force]
+semble-guidance.sh install [--part rule|ignore|claudemd|hooks|permissions|all] [--json] [--force] [--prune-claudemd]
 semble-guidance.sh remove  [--part rule|ignore|claudemd|hooks|permissions|all] [--json] [--force]
 
   --part      default: all
   --force     overwrite / delete a user-modified rule or .sembleignore (always backed up first)
+  --prune-claudemd  remove the competing CLAUDE.md search lines (user-approved; backed up first);
+              without it they are reported under skipped and kept
   --json      machine-readable report on stdout, nothing else
 Exit: 0 ok | 1 failure (nothing written) | 2 usage
 EOF
@@ -58,6 +62,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --json)   JSON=1 ;;
     --force)  FORCE=1 ;;
+    --prune-claudemd) PRUNE_CLAUDEMD=1 ;;
     --part)   shift; PART="${1:-}" ;;
     --part=*) PART="${1#--part=}" ;;
     -h|--help) usage; exit 0 ;;
@@ -81,7 +86,7 @@ SETTINGS_LOCAL="$ROOT/.claude/settings.local.json"
 USER_SETTINGS="$(sc_user_settings)"
 CLAUDEMD="$ROOT/CLAUDE.md"
 GITIGNORE="$ROOT/.gitignore"
-# semble reads only per-dir ./.gitignore + ./.sembleignore (no core.excludesFile, no global ignore):
+# semble reads per-dir ./.gitignore + ./.sembleignore and the root .git/info/exclude (no core.excludesFile, no global ignore):
 # a repo-root .sembleignore is the only way to keep globally-ignored trees (`.claude/`) out of the index.
 IGNOREFILE="$ROOT/.sembleignore"
 
@@ -798,6 +803,18 @@ do_claudemd_conflicts() {
 $recs
 EOF
   if [ "$nrem" = "0" ]; then add_unchanged "CLAUDE.md: no competing search directive"; return 0; fi
+  if [ "$PRUNE_CLAUDEMD" != "1" ]; then
+    add_skipped "CLAUDE.md: $nrem competing search directive(s) kept, pending user approval: semble-guidance.sh install --part claudemd --prune-claudemd"
+    while IFS=$'\t' read -r kind no txt; do
+      case "$kind" in
+        R) add_skipped "CLAUDE.md: would remove on approval L$no: $txt" ;;
+        H) add_skipped "CLAUDE.md: would remove on approval L$no: $txt (heading left empty by the removal)" ;;
+      esac
+    done <<EOF
+$recs
+EOF
+    return 0
+  fi
   if [ "${SEMBLE_DRY_RUN:-}" = "1" ]; then
     sc_dry "strip $nrem competing search directive(s) from $CLAUDEMD" >/dev/null
     add_changed "CLAUDE.md: would remove $nrem competing search directive(s) from $CLAUDEMD (the whole file is backed up first)"
@@ -928,7 +945,7 @@ process.stdout.write(t===""||t==="# CLAUDE.md"?"empty":"keep");' 2>/dev/null || 
   done
 }
 
-# ── settings.json merge (canonical, see assets/INSTALL.md §merge) ───────────
+# ── settings.json merge (canonical; assets/INSTALL.md lists the contract only) ──
 merge_settings() {
   # shellcheck disable=SC2016  # JavaScript source, not shell: $ is literal
   SG_SETTINGS="$SETTINGS" SG_REF="$SG_HOOK_REF" SG_DO_HOOKS="$1" SG_DO_PERMS="$2" \

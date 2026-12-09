@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, Glob, Grep, Agent, AskUserQuestion, Cro
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.15.0 content_version=6.15.0 generated_by=brewtools:task-board-setup -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewtools:task-board-setup -->
 
 [DICT: TT=task-tracker agent (generated), TB=task-board skill (generated), BRD=board.md, FEAT=.claude/features, EXCL=source-path exclusions, REL=release style (vX.Y.Z tag | commit SHA | no tag), DOM=domain id segment, FM=frontmatter, TS=task-spec skill (generated), SPEC_MODE=spec+design layer opt-in, PS=status phase, PU=upgrade phase, PR=uninstall/purge phase]
 
@@ -30,7 +30,7 @@ Generator. Run from the main conversation in (or pointed at) a TARGET repo. Depl
 
 Inline (no `context`): its Agent spawns are first-level and must not nest; bounded subagents do bulk analysis/doc sweep, this skill integrates their output. Every emitted artifact is parametrized from Step 1 findings; each phase reads its template from `${CLAUDE_SKILL_DIR}/references/<file>`.
 
-> **Fence rule**, every emit on every path (P2, P3, P3.5, P4a-b, and `PU`'s U3/U4 drift-ADD): when writing any generated file, unescape its inner code fences (`\`\`\`` -> ```` ``` ````) so the emitted file has valid fences; the reference templates !=repeat it.
+> **Fence rule**, every emit on every path (P2, P3, P3.5, P4a-b, and `PU`'s U3/U4 drift-ADD): when writing any generated file, unescape its inner code fences (`\`\`\`` -> ```` ``` ````) so the emitted file has valid fences; the reference templates do not repeat it.
 
 ## Prompt contract
 
@@ -44,7 +44,7 @@ anywhere in it, exactly as P0 below parses them.
 | `upgrade` | upgrade, retrofit, add spec layer, update | обнови, добавь спек-слой, апгрейд | yes |
 | `enable` | enable, turn on, resume, unpause | включи, возобнови, сними паузу | yes |
 | `disable` | disable, turn off, pause, mute | выключи, поставь на паузу, приглуши | yes |
-| `uninstall` | uninstall, remove, unwire | удали, убери, деинсталлируй | yes |
+| `uninstall` | uninstall, unwire | удали, убери, деинсталлируй | yes |
 | `purge` | purge, wipe, delete everything, nuke | вычисти, снеси, удали всё | yes, destructive |
 
 1. Mode: P0's verb detection -- a standalone canonical token wins outright; a word merely containing
@@ -53,6 +53,10 @@ anywhere in it, exactly as P0 below parses them.
    into the resolved `TARGET` (P0's "No verb given" rule).
 2. Scope: prose that names no canonical verb is DIR (the free-text directive), never guessed as a
    verb or path.
+3. Ask: at most ONE `AskUserQuestion` (max 4 questions) to resolve mode and target, before any
+   work, only when the answer changes what gets written. `status` asks nothing; `--unattended`
+   asks nothing (PU, **Unattended**). P1's FINDINGS confirmation, PU's per-file U4 gates and PR's
+   deletion confirmation are this skill's own later gates.
 
 Print once, immediately after P0 finalizes `MODE` and `TARGET` -- before dispatching into
 `PS`/`PU`/`PE`/`PR`/P1 (labels literal ASCII, values in the conversation language):
@@ -100,7 +104,7 @@ test -n "$TARGET" && test -d "$TARGET" && echo "TARGET=$TARGET" && echo "OK" || 
 ```
 > **STOP if FAIL** -- ask the user for a valid repo path.
 
-> **Shell state does not survive between Bash tool calls**: a variable another block assigned is empty. Every later block that consumes `TARGET` opens by re-establishing it literally -- `TARGET="<absolute path resolved in P0>"`, with the actual resolved path written in, !=the variable name, !=a re-derivation. Same for anything derived from it (`F`, `T`).
+> **Shell state does not survive between Bash tool calls**: a variable another block assigned is empty. Every later block that consumes `TARGET` opens by re-establishing it literally -- `TARGET="<absolute path resolved in P0>"`, with the actual resolved path written in, not the variable name, not a re-derivation. Same for anything derived from it (`F`, `T`).
 
 > **Gate blocks assert before they test.** A block whose silence (or sole `OK` line) is read as PASS first proves it ran, by opening with this exact statement:
 
@@ -199,7 +203,7 @@ Runs only when `MODE=upgrade` and `board.md` EXISTS; replaces P1-P5.5 (the fresh
 |-------|-------|
 | `TARGET` | resolved in P0 |
 | `DIR` | remaining free text from P0 (may be empty) |
-| recovered FINDINGS | `DOMAINS`, `EXCLUSIONS`, `LANG` re-read from the deployed artifacts (`.claude/rules/tasks.md`, `.claude/features/TRACKER.md`, `.claude/agents/task-tracker.md`), not re-derived. Anything unrecoverable is asked of the user per `10-upgrade.md` U2 -- !=re-analysed, !=guessed. P1 does not run on this path: Agent C (row below) is the only analysis spawn in upgrade mode |
+| recovered FINDINGS | `DOMAINS`, `EXCLUSIONS`, `LANG` re-read from the deployed artifacts (`.claude/rules/tasks.md`, `.claude/features/TRACKER.md`, `.claude/agents/task-tracker.md`), not re-derived. Anything unrecoverable is asked of the user per `10-upgrade.md` U2 -- not re-analysed, not guessed. P1 does not run on this path: Agent C (row below) is the only analysis spawn in upgrade mode |
 | Agent C output | `DOMAIN_AGENTS`, `ARCHITECT_AGENT`, `AGENT_GAPS` -- always run fresh (the target's agent roster is the whole point) |
 | `SPEC_MODE` | forced `on` |
 
@@ -209,7 +213,7 @@ Rules that bind the whole phase:
 - **Additive only.** New files (`task-spec` skill, `SPEC_TEMPLATE.md`, `DESIGN_TEMPLATE.md`) are written outright. No existing task file, board row, agent, skill or rule is rewritten wholesale.
 - **Every edit of an existing file is gated:** show the exact diff, then **AskUserQuestion** per file. Declined = no edit, continue cleanly.
 - **The metadata restamp (`10-upgrade.md` U5b) runs whenever no content row is pending**, including when every content row is already SKIP: it rewrites only the metadata quartet in the twelve stamped control artifacts, nothing task-local. The board anchor stamp clears the `stale` verdict read by setup-status. Any declined or unasked (headless) `PATCH`/`ABSENT` row withholds it: the run reports `partial` with the pending list, never `current`.
-- **Never renumber, never delete.** Existing task ids, scope ids and closed tasks are untouchable. `board.md` rows are never reordered and existing cell content is never changed -- the one allowed row edit is appending the new `spec` cell holding `--` to each existing Progress/Todo row, per `10-upgrade.md` U4 (header + separator cells patch with it). `spec:` FM backfill is opt-in, !=run by default; when accepted, the value is `pending` or `none` -- never `full`.
+- **Never renumber, never delete.** Existing task ids, scope ids and closed tasks are untouchable. `board.md` rows are never reordered and existing cell content is never changed -- the one allowed row edit is appending the new `spec` cell holding `--` to each existing Progress/Todo row, per `10-upgrade.md` U4 (header + separator cells patch with it). `spec:` FM backfill is opt-in, not run by default; when accepted, the value is `pending` or `none` -- never `full`.
 
 **Unattended (`--unattended` anywhere in the prompt; set by `/brewcode:setup-status upgrade`).**
 1. A flag, never a mode or name: strip it first. Any resolved mode other than `upgrade` -> no write, `RESULT skipped <id> cv=?->? pending=0 note="not-upgrade"`.
@@ -362,7 +366,7 @@ The reference templates carry these placeholders; derive each from the confirmed
 | `{{LANG}}` | 02,03,04,05,08,09,10,11 | confirmed doc language |
 | `{{TODAY}}` | 05,08,09,10 | today's date, ISO (`YYYY-MM-DD`) |
 | `{PLUGIN_VERSION}` | 02,03,04,05,08,10,11 | brewtools plugin version, `X.Y.Z`. Resolved by the bash block below -- NEVER hardcoded, never guessed |
-| `{CONTENT_VERSION}` | 02,03,04,05,08,10,11 | this SKILL.md's own `content_version`, read from its line-1 `brewcode-meta:` marker (below the frontmatter) -- self-located, same as `{PLUGIN_VERSION}`, never a copy of it |
+| `{CONTENT_VERSION}` | 02,03,04,05,08,10,11 | this SKILL.md's own `content_version`, read from its `brewcode-meta:` marker below the frontmatter -- self-located, same as `{PLUGIN_VERSION}`, never a copy of it |
 | `{GENERATED_BY}` | 02,03,04,05,08,10,11 | the literal `brewtools:task-board-setup` |
 | `{LAST_UPDATED}` | 02,03,04,05,08,10,11 | same value as `{{TODAY}}`, quoted in YAML frontmatter. Metadata spelling of the date; `{{TODAY}}` stays the prose/card spelling |
 | `{{CLOSE_MARKER}}` | 02,10 | derived from `RELEASE_STYLE`: `vtag` -> `"vX.Y.Z tag + commit SHA"`; `sha` -> `"commit SHA"`; `none` -> `"date / no tag / superseded / cancelled"`. Exact per-ref wording maps live in `02` and `03` |

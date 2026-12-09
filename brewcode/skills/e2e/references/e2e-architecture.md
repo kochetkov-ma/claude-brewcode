@@ -2,6 +2,7 @@
 
 Stack-agnostic reference for e2e-architect and e2e-automation-tester agents.
 Contents: Architecture Diagram, Key Requirements, Layer Details, Stack Mapping, Dependency Rules.
+Layers: Test -> Steps -> Verification / Pages / Data -> Support -> Config.
 
 ## Architecture Diagram
 
@@ -17,6 +18,9 @@ Contents: Architecture Diagram, Key Requirements, Layer Details, Stack Mapping, 
 ├─────────────────────────────────────────────┤
 │  Verification Layer (assertion steps)       │
 │  strict checks, full comparison             │
+├─────────────────────────────────────────────┤
+│  UI Layer (Page Objects / Components)       │
+│  user-facing locators + page actions        │
 ├─────────────────────────────────────────────┤
 │  Data Layer                                 │
 │  generation / storage / preparation         │
@@ -44,6 +48,8 @@ Contents: Architecture Diagram, Key Requirements, Layer Details, Stack Mapping, 
 | 6 | Given/When/Then separation | Via framework features if available, otherwise via `// GIVEN` `// WHEN` `// THEN` comments |
 | 7 | Annotations and metadata | Maximize framework features: display names, tags, step annotations, severity |
 | 8 | Reporting via framework | Reporter > Logger > nothing; never rely on stdout for test results |
+| 9 | UI through Page Objects | Locators and raw UI actions live only in Page Objects/Components (rule R5); Steps call their methods |
+| 10 | Isolated tests, polled async state | Each test owns its data and runs in parallel (D5); eventual state is polled with a deadline, never slept on (A8) |
 
 ## Layer Details
 
@@ -104,6 +110,31 @@ class OrderVerification:
         assertThat(actual.status)
             .describedAs("Order %s status", orderId)
             .isEqualTo(expectedStatus)
+
+    @Step("Order event published with status {expectedStatus}")
+    thenOrderEventPublished(expectedStatus):
+        // A8: poll until match or deadline; the deadline comes from Config, never a sleep
+        pollUntil(deadline: config.asyncTimeout):
+            assertThat(kafkaSupport.lastEvent("orders", context.getOrderId()))
+                .describedAs("Order event").isEqualTo(expectedEvent(expectedStatus))
+```
+
+### UI Layer (Page Objects / Components)
+
+**Purpose:** One class per page or reusable component. Owns locators (user-facing: role, label,
+text, test id) and raw actions; exposes intent methods. No assertions on business outcomes.
+
+**Naming:** `{Page}Page`, `{Component}Component` (e.g. `CheckoutPage`, `CartComponent`)
+
+```pseudo
+class CheckoutPage:
+
+    payButton = page.getByRole("button", name: "Pay")
+    cardInput = page.getByLabel("Card number")
+
+    pay(card):
+        cardInput.fill(card.number)
+        payButton.click()
 ```
 
 ### Data Layer
@@ -169,15 +200,17 @@ class TestConfig:
 |---------|-------------|---------------|---------------|----------|
 | Test class | `class *E2ETest` + `@ExtendWith` | `class Test*` | `test.describe(...)` | `[TestFixture] class *E2ETest` |
 | Parameterized | `@ParameterizedTest` + `@MethodSource` | `@pytest.mark.parametrize` | `for...of testData` | `[TestCaseSource]` |
-| Base class | `extends BaseE2E` | `class BaseE2E:` | `class BaseE2E` | `: BaseE2E` |
+| Base class | `extends BaseE2E` | `class BaseE2E:` / shared fixtures | domain fixtures `test.extend({...})` | `: BaseE2E` |
 | Steps | Allure `@Step` methods | `allure.step()` context | `test.step("...", ...)` | `[AllureStep]` attribute |
 | Assertions | AssertJ `assertThat()` | `assert` + pytest introspection | `expect()` | FluentAssertions `Should()` |
 | Reporter | Allure / ExtentReports | Allure / pytest-html | Playwright HTML reporter | Allure / ExtentReports |
 | Support class | `KafkaSupport.java` | `kafka_support.py` | `kafkaSupport.ts` | `KafkaSupport.cs` |
 | Config | `application-test.yml` | `conftest.py` + env | `playwright.config.ts` | `appsettings.test.json` |
-| Tags/Groups | `@Tag("smoke")` | `@pytest.mark.smoke` | `test.describe.configure({tag})` | `[Category("smoke")]` |
+| Tags/Groups | `@Tag("smoke")` | `@pytest.mark.smoke` | `test('t', { tag: '@smoke' }, ...)` / `test.describe('x', { tag: '@smoke' }, ...)` | `[Category("smoke")]` |
 | Display name | `@DisplayName("...")` | docstring or `ids=` param | test title string | `[Description("...")]` |
-| Lifecycle hooks | `@BeforeAll` / `@AfterAll` | `setup_class` / fixtures | `beforeAll` / `afterAll` | `[OneTimeSetUp]` / `[OneTimeTearDown]` |
+| Lifecycle hooks | `@BeforeEach` / `@AfterEach` | function-scoped fixtures | fixtures (`test.extend`) / `beforeEach`; auth via setup project + `storageState` | `[SetUp]` / `[TearDown]` |
+| Page object | `CheckoutPage.java` (Selenide/Playwright-Java) | `checkout_page.py` | `checkoutPage.ts` (`getByRole`/`getByLabel`/`getByTestId`) | `CheckoutPage.cs` |
+| Async poll (A8) | Awaitility `await().atMost(d).untilAsserted(...)` | `tenacity` / `wait_for(fn, timeout)` | `expect.poll(fn, { timeout })` / `expect(...).toPass()` | `Polly` retry with deadline |
 
 ## Dependency Rules
 
@@ -187,8 +220,9 @@ class TestConfig:
 |-------------|-----------|
 | Test Classes | Steps, base classes |
 | Base-class lifecycle setup only | Data, Support, Config for environment/data preparation; scenario actions remain in Steps |
-| Steps | Verification, Data, Support |
-| Verification | Support (actual state), Config (timeouts) |
+| Steps | Verification, Pages, Data, Support |
+| Verification | Pages, Support (actual state), Config (timeouts) |
+| Pages | Support, Config |
 | Data | Support, Config |
 | Support | Config |
 | Config | Nothing (leaf layer) |
@@ -198,6 +232,8 @@ class TestConfig:
 | Rule | Reason |
 |------|--------|
 | Test Classes -> Support | Tests must not bypass Steps; keeps tests readable |
+| Test Classes -> Pages | UI actions enter through business Steps |
+| Pages -> Steps / Verification | Page Objects stay technical: no business flow, no outcome asserts |
 | Test Classes -> Data | Data preparation belongs in Steps or base class setup |
 | Test Classes -> Verification | Assertions enter through business Steps, which delegate to Verification |
 | Test Classes -> Config | Use the base-class API or Steps' permitted Verification/Data/Support collaborators; Steps does not gain a direct Config edge |

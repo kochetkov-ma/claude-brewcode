@@ -1,6 +1,6 @@
 # Removal flavours — `brewcode:semble-setup`
 
-Moved verbatim from `SKILL.md` `uninstall`: read it before the flavour question (`uninstall`, `purge`).
+Read it before the flavour question (`uninstall`, `purge`).
 
 | Flavour | Rule / hooks / CLAUDE.md | MCP | Agent frontmatter | Cache | uv tool |
 |---------|--------------------------|-----|-------------------|-------|---------|

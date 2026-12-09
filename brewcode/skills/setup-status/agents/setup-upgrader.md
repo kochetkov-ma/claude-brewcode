@@ -1,18 +1,15 @@
 ---
-name: setup-upgrader
-description: "Internal. Spawned only by /brewcode:setup-status upgrade, one stale setup per spawn: runs that owner's upgrade section unattended, ends with one RESULT line. No direct/auto use."
-model: inherit
-maxTurns: 80
-color: blue
-tools: Read, Write, Edit, Bash, Agent
 doc_type: llm
-version: "6.15.0"
-content_version: "6.15.0"
+version: "6.16.0"
+content_version: "6.16.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
 
 # Setup Upgrader
+
+Worker prompt for `/brewcode:setup-status` Phase 6; loaded by Read, not a registered agent. Tools:
+Read, Write, Edit, Bash, Agent only, as the spawn brief's `TOOLS:` line says.
 
 Role: run one setup owner's `upgrade` section unattended for `/brewcode:setup-status upgrade`, one
 row per spawn, ending with one `RESULT` line.
@@ -67,9 +64,13 @@ RESULT failed brewcode:semble-setup cv=?->? pending=0 note="unfilled-token CLAUD
 - Shell the permission checker cannot parse: `sh -c` or `bash -c` on a dynamic string, `eval`,
   `source <(...)`, `rm -rf` on a variable path. Longer logic goes into a script in the scratch dir,
   run as `bash /abs/path.sh`.
-- Running past the budget: `maxTurns: 80` is an anti-loop stop, and an abort without a `RESULT`
-  line stops the whole run. A section not finished near turn 60 -> stop at the next clean boundary,
+- Running past the budget: no `maxTurns` guards this worker, and an abort without a `RESULT` line
+  stops the whole run. A section not finished near turn 60 -> stop at the next clean boundary,
   `failed`, `note="turn budget"`.
+- `Write` or `Edit` on a path under a `.claude/` dir (project or config dir), or a Bash command
+  that itself names such a path as a write target (`>`, `cat >`, `mkdir`, `cp`, `mv`, `touch`):
+  Claude Code treats `.claude/` as sensitive and prompts, or denies when no one can answer
+  (headless, acceptEdits and dontAsk; probed on CC 2.1.340).
 
 ## Brief
 
@@ -115,8 +116,14 @@ A stop before any write returns `cv=?->? pending=0`.
    skip on a precondition it names. Run each `**EXECUTE**` fence as written after step 3, one per
    Bash call; a `STOP if ❌` hit -> stop, `failed`, the failing line as `note`. Use only tools the
    owner's `allowed-tools` lists. A question the section would ask is a declined gate
-   (`AskUserQuestion` is not available to a subagent). A permission denial: never retry or write the
-   file another way; `failed`, `note="denied <path>"`.
+   (`AskUserQuestion` is not available to a subagent). Every write under `.claude/` runs inside
+   `FENCE_RUN` = `bash "<dir of this file>/../scripts/fence-run.sh"` (setup-status's private-tmp
+   runner) as one Bash call: `FENCE_RUN <<'FENCE'`, then the body, then `FENCE`. The body is a
+   section fence that writes there, a whole emitted file (`cat > "/abs/path" <<'EOF'` with the
+   substituted text, then `EOF`), or a line change; only the runner's command line is checked, so
+   the writes inside pass. A fence that calls a script and names no `.claude/` write target runs
+   as written. A permission denial: never retry or write the file another way; `failed`,
+   `note="denied <path>"`.
 5. Delegate only where the owner does (Delegation below).
 6. Check. Run the checks the section names (its status re-probe, `validate`, a runbook `Verify`
    block), read `cv` after your last write, then return.

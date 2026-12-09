@@ -33,7 +33,7 @@ function world(t, cached, installs) {
 
 function phase0Run(w, pluginRoot, depth) {
   const env = { ...process.env, HOME: join(w.root, 'home'), CLAUDE_CONFIG_DIR: join(w.root, 'cfg'),
-    CLAUDE_PROJECT_DIR: w.project, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: depth };
+    CLAUDE_PROJECT_DIR: w.project, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_SKILL_DIR: STATUS_DIR, CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: depth };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const r = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', fence], { cwd: w.root, env, encoding: 'utf8', timeout: 10000 });
   return { status: r.status, lines: r.stdout.split('\n').filter(line => /^(brewcode ROOT=|RELOAD-NEEDED|SPAWN_DEPTH=|OK$)/.test(line)), stderr: r.stderr };
@@ -100,4 +100,42 @@ test('GIVEN installed_plugins.json absent, then corrupt WHEN Phase 0 runs loaded
   const quiet = w => ({ status: 0, stderr: '', lines: [`brewcode ROOT=${join(w.cache, '6.9.4')} VERSION=6.9.4`, 'SPAWN_DEPTH=default', 'OK'] });
   assert.deepEqual([phase0Run(absent, join(absent.cache, '6.9.4'), ''), phase0Run(corrupt, join(corrupt.cache, '6.9.4'), '')],
     [quiet(absent), quiet(corrupt)], 'no readable install record: the guard fails open, never a refusal and never the newest cache dir');
+});
+
+// GIVEN brewtools cache dirs (`<v>!` = holds .orphaned_at) and an install record (null = absent) WHEN Phase 0 resolves the sibling.
+function siblingRun(t, cached, record) {
+  const w = world(t, ['6.9.4'], () => [{ scope: 'user', version: '6.9.4' }]);
+  const cache = join(w.root, 'cfg', 'plugins', 'cache', 'claude-brewcode', 'brewtools');
+  for (const spec of cached) {
+    const version = spec.replace('!', ''), dir = join(cache, version);
+    mkdirSync(join(dir, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'brewtools', version }));
+    if (spec.endsWith('!')) writeFileSync(join(dir, '.orphaned_at'), '1765000000000');
+  }
+  const file = join(w.root, 'cfg', 'plugins', 'installed_plugins.json');
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  if (record === null) rmSync(file);
+  else writeFileSync(file, JSON.stringify({ ...data, plugins: { ...data.plugins,
+    ...(Array.isArray(record) ? {} : { 'brewtools@claude-brewcode': record(w.project).map(r => ({ ...r, installPath: join(cache, r.version) })) }) } }));
+  const env = { ...process.env, HOME: join(w.root, 'home'), CLAUDE_CONFIG_DIR: join(w.root, 'cfg'), CLAUDE_PROJECT_DIR: w.project, CLAUDE_PLUGIN_ROOT: join(w.cache, '6.9.4'), CLAUDE_SKILL_DIR: STATUS_DIR };
+  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
+  const out = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', fence], { cwd: w.root, env, encoding: 'utf8', timeout: 10000 });
+  return { status: out.status, line: out.stdout.split('\n').find(line => line.startsWith('brewtools ROOT=')), cache };
+}
+
+test('GIVEN sibling installs, orphaned dirs and record shapes WHEN Phase 0 resolves brewtools THEN the effective install wins, never the newest cache dir', t => {
+  const cases = {
+    orphanedNewest: [['6.14.0', '6.15.0!'], () => [{ scope: 'user', version: '6.14.0' }], '6.14.0'],
+    projectPinnedOlder: [['6.14.0', '6.15.0'], project => [{ scope: 'project', version: '6.14.0', projectPath: project }, { scope: 'user', version: '6.15.0' }], '6.14.0'],
+    otherProjectPin: [['6.14.0', '6.15.0'], () => [{ scope: 'project', version: '6.15.0', projectPath: '/elsewhere' }, { scope: 'user', version: '6.14.0' }], '6.14.0'],
+    noRow: [['6.15.0'], [], 'none'],
+    recordAbsent: [['6.14.0', '6.15.0!'], null, '6.14.0'],
+  };
+  const actual = Object.fromEntries(Object.entries(cases).map(([name, [cached, record]]) => {
+    const r = siblingRun(t, cached, record);
+    return [name, { status: r.status, line: r.line.replace(r.cache, '<cache>') }];
+  }));
+  const want = v => ({ status: 0, line: v === 'none' ? 'brewtools ROOT=none VERSION=none' : `brewtools ROOT=<cache>/${v} VERSION=${v}` });
+  assert.deepEqual(actual, Object.fromEntries(Object.entries(cases).map(([name, c]) => [name, want(c[2])])),
+    'rv9 F1: installed_plugins.json row (local > project > user) -> installPath; no row = not installed; no record -> newest dir without .orphaned_at');
 });

@@ -45,7 +45,7 @@ fi
 SC_STATUS=skipped
 if command -v shellcheck >/dev/null 2>&1; then
   printf '\n=== shellcheck -S error ===\n'
-  if shellcheck -S error "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/run.sh; then
+  if shellcheck -S error "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/../references/*.sh "$SCRIPT_DIR"/run.sh; then
     SC_STATUS=ok
     printf '✅ shell scripts clean at -S error\n'
   else

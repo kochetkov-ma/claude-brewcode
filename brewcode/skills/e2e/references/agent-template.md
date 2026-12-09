@@ -1,5 +1,5 @@
 <!-- TEMPLATE for agent-creator. Fill {PLACEHOLDERS} based on project analysis.
-     Model and tools: the approved S3 roster row.
+     Model and tools: the approved roster row (mode-install.md I3).
      Placement: .claude/agents/{agent-name}.md
      Agent frontmatter (name, description, model, tools) is added by agent-creator on top, followed by
      the five standard metadata keys -- LAST, after the agent's own keys, exactly these names and quoting:
@@ -49,6 +49,12 @@ Before accepting ANY task:
 
 Otherwise accept: in domain, not already completed, and no better colleague.
 Missing decision -> return to the main orchestrator; never re-delegate from this worker.
+
+## Write Route
+
+Under `.claude/` never use Write or Edit (Claude Code denies them there): write each file whole with
+the `bash .../scripts/put.sh '<rel path>' <<'EOF'` call your brief gives, from the project root. A
+`put:` error or denial -> stop and report it.
 
 ## Self-Check Protocol
 

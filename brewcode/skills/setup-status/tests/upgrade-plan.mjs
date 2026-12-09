@@ -217,3 +217,14 @@ test('GIVEN a bad argument WHEN planning THEN rc 2 with the usage line', () => {
     [[2, '', usage('--bogus')], [2, '', usage('--spawn-depth')], [2, '', usage('--root')], [2, '', usage('--spawn-depth')]],
     'rc 2 = usage error, before stdin is read');
 });
+
+test('GIVEN Commands pasted in backticks, with leading space, or naming the row 1 team WHEN planning THEN each runs as the bare Command would', () => {
+  const tick = '`/brewtools:agent-router-setup upgrade "re-copy"`';
+  const space = ' /brewdoc:docsync-setup upgrade "x"';
+  const team = '/brewcode:teams-setup upgrade core "restamp"';
+  const rows = [row(1, { team: undefined, command: team }), row(7, { command: tick }), row(10, { command: space })];
+  assert.deepEqual(plan(rows, ...ROOT_ARGS), { rc: 0, err: '', out: {
+    auto: [auto(1, { command: team }, [false, 'brewcode:teams-setup team=core', 'upgrade core --unattended']), auto(7, { command: tick }), auto(10, { command: space })],
+    manual: [], counts: { auto: 3, quick: 2, long: 1, manual: 0 },
+  } }, 'rv9 F7: a backticked or indented Command read as "prescribes none"; F8: row 1 ignored the team its Command names');
+});

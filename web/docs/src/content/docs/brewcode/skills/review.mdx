@@ -5,7 +5,7 @@ order: 1115
 ---
 import { Badge, Callout, Card, CardGrid, Steps, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Review (dynamic) <Badge variant="secondary" text="opus" />
+# Review (dynamic) <Badge variant="secondary" text="session model" />
 
 Deep-review coordinator written into your repository by [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) and wired to that project's agents, rules, build commands and task tracker. One `/superreview` run covers correctness, architecture, reuse, version pins, business requirements and scope discipline, and writes a single report.
 
@@ -20,13 +20,13 @@ Deep-review coordinator written into your repository by [`/brewcode:superreview-
 | Command | `/superreview "<prompt-or-file-path>" [scope]` |
 | Lives at | `.claude/skills/superreview/` in your repo |
 | Invocable by | user and model (auto-triggers on "deep review", "check scope", "blast radius") |
-| Model | opus |
-| Tools | Read, Glob, Grep, Agent, Bash, Write, AskUserQuestion |
+| Model | the session model (no pin: a `model:` key would bind only a typed `/superreview`) |
+| Tools | Read, Agent, Bash, Write, AskUserQuestion |
 | Output | `.claude/reports/{TIMESTAMP}_superreview/REPORT.md`; read-only, never edits code |
 
 ## What it does
 
-The skill resolves one review mode from your argument and runs your project's real build and test commands as ground truth. It routes each group of changed files to the agent that owns that surface, then checks the change against the task or issue that sanctioned it.
+The skill resolves one review mode and depth from your argument and runs your project's real build and test commands as ground truth, in parallel with the agents. A plain prompt runs `QUICK` (intent pass + gates, one agent); "deep review" runs `EXTENDED`, which routes each group of changed files to the agent that owns that surface and checks the change against the task or issue that sanctioned it.
 
 Nothing reaches the report unvalidated. An agent that does not own the file reverse-checks every candidate finding; failures are dropped, and anything unvalidatable is reported as `UNVALIDATED` with the run marked `INCOMPLETE`. A degraded run never looks clean. The report recommends `/simplify` and a fix session in Manager mode; the skill never edits code.
 
@@ -50,18 +50,22 @@ Nothing reaches the report unvalidated. An agent that does not own the file reve
 The skill announces what it resolved before reviewing:
 
 ```
-superreview MODE = EXPLICIT (explicit token)
-Branch: feat/42-payment-retry
-Scope: origin/main...feat/42-payment-retry
-Files: 17 (src/billing/retry.ts, src/billing/policy.ts, ...)
-Gates: build OK / lint OK / test FAIL (exit 1)
-Experts (derived from live roster): billing -> billing-owner, tests -> test-owner
-Preflight: OK
+PLAN — payments superreview
+INPUT:  focus on reuse and boundary violations feat/42-payment-retry
+MODE:   EXPLICIT — explicit token
+        Depth: QUICK (default)
+        intent + gates only, 1 agent — say 'deep review' to run the full expert fan-out
+SCOPE:  Branch: feat/42-payment-retry; Scope: origin/main...feat/42-payment-retry
+        Files: 17 (src/billing/retry.ts, src/billing/policy.ts, ...); Focus: reuse, boundary violations
+DO:     Gates: run in background, parallel with the agents
+        Intent pass: intent-guard will run
+        Preflight: OK
+RESULT: one merged, validated report + chat summary
 ```
 
 ## Delegation
 
-The fan-out spawns one subagent per file group, all in one message, each with the six-field brief (`references/agent-prompt.md`); the contract is part of the emitted template. Full table: [Delegation](/brewcode/skills/#delegation).
+At `EXTENDED` the fan-out spawns one subagent per file group (up to about 20 files or 800 changed lines), all in one message, each with the six-field brief (`references/agent-prompt.md`); the contract is part of the emitted template. Full table: [Delegation](/brewcode/skills/#delegation).
 
 <Spoiler id="technical-details" title="Technical details: modes, verdicts, gates, files">
 
@@ -79,12 +83,11 @@ Report: .claude/reports/20260802-141205_superreview/REPORT.md
 **Flow**
 
 <Steps>
-  <li><div><strong>Phase 0: mode, gates, baseline</strong><p>The mode is computed, never asked. Build, lint, type and test commands run once and their output (`CONFIRMED-BY-EXECUTION`) goes to every agent. The sanctioned scope baseline is read from the task, issue and recorded decisions.</p></div></li>
-  <li><div><strong>Phase 1: route files to owners</strong><p>Changed files are grouped by path. Owners come from the live `.claude/agents/` roster; a group with no owner falls back to `Explore` and is marked DEGRADED.</p></div></li>
-  <li><div><strong>Phase 2: one parallel fan-out</strong><p>One message spawns the domain experts plus two scope passes: diff side (creep) and baseline side (delivery and closeout). Up to two general agents join.</p></div></li>
-  <li><div><strong>Phase 3: adversarial validation</strong><p>A non-owning validator checks every candidate (40 per spawn, 4 spawns max), then merges and prioritizes P0 to P3 once.</p></div></li>
-  <li><div><strong>Phase 3b: scope gate</strong><p>Scope-creep findings with no cited decision trigger one `AskUserQuestion`: was this sanctioned? The answer only reprioritizes existing rows.</p></div></li>
-  <li><div><strong>Phases 4-5: report and summary</strong><p>One merged report sorted P0 to P3 with a Scope Discipline section, plus a chat summary with verdict and next steps.</p></div></li>
+  <li><div><strong>Phase 0: mode, depth, baseline</strong><p>Mode and depth are computed, never asked. At `EXTENDED` the sanctioned scope baseline is read from the task, issue and recorded decisions.</p></div></li>
+  <li><div><strong>Phase 1: route files to owners</strong><p>`EXTENDED` only. Changed files are grouped by path. Owners come from the live `.claude/agents/` roster; a group with no owner falls back to `Explore` and is marked DEGRADED.</p></div></li>
+  <li><div><strong>Phase 2: one parallel message</strong><p>Gates run as a background Bash call beside `intent-guard`; failures become `CONFIRMED-BY-EXECUTION` rows. At `EXTENDED` the same message spawns the domain experts, one scope pass (creep, delivery, closeout) and up to two general agents.</p></div></li>
+  <li><div><strong>Phase 3: validation and merge</strong><p>`EXTENDED`: the coordinator de-duplicates, then non-owning validators check every candidate in parallel batches of up to 15 (4 max, `effort: high`); a scope gate asks one `AskUserQuestion` on unsanctioned expansion. Both depths: merge, rank P0 to P3, verdict.</p></div></li>
+  <li><div><strong>Phases 4-5: report and summary</strong><p>One merged report sorted P0 to P3 (compact at `QUICK`), plus a chat summary with verdict and next steps.</p></div></li>
 </Steps>
 
 **Mode resolution**, checked in this order:
@@ -102,10 +105,10 @@ Any other prompt is a focus directive; the mode still resolves via rule 3. Corpu
 
 | Verdict | Meaning |
 |---------|---------|
-| `APPROVED` | Gates green, no surviving findings, at least one agent returned |
-| `CONDITIONAL` | Findings exist, none are blockers |
-| `REWORK` | P0 or P1 findings survived validation |
-| `- INCOMPLETE` suffix | Something went unvalidated or agents failed to return |
+| `APPROVED` | Only P3 findings or none; at least one agent returned and intent assessed |
+| `CONDITIONAL` | P1 or P2 findings, no P0 |
+| `REWORK` | A P0 finding survived validation |
+| `- INCOMPLETE` suffix | Something went unvalidated, the intent pass did not run, or agents failed to return |
 
 **Gates.** Gate output is the only non-adversarial verdict, cited with the command and output line. A gate is OK only on an explicit `GATE <name> OK`. Missing toolchain records `Gates: not run (<reason>)`. Failures outside the review scope appear under "Pre-existing gate failures".
 
@@ -116,7 +119,8 @@ Any other prompt is a focus directive; the mode still resolves via rule 3. Corpu
   SKILL.md                    # the emitted skill, self-contained
   references/
     agent-prompt.md           # expert selection + domain-owner prompt contract
-    scope.md                  # baseline, ownership map, creep taxonomy, gate
+    scope.md                  # baseline, ownership map, creep taxonomy, scope pass, gate
+    validator.md              # per-finding validation, priority map
     report-template.md        # merged P0-P3 report layout
     {stack}.md                # java-kotlin | typescript-react | python | go
 ```

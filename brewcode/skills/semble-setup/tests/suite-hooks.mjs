@@ -30,7 +30,7 @@ mkdirSync(join(HOME, '.claude'), { recursive: true });
 // Hooks read the ACTIVE profile's MCP registration; every spawn inherits this fixture
 // profile (server registered, user scope), never the developer's own ~/.claude.json.
 const CFG = join(BASE, 'cfg');
-const MCP_ENTRY = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.6.2', 'semble'], alwaysLoad: true };
+const MCP_ENTRY = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.9.0', 'semble'], alwaysLoad: true };
 mkdirSync(CFG, { recursive: true });
 writeFileSync(join(CFG, '.claude.json'), JSON.stringify({ mcpServers: { semble_code: MCP_ENTRY } }));
 process.env.CLAUDE_CONFIG_DIR = CFG;
@@ -289,7 +289,7 @@ const READY_STATE = (extra) =>
     schema: 1,
     profile: 'code',
     projectRoot: '/x',
-    approvedVersion: '0.6.2',
+    approvedVersion: '0.9.0',
     phase: 'ready',
     enabled: true,
     scope: 'user',
@@ -810,7 +810,7 @@ const IGNORE_TPL_TEXT = readFileSync(join(ASSETS, 'sembleignore.template'), 'utf
     'the bypass is named in the file, not just worked around silently');
 }
 
-// J8 — the per-repo section ships EMPTY: mirror trees and changelogs are not generic (measured in assets/INSTALL.md).
+// J8 — the per-repo section ships EMPTY: mirror trees and changelogs are not generic.
 // GIVEN shipped .sembleignore | WHEN active lines read | THEN no repo-specific pattern active, only commented guidance
 {
   const active = IGNORE_TPL_TEXT.split('\n').map((l) => l.trim())
@@ -856,7 +856,7 @@ const END = '<!-- END brewcode:semble -->';
   check('C1.begin', once.split(BEGIN).length - 1, 1, 'exactly one BEGIN marker after insert');
   check('C1.end', once.split(END).length - 1, 1, 'exactly one END marker after insert');
   check('C1.kept', once.startsWith(pre.replace(/\s*$/, '')), true, 'the pre-existing content is kept verbatim at the top');
-  // `.html`/`.htm` ARE indexed (semble files.py -> docs bucket); rule template + assets/INSTALL.md carry the same fix.
+  // `.html`/`.htm` ARE indexed (semble files.py -> docs bucket); the rule template carries the same fix.
   check('C1.body', once.includes('> Not indexed: `.json`/`.csv`, `.mdx`/`.txt`. Details: `.claude/rules/semble-first.md`.'), true,
     'the block carries the verbatim last line of the design body, with .html absent from the not-indexed list');
   check('C1.htmlNotClaimedMissing', /Not indexed:[^\n]*\.html/.test(once), false,
@@ -921,7 +921,7 @@ const TAIL_PRE = `## Conventions\n\n${KEEP_LINE}\n`;
   const dirty = `${HEAD_PRE}\n## Code Search\n\n${CONFLICT_LINE}\n\n${TAIL_PRE}`;
   const clean = `${HEAD_PRE}\n${TAIL_PRE}`;
   const p = freshProject({ claudeMd: dirty });
-  const r = guidance(p, ['install', '--part', 'claudemd', '--json']);
+  const r = guidance(p, ['install', '--part', 'claudemd', '--prune-claudemd', '--json']);
   const j = safeParse(r.stdout);
   check('C5.file', readRaw(join(p, 'CLAUDE.md')), withBlock(clean),
     'the whole file equals the same file written without the competing section - the directive and its emptied heading are gone, everything else is byte-identical');
@@ -939,12 +939,26 @@ const TAIL_PRE = `## Conventions\n\n${KEEP_LINE}\n`;
   check('C5.skipped', j.skipped.length, 0, 'an unambiguous contradiction is handled, never merely reported');
 }
 
+// C5b — default is report-only: user-written lines stay until the user approves `--prune-claudemd`.
+// GIVEN the C5 conflict WHEN install --part claudemd (no approval) THEN file byte-identical, cuts listed under skipped
+{
+  const dirty = `${HEAD_PRE}\n## Code Search\n\n${CONFLICT_LINE}\n\n${TAIL_PRE}`;
+  const p = freshProject({ claudeMd: dirty });
+  const j = safeParse(guidance(p, ['install', '--part', 'claudemd', '--json']).stdout);
+  check('C5b.report-only', [readRaw(join(p, 'CLAUDE.md')), j.skipped,
+    readdirSync(p).filter((n) => n.startsWith('CLAUDE.md.bak.')).length],
+  [withBlock(dirty), ['CLAUDE.md: 1 competing search directive(s) kept, pending user approval: semble-guidance.sh install --part claudemd --prune-claudemd',
+    'CLAUDE.md: would remove on approval L7: ## Code Search (heading left empty by the removal)',
+    `CLAUDE.md: would remove on approval L9: ${CONFLICT_LINE}`], 0],
+  'without approval nothing outside the marker block is written and no backup is taken');
+}
+
 // C6 — recovery: the TRUE half of the cut line (grep->ugrep / find->bfs shadowing) stays recoverable.
 // GIVEN CLAUDE.md with the conflict line | WHEN install --part claudemd | THEN one CLAUDE.md.bak.* == whole pre-strip file
 {
   const dirty = `${HEAD_PRE}\n## Code Search\n\n${CONFLICT_LINE}\n\n${TAIL_PRE}`;
   const p = freshProject({ claudeMd: dirty });
-  guidance(p, ['install', '--part', 'claudemd', '--json']);
+  guidance(p, ['install', '--part', 'claudemd', '--prune-claudemd', '--json']);
   const baks = readdirSync(p).filter((n) => n.startsWith('CLAUDE.md.bak.'));
   check('C6.count', baks.length, 1, 'exactly one backup is taken, by sc_backup, the same recovery install_managed --force uses');
   check('C6.bytes', readRaw(join(p, baks[0] || 'CLAUDE.md.bak.absent')), withBlock(dirty),
@@ -982,9 +996,9 @@ const TAIL_PRE = `## Conventions\n\n${KEEP_LINE}\n`;
 {
   const dirty = `${HEAD_PRE}\n## Code Search\n\n${CONFLICT_LINE}\n\n${TAIL_PRE}`;
   const p = freshProject({ claudeMd: dirty });
-  guidance(p, ['install', '--part', 'claudemd', '--json']);
+  guidance(p, ['install', '--part', 'claudemd', '--prune-claudemd', '--json']);
   const first = readRaw(join(p, 'CLAUDE.md'));
-  const r2 = guidance(p, ['install', '--part', 'claudemd', '--json']);
+  const r2 = guidance(p, ['install', '--part', 'claudemd', '--prune-claudemd', '--json']);
   const j2 = safeParse(r2.stdout);
   check('C9.same', readRaw(join(p, 'CLAUDE.md')), first, 'run 2 leaves the file byte-identical to run 1');
   check('C9.changed', j2.changed.length, 0, 'run 2 changes nothing: the match is on the text, so there is nothing left to match');
@@ -1309,31 +1323,6 @@ const SUB_OK = (p) => ({
   check('F10.retiredGone', ['semble-explore.mjs', 'semble-reminder.mjs', 'semble-prefetch.mjs']
     .map((n) => existsSync(join(ASSETS, n))), [false, false, false],
   'retired hooks are gone from assets/ for good - only ever cleaned up');
-}
-
-// ═══ G. the runbook's canonical merge block must not drift from the script ═══
-{
-  const runbook = readFileSync(join(ASSETS, 'INSTALL.md'), 'utf8');
-  const blocks = [...runbook.matchAll(/\n```\n(SETTINGS=[\s\S]*?)\n```\n/g)].map((m) => m[1]);
-  check('G1.blockFound', blocks.length, 1, 'INSTALL.md carries exactly one canonical merge block');
-  const blockPath = join(BASE, 'runbook-merge.sh');
-  writeFileSync(blockPath, blocks[0] || 'exit 9');
-
-  const seed = JSON.stringify(FOREIGN, null, 2) + '\n';
-  const viaScript = freshProject({ settings: seed });
-  guidance(viaScript, ['install', '--part', 'hooks', '--json']);
-  guidance(viaScript, ['install', '--part', 'permissions', '--json']);
-
-  const viaRunbook = freshProject({ settings: seed });
-  mkdirSync(hooksDirOf(viaRunbook), { recursive: true });
-  const rb = spawnSync('bash', [blockPath], { cwd: viaRunbook, encoding: 'utf8', timeout: 30000 });
-  check('G2.runbookExit', rb.status, 0, 'the runbook merge block runs clean on a foreign settings file');
-  check('G3.sameResult',
-    readRaw(settingsPath(viaRunbook)).split(viaRunbook).join('<P>'),
-    readRaw(settingsPath(viaScript)).split(viaScript).join('<P>'),
-    'the runbook block and semble-guidance.sh produce byte-identical settings.json');
-  const rb2 = spawnSync('bash', [blockPath], { cwd: viaRunbook, encoding: 'utf8', timeout: 30000 });
-  check('G4.runbookIdempotent', rb2.status, 0, 'the runbook merge block is re-runnable');
 }
 
 // ═══ H. preflight, honest change reporting, hook-level filtering ═══
@@ -2083,22 +2072,6 @@ const v650Settings = (paths) => ({
     [{ hooks: [PH(w.subagent), FOREIGN_HOOK] }],
     [1, 1, 1, 1],
   ], 'absolute and portable forms share one merge key: the first is kept and rewritten, the copy dropped');
-}
-
-// P4 — GIVEN the 6.5.0 fixture WHEN the INSTALL.md merge block runs THEN its bytes equal the script's migration
-{
-  const runbook = readFileSync(join(ASSETS, 'INSTALL.md'), 'utf8');
-  const block = ([...runbook.matchAll(/\n```\n(SETTINGS=[\s\S]*?)\n```\n/g)].map((m) => m[1]))[0] || 'exit 9';
-  const blockPath = join(BASE, 'runbook-merge-p4.sh');
-  writeFileSync(blockPath, block);
-  const viaScript = freshProject({});
-  writeFileSync(settingsPath(viaScript), JSON.stringify(v650Settings(semblePaths(viaScript)), null, 2) + '\n');
-  guidance(viaScript, ['install', '--part', 'hooks', '--json']);
-  const viaRunbook = freshProject({});
-  writeFileSync(settingsPath(viaRunbook), JSON.stringify(v650Settings(semblePaths(viaRunbook)), null, 2) + '\n');
-  const rb = spawnSync('bash', [blockPath], { cwd: viaRunbook, encoding: 'utf8', timeout: 30000 });
-  check('P4.runbook', [rb.status, readRaw(settingsPath(viaRunbook))], [0, readRaw(settingsPath(viaScript))],
-    'the runbook block migrates absolute rows to the same bytes as semble-guidance.sh');
 }
 
 // M8 — R4: a pristine prior-release rule/.sembleignore is upgraded; a hand-edited one is preserved

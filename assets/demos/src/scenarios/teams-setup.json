@@ -83,7 +83,6 @@
    "reveal": 0.05,
    "kv": true,
    "lines": [
-    "Mode: install, Team: payments",
     "[[b gold|PLAN — brewcode:teams-setup]]",
     "INPUT:  install payments",
     "MODE:   install — explicit",
@@ -408,10 +407,6 @@
   },
   {
    "src": "brewcode/skills/teams-setup/SKILL.md",
-   "has": "Output: `Mode: {MODE}, Team: {TEAM_NAME}`"
-  },
-  {
-   "src": "brewcode/skills/teams-setup/SKILL.md",
    "has": "# Team Status: {TEAM_NAME}"
   },
   {
@@ -423,7 +418,7 @@
    "has": "| Agent | Tasks | Success | Refused | Issues | Insights | Health |"
   },
   {
-   "src": "brewcode/skills/teams-setup/SKILL.md",
+   "src": "brewcode/skills/teams-setup/references/mode-upgrade.md",
    "has": "| Healthy | >70% success, active |"
   },
   {

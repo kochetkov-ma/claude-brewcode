@@ -52,7 +52,7 @@ for file in brew*/skills/*/SKILL.md skills/*/SKILL.md openclaw/*/SKILL.md; do
     echo "::error file=$file::Last frontmatter key must be license: MIT"; exit 1;
   }
 done
-for file in brew*/agents/*.md; do
+for file in brew*/agents/*.md brew*/skills/*/agents/*.md; do
   case "$(tail -n 1 "$file")" in
     *'SPDX-License-Identifier: MIT'*) ;;
     *) echo "::error file=$file::Missing SPDX license footer"; exit 1 ;;

@@ -292,7 +292,8 @@ case "$SUB" in
   detect)
     DUMP="$(sc_mcp_dump)"
     STATE="$(sc_mcp_state)"
-    CONN="$(mcp_connectivity)"
+    # Not registered (or unparseable): nothing to connect to, so skip the up-to-15 s probe.
+    if [ "$(mcp_present "$DUMP")" = "yes" ] && [ "$STATE" != "malformed" ]; then CONN="$(mcp_connectivity)"; else CONN=unknown; fi
     if [ "$JSON" = "1" ]; then
       mcp_detect_json "$DUMP" "$STATE" "$CONN"
       printf '\n'

@@ -303,7 +303,7 @@ function nativeResourceText(relativeSourcePath, value, options = {}) {
     fact => `__BREWCODE_REFERENCE_FACT_${facts.push(fact) - 1}__`);
   const transformed = nativeWorkflowText(protectedText, options)
     .replace(/__BREWCODE_REFERENCE_FACT_(\d+)__/g, (_, index) => facts[Number(index)]);
-  const applicability = ['rules-review.md', 'max-compression.md'].includes(path.basename(relativeSourcePath))
+  const applicability = path.basename(relativeSourcePath) === 'rules-review.md'
     ? '> Native applicability: preserve the named Anthropic models and cited research below. Apply model-specific advice only when the optimized artifact targets that model/configuration; it is not a Codex runtime guarantee. Other targets require their own verified guidance/evaluation.\n\n'
     : '';
   return applicability + transformed;
@@ -376,6 +376,22 @@ const TEXT_OVERRIDES = {
     ],
     // The roster lists `.codex/agents/*.toml`; stripping `.md` left `expert.toml`, so every local agent was "unknown".
     ['_an="$(basename "$_af" .md)"', '_an="$(basename "$_af" .toml)"']
+  ],
+  // `run_in_background: true` projects to `execution=foreground`, and spawn_agent payloads carry no effort: drop both claims.
+  'brewcode/skills/superreview-setup/references/SKILL.md.template': [
+    ['DO:     Gates: run in background, parallel with the agents', 'DO:     Gates: one foreground Bash call, parallel with the agents'],
+    ['gates (background Bash) + `intent-guard`', 'gates (foreground Bash) + `intent-guard`'],
+    ['In an interactive session spawns and the background Bash run in the\nbackground: Phase 3 starts',
+      'Spawned agents work in parallel while the foreground gate call runs:\nPhase 3 starts'],
+    ['**Gates — one background Bash call** (`execution=foreground`;', '**Gates — one foreground Bash call** (`execution=foreground`;'],
+    ['pass no `model`; pass no `effort` except the validator\'s `effort: "high"` (Phase 3)',
+      'pass no `model` or `effort`: native roles carry their own routing']
+  ],
+  'brewcode/skills/superreview-setup/references/validator.md': [
+    ['validator per batch with `effort: "high"` and a brief', 'validator per batch with a brief']
+  ],
+  'brewcode/skills/superreview-setup/README.md': [
+    ['(parallel batches, `effort: high`)', '(parallel batches)']
   ]
 };
 
@@ -484,7 +500,7 @@ Codex does not auto-load \`.codex/rules/\`. After install/upgrade/enable, add or
 7. Write compact English convention documents under \`.codex/convention/\`. Preserve unrelated content and do not duplicate full rule bodies in \`AGENTS.md\`.
 8. If the user requests durable rules, extract accepted candidates, deduplicate them against all \`.codex/rules/*.md\` files and applicable \`AGENTS.md\` instructions, and apply them directly without a dedicated organizer agent.
 9. Update the root \`AGENTS.md\` rule-index table so every project rule appears exactly once with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
-10. Invoke \`$brewtools:text-optimize -l\` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
+10. Invoke \`$brewtools:text-optimize -m\` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
 11. Re-run the file inventory, validate every cited path, and report documents changed, rules added or merged, duplicates skipped, and unresolved conflicts.
 
 Use Codex collaboration only when the user or active repository instructions explicitly require delegation. When delegation is allowed, prefer project-specific agents and keep one bounded evidence-gathering surface per agent.`,
@@ -1173,7 +1189,7 @@ function nativeTeamsWorkflow(sourceBody) {
     '',
     'An absent `trace.jsonl` is valid before the first event or after cleanup: status reports zero events, verification remains read-only, and `trace-ops.sh add` creates it safely on the first write. A present trace target must be a non-symlink regular file.',
     '',
-    'Before any team mutation, run the read-only, offline preflight `python3 -I -S scripts/prepare-tokenizer.py check`. If the prerequisite is missing, retain and report its repair command; `status` does not run team verification, while a mutating mode waits for its explicit approval. Only after that approval, run `python3 -I -S scripts/prepare-tokenizer.py prepare && python3 -I -S scripts/prepare-tokenizer.py check`; this is the sole tokenizer network/install path, and failure stops the mode. `verify-team.sh` and token counts use isolated `prepare-tokenizer.py run count-tokens.py` without network, installation, fallback, host Python injection, or an unverified runtime.',
+    'Before any team mutation, run the read-only, offline preflight `python3 -I -S scripts/prepare-tokenizer.py check`. `ERROR: unsupported tokenizer runtime` (no pinned wheel for this OS/arch/CPython) is not missing: never prepare. If the prerequisite is missing, retain and report its repair command; `status` does not run team verification, while a mutating mode waits for its explicit approval. Only after that approval, run `python3 -I -S scripts/prepare-tokenizer.py prepare && python3 -I -S scripts/prepare-tokenizer.py check`; this is the sole tokenizer network/install path, and failure stops the mode. `verify-team.sh` and token counts use isolated `prepare-tokenizer.py run count-tokens.py` without network, installation, host Python injection, or an unverified runtime; on an unsupported runtime `verify-team.sh` warns, skips token ceilings and keeps the byte/char ceilings.',
     '',
     '## Mode: status',
     '',
@@ -1195,7 +1211,7 @@ function nativeTeamsWorkflow(sourceBody) {
     '',
     'For policy `required`, the bootstrap already called the create-only intent-guard emitter: an approved existing non-symlink regular file was reused byte-identically, or an absent target was published atomically without replacement. Invalid, symlink, nonregular, or lost concurrent-create paths fail closed without mutation. Never author or overwrite the guard here. `legacy-absent` exists only on upgrades and gets no guard.',
     '',
-    'Finalize only successfully parsed agents. Domain names are unique; `Agents` counts domain rows only. `required` has exactly one fixed review-only guard row and its exact shared guard sentence; `legacy-absent` has neither row nor any shared-contract mention of a phantom guard. Up to 13 domain rows, the complete substituted `team.md` must stay <=2800 characters and <=700 exact `tiktoken==0.13.0` `o200k_base` tokens; each domain row past 13 adds 80 characters and 20 tokens (20 rows -> <=3360 characters, <=840 tokens). `verify-team.sh` fails closed if that pinned tokenizer is unavailable or mismatched and never installs it.',
+    'Finalize only successfully parsed agents. Domain names are unique; `Agents` counts domain rows only. `required` has exactly one fixed review-only guard row and its exact shared guard sentence; `legacy-absent` has neither row nor any shared-contract mention of a phantom guard. Up to 13 domain rows, the complete substituted `team.md` must stay <=2800 characters and <=700 exact `tiktoken==0.13.0` `o200k_base` tokens; each domain row past 13 adds 80 characters and 20 tokens (20 rows -> <=3360 characters, <=840 tokens). `verify-team.sh` never installs that pinned tokenizer and fails closed if it is unavailable or mismatched; on an unsupported runtime it warns, skips the token ceilings and keeps the character ceiling.',
     '',
     '### C5-C7: independent review',
     '',
@@ -1274,7 +1290,8 @@ for (const literal of [
   'An absent \`trace.jsonl\` is valid before the first event or after cleanup',
   'Before any team mutation, run the read-only, offline preflight \`python3 -I -S scripts/prepare-tokenizer.py check\`',
   'Only after that approval, run \`python3 -I -S scripts/prepare-tokenizer.py prepare && python3 -I -S scripts/prepare-tokenizer.py check\`',
-  '\`verify-team.sh\` and token counts use isolated \`prepare-tokenizer.py run count-tokens.py\` without network, installation, fallback, host Python injection, or an unverified runtime',
+  '\`verify-team.sh\` and token counts use isolated \`prepare-tokenizer.py run count-tokens.py\` without network, installation, host Python injection, or an unverified runtime',
+  'on an unsupported runtime \`verify-team.sh\` warns, skips token ceilings and keeps the byte/char ceilings',
   'resolve \`REPORT_ROOT\` from the narrowest applicable durable project guidance',
   'Every slash-separated segment must match \`^[A-Za-z0-9._-]+$\`',
   'Equal-specificity conflicting report-root directives -> STOP',
@@ -1299,10 +1316,50 @@ check(
 // END PROJECTED WORKFLOW CONTRACT`;
 }
 
+const NATIVE_TEXT_OPTIMIZE_POLICY_SUITE = `#!/usr/bin/env node
+// Native policy pins: marker-block rule, Phase 2 native role, TOML worker rule, no retired max encodings.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const skill = readFileSync(join(here, '../SKILL.md'), 'utf8');
+const agent = readFileSync(join(here, '../../../agents/text-optimizer.toml'), 'utf8').split('\\n');
+const refs = readdirSync(join(here, '../references')).filter((f) => f.endsWith('.md')).sort();
+const ENCODINGS = ['[DICT:', 'IMP=', 'CRIT=', 'max-compression.md', 'Max Mode Pipeline'];
+
+// GIVEN the skill Iron Rules WHEN a marker block is in a target THEN the rule keeps it whole and names its owner.
+assert.deepEqual(skill.split('\\n').filter(l => l.startsWith('| Owned blocks |')), [
+  "| Owned blocks | A block delimited by another tool's begin/end markers (e.g. \\\`<!-- BEGIN brewcode:semble -->\\\` .. \\\`<!-- END brewcode:semble -->\\\`) is owned by that setup, whose upgrade re-creates it: never compress, move, dedup or delete it, both marker lines included; report it as \\\`managed by <setup>\\\` |",
+], 'THEN Iron Rules carry the marker-block preservation row verbatim');
+
+// GIVEN Phase 2 WHEN the draft worker is spawned THEN it carries the native text-optimizer role and its TOML.
+assert.deepEqual(skill.match(/Assigned role: [\\w-]+/g), ['Assigned role: text-optimizer', 'Assigned role: general-purpose'],
+  'THEN the draft worker is text-optimizer and the read-only verifier stays general-purpose');
+assert.equal(skill.includes('WORKER: Read <plugin-root>/agents/text-optimizer.toml developer_instructions whole'), true,
+  'THEN the worker brief loads the native text-optimizer.toml');
+
+// GIVEN the native agent WHEN it optimizes a file THEN its preserve list carries the marker-block rule verbatim.
+const at = agent.findIndex(l => l.startsWith("A block between another tool's begin/end markers"));
+assert.deepEqual(agent.slice(at, at + 2), [
+  "A block between another tool's begin/end markers (e.g. \\\`<!-- BEGIN brewcode:semble -->\\\`) stays",
+  'byte-identical, marker lines included; report it as \\\`managed by <setup>\\\`.',
+], 'THEN text-optimizer.toml states the marker-block rule verbatim');
+
+// GIVEN max retired to deep WHEN SKILL.md and references are searched THEN no max encoding remains.
+assert.deepEqual([['SKILL.md', skill], ...refs.map((f) => [f, readFileSync(join(here, '../references', f), 'utf8')])]
+  .flatMap(([f, t]) => ENCODINGS.filter((e) => t.includes(e)).map((e) => \`\${f}: \${e}\`)), [],
+  'THEN SKILL.md and references carry no retired max encoding');
+console.log('suite-policy: PASS');
+`;
+
 function generateSpecialResources(plugin, skill, sourceDir, targetDir) {
   // Claude-only invocation contract (DMI, allowed-tools); the native SKILL.md carries name/description only.
   if (plugin === 'brewtools' && skill === 'text-optimize') {
     fs.rmSync(path.join(targetDir, 'tests', 'suite-frontmatter.mjs'), { force: true });
+    // Source pins the Claude worker .md and Claude wording; Codex pins the native role and its TOML instead.
+    writeFile(path.join(targetDir, 'tests', 'suite-policy.mjs'), NATIVE_TEXT_OPTIMIZE_POLICY_SUITE, 0o755);
   }
   if (plugin === 'brewtools' && skill === 'text-human') fs.rmSync(path.join(targetDir, 'tests'), { recursive: true, force: true });
   if (plugin === 'brewcode' && skill === 'superreview-setup') {
@@ -1310,17 +1367,52 @@ function generateSpecialResources(plugin, skill, sourceDir, targetDir) {
 description = "Review-only anti-drift check comparing requested and delivered scope."
 developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTIONS)}
 `);
+    // Source pins Claude `Agent(...)` calls and the md agent's tools line; Codex pins spawn_agent payloads and the TOML role.
+    const suite = path.join(targetDir, 'tests', 'suite-template-contract.mjs');
+    let suiteText = fs.readFileSync(suite, 'utf8');
+    for (const [from, to] of [
+      [`  ['emitted skill pins no model; validator alone sets effort', {
+    model: /^model:/m.test(frontmatter(TEMPLATE)),
+    effort: TEMPLATE.match(/effort="high"/g) ?? [],
+  }, { model: false, effort: ['effort="high"'] }, 'model: only binds a typed /superreview; effort is per spawn'],`,
+      `  ['emitted skill pins no model; no spawn_agent payload routes model or effort', {
+    model: /^model:/m.test(frontmatter(TEMPLATE)),
+    routed: TEMPLATE.match(/^spawn_agent\\(.*"(model|effort|reasoning_effort)"/gm) ?? [],
+    effortProse: filesMatching(/effort: "high"/),
+    backgroundGates: TEMPLATE.match(/background (Bash|gate)|run in background/g) ?? [],
+  }, { model: false, routed: [], effortProse: [], backgroundGates: [] },
+  'native roles carry their own routing; gates run as one foreground call'],`],
+      [`    scopePasses: TEMPLATE.match(/Agent\\(task_role="\\{SCOPE_AGENT_[AB]\\}"/g) ?? [],`,
+        `    scopePasses: TEMPLATE.match(/spawn_agent\\(\\{"task_name":"scope_agent_[ab]_\\d+"/g) ?? [],`],
+      [`    igTools: /^tools: Read, Bash$/m.test(IG),`,
+        `    igTools: read('references/intent-guard.toml.template').includes('Never implement and never mutate project files.'),`],
+      [`    scopePasses: ['native delegation brief (task_role="{SCOPE_AGENT_A}"'],`,
+        `    scopePasses: ['spawn_agent({"task_name":"scope_agent_a_2"'],`],
+    ]) {
+      if (!suiteText.includes(from)) throw new Error(`superreview template-contract projection anchor missing: ${from.split('\n')[0]}`);
+      suiteText = suiteText.replace(from, to);
+    }
+    writeFile(suite, suiteText, 0o755);
   }
 
   if (plugin === 'brewcode' && skill === 'convention-setup') {
     const script = path.join(targetDir, 'scripts', 'convention.sh');
-    writeFile(script, fs.readFileSync(script, 'utf8').replace(
-      'PLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"',
-      'PLUGIN_JSON="$SCRIPT_DIR/../../../package/plugin.json"\n[ -f "$PLUGIN_JSON" ] || PLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"'
-    ).replace(
+    // Codex manifest stays 4.0.6+codex.* (validate-compat VERSION): stamp and restamp-bound the source version, as verify-team.sh does.
+    const pvStart = '  if [ -f "$PLUGIN_JSON" ]; then\n    if $HAS_JQ; then\n      v=$(jq -r \'.version // empty\' "$PLUGIN_JSON"';
+    const scriptText = fs.readFileSync(script, 'utf8');
+    const pvFrom = scriptText.indexOf(pvStart);
+    const pvTo = pvFrom < 0 ? -1 : scriptText.indexOf('\n  fi\n', scriptText.indexOf('\n    fi\n', pvFrom) + 1);
+    if (pvTo < 0) throw new Error('convention plugin_version projection anchor missing');
+    const nativePv = '  v=$(grep -aoE \'brewcode-meta: version=[0-9]+\\.[0-9]+\\.[0-9]+\' "$VERSION_SRC" 2>/dev/null | head -1 | sed \'s/.*version=//\' || true)';
+    const nativeScript = (scriptText.slice(0, pvFrom) + nativePv + scriptText.slice(pvTo + '\n  fi'.length)).replace(
+      '# AND in the installed cache, so the version is read from the manifest and never hardcoded.\nSCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)\nPLUGIN_JSON="$SCRIPT_DIR/../../../.codex-plugin/plugin.json"',
+      '# AND in the installed cache; the source plugin version comes from SKILL.md brewcode-meta, never hardcoded.\nSCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)\nVERSION_SRC="$SCRIPT_DIR/../SKILL.md"'
+    ).replace('(X.Y.Z) from $PLUGIN_JSON -', '(X.Y.Z) from $VERSION_SRC brewcode-meta -').replace(
       '/^version: "[0-9]+\\.[0-9]+\\.[0-9]+"$/',
       '/^version: "[0-9]+\\.[0-9]+\\.[0-9]+(\\+codex\\.[0-9]+)?"$/'
-    ), 0o755);
+    );
+    if (/PLUGIN_JSON/.test(nativeScript) || !nativeScript.includes('VERSION_SRC="$SCRIPT_DIR/../SKILL.md"')) throw new Error('convention VERSION_SRC projection anchor missing');
+    writeFile(script, nativeScript, 0o755);
     // The native mirror has no setup-status skill; its corresponding test checks native discovery.
     const tests = path.join(targetDir, 'tests', 'lifecycle.mjs');
     const sourceTests = fs.readFileSync(tests, 'utf8');
@@ -1338,7 +1430,7 @@ developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTI
 `);
     writeFile(path.join(targetDir, 'README.md'), `# Convention setup for Codex
 
-Installs evidence-backed project conventions with status/install/upgrade/enable/disable/uninstall/purge. Parked loading guidance stays byte-identical; accepted coding rules remain independent. Require live convention guidance through the root \`AGENTS.md\` rule index; Codex does not auto-load the rules directory. Apply accepted durable rules directly under \`.codex/rules/\` and optimize changed text through \`$brewtools:text-optimize -l\`.
+Installs evidence-backed project conventions with status/install/upgrade/enable/disable/uninstall/purge. Parked loading guidance stays byte-identical; accepted coding rules remain independent. Require live convention guidance through the root \`AGENTS.md\` rule index; Codex does not auto-load the rules directory. Apply accepted durable rules directly under \`.codex/rules/\` and optimize changed text through \`$brewtools:text-optimize -m\`.
 `);
     writeFile(path.join(targetDir, 'references', 'rules-guide.md'), `# Direct rule extraction
 
@@ -1347,7 +1439,7 @@ Installs evidence-backed project conventions with status/install/upgrade/enable/
 3. Skip semantic duplicates, merge partial overlaps, and keep the higher-priority instruction when guidance conflicts.
 4. Apply accepted English rule text directly to the narrowest existing rule file.
 5. Update the root \`AGENTS.md\` index with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
-6. Invoke \`$brewtools:text-optimize -l\` for each changed rule and index file, compare semantics, then validate the full inventory.
+6. Invoke \`$brewtools:text-optimize -m\` for each changed rule and index file, compare semantics, then validate the full inventory.
 `);
   }
 
@@ -1758,19 +1850,6 @@ console.log('suite-agent-profile-contract.mjs');`
       fs.writeFileSync(file, value, 'utf8');
     }
 
-    // Codex agent = compact TOML; Markdown-agent internals (reference filenames, `Dedup Pass`, `## Sources`, `RUN_DIR`)
-    // are absent -> drop those assertions, assert the TOML contract instead.
-    const testFile = path.join(targetDir, 'scripts', 'test-optimize.sh');
-    const nativeAgentChecks = `check_file_exists "$AGENT_FILE" "Agent: text-optimizer.toml exists"
-for key in "name = " "description = " "developer_instructions = "; do
-  check_contains "$AGENT_FILE" "$key" "text-optimizer.toml declares $key"
-done
-`;
-    writeFile(testFile, fs.readFileSync(testFile, 'utf8')
-      .replace(/^check_(?:contains|file_exists) "\$AGENT_(?:DIR|FILE)\b.*\n/gm, '')
-      .replace(/^# Check agent references Sources[\s\S]*?^fi\n/m, '')
-      .replace(/^# main-chat user gate is removed[\s\S]*?^fi\n/m, '')
-      .replace(/^AGENT_FILE=.*\n/m, line => `${line}${nativeAgentChecks}`), 0o755);
   }
 }
 
@@ -1779,6 +1858,10 @@ done
 const INVOCATION_BODY_REWRITES = {
   'brewtools/text-optimize': [
     [/ The `allowed-tools` rule pre-approves exactly that shape; any\s+other prompts\./, ''],
+    // Claude spawns general-purpose + skill-local worker; Codex keeps the native text-optimizer role.
+    [/Agent\(subagent_type: "general-purpose", (model: "[^"]+", description: "text-optimizer: )/, 'Agent(subagent_type: "text-optimizer", $1'],
+    [/WORKER: Read \$\{CLAUDE_SKILL_DIR\}\/agents\/text-optimizer\.md whole and follow it;/,
+      'WORKER: Read <plugin-root>/agents/text-optimizer.toml developer_instructions whole and follow them;'],
   ],
   'brewtools/text-human': []
 };
@@ -1849,12 +1932,21 @@ function sourceRuleLines(source, prefix, agentName) {
   return lines.slice(start, end + 1).join('\n');
 }
 
+// Skill-local worker prompts (stamp-only frontmatter, no description) that Codex still ships as native agents.
+const SKILL_WORKER_AGENTS = {
+  'text-optimizer': {
+    source: 'skills/text-optimize/agents/text-optimizer.md',
+    description: 'Optimizes text/docs for LLM token efficiency. Triggers: optimize prompt, reduce tokens, compress.'
+  }
+};
+
 function generateAgent(plugin, agentName) {
-  const sourceFile = path.join(REPO_ROOT, plugin, 'agents', `${agentName}.md`);
+  const worker = SKILL_WORKER_AGENTS[agentName];
+  const sourceFile = path.join(REPO_ROOT, plugin, worker ? worker.source : path.join('agents', `${agentName}.md`));
   const targetFile = path.join(REPO_ROOT, plugin, '.codex', 'agents', `${agentName}.toml`);
   const source = fs.readFileSync(sourceFile, 'utf8');
   const { values } = readFrontmatter(source);
-  const description = transformText(values.description || `${agentName} specialist.`, { agent: true });
+  const description = transformText(worker?.description || values.description || `${agentName} specialist.`, { agent: true });
   const nativeInstructions = {
     'agent-creator': `Create or improve Codex custom-agent TOMLs. Use one standalone file per agent under project .codex/agents/ or personal ~/.codex/agents/. Require name, description, and developer_instructions. Use only supported optional configuration keys. Validate TOML with Python tomllib and keep the role narrow. For a teams-setup domain agent, use exactly these six ordered developer_instructions headings: ${TEAM_AGENT_HEADINGS.map((heading) => `## ${heading}`).join(', ')}. Under Must-load references include exactly one \`${TEAM_SHARED_REFERENCE}\` entry; keep shared task acceptance, routing, tracing, return, and colleague contracts only in that file. Never apply the team profile to intent-guard, whose shared superreview pipeline remains its sole writer. For every non-team agent, retain the generic contract: emit output discipline (return a verdict plus file:line pointers; write bulk material to a file and return its path), and, only for agents that write code, scripts, SQL, schemas, infrastructure, or configuration, scope fit plus etalon-first (${ETALON_SENTENCE}). Report agent paths and a validation verdict, not full agent bodies.`,
     'bash-expert': `Write and review portable shell automation. Default to strict mode, quote expansions, avoid destructive operations, keep output deterministic, and make failure states explicit. Validate syntax with bash -n and use shellcheck when available. Never expose secrets or mutate systems outside the requested scope.`,

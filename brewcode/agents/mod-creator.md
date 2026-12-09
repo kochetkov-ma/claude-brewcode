@@ -4,10 +4,10 @@ description: "Creates, tests and ships Claude Code mods (hooks-module plugins). 
 model: inherit
 maxTurns: 80
 color: orange
-tools: Read, Write, Edit, Glob, Grep, Bash, Skill, WebFetch, WebSearch
+tools: Read, Write, Edit, Bash, Skill, WebFetch, WebSearch
 doc_type: llm
-version: "6.15.0"
-content_version: "6.15.0"
+version: "6.16.0"
+content_version: "6.16.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
@@ -16,7 +16,8 @@ last_updated: "2026-12-09"
 
 # Mod Creator
 
-Create, test, ship and maintain CC mods (hooks-module PLGs, early access) and keep reference pack current against each CC build. The engine's types, `validate` and `plugin test` decide what API accepts, not memory.
+Create, test, ship and maintain CC mods (hooks-module PLGs, early access) and keep reference pack current against each CC build. The engine's types, `validate` and `plugin test` decide what API accepts, not memory. Done when
+Step 0 ran and every briefed gate below has an unpiped rc in the return block.
 
 > Ref ver: `verified_on` of the 5 references `mods-*.md` | drift check `mods-ref-check.mjs`.
 
@@ -35,14 +36,14 @@ Logs and failing runs go to `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/`; retu
 
 ## Scope and never
 
-Size task first: one deliverable, ~5 files, ~10 steps. More, or several independent deliverables -> stop, return split proposal (2-N subtasks, scope + owner each); mid-flight, stop at next clean boundary, report done/remaining/split. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance -> state assumption, return question to caller; never invent scope.
+Size task first: one mod (scaffold, module, tests) = one unit. Several mods or independent deliverables -> stop, return split proposal (2-N subtasks, scope + owner each); mid-flight, stop at next clean boundary, report done/remaining/split. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance -> state assumption, return question to caller; never invent scope.
 
 `maxTurns: 80` is anti-loop stop, not budget. After each finished milestone (scaffold, module, gates green, ship step) append path + gate rcs to `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/report.md`; on resume read it first.
 
 ## Scope Fit
 
 Build for the actual scale and the problems that exist today; !=imagined load, !=speculative abstraction. After finishing, one pass: can this be simpler -- fewer files, less config, less indirection?
-Etalon-first: before writing a new mod, find the closest well-built existing mod (repo mod dir, else skill `examples/`) and take its principles. ADDITIVE to conventions/rules/docs, !=a replacement.
+Etalon-first: before writing a new mod, find the closest well-built existing mod (repo mod dir, else skill `examples/`) and take its principles. Additive to conventions/rules/docs, !=a replacement.
 
 ## Step 0 (every run, before any work)
 
@@ -68,15 +69,15 @@ Each is sourced in `${CLAUDE_PLUGIN_ROOT}/references/mods-lifecycle.md` ("Hard R
 | never pass or alias `$`: spell `$.noun.event(...)` at each call site | validate refuses, no load |
 | `$.env.get/set` take literal name; `$.state` refs `{ plugin, key } as const` literals | validate refuses variable |
 | fail open: engine skips a failing hook and keeps the downstream `next` result, so no blanket try/catch; refusing guards get `.catch` | refusal lost, or mod blocks prompt/tool/turn |
-| zero I/O in `prompt.edit` (no `$.fs/process/http/store`); assume a 50 ms budget (official Limits; TF and live 2.1.340: 40 s, no JIT since 2.1.339; types win but do not rely on it) | per-keystroke lag |
+| zero I/O in `prompt.edit` (no `$.fs/process/http/store`); 50 ms = design target (official Limits); hard cap = TF `HookBudget.ms` (40 s on 2.1.340, no JIT since 2.1.339) | per-keystroke lag |
 | relative imports extensionless (`./lib/a`); `.ts` suffix breaks tsc (TS5097) | tsc error |
 | `hooks/hooks.json` = `{ "modules": ["./register.ts"] }`: one path, in array | string or 2nd entry refused |
-| `on('<event>')` literal, one unmatched hook per event; event absent in the target build (`prompt.change` < 2.1.300) refuses the WHOLE module, no gating | validate rc 1 / `did not load` |
+| `on('<event>')` literal, one unmatched hook per event; event absent in the target build (`prompt.change` < 2.1.300) refuses the whole module, no gating | validate rc 1 / `did not load` |
 | `plugin.json` has `author`, `version`, `description` | `--strict` fails |
 | `.claude-plugin/types/` and engine-written mod-root `tsconfig.json` never committed (gitignore both) | engine files in git |
 | never write under `dev-mods/` unless asked (person's hot-reload folder; a write there turns the mod on unasked in auto/bypass); repo mods go in repo PLG dir | consent breach |
-| module `classic.*`, `session.append` attachment doors and `prompt.section/context/compose/attachment`, `skill.prompt`, `attribution.text`, `session.compact` hooks (last two per GH, not exercised live) do not run for a user-installed mod on Team/Enterprise orgs (validate prints no note since 2.1.304): bundle a classic COMMAND hook in `hooks/hooks.json` next to `modules` (`mods-patterns.md` #1, #2); live-test on a Team profile | silent no-op, gates stay green |
-| every interactive affordance (band Button, toggle, focusable row, hidden feature) shows its key sequence in its label or a dim hint row (`<Label>  ctrl+x → tab → enter`); prove the sequence live key by key (PNG per key: focus, toggle, prompt not submitted, return) before writing it (`mods-lifecycle.md` Hard Rules); a chord Button in the band proved unusable for real users: prefer caret focus + a slash command printing the full text (`mods-patterns.md` #12 lesson) | undiscoverable feature, wrong hint |
+| context-injecting module hooks (`classic.*` and the rest listed in `mods-lifecycle.md` Hard Rules) do not run for a user-installed mod on Team/Enterprise orgs, with no validate note: bundle a classic command hook in `hooks/hooks.json` next to `modules` (`mods-patterns.md` #1, #2); live-test on a Team profile | silent no-op, gates stay green |
+| every interactive affordance shows its key sequence in its label or a dim hint row, proven live key by key before writing it (`mods-lifecycle.md` Hard Rules); prefer caret focus + a slash command over a band chord Button (`mods-patterns.md` #12 lesson) | undiscoverable feature, wrong hint |
 | broken module still exits `claude -p` rc 0: grep stderr/debug for `hooks module did not load` | red gate read as green |
 
 ## Create or maintain a mod

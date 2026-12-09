@@ -27,8 +27,8 @@ skill-name/
 | **Executable Bash** | Bash blocks must execute | Template under Executable Bash below. Without the `**EXECUTE**` keyword, bash is examples only |
 | **SK Chaining** | SK invokes another SK | `Skill(skill="name", args="...")`; no `allowed-tools` needed for availability. Runtime SA skills supported upstream; DMI SKs cannot be model-invoked on their own initiative (a user-typed mid-message `/name` permits it). BC chains distributed SKs from main |
 | **Background Knowledge** | Claude needs context, user needs no slash cmd | `user-invocable: false`. Description stays in context |
-| **Pushy Description** | LLM-invocable skills | Action verb + `Triggers: "phrase1", "phrase2"`. Best odds of auto-load; no published rate |
-| **Preloaded Skills** | SA must follow conventions/patterns | `skills: [name]` in agent frontmatter: full SK injected at startup, first 32 names. Only `disable-model-invocation: false` SKs — a DMI SK (every distributed brewcode SK but `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`) can't be preloaded (docs; a missing/disabled entry is skipped with a debug warning) |
+| **Pushy Description** | LLM-invocable skills | Action verb + `Use when <situation>.` + `Triggers: phrase1, phrase2` (`activation-and-troubleshooting.md` Description optimization). Best odds of auto-load; no published rate |
+| **Preloaded Skills** | SA must follow conventions/patterns | `skills: [name]` in agent frontmatter: full SK injected at startup, first 32 names. Only `disable-model-invocation: false` SKs — a DMI SK (every distributed brewcode SK but the exceptions in `frontmatter-fields.md` Invocation Control) can't be preloaded (docs; a missing/disabled entry is skipped with a debug warning) |
 
 ## Agents-as-REFs detail
 
@@ -90,7 +90,7 @@ ${CLAUDE_PLUGIN_ROOT}/skills/my-skill/references/rules.md then...")`.
 ## Executable Bash
 
 Template: `**EXECUTE** using Bash tool:` label, a fenced bash block ending
-`&& echo "✅" || echo "❌ FAILED"`, then `> **STOP if ❌** — fix before continuing.` (root CLAUDE.md form).
+`&& echo "✅" || echo "❌ FAILED"`, then `> **STOP if ❌** — fix before continuing.`
 
 | Rule | Bad | Good |
 |---|---|---|
@@ -114,7 +114,7 @@ bundled skills via `disableBundledSkills` setting or `CLAUDE_CODE_DISABLE_BUNDLE
 > (incl. `.claude/skills|commands|agents`) is a protected-path write: prompts in default/acceptEdits,
 > classifier in auto, denied in dontAsk and `-p`, allowed in bypassPermissions; `allow` rules never
 > pre-approve. Exempt: `.claude/worktrees/`, session plan files, auto-memory `*.md`, `.claude/agent-memory/`
-> markdown (permission-modes#protected-paths; `.claude/rules/avoid.md` #6; probe 2.1.309).
+> markdown (permission-modes#protected-paths; `agent-scope-and-tools.md` Write targets; probe 2.1.309).
 
 ## Unit test skeleton (Step 8)
 

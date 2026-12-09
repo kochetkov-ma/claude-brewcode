@@ -9,8 +9,8 @@ last_updated: "{LAST_UPDATED}"
 # Scope Discipline Reference (superreview — {PROJECT_NAME})
 
 SINGLE home of: sanctioned-scope resolution, sanction sources + precedence, the ownership map, the scope-creep
-taxonomy + severity map, the full-scope DELIVERY map, the CLOSEOUT map, the "not creep" exclusion list, and the
-Phase 3b user gate. `SKILL.md` and `references/agent-prompt.md` POINT here (path only) and never restate any of it.
+taxonomy, DELIVERY and CLOSEOUT maps with their priorities, the "not creep" exclusion list, the scope-pass procedure
+and the scope gate. `SKILL.md` and `references/validator.md` POINT here (path only) and never restate any of it.
 
 **WHY this ranks as a principle, not a style note:** {TEAM_NOTE}. Every file touched outside the task's sanctioned
 surface is a merge conflict, a contract changed under someone else's feet, or work nobody agreed to.
@@ -32,7 +32,7 @@ leaving it empty is correct there.
 `| id | block | in/out | status |` — ids `S1..Sn`, task-local, cited globally as `<TASK-ID>#S1`, never renumbered;
 `status` is exactly `not-started` | `in-progress` | `done`, and an `out` row carries `--`. When that section exists,
 the resolution block ALSO records every row into `{SCOPE_BASELINE}`: the `in` ids with their claimed status (the
-delivery surface pass B scores, section 3b) and the `out` ids (explicitly excluded — touching one is shape 2).
+delivery surface the scope pass scores, section 3b) and the `out` ids (explicitly excluded — touching one is shape 2).
 **No `## Scope` section, no task file, no board at all -> record NOTHING and move on. Silent no-op: no WARN, no cap,
 no report line, no finding.** Most repos have no such board; their scope axis works exactly as before.
 
@@ -47,11 +47,11 @@ no report line, no finding.** Most repos have no such board; their scope axis wo
 | Condition | Action |
 |-----------|--------|
 | Issue tracker unreachable / unauthenticated / issue not found | baseline = local task + docs only; record `issue: not reached` |
-| No task file AND no issue resolvable | baseline = `UNKNOWN`; report scope findings at **P2 max** and raise the Phase 3b gate. The cap is PERMANENT for the run — the gate may lower a finding further but NEVER restores a pre-cap P0/P1 while the baseline is still `UNKNOWN` |
+| No task file AND no issue resolvable | baseline = `UNKNOWN`; report scope findings at **P2 max** and raise the scope gate (section 5). The cap is PERMANENT for the run — the gate may lower a finding further but NEVER restores a pre-cap P0/P1 while the baseline is still `UNKNOWN` |
 | Branch carries no issue id in the agreed `<type>/<issue>-<slug>` position | match the task by branch NAME in the board; else `UNKNOWN`. Never take a digit run from elsewhere in the branch name (`fix/oauth2-login` -> 2 is the classic false match) |
 | Branch issue id disagrees with the matched task's recorded link | the branch id is unreliable -> baseline = `UNKNOWN`, recorded as `issue N from branch not in task links`. Cross-check ALWAYS |
 | Task matched by MENTION only (no explicit link) | usable as CONTEXT; treat the baseline as `UNKNOWN` for severity (P2 cap) unless the issue body independently confirms the deliverable |
-| MODE = `FULL_PROJECT` | scope axis is INFORMATIONAL only — a full-project sweep has no single task; report shapes 3/4 only. `SKILL.md` runs scope pass A alone there and SKIPS pass B: with no criteria and no single PR, sections 3b + 4b have nothing to score |
+| MODE = `FULL_PROJECT` | scope axis is INFORMATIONAL only — a full-project sweep has no single task; report shapes 3/4 only and skip sections 3b + 4b: with no criteria and no single PR they have nothing to score |
 
 ---
 
@@ -124,10 +124,8 @@ Walk EVERY `in` id and score it — the id list is the delivery checklist, along
 | `--` (`out` row) | the block was implemented anyway | NOT a delivery row — it is an explicitly excluded surface: shape **2** (`unsanctioned-feature`), section 3 |
 
 Every scope-id finding cites the id as `<TASK-ID>#S<n>` in `description`. `S<n>` is a scope-id CITATION, never a
-rule id: **`scope#S*` is RESERVED and emittable by NOBODY** — the emittable spaces stay `scope#1`..`scope#6`
-(pass A) and `scope#D*` / `scope#C*` (pass B). The reservation is stated in every prompt that carries a `rule`
-field, so an agent reading its own contract will not invent one; nothing rejects it mechanically, so the Phase 3
-validator drops a `scope#S*` row on sight.
+rule id: **`scope#S*` is RESERVED and emittable by NOBODY** — the emittable spaces are `scope#1`..`scope#6`,
+`scope#D*` and `scope#C*`, all from the scope pass; the validator drops a `scope#S*` row on sight.
 
 **Where a `scope#D5` finding is ANCHORED.** `file` + `lineStart`/`lineEnd` are MANDATORY on every finding, and the
 task board is INPUT, never a review subject — it may NOT be a finding location. So a D5 anchors on the
@@ -148,7 +146,7 @@ criterion never built, and the resulting false P0 flips the verdict to REWORK wi
 |-------------|--------|
 | Quote | the criterion VERBATIM from the task acceptance list / issue done-when, plus its baseline source |
 | Search proof | the exact command run and its empty result — by CONCEPT and by SYNONYM, across the source tree AND the tests (e.g. `rg -n 'readiness\|Readiness\|ready_at' src` -> 0 hits). Reading the diff alone is NOT proof: the criterion may be met by code the diff never touched |
-| Missing either | you may NOT claim P0. Report at **P2** with `"deliveryProofMissing": true`; the Phase 3b gate then asks the user, and a `Not sanctioned` answer restores P0 |
+| Missing either | you may NOT claim P0. Report at **P2** with `"deliveryProofMissing": true`; the scope gate (section 5) then asks the user, and a `Not sanctioned` answer restores P0 |
 
 With quote + search proof present, D1/D4 stay P0 and bypass the gate. Every other `scope#D*` finding still quotes
 the criterion verbatim and names the baseline source it came from.
@@ -188,7 +186,7 @@ colleague cannot tell what shipped. **P1** instead of P2 whenever the artefact w
 
 ---
 
-## 5. Phase 3b user gate (AskUserQuestion) — MANDATORY
+## 5. Scope gate (AskUserQuestion, Phase 3) — MANDATORY when triggered
 
 **Trigger:** >=1 CONFIRMED scope-creep of shape **1, 2 or 5** whose sanction could NOT be found in section 1, OR a
 `scope#D1` / `scope#D4` row carrying `deliveryProofMissing: true` (section 3b — an absence claim with no verbatim
@@ -204,5 +202,42 @@ criterion and no cited search must be asked about before it can weigh as a P0).
 | Non-interactive | gate unavailable -> report at the priority the finding ENTERED with (full severity when the baseline was known, the P2 cap when it was `UNKNOWN`), flagged `unconfirmed-sanction`. Never silently downgrade, never silently upgrade past a cap |
 | Record | the question and the user's answer go into the report VERBATIM, and into the chat summary |
 
-The gate runs AFTER Phase 3 validation (only survivors are worth asking about) and BEFORE the report is written.
-superreview is READ-ONLY: the gate never edits the board, an issue, or a PR.
+| Non-interactive also when | this run already asked its one question (the >50-file narrowing in Phase 0) |
+
+The gate runs AFTER validation (only survivors are worth asking about) and BEFORE the merge. It rewrites the
+priority of existing rows only — never adds a finding, never changes a row's verdict, never touches an intent row
+(sanctioning a drift would ask the user to overrule their own request). A `deliveryProofMissing` D1/D4 answered
+`Not sanctioned` returns to P0. superreview is READ-ONLY: the gate never edits the board, an issue, or a PR.
+
+---
+
+## 6. The scope pass — procedure (one agent, `EXTENDED` only)
+
+Spawned by `SKILL.md` Phase 2 with the baseline, ownership signals, issue + PR data, file list and range in its
+brief. Read-only: never edit a file, the board, an issue or a PR, and never re-fetch tracker data. Other agents own
+correctness, architecture and style. Do not manufacture findings: section 4 is binding, a missing baseline caps you
+at P2, and an unquoted, unsearched absence is never P0.
+
+**A. Diff side — every changed file** (`scope#1`..`scope#6`):
+1. Inside the sanctioned surface implied by the acceptance criteria? -> no finding.
+2. Else a RECORDED decision sanctioning it (task notes / issue comment / docs decision log)? -> cite it, no finding.
+3. Else classify by section 3 shape and score it; name WHO ELSE is hit (other owner or shared surface, section 2).
+   Correctness-driven overlap into a neighbour's surface is shape 6 when only unrecorded — never a shape-1 blocker.
+
+**B. Baseline side — delivery** (`scope#D1`..`scope#D5`, section 3b): score every acceptance criterion / issue
+done-when, and every `in` scope id when the baseline carries a `## Scope` table (no table -> skip silently: no
+tally, no note, no finding). You SEARCH the codebase, not the diff: a criterion may be met by untouched code or
+under another NAME, so search by concept and synonym across source AND tests (`rg`, `grep`, `git ls-files`) before
+any absence claim. Report the id tally (done-as-claimed / total `in`, plus honestly unfinished ids) for the report.
+
+**C. Closeout** (`scope#C1`..`scope#C4`, section 4b): only when the data contains a PR, else record `PR: none`.
+
+`MODE = FULL_PROJECT`: run A only, shapes 3/4, INFORMATIONAL (section 1); skip B and C.
+
+**Output:** JSON only — the finding object of `references/agent-prompt.md` plus `scopeShape`, `impactedOwner` and
+`deliveryProofMissing`; category `"scope-creep"`, rule
+`scope#<shape>` | `scope#D<n>` | `scope#C<n>` only. Every `description` states the baseline source checked (task /
+issue / decision id or `UNKNOWN`), the shape or rule id and, for shape 1, the owner or surface hit; every
+`scope#D*` also quotes the criterion verbatim, and D1/D4 add the search command and its empty result (missing ->
+P2 + `"deliveryProofMissing": true`). `"suggestion"` = split out / revert / record the decision / deliver the
+criterion / fix the PR body or the Closes-Refs split / add the closeout comment.

@@ -1,3 +1,7 @@
+---
+name: deploy-rules
+description: Deploy rules for the app.
+---
 # Deploy Rules
 
 | # | Rule |
@@ -8,3 +12,26 @@
 | 4 | Rollback entry point is `scripts/rollback.sh` — REQUIRED before every release. |
 
 Connect timeout is 30 seconds. Retries capped at 3.
+Policy added on 2025-03-14.
+
+## Steps
+
+1. Build into `build/` first.
+2. Do not delete the audit log.
+3. DO NOT skip the smoke test.
+
+See docs/deploy.md for history.
+Runbook: https://example.com/runbook?mode=fast
+Keep the deploy checklist short and readable.
+
+```bash
+make deploy ENV=prod
+```
+
+<!-- nocompress -->
+Legal: this notice stays as written.
+<!-- /nocompress -->
+
+<!-- BEGIN brewcode:semble -->
+Managed block: semble owns these lines.
+<!-- END brewcode:semble -->

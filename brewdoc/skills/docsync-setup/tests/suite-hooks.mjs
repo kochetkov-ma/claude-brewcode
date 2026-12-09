@@ -110,7 +110,7 @@ console.log('BD04 — project root vs hook cwd');
   check('excluded file produced no state', stateFiles(root), []);
 }
 // GIVEN outer/.git > h/.claude/docsync > h/notes/misc/doc.md WHEN h is HOME, the config-dir parent, or plain
-// THEN hooks and every skill/runbook ROOT line skip h as a profile and use outer; plain h stays the root
+// THEN hooks and every root.sh/runbook ROOT line skip h as a profile and use outer; plain h stays the root
 {
   const cfg = { enabled: true, threshold_days: 7, exclude: [] };
   const fixture = (name) => {
@@ -124,7 +124,7 @@ console.log('BD04 — project root vs hook cwd');
     writeFileSync(join(cwd, 'doc.md'), UNDATED);
     return { outer, h, cwd };
   };
-  const rootLines = ['../SKILL.md', '../assets/INSTALL.md'].flatMap((rel) => {
+  const rootLines = ['../scripts/root.sh', '../assets/INSTALL.md'].flatMap((rel) => {
     const lines = readFileSync(join(ASSETS, rel), 'utf8').split('\n');
     return lines.flatMap((l, i) => l.includes('until [ -d "$d/.git" ]')
       ? [(lines[i - 1].trim().startsWith('is_profile_parent()') ? lines[i - 1].trim() + '\n' : '') + l.trim()] : []);
@@ -143,11 +143,11 @@ console.log('BD04 — project root vs hook cwd');
     return { gate, outer: evs(outer), h: evs(h), roots: roots.map((r) => r === outer ? 'outer' : r === h ? 'h' : r) };
   };
   const toOuter = { gate: 'block', outer: ['read:h/notes/misc/doc.md', 'edit:h/notes/misc/doc.md', 'nudge:h/notes/misc/doc.md', 'ask'],
-    h: [], roots: Array(6).fill('outer') };
+    h: [], roots: Array(3).fill('outer') };
   check('docsync hooks and ROOT lines skip a profile parent (HOME, config-dir parent) but keep a plain .claude root',
     [observe('profile-home', (h) => ({ HOME: h })), observe('profile-cfg', (h) => ({ CLAUDE_CONFIG_DIR: join(h, '.claude') })), observe('profile-plain', () => ({}))],
     [toOuter, toOuter, { gate: 'block', outer: [], h: ['read:notes/misc/doc.md', 'edit:notes/misc/doc.md', 'nudge:notes/misc/doc.md', 'ask'],
-      roots: Array(6).fill('h') }]);
+      roots: Array(3).fill('h') }]);
 }
 
 // ── BD05: one state file per session ─────────────────────────────────────────
@@ -754,7 +754,8 @@ function legacyInstall(name, extra = {}) {
 {
   // GIVEN the project-dusk fork, a plain install and a bare project (the unattended upgrade preconditions).
   const skill = readFileSync(join(ASSETS, '../SKILL.md'), 'utf8');
-  const detect = skill.slice(skill.indexOf('### First-run detection')).match(/```bash\n([\s\S]*?)\n```/)[1];
+  const detect = skill.slice(skill.indexOf('### First-run detection')).match(/```bash\n([\s\S]*?)\n```/)[1]
+    .replaceAll('${CLAUDE_SKILL_DIR}', join(ASSETS, '..'));
   const W = n => ({ type: 'command', command: `"$CLAUDE_PROJECT_DIR/.claude/scripts/toolchain_preflight.py" exec node -- "$CLAUDE_PROJECT_DIR/.claude/hooks/docsync-${n}.mjs"` });
   const fork = makeProject('detect-wrapped', { enabled: true, threshold_days: 30, exclude: [] }, {});
   mkdirSync(join(fork, '.claude/hooks'));

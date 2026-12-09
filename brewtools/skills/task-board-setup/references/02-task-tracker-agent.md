@@ -149,7 +149,7 @@ This is a REPORT LINE, not a call: an agent cannot invoke a skill on behalf of t
 name: task-tracker
 description: "Owns the .claude/features/ task board: create, move, close, groom tasks; keeps board.md in sync."
 model: sonnet
-tools: Read, Write, Edit, Glob, Grep, Bash
+tools: Read, Write, Edit, Bash
 color: yellow
 doc_type: llm
 version: "{PLUGIN_VERSION}"

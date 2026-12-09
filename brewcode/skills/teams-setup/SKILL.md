@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Ski
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.15.0 content_version=6.15.0 generated_by=brewcode:teams-setup -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewcode:teams-setup -->
 
 <instructions>
 
@@ -40,13 +40,11 @@ only assigned files, preserve concurrent changes, and never re-delegate or mutat
 1. Mode: an explicit mode token wins outright; else the most distinct whole-word keyword hits (table
    above). Tie with a destructive mode -> `AskUserQuestion`; with `status` -> `status`; of two mutating
    modes -> the keyword that comes first. No hit or empty -> `status` if the named team already
-   exists, else `install` (`detect-mode.sh` applies this default when the input is empty or the first
-   word is not a canonical mode).
-2. Scope: a prompt that is not a bare `mode [name]` pair is still input, never an error: take the team
-   name (and, for `install`, the team description) from the prose, never the first word of a sentence
-   as the positional `[name]` — `"disable the payments team"` names team `payments`, not `disable`.
-   `detect-mode.sh`'s literal first-word parse is only correct for a bare `mode [name]` shape; see
-   Error Handling below for the prose case.
+   exists, else `install`.
+2. Scope: a prompt that is not a bare `mode [name]` pair is still input, never an error (`detect-mode.sh`
+   prints `PROSE:1`, Phase 1): take the team name (and, for `install`, the team description) from the
+   prose, never the first word of a sentence — `"disable the payments team"` names team `payments`,
+   not `disable`.
 3. Ask: at most ONE `AskUserQuestion` (max 4 questions) to resolve mode and scope, before any work, only when the answer
    changes what gets written. `status` asks nothing. `--unattended` asks nothing: an open question
    there ends in `RESULT skipped` (`## Mode: UPGRADE`).
@@ -76,17 +74,26 @@ ARGS=${ARGS%$'\n'}
 bash "${CLAUDE_SKILL_DIR}/scripts/detect-mode.sh" "$ARGS" && echo "OK" || echo "FAILED"
 ```
 
-Output: `MODE:`, `TEAM_NAME:`, `PROMPT:` (optional), plus the artifact-metadata scalars
-`PLUGIN_VERSION:`, `CONTENT_VERSION:`, `GENERATED_BY:`, `LAST_UPDATED:`. Store all of them.
+Output: `MODE:`, `TEAM_NAME:`, `PROMPT:` (optional), `TEAMS:` (existing teams, sorted; absent when
+none), plus the artifact-metadata scalars `PLUGIN_VERSION:`, `CONTENT_VERSION:`, `GENERATED_BY:`,
+`LAST_UPDATED:`. Store all of them.
 
-> **Artifact metadata — every file this skill writes** takes it from the output above: `team.md` and
-> every generated domain agent carry `version` = `PLUGIN_VERSION:`, `generated_by` = `GENERATED_BY:`
-> (`brewcode:teams-setup`), `last_updated` = `LAST_UPDATED:`, plus `doc_type: llm` on the agents.
-> `team.md`'s header table also carries `content_version` = `CONTENT_VERSION:` right after `Version`
-> (`detect-mode.sh` reads it from this skill's `brewcode-meta:` marker, never from `PLUGIN_VERSION:`).
-> Never hardcode or invent a version, call `date` again in another format, or stamp a "template
-> version". Exception: `generate.sh emit-agent` stamps `.claude/agents/intent-guard.md` with
-> `generated_by: brewcode:superreview-setup`; teams never touches those keys.
+- `PROSE:1` instead of `MODE:`/`TEAM_NAME:` (a sentence, or a RU/non-ASCII first word): resolve the mode
+  from the keyword table and the team from the prose (match a `TEAMS:` name, translating RU: `"убери
+  команду платежей"` -> `uninstall payments`; a new name is ASCII kebab-case), then re-run the fence with
+  `"<mode> <name> [rest]"`.
+- Empty `TEAM_NAME:` (no name, several `TEAMS:`): `status` reports every listed team; a mutating mode
+  asks which (step 3 above). A bare mode with one team uses it; `install` with no name is `default`.
+- `MODE` is one of the canonical seven: `status | install | upgrade | enable | disable | uninstall |
+  purge`. The verb comes first in a bare pair: `install enable` creates a team named `enable`.
+- Any `ERROR:` line: report it verbatim and **STOP** — never fall back to INSTALL or guess a mode.
+
+> **Artifact metadata — every file this skill writes:** `team.md` and every generated domain agent carry
+> `version` = `PLUGIN_VERSION:`, `generated_by` = `GENERATED_BY:`, `last_updated` = `LAST_UPDATED:`, plus
+> `doc_type: llm` on agents; `team.md` adds `Content version` = `CONTENT_VERSION:` (from this skill's
+> `brewcode-meta:` marker, never `PLUGIN_VERSION:`) right after `Version`. Never hardcode or invent a
+> version or re-run `date`. `intent-guard.md` keeps the `brewcode:superreview-setup` stamp of
+> `generate.sh emit-agent`; teams never touches those keys.
 
 Resolve `INTENT_GUARD_POLICY` before a write: a new team defaults to `required`; an existing `team.md`
 with `|Intent guard|required|` or `|Intent guard|legacy-absent|` keeps that exact value. When the row
@@ -94,19 +101,12 @@ predates this field, presence of an `intent-guard` roster member migrates to `re
 to `legacy-absent`. These are the only values. `required` requires the fixed review-only row;
 `legacy-absent` forbids that row and MUST NOT add the role during upgrade.
 
-Resolve `REPORT_ROOT` from the applicable project guidance before every `team.md` write. The narrowest
-durable project instruction wins (e.g. Codex guidance requiring `.codex/reports` wins even though this
-Claude workflow performs the write); otherwise use `.claude/reports`. Store a normalized project-relative
-path with no trailing slash. Reject absolute paths, `~`, `..` segments, backslashes, whitespace, doubled
+Resolve `REPORT_ROOT` before every `team.md` write: the narrowest durable project instruction wins (Codex
+guidance requiring `.codex/reports` too), else `.claude/reports`; normalized, project-relative, no trailing
+slash. Reject absolute paths, `~`, `..` segments, backslashes, whitespace, doubled
 slashes, unresolved `{...}` tokens, control characters, or shell metacharacters. Every slash-separated
-segment MUST match `^[A-Za-z0-9._-]+$` and MUST NOT equal `.` or `..`; this rejects `$()`, backticks,
-`;`, `&`, and `|` by construction. If equally specific applicable guidance declares two distinct report
-roots, **STOP on the conflict** instead of selecting either.
-
-`MODE` is one of the canonical seven, in this order: `status | install | upgrade | enable | disable |
-uninstall | purge`. On any `ERROR:` line: report it verbatim and **STOP** — never fall back to INSTALL
-or guess a mode. Never treat a canonical verb as a team name: `install enable` creates a team named
-`enable`, so the verb always comes first and the optional `[name]` positional after it.
+segment MUST match `^[A-Za-z0-9._-]+$` and MUST NOT equal `.` or `..`. Two distinct roots from equally
+specific guidance -> **STOP on the conflict**, never pick one.
 
 ---
 
@@ -114,36 +114,29 @@ or guess a mode. Never treat a canonical verb as a team name: `install enable` c
 
 ### Step 0: Init + Validate + Confirm
 
-1. Output: `Mode: {MODE}, Team: {TEAM_NAME}`
+1. Settle `MODE` and `TEAM_NAME` (Phase 1: a `PROSE:1` re-run, an empty name resolved); step 4's PLAN
+   carries both.
 
-2. Load environment:
+2. Load environment: read `${CLAUDE_SKILL_DIR}/references/agent-template.md` and
+   `${CLAUDE_SKILL_DIR}/references/framework-files.md`; check `.claude/teams/{TEAM_NAME}/` exists; list
+   `.claude/agents/`; show an existing roster and `trace-ops.sh read` entry counts. An absent
+   `trace.jsonl` is valid (zero events; `trace-ops.sh add` creates it); a present one must be a
+   non-symlink regular file.
 
-| Action | Command / Path |
-|--------|----------------|
-| Read agent template | `${CLAUDE_SKILL_DIR}/references/agent-template.md` |
-| Read framework templates | `${CLAUDE_SKILL_DIR}/references/framework-files.md` |
-| Check team dir | `.claude/teams/{TEAM_NAME}/` -- exists? |
-| Check existing agents | `.claude/agents/` -- list all |
-| If team.md exists | Read, show current roster |
-| If trace.jsonl exists | Show entry counts via `trace-ops.sh read` |
-
-An absent `trace.jsonl` is valid (before the first event, after cleanup): status reports zero events,
-verification stays read-only, `trace-ops.sh add` creates it on first write. A present trace target
-must be a non-symlink regular file.
-
-Mode detail lives in `references/`, read at each pointer; a pointed file missing -> report
-`Missing REF <file>` and **STOP**. Claude Code substitutes path tokens only in this file: a braced
-`CLAUDE_SKILL_DIR` in a reference (fence, spawn prompt, path) stays literal and reaches Bash unset, so
-fill it like any placeholder with this skill's dir, the prefix of `${CLAUDE_SKILL_DIR}/SKILL.md`.
+   Mode detail lives in `references/`, read at each pointer; a missing one -> `Missing REF <file>`,
+   **STOP**. Path tokens are substituted only in this file: fill a braced `CLAUDE_SKILL_DIR` in a
+   reference (fence, spawn prompt, path) with this skill's dir, the prefix of `${CLAUDE_SKILL_DIR}/SKILL.md`.
 
 3. Preflight the durable tokenizer without network or mutation:
    ```bash
    python3 -I -S "${CLAUDE_SKILL_DIR}/scripts/prepare-tokenizer.py" check
    ```
-   If it is missing, retain the emitted `REPAIR: ... prepare` command. `status` reports the missing
-   prerequisite and does not run team verification. A mutating mode waits for step 5 approval before
-   preparation; `--unattended` never prepares (`RESULT skipped`, `## Mode: UPGRADE`). If the
-   preflight passes and the team exists, verify:
+   `ERROR: unsupported tokenizer runtime` (no pinned wheel for this OS/arch/CPython) is not missing:
+   never prepare; `verify-team.sh` WARNs, skips token ceilings and keeps the byte/char ceilings. Any
+   other failure is missing: retain the emitted `REPAIR: ... prepare` command. `status` reports the
+   missing prerequisite and does not run team verification. A mutating mode waits for step 5 approval
+   before preparation; `--unattended` never prepares (`RESULT skipped`, `## Mode: UPGRADE`). If the
+   preflight passes (or the runtime is unsupported) and the team exists, verify:
    ```bash
    bash "${CLAUDE_SKILL_DIR}/scripts/verify-team.sh" "TEAM_NAME_HERE" && echo "PASS" || echo "FAIL"
    ```
@@ -156,9 +149,8 @@ fill it like any placeholder with this skill's dir, the prefix of `${CLAUDE_SKIL
    - "changes" -> AskUserQuestion for details, revise the PLAN and reprint it
    - "Cancel" -> **STOP**
 
-6. After approval, when step 3 reported the tokenizer missing, prepare it, then preflight again. This
-   is the only tokenizer install/network path: exact platform wheel and BPE into the user cache, both
-   SHA-256 values verified, dedicated venv, wheel installed with `--no-deps --no-index`:
+6. After approval, when step 3 reported the tokenizer missing, prepare it and preflight again: the only
+   install/network path (pinned wheel + BPE, SHA-256 verified, dedicated venv, `--no-deps --no-index`):
    ```bash
    python3 -I -S "${CLAUDE_SKILL_DIR}/scripts/prepare-tokenizer.py" prepare \
      && python3 -I -S "${CLAUDE_SKILL_DIR}/scripts/prepare-tokenizer.py" check
@@ -171,8 +163,8 @@ fill it like any placeholder with this skill's dir, the prefix of `${CLAUDE_SKIL
 ## Delegation (applies to EVERY Agent spawn in this skill)
 
 One subagent = ONE agent-file deliverable, ~<=5 files, ~<=10 steps. Split larger work into N
-tasks, spawned in ONE message; one agent per spawn, reviews fan out. An hour-long agent drifts
-beyond observation/correction.
+tasks, spawned in parallel batches (C3: 3-4 per message, C8: up to 3); one agent per spawn, reviews
+fan out. An hour-long agent drifts beyond observation/correction.
 
 A subagent starts with an empty context, so every spawn brief carries six labeled fields (a bare one-line task is never enough; canonical shape: C8): GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
 
@@ -197,9 +189,8 @@ intent-guard. Then C4 below.
    the explicit intent policy (`required` retains the fixed row; `legacy-absent` has no row), then
    `touch trace.jsonl`. No confirmed-but-unwritten agent enters the roster.
 
-   Then install the **project-local tracer** the generated agents call. A `.claude/agents/*.md` file
-   is not plugin-owned (no `CLAUDE_PLUGIN_ROOT` substitution, no `*_PLUGIN_ROOT` env var), so an agent
-   can rely only on a repo-relative path:
+   Then install the **project-local tracer**: agents in `.claude/agents/` get no plugin-root path, only a
+   repo-relative one:
 
    ```bash
    cp "${CLAUDE_SKILL_DIR}/scripts/trace-ops.sh" ".claude/teams/TEAM_NAME_HERE/trace-ops.sh" && \
@@ -224,7 +215,8 @@ intent-guard. Then C4 below.
    | Generated by | brewcode:teams-setup |
    | Last update | {LAST_UPDATED} |
    ```
-   No placeholder token may survive into the written file.
+   Every placeholder is substituted in the written file, except the literal `{AGENT_NAME}` the shared
+   contract keeps for each agent to fill.
 
    Add `|Agent defaults|active;{LAST_UPDATED};domain;{PLUGIN_VERSION}|`. A domain row using all four
    defaults keeps the seven-column shape but leaves those cells empty: `|name|domain|mission|||||`.
@@ -242,7 +234,7 @@ intent-guard. Then C4 below.
    ```bash
    bash "${CLAUDE_SKILL_DIR}/scripts/verify-team.sh" "TEAM_NAME_HERE" && echo "PASS" || echo "FAIL"
    ```
-   > **STOP if FAIL** -- fix missing files before continuing.
+   > **STOP if FAIL** -- fix each failing item before continuing.
 
 4. AskUserQuestion: final report + suggest `/brewcode:teams-setup status {TEAM_NAME}`
 
@@ -286,15 +278,10 @@ Read + report only: no modifications, no AskUserQuestion.
 ## Recommendations
 ```
 
-Health:
-
-| Label | Criteria |
-|-------|----------|
-| Healthy | >70% success, active |
-| Needs tuning | 30-70% success or many refusals |
-| Underperforming/Inactive | <30% success or inactive |
-
-Recommendations: underperformers -> suggest `/brewcode:teams-setup upgrade`; >200 trace rows -> suggest `uninstall`; 0 activity -> suggest review.
+Health uses the U2 classes (`references/mode-upgrade.md`): Healthy >70% success and active; Needs
+tuning 30-70% or many refusals; Underperforming <30%; Inactive 0 records. Recommendations:
+underperformers or a `verify-team.sh` `REPAIRABLE_DEBT` -> suggest `/brewcode:teams-setup upgrade`;
+>200 trace rows -> suggest `uninstall`; 0 activity -> suggest review.
 
 ---
 
@@ -328,7 +315,8 @@ copy. The flag never changes `INTENT_GUARD_POLICY`: a `legacy-absent` roster nev
 | U1c `check` prints `HEADER legacy` | `RESULT skipped brewcode:teams-setup team=<name> cv=?->? pending=0 note="legacy team.md header"` |
 | any other STOP or `❌` before the first write | `RESULT skipped brewcode:teams-setup team=<name> cv=?->? pending=0 note="<reason>"` |
 | STOP, `❌` or `OUTSIDE` after the first write | `RESULT failed brewcode:teams-setup team=<name> cv=<before>->? pending=0 note="<step>: <reason>"` |
-| U1c `write` printed `RESTAMPED`, scope gate ✅ | `RESULT ok brewcode:teams-setup team=<name> cv=<before>-><after> pending=0 note="tuning not run"` |
+| U1c `write` printed `RESTAMPED`, re-verify `VERIFY: PASS`, scope gate ✅ | `RESULT ok brewcode:teams-setup team=<name> cv=<before>-><after> pending=0 note="tuning not run"` |
+| U1c `write` printed `RESTAMPED`, re-verify `CORE_CHECKS:PASS` with `REPAIRABLE_DEBT:<n> <items>`, scope gate ✅ | `RESULT partial brewcode:teams-setup team=<name> cv=<before>-><after> pending=<n> note="repairable debt: <items>"` |
 
 Snapshot the dirty-file state before the first read-write step (git repos; elsewhere it prints `SCOPE n/a` and the rule above is checked by hand):
 
@@ -337,14 +325,16 @@ bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "${CLAUDE_PROJECT_DIR
 ```
 
 Read `${CLAUDE_SKILL_DIR}/references/mode-upgrade.md` and execute U1-U4 in order: U1 Load & Parse
-(refuses a parked member), U1b Shared Contract Migration Gate, U2 Analyze Performance, U3 Present &
-Confirm, U4 Apply Changes (sets the cursor). Under `--unattended`: U1, U1b, U1c instead (table above).
-Then the final scope gate below.
+(refuses a parked member), U1b Shared Contract Migration Gate (`CORE_CHECKS:FAIL` stops;
+`REPAIRABLE_DEBT` items become U4's repair set), U2 Analyze Performance, U3 Present & Confirm, U4 Apply
+Changes (sets the cursor). Under `--unattended`: U1, U1b, U1c instead (table above). Then the final
+scope gate below.
 
-Final scope gate, the last step of the mode (before the Epilogue, which may touch `CLAUDE.md` only on its own "yes"):
+Final scope gate, the last step of the mode (before the Epilogue, which may touch `CLAUDE.md` only on its own "yes"). `P` is the project's path inside its git repo, since the guard compares repo-relative paths:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "${CLAUDE_PROJECT_DIR}" teams-upgrade ".claude/teams/{TEAM_NAME}/" ".claude/agents/" && echo "✅ scope" || echo "❌ FAILED scope"
+P=$(git -C "${CLAUDE_PROJECT_DIR}" rev-parse --show-prefix 2>/dev/null || true)
+bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "${CLAUDE_PROJECT_DIR}" teams-upgrade "$P.claude/teams/{TEAM_NAME}/" "$P.claude/agents/" && echo "✅ scope" || echo "❌ FAILED scope"
 ```
 
 > **STOP if ❌**: every `OUTSIDE <path>` line is a defect of this run. Report each path; never keep, commit or "finish" those edits. The user decides whether to restore them.
@@ -381,15 +371,12 @@ Archive: `.claude/teams/{TEAM_NAME}/trace-archive.jsonl`. Cursor resets only whe
 UNINSTALL's total variant: no selective menus, no archive kept. Removes the team's entire footprint —
 agents, framework dir, trace and its archive. Team not found -> report and **STOP**.
 
-Read `${CLAUDE_SKILL_DIR}/references/cleanup-flow.md` "Step P: Purge" and execute it.
-
-1. Show exactly what will be deleted (agent list from `team.md`, dir contents, byte sizes)
-2. **ASK** using AskUserQuestion: "Purge team {TEAM_NAME}? This deletes {N} agent files and
-   `.claude/teams/{TEAM_NAME}/` including `trace-archive.jsonl`. Not recoverable."
-   Options: "Yes, purge" | "Uninstall instead (interactive, keeps archive)" | "Cancel"
-   - anything but "Yes, purge" -> switch to UNINSTALL or **STOP**
-3. Execute the purge block in cleanup-flow.md Step P
-4. Summary report
+Show exactly what will be deleted (agent list from `team.md`, dir contents, byte sizes), then **ASK**
+using AskUserQuestion: "Purge team {TEAM_NAME}? This deletes {N} agent files and
+`.claude/teams/{TEAM_NAME}/` including `trace-archive.jsonl`. Not recoverable."
+Options: "Yes, purge" | "Uninstall instead (interactive, keeps archive)" | "Cancel" — anything but
+"Yes, purge" -> switch to UNINSTALL or **STOP**. On "Yes, purge", read
+`${CLAUDE_SKILL_DIR}/references/cleanup-flow.md` "Step P: Purge", execute it, then report the summary.
 
 `intent-guard` is NEVER deleted, by purge either: it is shared with `/brewcode:superreview-setup` and
 may belong to an unrelated superreview install.
@@ -429,27 +416,7 @@ Manage: `/brewcode:teams-setup [status|install|upgrade|enable|disable|uninstall|
 Always run STATUS mode logic after all changes: read team.md + trace.jsonl, compute stats, output Team Status table.
 Exception: after PURGE there is no team left — output the purge summary instead.
 
----
-
-## Output Format
-
-```markdown
-# teams [{MODE}]
-
-## Detection
-| Field | Value |
-|-------|-------|
-| Arguments | `{raw args}` |
-| Mode | `{MODE}` |
-| Team | `{TEAM_NAME}` |
-| Prompt | `{PROMPT or none}` |
-
-## Results
-{Mode-specific output}
-
-## Next Steps
-- {recommendations}
-```
+End every mode with `# teams [{MODE}]`, the mode-specific results, then `## Next Steps` recommendations.
 
 ---
 
@@ -457,17 +424,16 @@ Exception: after PURGE there is no team left — output the purge summary instea
 
 | Condition | Action |
 |-----------|--------|
-| Prose argument, first word not a canonical mode (e.g. `"create a new team for billing"`, `"убери команду платежей"`) | `detect-mode.sh` takes the literal first word as `TEAM_NAME` — wrong here. Apply `## Prompt contract` steps 1-2 (mode from the keyword table, team name from the noun phrase), re-invoke `detect-mode.sh` with a normalized `"<mode> <name> [rest]"` (or set `MODE`/`TEAM_NAME` directly), then continue Phase 1 |
 | PLAN block missing, or printed after Step 0.3 (`verify-team.sh`) / after any mutation started | Defect — **STOP**. A PLAN printed late does not count; return to Step 0.4, print it, then resume |
 | Team not found (STATUS/UPGRADE/ENABLE/DISABLE/UNINSTALL/PURGE) | "Team '{TEAM_NAME}' not found. Run `/brewcode:teams-setup install {TEAM_NAME}`." **STOP** |
-| ENABLE on a live team / DISABLE on a parked team | `toggle-team.sh` prints `NOOP:` for every row. Report "already {enabled\|disabled}" and **STOP** — do not rename, do not ask |
-| `toggle-team.sh` prints `MISSING:` | A roster member has neither `.md` nor `.md.disabled`. **STOP** with the name — the team is broken, not disabled; run `upgrade` or re-create that agent |
-| `toggle-team.sh` prints `SKIP:invalid agent id` / `INVALID:{N>0}` (or `verify-team.sh` FAILs the same row) | A roster value is not `^[a-z0-9][a-z0-9-]*$`: a path that would be moved or deleted outside `.claude/agents/`. The script touches nothing for that row and exits 1. **STOP**: show the row, have `team.md`'s `## Agents` table fixed by hand |
-| `toggle-team.sh` prints `CONFLICT:{agent}` / `CONFLICT:{N>0}` (or `verify-team.sh` reports `CONFLICT` and FAILs) | That member has both `.claude/agents/{a}.md` and `{a}.md.disabled`. Both directions refuse (`enable` would overwrite the live file, `disable` the parked one) before any `mv`: nothing moved, both bodies intact. `CONFLICT:{N}` prints on every toggle run; `{N>0}` exits 1. **STOP**: name every conflicting member, have the user keep one copy and delete/rename the other, then re-run the same action. Never delete either copy yourself, never `--force` around it |
-| `verify-team.sh` prints `CHECK: agent {name} ... FOREIGN` / `FOREIGN_AGENTS:{N>0}` | WARN, still PASS: a legacy roster lists another generator's agent (`task-tracker`). Not a member and never checked; `upgrade` (U1b) drops the row and decrements `Agents`, file untouched |
-| `verify-team.sh` prints `DISABLED_AGENTS:{N>0}` | Expected on a disabled team; it still exits PASS. Not a failure, and never "repaired" by regenerating the agents — `enable` is the fix |
+| ENABLE on a live team / DISABLE on a parked team | `toggle-team.sh` prints `NOOP:` for every row: report "already {enabled\|disabled}" and **STOP**, no rename, no question |
+| `toggle-team.sh` `MISSING:` | A member has neither `.md` nor `.md.disabled`: **STOP** with the name; `upgrade` re-creates it or drops its row |
+| `SKIP:invalid agent id` / `INVALID:{N>0}` | A roster value is not `^[a-z0-9][a-z0-9-]*$`; nothing touched. **STOP**: show the row, fix `## Agents` by hand |
+| `CONFLICT:{agent}` / `CONFLICT:{N>0}` | Both `{a}.md` and `{a}.md.disabled` exist; nothing moved. **STOP**: name each, the user keeps one copy, re-run. Never delete either, never `--force` |
+| verify `FOREIGN` / `DISABLED_AGENTS:{N>0}` / `REMOVED` | WARN, still PASS: another generator's row (`upgrade` drops it), a parked team (`enable` is the fix, never regenerate), a legacy `Status removed` row (`upgrade` drops it) |
+| verify FAIL with `CORE_CHECKS:PASS` | Only `REPAIRABLE_DEBT` items: run `upgrade` (U4 migrates them), never re-create a dropped member |
+| verify FAIL with `CORE_CHECKS:FAIL` | Show the failing checks, fix them, re-verify |
 | Team already exists (INSTALL) | Show roster, AskUserQuestion: "Upgrade instead?" |
-| verify-team.sh FAIL | Show missing items, attempt fix, re-verify |
 | No agents created (C3 failure) | Retry failed agents once, then report |
 | 0 trace entries (UPGRADE) | Classify all agents as Inactive |
 

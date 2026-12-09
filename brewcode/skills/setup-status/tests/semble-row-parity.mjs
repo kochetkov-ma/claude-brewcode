@@ -96,3 +96,13 @@ test('GIVEN six row 2 fixtures incl. an unstamped edited rule and perms only in 
     permsInNoLayer: { status: 0, semble: { verdict: 'partial', route: 'install', diff: [] }, setupStatus: { state: 'partial', signal: 'install', route: 'install', diff: [] }, agree: true },
   }, 'semble-status verdict/nextStep and setup-status ROW2 must agree per fixture (policy P2 + P3)');
 });
+
+test('GIVEN guidance with no template content_version WHEN semble-row.mjs reads the stale and edited branches THEN it prints none, never an empty version', () => {
+  const base = { rule: 'present', permissionsWired: true, wantCount: 0, ruleStampStale: true, projectRoot: '/p' };
+  const row2 = guidance => spawnSync('node', [join(STATUS_DIR, 'scripts', 'semble-row.mjs'), 'tpl'], { input: JSON.stringify({ projectRoot: '/p', guidance }), encoding: 'utf8' })
+    .stdout.split('\n').filter(line => /^(FOUND|COMMAND) /.test(line));
+  assert.deepEqual({ edited: row2({ ...base, rule: 'user_modified' })[0], stale: row2(base) }, {
+    edited: 'FOUND semble-first.md hand-edited (content_version none, plugin none): upgrade keeps it as is; never edit it on the user\'s behalf',
+    stale: ['FOUND semble-first.md at content_version none, plugin none', 'COMMAND /brewcode:semble-setup upgrade "re-sync the semble-first.md stamp to content_version none"'],
+  }, 'rv9 F10: an absent templateContentVersion printed "plugin )" and an empty target version');
+});

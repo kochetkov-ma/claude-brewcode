@@ -119,6 +119,7 @@ bash brewcode/skills/convention-setup/tests/run.sh
 bash brewcode/.codex/skills/convention-setup/tests/run.sh
 bash brewcode/hooks/tests/run.sh
 bash brewcode/agents/tests/run.sh
+bash brewcode/skills/e2e/tests/run.sh
 bash brewtools/skills/plugin-update/tests/run.sh
 bash .claude/scripts/tests/run.sh
 bash .claude/skills/docs/tests/run.sh

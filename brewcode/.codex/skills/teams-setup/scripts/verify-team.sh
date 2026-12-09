@@ -1,4 +1,6 @@
 #!/bin/sh
+# Pinned contract literals carry backticks and `$SID` on purpose.
+# shellcheck disable=SC2016
 set -eu
 
 TEAM_NAME="${1:-}"
@@ -15,16 +17,36 @@ DISABLED=0
 CONFLICT=0
 # Roster rows another generator owns (agent-generator.sh, e.g. task-tracker): WARN, never a teams check.
 FOREIGN=0
+# Legacy `Status removed` rows (cleanup now drops the row): absent, WARN only.
+REMOVED=0
+# Failures upgrade repairs (agent profile/metadata/missing member, team.md stamp mirrors or ceiling):
+# still FAIL, but CORE_CHECKS stays PASS when nothing else failed.
+DEBT_ITEMS=""
+add_debt() {
+  case " $DEBT_ITEMS " in *" $1 "*) ;; *) DEBT_ITEMS="${DEBT_ITEMS:+$DEBT_ITEMS }$1" ;; esac
+}
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 TOKEN_COUNTER="$SCRIPT_DIR/count-tokens.py"
 TOKENIZER_PREPARER="$SCRIPT_DIR/prepare-tokenizer.py"
-if ! TOKENIZER_INFO=$(python3 -I -S "$TOKENIZER_PREPARER" run "$TOKEN_COUNTER" --check); then
-  echo "ERROR: pinned durable tokenizer unavailable; verifier fails closed"
-  echo "REPAIR: python3 -I -S \"$TOKENIZER_PREPARER\" prepare"
-  exit 1
+# TOKENS=0 only on a runtime with no pinned wheel: token ceilings skipped, byte/char ceilings stay hard.
+TOKENS=1
+if TOKENIZER_INFO=$(python3 -I -S "$TOKENIZER_PREPARER" run "$TOKEN_COUNTER" --check 2>&1); then
+  echo "CHECK: exact tokenizer ... OK ($TOKENIZER_INFO)"
+else
+  case "$TOKENIZER_INFO" in
+    *"unsupported tokenizer runtime"*|*"tokenizer requires CPython"*)
+      TOKENS=0
+      echo "WARN: no pinned tokenizer for this runtime ($(printf '%s\n' "$TOKENIZER_INFO" | head -1 | sed 's/^ERROR: //'));"
+      echo "      token ceilings skipped, byte/char ceilings still enforced"
+      ;;
+    *)
+      echo "ERROR: pinned durable tokenizer unavailable; verifier fails closed"
+      echo "REPAIR: python3 -I -S \"$TOKENIZER_PREPARER\" prepare"
+      exit 1
+      ;;
+  esac
 fi
-echo "CHECK: exact tokenizer ... OK ($TOKENIZER_INFO)"
 
 # Plugin version by self-location, used to print a COPY-PASTEABLE repair row.
 # `|| true` on both branches: under `set -e` a failing command substitution aborts the script.
@@ -427,8 +449,16 @@ if [ -f "$TEAM_DIR/team.md" ]; then
       || { echo "CHECK: Shared Agent Contract ... FAIL (must occur exactly once; found $shared_count)"; shared_bad=1; }
     agent_defaults="|Agent defaults|active;$team_last_update;domain;$team_version|"
     agent_defaults_count=$(grep -cF "$agent_defaults" "$TEAM_DIR/team.md" || true)
-    [ "$agent_defaults_count" -eq 1 ] \
-      || { echo "CHECK: Agent defaults ... FAIL (expected exactly: $agent_defaults)"; shared_bad=1; }
+    if [ "$agent_defaults_count" -ne 1 ]; then
+      echo "CHECK: Agent defaults ... FAIL (expected exactly: $agent_defaults)"
+      # One well-formed row with a stale date/version = stamp drift the U1c restamp rewrites.
+      if [ "$(grep -cE '^\|Agent defaults\|active;[0-9]{4}-[0-9]{2}-[0-9]{2};domain;[0-9]+\.[0-9]+\.[0-9]+\|$' "$TEAM_DIR/team.md" || true)" -eq 1 ] \
+        && [ "$(grep -cE '^\|[[:space:]]*Agent defaults[[:space:]]*\|' "$TEAM_DIR/team.md" || true)" -eq 1 ]; then
+        add_debt team.md:stamp
+      else
+        shared_bad=1
+      fi
+    fi
     shared_contract=$(awk '
       /^## Shared Agent Contract$/ { active = 1 }
       /^## Agents$/ { active = 0 }
@@ -507,6 +537,7 @@ if [ -f "$TEAM_DIR/team.md" ]; then
   found_agents=0
   intent_guard_count=0
   intent_guard_cells_ok=1
+  intent_guard_stamp_ok=1
   unique_domain_rows=0
   seen_agent_ids="|"
   while IFS= read -r line; do
@@ -527,6 +558,13 @@ if [ -f "$TEAM_DIR/team.md" ]; then
           echo "      a roster value carrying '/', '..' or a leading '.' escapes .codex/agents/ and would be"
           echo "      moved by 'disable' and deleted by 'cleanup'/'purge'. Fix team.md's ## Agents table)"
           FAIL=1
+          continue
+        fi
+        if [ "$agent" != "intent-guard" ] \
+          && [ "$(printf '%s' "$line" | cut -d'|' -f5 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" = "removed" ]; then
+          echo "CHECK: agent $agent ... REMOVED"
+          echo "  WARN: legacy Status removed row (file deleted by cleanup); upgrade drops the row"
+          REMOVED=$((REMOVED + 1))
           continue
         fi
         case "$seen_agent_ids" in
@@ -556,10 +594,10 @@ if [ -f "$TEAM_DIR/team.md" ]; then
           if [ "$agent_domain" != "--" ] \
             || [ "$agent_mission" != "Anti-drift check: what was ASKED vs what was DELIVERED" ] \
             || [ "$agent_status" != "active" ] \
-            || [ "$agent_updated" != "$team_last_update" ] \
-            || [ "$agent_kind" != "review-only" ] \
-            || [ "$agent_version" != "$team_version" ]; then
+            || [ "$agent_kind" != "review-only" ]; then
             intent_guard_cells_ok=0
+          elif [ "$agent_updated" != "$team_last_update" ] || [ "$agent_version" != "$team_version" ]; then
+            intent_guard_stamp_ok=0
           fi
         fi
         if [ "$agent" != "intent-guard" ] && agent_owner=$(sh "$SCRIPT_DIR/agent-generator.sh" "$agent" 2>/dev/null); then
@@ -615,13 +653,14 @@ if [ -f "$TEAM_DIR/team.md" ]; then
               echo "  CHECK: description <=100 characters ... OK"
             else
               printf '%s\n' "$description_out"
-              FAIL=1
+              add_debt "$agent"
             fi
           fi
           DISABLED=$((DISABLED + 1))
         else
+          # Upgrade asks: re-create via agent-creator or drop the row.
           echo "MISSING"
-          FAIL=1
+          add_debt "$agent"
         fi
         ;;
     esac
@@ -637,14 +676,22 @@ if [ -f "$TEAM_DIR/team.md" ]; then
   max_chars=$((2800 + 80 * extra_rows))
   max_tokens=$((700 + 20 * extra_rows))
   team_chars=$(wc -m < "$TEAM_DIR/team.md" | tr -d '[:space:]')
-  team_tokens=$(python3 -I -S "$TOKENIZER_PREPARER" run "$TOKEN_COUNTER" "$TEAM_DIR/team.md")
-  if [ "$team_chars" -le "$max_chars" ] && [ "$team_tokens" -le "$max_tokens" ]; then
-    echo "CHECK: full team.md ceiling ... OK ($team_chars chars, $team_tokens exact o200k tokens; $unique_domain_rows domain rows)"
+  if [ "$TOKENS" -eq 1 ]; then
+    team_tokens=$(python3 -I -S "$TOKENIZER_PREPARER" run "$TOKEN_COUNTER" "$TEAM_DIR/team.md")
   else
-    echo "CHECK: full team.md ceiling ... FAIL ($team_chars chars, $team_tokens exact o200k tokens; maximum $max_chars chars and $max_tokens tiktoken 0.13.0/o200k_base tokens for $unique_domain_rows domain rows)"
-    FAIL=1
+    team_tokens=0
   fi
-  if [ -n "$declared_agents" ] && [ "$declared_agents" -eq "$unique_domain_rows" ]; then
+  team_token_note="$team_tokens exact o200k tokens"
+  [ "$TOKENS" -eq 1 ] || team_token_note="tokens not counted"
+  if [ "$team_chars" -le "$max_chars" ] && [ "$team_tokens" -le "$max_tokens" ]; then
+    echo "CHECK: full team.md ceiling ... OK ($team_chars chars, $team_token_note; $unique_domain_rows domain rows)"
+  else
+    echo "CHECK: full team.md ceiling ... FAIL ($team_chars chars, $team_token_note; maximum $max_chars chars and $max_tokens tiktoken 0.13.0/o200k_base tokens for $unique_domain_rows domain rows)"
+    add_debt team.md:ceiling
+  fi
+  # A legacy removed row may or may not have been subtracted from Agents: both counts are valid.
+  if [ -n "$declared_agents" ] && { [ "$declared_agents" -eq "$unique_domain_rows" ] \
+    || [ "$declared_agents" -eq $((unique_domain_rows + REMOVED)) ]; }; then
     echo "CHECK: declared Agents count ... OK ($declared_agents unique domain rows)"
   elif [ -n "$declared_agents" ]; then
     echo "CHECK: declared Agents count ... FAIL (declared $declared_agents, found $unique_domain_rows unique domain rows)"
@@ -655,9 +702,9 @@ if [ -f "$TEAM_DIR/team.md" ]; then
       if [ "$intent_guard_count" -ne 1 ]; then
         echo "CHECK: intent-guard roster contract ... FAIL (policy required needs exactly one row; found $intent_guard_count)"
         FAIL=1
-      elif [ "$intent_guard_cells_ok" -ne 1 ]; then
+      elif [ "$intent_guard_cells_ok" -ne 1 ] || [ "$intent_guard_stamp_ok" -ne 1 ]; then
         echo "CHECK: intent-guard roster contract ... FAIL (fixed cells require --, anti-drift mission, active, team Last update, review-only, and team Version)"
-        FAIL=1
+        if [ "$intent_guard_cells_ok" -ne 1 ]; then FAIL=1; else add_debt team.md:stamp; fi
       else
         echo "CHECK: intent-guard roster contract ... OK"
       fi
@@ -683,6 +730,12 @@ fi
 printf 'DISABLED_AGENTS:%s\n' "$DISABLED"
 printf 'CONFLICT_AGENTS:%s\n' "$CONFLICT"
 printf 'FOREIGN_AGENTS:%s\n' "$FOREIGN"
+printf 'REMOVED_ROWS:%s\n' "$REMOVED"
+# shellcheck disable=SC2086
+set -- $DEBT_ITEMS
+printf 'REPAIRABLE_DEBT:%s\n' "$#${DEBT_ITEMS:+ $DEBT_ITEMS}"
+if [ "$FAIL" -eq 0 ]; then echo "CORE_CHECKS:PASS"; else echo "CORE_CHECKS:FAIL"; fi
+[ -z "$DEBT_ITEMS" ] || FAIL=1
 
 if [ "$FAIL" -eq 0 ]; then
   if [ "$DISABLED" -gt 0 ]; then

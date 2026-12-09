@@ -14,7 +14,7 @@ import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotic
 
 Shows, for each of the nine setups in brewcode, brewtools and brewdoc, whether it is installed in this project, which plugin release it came from and what to run next. Use it to inspect a repository, or to check copied artifacts after a plugin update. It reports each setup as current, disabled, missing, partial, stale or modified.
 
-`upgrade` goes one step further. It runs the owner's own `upgrade` for every stale setup, one fresh [`brewcode:setup-upgrader`](/brewcode/agents/setup-upgrader/) subagent per setup, and probes each setup again afterwards. It stops at the first failure and hands everything it may not run to you as a numbered list.
+`upgrade` goes one step further. It runs the owner's own `upgrade` for every stale setup, one fresh `general-purpose` subagent per setup that follows the skill's own setup-upgrader worker prompt (`agents/setup-upgrader.md`, loaded by path, not a registered agent), and probes each setup again afterwards. It stops at the first failure and hands everything it may not run to you as a numbered list.
 
 A report changes nothing unless you accept its upgrade offer or the task-tools key merge.
 
@@ -27,7 +27,7 @@ A report changes nothing unless you accept its upgrade offer or the task-tools k
 | Model | sonnet |
 | Tools | Read, Bash, Glob, Grep, AskUserQuestion, Agent |
 | Covers | Nine setups across brewcode, brewtools, and brewdoc |
-| Writes | `report`: nothing unless you accept its upgrade offer or the task-tools key. `upgrade`: each setup's own files, written by the setup-upgrader subagents (the skill itself has no `Write` or `Edit`) |
+| Writes | `report`: nothing unless you accept its upgrade offer or the task-tools key. `upgrade`: each setup's own files, written by the setup-upgrader subagents through Bash (the skill itself has no `Write` or `Edit`) |
 
 ## When to use
 
@@ -61,7 +61,7 @@ Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-
 
 ### Run these yourself, one per session
 
-1. 🔵 `/brewcode:convention-setup upgrade "regenerate the documents"`: class C: an interview upgrade, run it yourself
+1. 🔵 `/brewcode:convention-setup upgrade "restamp the documents, re-analyse only if the templates moved"`: class C: an interview upgrade, run it yourself
 2. 🔵 `/brewtools:task-board-setup upgrade "apply the 2 pending edits: TRACKER.md, rules/tasks.md"`: 2 edits wait for your OK
 ```
 
@@ -145,17 +145,17 @@ Recurring tools have no installed state and stay out of the roster. The run-list
 
 <Spoiler id="upgrade-internals" title="Upgrade internals: flag, owned paths, outcomes">
 
-**The RESULT line.** Under `--unattended` the owner also makes no git commit, push, stash or reset, and scratch files live only in a private temporary directory. The line's format is the [return contract](/brewcode/agents/setup-upgrader/#return-contract) of the upgrader agent.
+**The RESULT line.** Under `--unattended` the owner also makes no git commit, push, stash or reset, and scratch files live only in a private temporary directory. The line's format is the return contract of the upgrader worker (`agents/setup-upgrader.md`). Under `.claude/` the worker writes only through Bash, never `Write` or `Edit`: Claude Code guards that directory against the editing tools, which ask in `default` and `acceptEdits` mode and are denied in `dontAsk`.
 
 **Owned paths.** Each subagent may write only its setup's paths (listed in `references/upgrade-runner.md`), plus the two settings files `.claude/settings.json` and `.claude/settings.local.json`, which four setups merge into. A write anywhere else stops the run. Runtime files that hooks, Claude Code and other sessions write (logs, telemetry, state, plans, reports) never count: `scope-guard.sh` skips them itself, untracked files only, so the runner and each owner's own gate judge alike.
 
-**Awaiting an upgrader.** The runner spawns one `brewcode:setup-upgrader` and waits for its `RESULT` line before it re-probes and moves on. Where the Agent tool has a `run_in_background` key (`claude -p`, the SDK) the spawn runs in the foreground. A default interactive session has no such key, so the run prints `<i>/<M> <setup> running`, ends the turn and resumes on that upgrader's completion notification. The resumed turn is a new one, so in `default` mode its checks and the unlock can ask for approval; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` at launch keeps every upgrader in the foreground.
+**Awaiting an upgrader.** The runner spawns one setup-upgrader worker and waits for its `RESULT` line before it re-probes and moves on. Where the Agent tool has a `run_in_background` key (`claude -p`, the SDK) the spawn runs in the foreground. A default interactive session has no such key, so the run prints `<i>/<M> <setup> running`, ends the turn and resumes on that upgrader's completion notification. The resumed turn is a new one, so in `default` mode its checks and the unlock can ask for approval; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` at launch keeps every upgrader in the foreground.
 
 **Outcome of one setup**, first match wins:
 
 | Condition | Result | Then |
 |-----------|--------|------|
-| A check in [How the upgrade stays safe](#how-the-upgrade-stays-safe) fails (a scope check that cannot run and a probe that still reads stale after `RESULT ok` included), the turn limit is hit, or there is no `RESULT` line or `RESULT failed` | Failed | Stop |
+| A check in [How the upgrade stays safe](#how-the-upgrade-stays-safe) fails (a scope check that cannot run and a probe that still reads stale after `RESULT ok` included), the worker cannot load its prompt, or there is no `RESULT` line or `RESULT failed` | Failed | Stop |
 | `RESULT ok` and the second probe reads current | Upgraded | Next setup |
 | `RESULT partial` | Partial | Next setup; the remaining command joins your list |
 | `RESULT skipped` | Skipped | Next setup; the setup's command joins your list |
@@ -173,8 +173,8 @@ Evaluated in this order:
 | `n/a` | The owning plugin is unavailable |
 | `disabled` | The setup's off-switch confirms deliberate disablement |
 | `missing` | Anchor and secondary artifacts absent in live and disabled spellings |
-| `partial` | Incomplete install, half-applied toggle, unresolved metadata, or wrong ownership; semble also: hand-edited rule with outdated stamp, or permissions missing everywhere |
-| `stale` | Content-version, byte, absence, or wiring signals need refresh; reads `stale (installed X.Y.Z, plugin A.B.C)` when versions differ |
+| `partial` | Incomplete install, half-applied toggle, unresolved or malformed metadata (a stamp that is not a bare `X.Y.Z`, such as `unknown`), or wrong ownership; semble also: hand-edited rule with outdated stamp, or permissions missing everywhere |
+| `stale` | Content-version, byte, absence, or wiring signals need refresh; reads `stale (installed X.Y.Z, plugin A.B.C)` when versions differ, `stale (restamp only)` when an older installer stamped its release above the unchanged content version |
 | `modified` | `modified (stamp current, bytes differ)`: a copied file was edited or never re-copied |
 | `current` | Required artifacts and checks agree; `current (restamp pending)` when a copied file differs only in its stamp lines (optional `upgrade` restamps) |
 
@@ -234,7 +234,6 @@ Probe fences run inline or through `scripts/fence-run.sh` (private 0700 temp dir
 ## Related
 
 <CardGrid>
-  <Card title="Setup Upgrader" icon="bot" href="/brewcode/agents/setup-upgrader/">The internal agent that runs one setup's upgrade.</Card>
   <Card title="Plugin Update" icon="refresh-cw" href="/brewtools/skills/plugin-update/">The step before: update the plugins, then reload.</Card>
   <Card title="Convention Setup" icon="clipboard" href="/brewcode/skills/convention-setup/">Install the foundation before creating project agents.</Card>
   <Card title="Full Setup" icon="settings" href="/full-setup/">The complete dependency order and setup examples.</Card>

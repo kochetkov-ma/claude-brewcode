@@ -32,6 +32,18 @@ function bashLines(text) {
   }
   return out;
 }
+// Inline code spans outside fences (table cells), `\\|` unescaped: the agents' login rows live there.
+function spanLines(text) {
+  const out = [];
+  let inFence = false;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('```')) { inFence = !inFence; continue; }
+    if (!inFence) for (const m of line.matchAll(/`([^`]+)`/g)) out.push(m[1].replaceAll('\\|', '|'));
+  }
+  return out;
+}
+const AGENT_SPANS = Object.fromEntries(['ssh-admin', 'deploy-admin'].map((n) => [`agents/${n}.md`, spanLines(readFileSync(join(PLUGIN, `agents/${n}.md`), 'utf8'))]));
+const spans = (pred) => Object.entries(AGENT_SPANS).flatMap(([name, ls]) => ls.filter(pred).map((l) => `${name}: ${l.trim()}`));
 const fenced = (pred) => Object.entries(FILES).flatMap(([name, text]) => bashLines(text).filter(pred).map((l) => `${name}: ${l.trim()}`));
 
 // ── 1. every cited plugin reference exists ────────────────────────────────
@@ -53,6 +65,12 @@ const fenced = (pred) => Object.entries(FILES).flatMap(([name, text]) => bashLin
   check('login.all-password-stdin', fenced((l) => l.includes('docker login') && !l.includes('--password-stdin')), [],
     'every fenced docker login reads the secret from stdin');
   check('login.no-p-flag', fenced((l) => l.includes('docker login') && / -p \S/.test(l)), [], 'no docker login passes a password with -p');
+  const loginSpans = spans((l) => /docker login \S/.test(l)); // bare `docker login` is a class name, not a command
+  check('login.spans.count', loginSpans.length, 5, 'the agents carry exactly 5 docker login table rows');
+  check('login.spans.no-leak', spans((l) => sub(l).includes(SENTINEL) && !ALLOWED.test(sub(l))), [],
+    'every token reference in an agent table row is a stdin-only printf pipe');
+  check('login.spans.password-stdin', loginSpans.filter((l) => !l.includes('--password-stdin') || / -p \S/.test(l)), [],
+    'every agent docker login row reads the secret from stdin');
   check('auq.auth-flow-not-an-option', FILES['references/docker-auth-flow.md'].split('or AskUserQuestion').length - 1, 0,
     'docker-auth-flow.md never lists AskUserQuestion as a token source');
 }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# rules.sh <read|check|create|create-specialized|list|validate> [options] - rules helper for bc-rules-organizer; usage: dispatch below.
+# rules.sh <read|check|create|create-specialized|list|validate> [options] - rules helper for the convention-setup rules-organizer worker (skills/convention-setup/agents/); usage: dispatch below.
 
 set -euo pipefail
 

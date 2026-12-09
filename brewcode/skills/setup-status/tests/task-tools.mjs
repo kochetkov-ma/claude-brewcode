@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -119,4 +119,22 @@ test('GIVEN the shell cwd in a project subdirectory WHEN the Phase 1c and Phase 
     cfg: { env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } },
     subSettings: false,
   }, 'a subdir cwd must not move the read layers or the project write away from CLAUDE_PROJECT_DIR');
+});
+
+test('GIVEN a symlinked or 0600 global settings.json WHEN Phase 4 merges THEN the link survives, the target gets the key and the mode stays', () => {
+  const shapes = { symlink: true, plain: false };
+  const actual = Object.fromEntries(Object.entries(shapes).map(([name, linked]) => {
+    const box = sandbox({});
+    const target = linked ? join(box.cwd, '..', 'dotfiles', 'settings.json') : box.files.global;
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, '{"model":"opus"}\n');
+    chmodSync(target, 0o600);
+    if (linked) symlinkSync(target, box.files.global);
+    const r = run(merge, 'global', box);
+    return [name, { status: r.status, link: lstatSync(box.files.global).isSymbolicLink(), mode: (statSync(target).mode & 0o777).toString(8),
+      cfg: JSON.parse(readFileSync(target, 'utf8')), leftovers: existsSync(`${box.files.global}.lock`) }];
+  }));
+  const want = link => ({ status: 0, link, mode: '600', cfg: { model: 'opus', env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' } }, leftovers: false });
+  assert.deepEqual(actual, { symlink: want(true), plain: want(false) },
+    'rv9 F2: rename onto the link path replaced a dotfile symlink with a plain 0644 file; write through to the real file, keep its mode');
 });

@@ -35,12 +35,33 @@ case "$CONTENT_VERSION" in
   *) printf 'ERROR:cannot resolve content_version from %s - refusing to stamp artifacts with a fake content_version\n' "$SKILL_MD"; exit 1 ;;
 esac
 
+# 0 = a valid team name; prints nothing, so callers choose between ERROR and the prose route.
+# Explicit ASCII list: under bash 3.2 and a UTF-8 locale an a-z range also matches accented letters.
+name_ok() {
+  case "$1" in
+    ''|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) return 1 ;;
+  esac
+  return 0
+}
+
 validate_name() {
   case "$1" in
     -*) printf 'ERROR:invalid team name (must not start with a dash)\n'; exit 1 ;;
-    # Explicit ASCII list: under bash 3.2 and a UTF-8 locale an a-z range also matches accented letters.
-    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) printf 'ERROR:invalid team name (alphanumeric, dash, underscore only)\n'; exit 1 ;;
     "") printf 'ERROR:empty team name\n'; exit 1 ;;
+  esac
+  name_ok "$1" || { printf 'ERROR:invalid team name (alphanumeric, dash, underscore only)\n'; exit 1; }
+}
+
+# Existing team dirs, sorted (never find's order); a bare mode uses the only one.
+TEAMS_NL=$(find "$TEAMS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|.*/||' | LC_ALL=C sort || true)
+TEAM_COUNT=$(printf '%s\n' "$TEAMS_NL" | grep -c . || true)
+TEAMS=$(printf '%s\n' "$TEAMS_NL" | tr '\n' ' ' | sed 's/ *$//')
+# 0 teams -> `default`; 1 -> that team; several -> empty name, the skill lists or asks.
+implicit_team() {
+  case "$TEAM_COUNT" in
+    0) printf 'default' ;;
+    1) printf '%s' "$TEAMS" ;;
+    *) printf '' ;;
   esac
 }
 
@@ -79,45 +100,53 @@ MODE=""
 TEAM_NAME=""
 PROMPT=""
 
+PROSE=0
+# A dash-led first word is a mistyped flag, never prose.
+case "$FIRST" in -*) validate_name "$FIRST" ;; esac
 if [ -z "$FIRST" ]; then
-  if [ -d "$TEAMS_DIR" ] && [ "$(find "$TEAMS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -1)" ]; then
-    MODE="status"
-    TEAM_NAME=$(find "$TEAMS_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -1)
-    TEAM_NAME=$(basename "$TEAM_NAME")
-  else
-    MODE="install"
-    TEAM_NAME="default"
-  fi
-elif is_keyword "$FIRST"; then
+  if [ "$TEAM_COUNT" -gt 0 ]; then MODE="status"; else MODE="install"; fi
+  TEAM_NAME=$(implicit_team)
+elif is_keyword "$FIRST" && { [ "$FIRST" = "install" ] || [ -z "$(after_second)" ]; }; then
+  # `<mode> [name]`; only `install` takes trailing words (its description), else the input is a sentence.
   MODE="$FIRST"
   if [ -n "$REST" ]; then
     TEAM_NAME=$(second_word)
     if [ "$MODE" = "install" ]; then
       PROMPT=$(after_second)
     fi
-  else
+  elif [ "$MODE" = "install" ]; then
     TEAM_NAME="default"
+  else
+    TEAM_NAME=$(implicit_team)
   fi
-else
+elif name_ok "$FIRST" && { [ -z "$REST" ] || { [ -z "$(after_second)" ] && is_keyword "$(second_word)"; }; }; then
   TEAM_NAME="$FIRST"
   # Bare `<name> <mode>` pair: an explicit mode token wins, else `billing enable` ran `install`.
-  if [ -n "$REST" ] && [ -z "$(after_second)" ] && is_keyword "$(second_word)"; then
+  if [ -n "$REST" ]; then
     MODE=$(second_word)
   elif [ -d "$TEAMS_DIR/$TEAM_NAME" ]; then
     MODE="status"
   else
     MODE="install"
   fi
+else
+  # Prose (sentence, RU/non-ASCII word): the skill resolves mode + name from its keyword table, then re-runs.
+  PROSE=1
 fi
 
-# Validate team name (skip for "default")
-if [ "$TEAM_NAME" != "default" ]; then
+# Validate team name (skip for "default" and the several-teams empty name)
+if [ "$PROSE" -eq 0 ] && [ "$TEAM_NAME" != "default" ] && { [ -n "$TEAM_NAME" ] || [ "$TEAM_COUNT" -lt 2 ]; }; then
   validate_name "$TEAM_NAME"
 fi
 
-printf 'MODE:%s\n' "$MODE"
-printf 'TEAM_NAME:%s\n' "$TEAM_NAME"
-[ -n "$PROMPT" ] && printf 'PROMPT:%s\n' "$PROMPT"
+if [ "$PROSE" -eq 1 ]; then
+  printf 'PROSE:1\n'
+else
+  printf 'MODE:%s\n' "$MODE"
+  printf 'TEAM_NAME:%s\n' "$TEAM_NAME"
+  [ -n "$PROMPT" ] && printf 'PROMPT:%s\n' "$PROMPT"
+fi
+[ -n "$TEAMS" ] && printf 'TEAMS:%s\n' "$TEAMS"
 # The three metadata scalars every artifact this run writes must carry. Emitted here so the skill
 # never has to guess a version or invent a date spelling.
 printf 'PLUGIN_VERSION:%s\n' "$PLUGIN_VERSION"

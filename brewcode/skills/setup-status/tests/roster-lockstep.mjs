@@ -172,6 +172,16 @@ test('GIVEN the Phase 2b PAIRS heredoc WHEN resolving each plugin source THEN ev
     'a PAIRS source with no plugin asset prints NOSRC; retired semble hooks belong to Phase 2c, never to PAIRS');
 });
 
+test('GIVEN the superreview EMIT_SET WHEN reading row 3 and PAIRS THEN every emitted reference is a secondary and has a baseline byte pair', () => {
+  const emit = read('brewcode/skills/superreview-setup/scripts/generate.sh').match(/^EMIT_SET='([^']+)'$/m)[1].split('\n').map(l => l.split('|'));
+  const refs = emit.filter(([, rel]) => rel.startsWith('references/'));
+  const row3 = lines.find(line => line.startsWith('| 3 | `/brewcode:superreview-setup`')).split('|')[5];
+  const pairs = source.match(/<<'PAIRS'\n([\s\S]*?)\nPAIRS\n/)[1].split('\n');
+  const actual = refs.map(([tpl, rel]) => [rel, row3.includes(`\`.../${rel.split('/').pop()}\``) || row3.includes(`/${rel}\``),
+    pairs.includes(`BC|.claude/skills/superreview/.template-baseline/${rel}|skills/superreview-setup/references/${tpl}`)]);
+  assert.deepEqual(actual, refs.map(([, rel]) => [rel, true, true]), 'a new superreview reference must join row 3 secondaries and the .template-baseline PAIRS');
+});
+
 test('GIVEN absolute-path hook rows as the whole row 2 wiring signal WHEN reading Phase 2c, row-notes Row 2 and semble-setup THEN each prescribes upgrade ahead of the install fallback', () => {
   const PAIR = ['`staleEntries == absoluteCount`', '`wiredCount + absoluteCount == wantCount`'];
   const row = lines.find(line => line.startsWith('| `guidance`:')) ?? 'NO GUIDANCE ROW';
@@ -180,13 +190,13 @@ test('GIVEN absolute-path hook rows as the whole row 2 wiring signal WHEN readin
   const absClause = row.split('; otherwise ').find(clause => clause.startsWith('`absoluteCount`')) ?? '';
   const notes = read('brewcode/skills/setup-status/references/row-notes.md').split('\n')
     .find(line => line.startsWith('- Absolute-path hook rows')) ?? '';
-  const ladder = read('brewcode/skills/semble-setup/SKILL.md').split('\n').find(line => line.startsWith('> `partial` -> `.nextStep`:')) ?? '';
+  const ladder = read('brewcode/skills/semble-setup/SKILL.md').split('\n').find(line => line.startsWith('| absolute-path hook rows (`.guidance.absoluteCount`)')) ?? '';
   const actual = {
     fieldListed: row.split('|')[1].includes('`absoluteCount`'),
     clauses,
     absPair: PAIR.map(cond => absClause.includes(cond)),
     notesPair: [...PAIR.map(cond => notes.includes(cond.replace(' == ', '` == `').replace(' + ', '` + `'))), notes.includes('Command `upgrade`')],
-    sembleLadder: /only absolute-path hook rows \(`\.guidance\.absoluteCount`[^;]*-> `upgrade`/.test(ladder),
+    sembleLadder: ladder.endsWith('| `upgrade` |'),
   };
   assert.deepEqual(actual, {
     fieldListed: true,

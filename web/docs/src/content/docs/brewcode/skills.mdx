@@ -38,7 +38,7 @@ Run order: `setup-status`, `semble-setup`, `convention-setup`, `teams-setup`, `s
 
 <Spoiler id="delegation" title="Delegation: one contract for skills that spawn agents">
 
-Every skill here except `semble-setup` (it has no `Agent` tool) fans work out to subagents under one sizing rule; `setup-status upgrade` spawns one [`setup-upgrader`](/brewcode/agents/setup-upgrader/) per stale setup. A big task handed to one agent means an agent gone for an hour that you cannot observe or correct, and it usually drifts.
+Every skill here except `semble-setup` (it has no `Agent` tool) fans work out to subagents under one sizing rule; `setup-status upgrade` spawns one `general-purpose` subagent per stale setup, running the skill's own upgrade worker prompt. A big task handed to one agent means an agent gone for an hour that you cannot observe or correct, and it usually drifts.
 
 One subagent = **one bounded unit**: one deliverable, roughly 5 files, roughly 10 steps. Larger work splits into independent parallel assignments. Convention setup partitions layer analysis, E2E partitions scenarios, teams setup creates agents one file per spawn.
 

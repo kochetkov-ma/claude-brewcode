@@ -160,10 +160,10 @@ strip shared rules from a profile until its target `team.md` passes the gate.
    `verify-team.sh` FAILS C4 on a wrong key order, a missing key or wrong quoting in any generated
    agent's frontmatter.
 3. Batch 3-4 agents in parallel per message
-4. After each batch, light-optimize its `.claude/agents/{agent-name}.md` files without changing the
+4. After each batch, medium-optimize its `.claude/agents/{agent-name}.md` files without changing the
    six-heading contract, only when the `brewtools:text-optimize` skill is available in this session
    (`--allow-dirty`: this batch was just written):
-   `Skill(skill="brewtools:text-optimize", args="<batch agent paths> -l --allow-dirty preserve the exact six ordered headings, team.md reference, names/numbers/negations/scope")`.
+   `Skill(skill="brewtools:text-optimize", args="<batch agent paths> -m --allow-dirty preserve the exact six ordered headings, team.md reference, names/numbers/negations/scope")`.
    It owns snapshot, `RUN_DIR`, one optimizer per file and its verify gate. Delegates never spawn
    optimizers.
    > Skill unavailable (`brewtools` not installed) -> skip the pass, report the skip (not a blocker).

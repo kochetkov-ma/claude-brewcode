@@ -1,8 +1,8 @@
-<!-- brewcode-meta: version=6.15.0 content_version=6.5.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
 # Agent and Skill Re-Audit
 
-Every `/memory-sync` run audits every agent and skill at every scope/depth. The emitted agents and skills
-batches cite this standing best-practice audit; fact-checking alone is insufficient.
+`/memory-sync` audits every agent and skill file at level `full` (or when the last full audit is over 30 days old),
+and at level `quick` the files it selected; fact-checking alone is insufficient.
 
 **Project-specific checks live in the emitted SKILL.md's own check tables.** This file carries only what holds in
 any repo; do not restate the project tables here, and do not weaken them with a generic equivalent.
@@ -109,12 +109,12 @@ Check 14 belongs to neither class: it is a PRECONDITION on any edit to a runtime
 The edit does not start until all four instruction sources have been read; an unread source is a reason to
 stop, not a row in the report.
 
-Every audit finding, fixed or reported, names the FILE and the CHECK number above, so a Phase 3 checker can
-re-run exactly that check without re-deriving the judgement.
+Every audit finding, fixed or reported, names the FILE and the CHECK number above, so the Phase 3 checker (check
+l) can re-run exactly that check without re-deriving the judgement.
 
 ## Reporting shape
 
-Returned alongside the batch's normal per-file JSON:
+Returned inside the batch's per-file JSON (the emitted SKILL.md DONE schema carries both keys):
 
 ```
 "<path>": {

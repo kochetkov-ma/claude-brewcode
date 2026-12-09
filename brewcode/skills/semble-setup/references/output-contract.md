@@ -12,7 +12,7 @@ mode: <mode>  (reason: <matched keyword | default | checkpoint resume>)
 scope: <user|project|local>
 
 ## Before
-cli:      uv <ver|absent> | uvx <ver|absent> | semble pin 0.6.2 (<uvx-ephemeral|uv-tool ver>) | claude <ver>
+cli:      uv <ver|absent> | uvx <ver|absent> | semble pin <pin> (<uvx-ephemeral|uv-tool ver>) | claude <ver>
 mcp:      <state> @ <scope>  [<connectivity>]
 version:  <ok (registered <spec> = pin <pin>) | stale (registered X, pin Y) -> run: /brewcode:semble-setup upgrade | not registered (pin <pin>) -> run: /brewcode:semble-setup install>  [<active config file>]
 upstream: <latest> - <pin current | pin behind upstream (X < Y)>  | unknown (offline)
@@ -80,7 +80,7 @@ Checkpoint: <abs>/.claude/semble/state.json
 | `smoke` | `skipped (<reason>)` when `SEMBLE_NO_NETWORK=1`, `SEMBLE_DRY_RUN=1`, `uvx` is absent, or the mode never runs it; it uses the pinned CLI and shared root, so a pending MCP reload alone does not skip it. Reasons are concrete, never "n/a". |
 | `uncovered` | Printed verbatim on every invocation: a standing corpus limit, not a per-run finding. |
 | the `coreutils` step | `semble-install.sh`'s `.timeout.coreutils.status`: `installed` -> `Actions -> changed`, everything else (`present`, `skipped`, `failed`, declined) -> `Actions -> skipped` with its `.reason` verbatim. Never reaches `failed:`, never changes the verdict: optional upgrade, not a prerequisite. |
-| CLAUDE.md doctrine reconcile | `install --part claudemd` also scans the root `CLAUDE.md`, outside the semble markers, for a competing search doctrine. A line putting grep/Bash/rg first or denying semantic search is removed -> `Actions -> changed`: one summary line (count + `.bak` path), then one `removed L<n>: <verbatim line>` per cut, plus any search-titled heading the cut left empty. A line merely mentioning a search tool stays -> `Actions -> skipped` with its line number. A line scoping rg to exact identifiers / regexes / paths / exhaustive enumeration is complementary, not reported. Nothing to reconcile -> `CLAUDE.md: no competing search directive` in `unchanged`. |
+| CLAUDE.md doctrine reconcile | `install --part claudemd` also scans the root `CLAUDE.md`, outside the semble markers, for a competing search doctrine. Default: a line putting grep/Bash/rg first or denying semantic search is kept and listed -> `Actions -> skipped`: one `kept, pending user approval` summary, then one `would remove on approval L<n>: <verbatim line>` per candidate. After the user approves (`--prune-claudemd`) -> `Actions -> changed`: one summary line (count + `.bak` path), then one `removed L<n>: <verbatim line>` per cut, plus any search-titled heading the cut left empty. A line merely mentioning a search tool stays -> `Actions -> skipped` with its line number. A line scoping rg to exact identifiers / regexes / paths / exhaustive enumeration is complementary, not reported. Nothing to reconcile -> `CLAUDE.md: no competing search directive` in `unchanged`. |
 | `Next Step` | One concrete action or `none`; alternatives belong in Detection. |
 | Verdict domain | `ready | reload_required | verifying | partial | disabled | not_installed | error` (human form: `reload required` / `not installed`). |
 
@@ -88,9 +88,9 @@ Checkpoint: <abs>/.claude/semble/state.json
 
 | Never write | Because |
 |-------------|---------|
-| anything about a watcher, daemon, background indexer, or service being "started"/"running"/"stopped" | semble 0.6.2 has none. Staleness is re-checked inside each tool call behind a `3x last-build-duration` cooldown. |
+| anything about a watcher, daemon, background indexer, or service being "started"/"running"/"stopped" | semble has none. Staleness is re-checked inside each tool call behind a `3x last-build-duration` cooldown. |
 | `installed` when `hooks` < 4, or when the MCP is registered but never verified | Half-wired is a distinct state; report `partial`. |
-| `connected` from config alone | `connectivity` comes only from the exit status of `claude mcp get semble_code`; no signal -> `unknown`. |
+| `connected` from config alone | `connectivity` comes only from the exit status of `claude mcp get semble_code`, probed only when `semble_code` is registered; no signal -> `unknown`. |
 | `stale` as a certainty | The check approximates `get_validated_cache`; say `likely stale`, offer `reindex`, do not act. |
 | a result field named `line` | Results carry `file_path`, `start_line`, `end_line`, `score` and optional `content`. |
 | a tool call without `repo` | `repo` is a REQUIRED absolute path (or `https://` git URL) on both tools. |
@@ -98,28 +98,28 @@ Checkpoint: <abs>/.claude/semble/state.json
 
 ## Honest limits — state these to the user, never oversell
 
-Moved verbatim from `SKILL.md`, as is the next section: "Step N" and Constants name `SKILL.md` sections.
+"Step N" and Constants name `SKILL.md` sections.
 
 | Fact | Consequence |
 |------|-------------|
-| No watcher, no daemon in semble 0.6.2 | Never report a daemon as running or stopped. Staleness is re-checked inside each tool call, behind a `3x last-build-duration` cooldown |
+| No watcher, no daemon in semble | Never report a daemon as running or stopped. Staleness is re-checked inside each tool call, behind a `3x last-build-duration` cooldown |
 | The embedding model loads at server start; calls block until it is ready | The first query on a cold cache downloads it (hundreds of MB, up to 600 s: Step 4.1). Offline with a cold HuggingFace cache = every call errors |
 | The corpus is `SEMBLE_CONTENT_ARGS` (Constants) | `.json`/`.json5`/`.csv`/`.tsv`/`.psv` are excluded from every content type, even `--content all`; `.mdx`/`.txt` are in no bucket. Use `rg` for those (`references/language-coverage.md`) |
 | …except a `.gitignore`/`.sembleignore` `!` negation ending in a file extension, which bypasses the extension filter (`_is_ignored`'s `found` flag) | That `.json` or `.png` is indexed at any `--content`, as decoded binary. Cure: a re-ignore in `.sembleignore` (its lines are appended last), never a content-set change |
-| Retrieval split — semble 0.5.4 measurement, not rerun on 0.6.2 | At `k=5` semble took behaviour and vocabulary-mismatch questions 8 of 9; `rg` took exhaustive enumeration (semble lost 2 of 5) and exact identifiers. "every"/"all"/"how many" is an `rg` question — say so instead of searching |
+| Retrieval split — semble 0.5.4 measurement, not rerun on the current pin | At `k=5` semble took behaviour and vocabulary-mismatch questions 8 of 9; `rg` took exhaustive enumeration (semble lost 2 of 5) and exact identifiers. "every"/"all"/"how many" is an `rg` question — say so instead of searching |
 | Each exact content selection has its own variant under one hashed repo directory | Registered corpus (and `all`, the same `code config docs` set) = `index-code-config-docs`; code-only = `index`; per-call `docs`/`config` = narrower siblings. A combined corpus at bare `index` is pre-0.5.5, never current |
 | The hooks are insurance, not a measured adoption mechanism | Never report a conversion percentage for a nudge. `SubagentStart` is proven to deliver its text, not to change tool choice |
-| `semble` has no `status`/`serve`; argv outside `_CLI_DISPATCH_ARGS` starts a blocking stdio server (`--version`/`-V` joined it in 0.5.4) | Never run bare `semble`. Resolvability: `uvx --from 'semble[mcp]==0.6.2' semble --version` -> `0.6.2`, exit 0. `sc_semble_probe_arg` uses `--help` for pins below 0.5.4 |
-| `semble install` writes an unpinned server named `semble` into `~/.claude.json` | Never run it. An existing `semble` server is reported as a conflict, never auto-removed |
+| `semble` has no `status`/`serve`; argv outside `_CLI_DISPATCH_ARGS` starts a blocking stdio server (`--version`/`-V` joined it in 0.5.4) | Never run bare `semble`. Resolvability: `uvx --from 'semble[mcp]==<pin>' semble --version` -> `<pin>`, exit 0. `sc_semble_probe_arg` uses `--help` for pins below 0.5.4 |
+| `semble install` writes an unpinned server named `semble` into `~/.claude.json` | Never run it. An existing `semble` server is reported as a conflict with the user's removal command (`claude mcp remove semble -s <scope>`), never auto-removed |
 | `semble clear index` wipes every repo and variant under the shared cache root | No per-repo rebuild CLI: `reindex` stages, verifies and replaces only the selected `index-code-config-docs` variant |
-| Windows | print `⚠️ Windows is unsupported by this skill` and refuse every mutation |
+| Windows | Unsupported and untested: no script detects it (native Windows shells report `sc_platform` = `other`). Use WSL, which runs as Linux |
 | Stock macOS ships no `timeout` binary | Every shell-out is still bounded (`sc_timeout`: `timeout`/`gtimeout`, else a bash watchdog); `coreutils` is optional, never a reason to fail (Step 3.1) |
 
 ## Reading the Step 1 status JSON
 
 `.versions` checks the active profile (Constants, Scope):
 
-- Registered spec vs pin: `.versions.verdict` is `ok | stale | ahead | drift | unpinned | not_registered | malformed`, `.detail` names both versions (`registered 0.5.4, pin 0.6.2`), `.action` the fixing mode. Human line: `version: ok | stale (registered X, pin Y) -> run: /brewcode:semble-setup upgrade | not registered (pin Y) -> run: /brewcode:semble-setup install`, then the config file read.
+- Registered spec vs pin: `.versions.verdict` is `ok | stale | ahead | drift | unpinned | not_registered | malformed`, `.detail` names both versions (`registered 0.5.4, pin <pin>`), `.action` the fixing mode. Human line: `version: ok | stale (registered X, pin Y) -> run: /brewcode:semble-setup upgrade | not registered (pin Y) -> run: /brewcode:semble-setup install`, then the config file read.
 - Pin vs upstream: `.versions.upstream` compares the pin with PyPI latest, advisory only (`pin behind upstream (X < Y)`; `unknown (offline)`), never a failure.
 - `not_registered` beside a `ready` project: wired from another profile; `install` registers this one.
 - All profiles: `semble-status.sh --versions --all-profiles [--json]` prints `# semble-versions schema=1 pin=... upstream=... upstream_status=... reason=...`, then one `dir | registered spec or none | pin | verdict | config file` row per profile.
@@ -142,9 +142,9 @@ mode: status  (reason: default)
 scope: user
 
 ## Before
-cli:      uv absent | uvx absent | semble pin 0.6.2 (uvx-ephemeral) | claude 2.1.223
+cli:      uv absent | uvx absent | semble pin 0.9.0 (uvx-ephemeral) | claude 2.1.223
 mcp:      absent @ user  [unknown]
-version:  not registered (pin 0.6.2) -> run: /brewcode:semble-setup install  [/Users/me/.claude.json]
+version:  not registered (pin 0.9.0) -> run: /brewcode:semble-setup install  [/Users/me/.claude.json]
 upstream: unknown (offline)
 cache:    /Users/me/Library/Caches/semble-code | repo unknown | variant index-code-config-docs | 0 B | absent
 guidance: rule absent | CLAUDE.md absent | hooks 0/4 wired | permissions no

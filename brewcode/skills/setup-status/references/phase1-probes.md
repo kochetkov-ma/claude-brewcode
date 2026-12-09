@@ -5,7 +5,8 @@ Read at Phase 1 of `SKILL.md`. Path tokens in these fences are literal: fill the
 ## Phase 1 — Probe artifacts
 
 One generic block, fed from the roster. Paste the anchor + secondary paths of the rows in scope
-into the heredoc: project-relative, one per line, trailing `/` for a directory, globs allowed. For
+into the heredoc: project-relative, one per line, trailing `/` for a directory, globs allowed (`*` spans
+one segment; `find -L` follows a symlinked `.claude` or `.claude/teams`, as the `[ -f ]` probes do). For
 row 6 also paste the same files under `GLOBAL=` as absolute paths.
 
 **EXECUTE** using Bash tool:
@@ -29,7 +30,9 @@ while IFS= read -r rel; do
   fi
   case "$rel" in
     */)    [ -d "$rel" ] && echo "DIR  $rel" || echo "MISS $rel" ;;
-    *"*"*) n=$({ find . -path "./$rel" 2>/dev/null || true; } | wc -l | tr -d ' '); n=${n:-0}; [ "$n" -gt 0 ] && echo "GLOB $rel ($n)" || echo "MISS $rel" ;;
+    *"*"*) gb=${rel%%\**}; gb=${gb%/*}; gd=$(printf '%s' "${rel#"$gb"/}" | tr -cd / | wc -c | tr -d ' ')
+           n=$({ find -L "$gb" -mindepth $((gd + 1)) -maxdepth $((gd + 1)) -path "$rel" 2>/dev/null || true; } | wc -l | tr -d ' '); n=${n:-0}
+           [ "$n" -gt 0 ] && echo "GLOB $rel ($n)" || echo "MISS $rel" ;;
     *)     if [ -f "$rel" ]; then echo "FILE $rel"
            elif [ -f "$rel.disabled" ]; then echo "PARK $rel.disabled"
            else echo "MISS $rel"; fi ;;
@@ -59,7 +62,7 @@ list=$({ find .claude/convention -mindepth 1 -maxdepth 1 -name '*.md' ! -name '.
 while IFS= read -r f; do
   [ -f "$f" ] || continue
   docs=$((docs + 1)); names="$names ${f##*/}"
-  if sed -n '1,40p' "$f" | grep -Eq '^generated_by: "?brewcode:convention(-setup)?"?$|brewcode-meta:.*generated_by=brewcode:convention'; then owned=$((owned + 1)); fi
+  if sed -n '1,40p' "$f" | tr -d '\r' | grep -Eq '^generated_by: "?brewcode:convention(-setup)?"?$|brewcode-meta:.*generated_by=brewcode:convention'; then owned=$((owned + 1)); fi
 done <<EOF
 $list
 EOF
@@ -234,7 +237,7 @@ for f in .claude/skills/superreview/SKILL.md .claude/skills/memory-sync/SKILL.md
 done
 GEN="${CLAUDE_SKILL_DIR}/../teams-setup/scripts/agent-generator.sh"
 [ -f "$GEN" ] || { echo "FAILED: no agent-generator.sh at $GEN"; exit 1; }
-{ find . -path './.claude/teams/*/team.md' 2>/dev/null || true; } | sed 's|^\./||' | sort | while IFS= read -r t; do
+{ find -L .claude/teams -mindepth 2 -maxdepth 2 -path '.claude/teams/*/team.md' 2>/dev/null || true; } | sort | while IFS= read -r t; do
   n=$(basename "$(dirname "$t")")
   awk '/^## Agents/{a=1;next} a&&/^## /{exit} a&&/^\|/{split($(0),c,"|");gsub(/[`[:space:]]/,"",c[2]);if(c[2]!=""&&c[2]!~/^-+$/&&c[2]!="Agent")print c[2]}' "$t" |
   while IFS= read -r m; do

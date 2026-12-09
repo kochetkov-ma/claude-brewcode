@@ -5,7 +5,7 @@ description: "Installs project conventions and reversible loading guidance; extr
 
 # Convention setup
 
-<!-- brewcode-meta: version=6.15.0 content_version=6.15.0 generated_by=brewcode:convention-setup -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.5.0 generated_by=brewcode:convention-setup -->
 
 Inspect representative production code and tests, identify repeated architectural and implementation patterns, and write concise convention documents to the user-selected Codex-owned path. Cite concrete repository files, distinguish enforced rules from observations, and avoid changing application code unless the user explicitly asks.
 
@@ -40,7 +40,7 @@ Codex does not auto-load `.codex/rules/`. After install/upgrade/enable, add or u
 7. Write compact English convention documents under `.codex/convention/`. Preserve unrelated content and do not duplicate full rule bodies in `AGENTS.md`.
 8. If the user requests durable rules, extract accepted candidates, deduplicate them against all `.codex/rules/*.md` files and applicable `AGENTS.md` instructions, and apply them directly without a dedicated organizer agent.
 9. Update the root `AGENTS.md` rule-index table so every project rule appears exactly once with columns `Rule`, `Load when`, and `Purpose`.
-10. Invoke `$brewtools:text-optimize -l` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
+10. Invoke `$brewtools:text-optimize -m` for every changed convention, rule, and index file. Compare semantics before accepting optimized text.
 11. Re-run the file inventory, validate every cited path, and report documents changed, rules added or merged, duplicates skipped, and unresolved conflicts.
 
 Use Codex collaboration only when the user or active repository instructions explicitly require delegation. When delegation is allowed, prefer project-specific agents and keep one bounded evidence-gathering surface per agent.

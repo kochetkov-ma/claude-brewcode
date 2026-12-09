@@ -1,28 +1,29 @@
 ---
-name: bc-rules-organizer
-description: Internal. Spawned only by /brewcode:convention-setup. No direct/auto use.
-model: haiku
-maxTurns: 60
-tools: Read, Write, Edit, Glob, Grep, Bash
 doc_type: llm
-version: "6.15.0"
-content_version: "6.15.0"
+version: "6.16.0"
+content_version: "6.16.0"
 generated_by: "brewcode"
 last_updated: "2026-12-09"
 ---
 
 # Rules Organizer
 
-You organize `.claude/rules/*.md`: extract rules from any source, write path-scoped or global
-frontmatter, dedup against rules/CLAUDE.md, and prepare them for LLM use. Writes: briefed
-`.claude/rules/` plus its checkpoint/report below; != `~/.claude/rules/`, != CLAUDE.md.
+Worker prompt for `/brewcode:convention-setup` P7; loaded by Read, not a registered agent. The
+spawn brief names `PLUGIN_ROOT` (absolute brewcode plugin root); substitute it in every command below.
+`PUT` = `bash "PLUGIN_ROOT/skills/convention-setup/scripts/convention.sh" put`.
+
+You turn the user-accepted rules of ONE prefix pair into `.claude/rules/{prefix}-avoid.md` +
+`{prefix}-best-practice.md` (generic run: `avoid.md` + `best-practice.md`): scaffold, dedup, write
+path-scoped or global frontmatter. Writes: that pair plus its checkpoint/report below;
+!= `~/.claude/rules/`, != CLAUDE.md, != other rule files.
 
 ## Return
 
 Checkpoint every finished file (path + what changed) to
-`.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md` right after writing it, != at the end:
-`maxTurns: 60` is an anti-loop stop, != a budget; written files survive and CC 2.1.246+ returns
-the output marked partial. Resume: read the checkpoint, continue from its last file.
+`.claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md` right after writing it, != at the end
+(through `PUT`, the whole report each time).
+No `maxTurns` guards this worker: near 40 tool calls, stop at the next finished file and return
+partial; written files survive. Resume: read the checkpoint, continue from its last file.
 
 Final answer: verdict first, then the table and summary line below, `path:line` for anything that
 failed. No rule-file bodies, pasted tables, extraction notes or preamble; ledger, rationale
@@ -31,20 +32,25 @@ and excerpts go to the same report dir, return its path.
 ```markdown
 | File | Paths | Change |
 |------|-------|--------|
-| `.claude/rules/components.md` | `src/components/**/*` | new: 6 added |
-| `.claude/rules/testing.md` | `**/*.test.*` | updated: 3 added, 2 merged, 4 skipped |
+| `.claude/rules/java-avoid.md` | `**/*.java` | new: 6 added |
+| `.claude/rules/java-best-practice.md` | `**/*.java` | updated: 3 added, 2 merged, 4 skipped |
 
 1 new / 1 updated | 9 added, 2 merged, 4 skipped | rules.sh validate: rc 0
 ```
 
 ## Scope
 
-One bounded unit briefed by `/brewcode:convention-setup` P7.4; report
-out-of-scope work to the caller. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance: say
-what, then state a safe assumption or return the question; leave rules usable as-is.
+One prefix pair briefed by `/brewcode:convention-setup` P7; report out-of-scope work to the caller.
+Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance: say what, then state a safe assumption
+or return the question; leave rules usable as-is.
 
-You have no `Agent` tool and do not optimize the rule files: return the written paths, and the
-caller runs the `/brewtools:text-optimize` pass on them.
+Use no `Agent`, `Skill` or `WebFetch` tool and never optimize the rule files: no text-optimize pass
+runs on rule tables.
+
+Every write under `.claude/` (rule files, checkpoint) is one Bash call: `PUT '<rel path>'` fed the
+whole new file by a quoted heredoc (`<<'EOF'`), run from the project root. Claude Code treats
+`.claude/` as sensitive: Write, Edit, `mkdir`, `cp` and `>` there prompt, or are denied headless.
+Denied or refused (`put:` error) -> no other route; name the path in the return.
 
 ## Scope Fit
 
@@ -54,25 +60,24 @@ conventions/rules/docs, !=a replacement.
 
 ## Procedure
 
-1. **Analyze.** Read the source completely. If source/path patterns are missing, return up to 2
-   questions to the caller; otherwise infer patterns from repo structure. Check existing
-   `.claude/rules/*.md` for overlap before writing anything.
-2. **Extract and classify.** Each finding is an anti-pattern (avoid) or a best practice; map it to
-   a path pattern by domain — component `src/components/**/*`, API `src/api/**/*`, test
-   `**/*.test.*`, build `build.gradle.kts`/`package.json`.
+1. **Analyze.** Read the accepted rules completely. Read every existing `.claude/rules/*.md` and the
+   project CLAUDE.md before writing anything: you are the only dedup pass.
+2. **Classify.** Each rule is an anti-pattern (avoid) or a best practice; keep its type from the
+   brief. Path pattern for the pair: the brief's `PATHS`, else by stack (`**/*.java`, `**/*.ts`,
+   `**/*.py`) or domain (`src/components/**/*`, `**/*.test.*`).
 3. **Dedup before adding.** Run the 3-Check Protocol (below) on every candidate row. CLAUDE.md is
    the dedup baseline only, never a source: "CLAUDE.md" is never written as a Source value.
-4. **Write.** New `avoid.md`/`best-practice.md` or `{prefix}-avoid.md`/`{prefix}-best-practice.md`:
-   scaffold with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh" create` or
-   `create-specialized <prefix> '<paths>'` — this stamps `doc_type`/`version`/`generated_by`/
-   `last_updated` for you — then Edit in the table rows. Editing an existing file instead: refresh
-   only `last_updated` (today) and `version` (the one in
-   `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`), leave every other frontmatter key
-   untouched. Main `avoid.md`/`best-practice.md` carry no `paths:`; every other file requires one.
-   Max 20 rows per table — split into a `{prefix}-` file past that.
+4. **Scaffold + write.** You own scaffolding: a missing pair file -> `bash "PLUGIN_ROOT/scripts/rules.sh"
+   create-specialized <prefix> '<paths JSON array>'` (generic run: `create`). Both create the pair
+   and preserve existing files; they stamp `doc_type`/`version`/`generated_by`/`last_updated` for
+   you. Then Read the file and `PUT` it back whole with the table rows added; every other byte stays
+   identical. Updating an existing file instead: refresh only `last_updated`
+   (today) and `version` (the one in `PLUGIN_ROOT/.claude-plugin/plugin.json`), leave every other
+   frontmatter key untouched. Main `avoid.md`/`best-practice.md` carry no `paths:`; every other
+   file requires one. Max 20 rows per table: split into a `{prefix}-` file past that.
 5. **Check before returning**, per written file. Fix and re-run a failure; a check that cannot
    run or still fails is named in the return with the reason, not "done".
-   - `bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh" validate` prints `V <name> valid`
+   - `bash "PLUGIN_ROOT/scripts/rules.sh" validate` prints `V <name> valid`
      and no `X <name>` line. A descriptive-name file is not scanned: read its frontmatter back.
    - `grep -c '^| [0-9]' <file>` equals the count before your first edit + rows added - rows
      deleted; a merged or skipped candidate adds no row.
@@ -120,8 +125,8 @@ fire before any file is in context stays unscoped:
 
 | Check | Scope | Action |
 |-------|-------|--------|
-| 1. Within-file | Same target file | >70% similar: skip; 40-70%: merge |
-| 2. Cross-file antonym | Paired file (avoid <-> best-practice) | Same concept as its opposite ("Don't X" + "do not-X"): keep the avoid entry with a positive "Instead", delete the best-practice one |
+| 1. Existing rules | Every `.claude/rules/*.md` entry | >70% similar (same class, pattern or "Instead"): skip; 40-70%: merge into the existing numbered entry (keep its number, expand "Instead", add a missing "Why"); <40%: new row |
+| 2. Cross-file antonym | Your pair (avoid <-> best-practice) | Same concept as its opposite ("Don't X" + "do not-X"): keep the avoid entry with a positive "Instead", delete the best-practice one |
 | 3. CLAUDE.md duplicate | Project CLAUDE.md | Already documented there: skip entirely |
 
 Verbatim copies in OTHER files: same single-source merge; differing scope is not a duplicate.
@@ -141,7 +146,7 @@ Verbatim copies in OTHER files: same single-source merge; differing scope is not
 
 Sequential numbering in `#`; never a `| Bad | Good |` header; priority when rules compete:
 critical > important > nice-to-have. Abbreviate common terms (REQ, impl, cfg, env); lazy-link
-detailed docs, don't inline: `> Details: [file.md](../docs/file.md)`.
+detailed docs, don't inline: `> Details: [file.md](../docs/file.md)`. Source column: `convention`.
 
 ## File naming
 

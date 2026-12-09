@@ -26,15 +26,29 @@ Prefix each mode with `/brewcode:convention-setup`.
 |------|----------|
 | `status` | Report installation state without writing |
 | `install` (default) | Extract conventions, validate documents, create or refresh loading guidance |
-| `upgrade` | Refresh against current repository evidence; preserve local wording and disabled state |
+| `upgrade` | Stamp-only refresh in seconds when templates are unchanged; else re-analyze changed layers and edit docs in place; preserve local wording and disabled state |
 | `enable` | Restore the parked loading rule with its body unchanged |
 | `disable` | Park only the loader as `.claude/rules/convention.md.disabled` |
 | `uninstall` | Remove the owned loader; keep convention documents |
 | `purge` | Remove the owned loader and the three owned generated documents |
 
-Extraction modes: `full`, `conventions` (documents only, no extra rules), `rules` (from existing
-documents), `paths src/a,src/b` (scoped evidence). `argument-hint`:
-`[prompt] [status|install|upgrade|enable|disable|uninstall|purge|full|conventions|rules|paths <p1,p2>]`.
+Extraction modes: `full` (= `install`), `conventions` (documents only, no extra rules), `rules`
+(from existing documents), `paths src/a,src/b` (scoped evidence). Flags: `--optimize` (text-optimize
+the three docs), `--reextract` (`upgrade` re-analyzes changed layers). `argument-hint`:
+`[prompt] [status|install|upgrade|enable|disable|uninstall|purge|full|conventions|rules|paths <p1,p2>] [--optimize] [--reextract]`.
+
+## Pipeline
+
+| Phase | Agents | Runs |
+|-------|--------|------|
+| P0 `setup` + `layers` (one scan, per-agent file lists) | 0 | seconds |
+| P2 layer analysis | only agents whose layers hold files, one message | parallel |
+| P4 three writers (sonnet), each picks its etalons | 3 | parallel |
+| P5 text-optimize | only with `--optimize` | opt-in |
+| P7 rules: one organizer worker per rule-file pair (haiku) | 1-2 | parallel |
+| P8 validate + loader | 0 | seconds |
+
+`upgrade` runs `restamp` first: stamps only, in seconds, unless the emitted templates changed.
 
 ## Installed artifacts
 

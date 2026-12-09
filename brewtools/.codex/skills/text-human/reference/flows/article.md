@@ -12,4 +12,5 @@ Formal essay / published blog / long-form prose.
 
 ## PASS 2 -- inject (from `human-patterns.md`, "formal essay / published blog")
 Apply that section and the global hard-guards. Stance must be grounded, not an invented persona;
-never fabricate quotes.
+never fabricate quotes. One name per thing (Lexical repetition); slips stay OFF unless the prompt
+says `--typos` (casual blog).

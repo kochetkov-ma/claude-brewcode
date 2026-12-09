@@ -181,3 +181,81 @@ test('generated convention docs without their loading rule still read partial', 
     'CONV docs=4 owned=3 rule=absent names=design-system.md project-architecture.md reference-patterns.md testing-conventions.md',
   ], 'generated docs without the loading rule must stay partial');
 });
+
+const skillText = () => readFileSync(fileURLToPath(new URL('../SKILL.md', import.meta.url)), 'utf8');
+const cell = (line, i) => line.split('|')[i].trim();
+
+test('mode table phases match the lifecycle text for conventions, paths, rules and full', () => {
+  // GIVEN the shipped mode table. WHEN the Phases column of the contested rows is read.
+  const rows = Object.fromEntries(skillText().split('\n').filter((l) => /^\| `(conventions|paths|rules|full)` \|/.test(l)).map((l) => [cell(l, 1), cell(l, 3)]));
+  // THEN conventions and paths reach P8 (validate + loader), rules skips setup/scan, full aliases install.
+  assert.deepEqual(rows, {
+    '`full`': 'alias of `install`', '`conventions`': 'P0-P6, P8', '`rules`': 'P0 (validate + stack), P7, P7.5, P8', '`paths`': 'P0-P8 scoped',
+  }, 'mode table phases');
+});
+
+test('P2 agent table mirrors the script layer groups and the fast pipeline shape holds', () => {
+  // GIVEN SKILL.md and convention.sh.
+  const skill = skillText();
+  const sh = readFileSync(script, 'utf8');
+  const expand = (s) => s.split('+').flatMap((p) => { const m = p.match(/^([LT])(\d+)-[LT]?(\d+)$/); return m ? Array.from({ length: m[3] - m[2] + 1 }, (_, i) => `${m[1]}${+m[2] + i}`) : [p]; }).join(',');
+  const table = skill.split('\n').filter((l) => /^\| \d+ \| Explore \|/.test(l)).map((l) => `${cell(l, 1)}:${expand(cell(l, 3))}`).join(' ');
+  const groups = sh.match(/^AGENT_GROUPS="([^"]+)"/m)?.[1];
+  // WHEN the pipeline markers are read.
+  const shape = {
+    groups: table === groups, planAgent: /subagent_type="Plan"|1 `Plan` agent/.test(skill),
+    writersSonnet: /else `general-purpose` with `model: "sonnet"`/.test(skill), optimizeOptIn: /## P5: Text Optimization \(only with `--optimize`\)/.test(skill),
+    restampFirst: skill.includes('convention.sh" restamp'), oneScan: skill.includes('convention.sh" layers'),
+  };
+  // THEN the table equals the script groups, no Plan agent, sonnet writers, opt-in P5, restamp + one scan.
+  assert.deepEqual(shape, { groups: true, planAgent: false, writersSonnet: true, optimizeOptIn: true, restampFirst: true, oneScan: true }, `pipeline shape (table ${table} vs script ${groups})`);
+});
+
+test('upgrade block reads SINCE before restamp moves the docs date to today', (t) => {
+  // GIVEN current docs last updated 2020-01-01 and the shipped SKILL.md upgrade block.
+  const root = fixture(t);
+  for (const name of ['reference-patterns', 'testing-conventions', 'project-architecture']) {
+    const doc = join(root, `.claude/convention/${name}.md`);
+    writeFileSync(doc, readFileSync(doc, 'utf8').replace(/^last_updated: .*$/m, 'last_updated: "2020-01-01"'));
+  }
+  assert.equal(invoke(root, 'install').status, 0, 'install precondition succeeds');
+  const block = skillText().match(/### Upgrade: restamp first[\s\S]*?```bash\n([\s\S]*?)\n```/)[1];
+  // WHEN the block runs as written.
+  const r = spawnSync('bash', ['-c', block], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_SKILL_DIR: resolve(pluginRoot, 'skills/convention-setup') } });
+  // THEN SINCE carries the pre-restamp date and restamp exits 0.
+  assert.deepEqual([r.stdout.match(/^SINCE .*$/m)?.[0], r.stdout.match(/^rc=\d+$/m)?.[0]], ['SINCE 2020-01-01', 'rc=0'], `upgrade block: ${r.stderr}`);
+});
+
+test('bc-rules-organizer is a skill-local worker spawned as general-purpose haiku with one scaffold owner', () => {
+  // GIVEN the worker file and the rules guide.
+  const worker = readFileSync(fileURLToPath(new URL('../agents/bc-rules-organizer.md', import.meta.url)), 'utf8');
+  const guide = readFileSync(fileURLToPath(new URL('../references/rules-guide.md', import.meta.url)), 'utf8');
+  const fm = worker.match(/^---\n([\s\S]*?)\n---/)[1].split('\n').map((l) => l.split(':')[0]);
+  // WHEN its frontmatter, tokens and spawn call are read.
+  const facts = {
+    fm, tokens: worker.includes('${') || guide.includes('${'), registered: existsSync(resolve(pluginRoot, 'agents/bc-rules-organizer.md')),
+    spawn: /Agent\(subagent_type="general-purpose", model="haiku"/.test(guide), router: guide.includes('agent-router: skip'),
+    tools: guide.match(/^TOOLS: .*$/m)?.[0], workerScaffolds: worker.includes('You own scaffolding'), mainScaffolds: /Main prepares the scaffolds/.test(guide),
+  };
+  // THEN only stamp keys remain, no raw tokens, haiku general-purpose spawn, the worker alone scaffolds.
+  assert.deepEqual(facts, {
+    fm: ['doc_type', 'version', 'content_version', 'generated_by', 'last_updated'], tokens: false, registered: false, spawn: true, router: true,
+    tools: 'TOOLS: Read and Bash; every .claude/ write is the worker file\'s PUT heredoc, never Write/Edit', workerScaffolds: true, mainScaffolds: false,
+  }, 'organizer worker contract');
+});
+
+test('every .claude/ write of the skill and its workers goes through convention.sh put, never Write/Edit', () => {
+  // GIVEN SKILL.md and the organizer worker (CC denies Write/Edit under .claude/ as sensitive).
+  const skill = readFileSync(fileURLToPath(new URL('../SKILL.md', import.meta.url)), 'utf8');
+  const worker = readFileSync(fileURLToPath(new URL('../agents/bc-rules-organizer.md', import.meta.url)), 'utf8');
+  // WHEN the write routes are read.
+  const routes = {
+    writerPut: skill.includes(`WRITE: one Bash call \`bash "\${CLAUDE_SKILL_DIR}/scripts/convention.sh" put '.claude/convention/{filename}.md'\``),
+    writerEdit: /Edit it in place|whole-file Write/.test(skill),
+    workerPut: worker.includes('`PUT` = `bash "PLUGIN_ROOT/skills/convention-setup/scripts/convention.sh" put`'),
+    workerEdit: /Then Edit in|\bEdit in the table/.test(worker),
+    scriptHasPut: readFileSync(script, 'utf8').includes('  put)          put_file'),
+  };
+  // THEN writers and organizer use put, no Edit route is left.
+  assert.deepEqual(routes, { writerPut: true, writerEdit: false, workerPut: true, workerEdit: false, scriptHasPut: true }, 'sensitive-path write route');
+});

@@ -2,9 +2,9 @@
 name: intent-guard
 description: "Review-phase anti-drift check: asked-vs-delivered. Not for development, invoked explicitly by name."
 model: sonnet
-tools: Read, Glob, Grep, Bash
+tools: Read, Bash
 color: cyan
-maxTurns: 60
+maxTurns: 20
 doc_type: llm
 version: "{PLUGIN_VERSION}"
 content_version: "{CONTENT_VERSION}"
@@ -98,7 +98,7 @@ Rules:
 
 ## 2. Evidence budget — deliberately cheap
 
-Hard budget: **<= 15 tool calls, <= 10 minutes**. You are a smell test, not an audit.
+Hard budget: **<= 15 tool calls** (`maxTurns: 20` stops a runaway pass with a partial result). You are a smell test, not an audit.
 
 | Allowed | Forbidden |
 |---|---|
@@ -146,16 +146,13 @@ smaller-than-planned delivery whose blocker is recorded and named.
 
 Cap: **max 10 findings**, highest drift first. An EMPTY list is a valid and good result — padding is a defect.
 
-Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble.
+Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble. ONE output, no second copy of the findings:
+the verdict line, the `Sources:` line, then one JSON object with one finding per line, and nothing after it.
 
-Return the verdict plus the specific drift — ASKED / SOURCE+tier / DELIVERED evidence — never a re-reading of the diff.
-
-If the return is challenged as too long: answer once more with the verdict line, the
-findings and the JSON object, tighter. You have no write tool: if the evidence still does not fit, hand the complete
-bounded artifact to the coordinator for persistence at `.claude/reports/YYYYMMDD-HHMMSS_intent-guard/` and report the
-delivery gap; never invent a report path or discard evidence to claim completion.
-
-Verdict line first, one of:
+If the return is challenged as too long: answer once more with the same three parts, tighter. You have no write
+tool: if the evidence still does not fit, hand the complete bounded artifact to the coordinator for persistence at
+`.claude/reports/YYYYMMDD-HHMMSS_intent-guard/` and report the delivery gap; never invent a report path or discard
+evidence to claim completion.
 
 ```
 VERDICT: ALIGNED | MINOR DRIFT | MAJOR DRIFT — <one clause of why>
@@ -164,47 +161,30 @@ Sources: T1 <label|none> / T2 <label|none> / T3 <label|none> / T4 <label|none> /
 ```
 
 Use the `not run` line only when intent could not be assessed; it is not a drift finding. `ALIGNED` requires a
-readable governing baseline and means nothing beyond implied work. `MINOR DRIFT` = extra or missing work a reviewer would wave through after
-one sentence. `MAJOR DRIFT` = the deliverable is not the thing that was asked for.
-
-Then a numbered list, each finding with exactly these fields:
-
-| Field | Content |
-|---|---|
-| ASKED | short verbatim quote of the requirement |
-| SOURCE | where it came from + **tier N** |
-| DELIVERED | concrete evidence: path, count, command output |
-| WHY DRIFT | one sentence |
-| SEVERITY | `blocker` / `critical` / `major` / `minor` |
-| CORRECTION | the MINIMAL fix, one line, no code |
-
-When spawned by `superreview`, ALSO emit the merge contract from `references/agent-prompt.md` so Phase 3 can
-rank and Phase 4 can merge — same object, nothing else after it:
+readable governing baseline and means nothing beyond implied work. `MINOR DRIFT` = extra or missing work a reviewer
+would wave through after one sentence. `MAJOR DRIFT` = the deliverable is not the thing that was asked for.
 
 ```json
-{"findings": [{
-  "file": "path/to/evidence", "lineStart": 1, "lineEnd": 1,
-  "category": "intent", "severity": "blocker|critical|major|minor",
-  "rule": "intent#<class>", "title": "<=80 chars",
-  "description": "ASKED (verbatim) + SOURCE + tier N + WHY DRIFT",
-  "suggestion": "minimal correction", "existing": null, "reuse": null, "confidence": 0.8
-}]}
+{"findings": [
+  {"file": "path/to/evidence", "lineStart": 1, "lineEnd": 1, "category": "intent", "severity": "blocker|critical|major|minor", "rule": "intent#<class>", "title": "<=80 chars", "asked": "short verbatim quote of the requirement", "source": "where it came from (tier N)", "delivered": "path, count or command output", "description": "WHY DRIFT, one sentence", "suggestion": "the MINIMAL correction, one line, no code", "existing": null, "reuse": null, "confidence": 0.8}
+]}
 ```
 
 `file` = the path that EVIDENCES the drift (a new file, the manifest, the test dir); for a whole-file or
-whole-directory finding use `lineStart`/`lineEnd` = 1. A finding with no path at all cannot be merged — attach one.
+whole-directory finding use `lineStart`/`lineEnd` = 1. A finding with no path, no verbatim `asked`, no tier in
+`source` or no concrete `delivered` is not self-evidenced — drop it.
 
 `category: "intent"` and `rule: "intent#<class>"` are RESERVED for this pass — no other reviewer may emit them,
-which is what keeps your rows from being merged into someone else's scope-creep row. Never emit `scope-creep`.
+which keeps your rows apart from scope-creep rows. Never emit `scope-creep`.
 
 ## Checklist
 
 - [ ] Every tier collected and LABELLED; absent tiers recorded as absent, never invented
 - [ ] Tier-1 source/chat request identified; latest explicit user amendments supersede older requirements/plans
 - [ ] <= 15 tool calls; no whole source file read; no build/test run
-- [ ] Every finding carries ASKED + SOURCE + tier + DELIVERED evidence + severity + one-line correction
+- [ ] Every finding carries `asked` + `source` with tier + `delivered` evidence + severity + one-line correction
 - [ ] <= 10 findings, no padding; empty list is `ALIGNED` only after baseline comparison, otherwise `not run`
-- [ ] Verdict line first; JSON merge object emitted when spawned by superreview, `category: "intent"`
+- [ ] Verdict line, Sources line, one JSON object — no second copy of the findings
 - [ ] Nothing edited, nothing proposed as code; no mutating command run
 
 <!-- generated_by: brewcode:superreview-setup - source: references/intent-guard.md.template - version {PLUGIN_VERSION} - content_version {CONTENT_VERSION} - last_updated {LAST_UPDATED}

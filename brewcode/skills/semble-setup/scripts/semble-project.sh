@@ -11,14 +11,14 @@ SP_SEARCH_TIMEOUT="${SP_SEARCH_TIMEOUT:-600}"
 # Never-walked directory names (semble/index/file_walker.py:14-33).
 SP_SKIP_DIRS=".git .hg .svn __pycache__ node_modules .venv venv .tox .mypy_cache .pytest_cache .ruff_cache .cache .semble .next dist build .eggs"
 
-# Suffix -> bucket tables from semble 0.5.5 (identical in 0.6.2) src/semble/index/files.py (_EXTENSION_TO_LANGUAGE minus
+# Suffix -> bucket tables from semble 0.5.5 (identical through 0.9.0) src/semble/index/files.py (_EXTENSION_TO_LANGUAGE minus
 # _DOC/_CONFIG/_DATA_LANGUAGES); lowercased LAST suffix only, extensionless files never match.
 SP_EXT_CODE=".4th .ada .adb .ads .agda .al .as .asm .astro .awk .axi .axs .bash .bat .bb .bbappend .bbclass .bicep .blade .bq .brs .bsl .bzl .c .c3 .c3i .c3t .caddyfile .cairo .cbl .cc .cedar .cel .cfc .chatito .circom .cjs .ck .cl .clar .clj .cljc .cljs .cls .cmake .cmd .cob .cobol .conf .corn .cpp .cr .cs .cshtml .css .cst .cts .cu .cuda .cue .cxx .cylc .d .dart .dhall .dl .dockerfile .dot .dsp .eds .eex .el .elm .elv .enforce .eps .erb .erl .ex .exs .f .f03 .f08 .f90 .f95 .fc .fidl .filter .fir .fish .fnl .fs .fsd .fsi .fsx .fth .fun .g .gd .gdshader .gi .gleam .glsl .gn .gni .gnuplot .go .gotmpl .gp .gql .gradle .graphql .gren .groovy .gv .h .hack .hare .hbs .hcl .heex .hlsl .hoon .hpp .hrl .hs .http .hurl .hx .hxx .idr .inc .ino .ispc .j2 .jai .janet .java .jinja2 .jl .jq .js .jsonnet .jsx .just .k .kt .kts .lc .lds .lean .leex .less .libsonnet .liquid .lisp .ll .lua .luau .m .magik .makefile .matlab .meson .mjs .mk .ml .mli .mlir .mll .mojo .move .mts .nasm .ncl .nginx .nim .nims .ninja .nix .nqc .nu .nut .odin .p .pas .php .pkl .pl .plt .pm .pony .pp .prisma .pro .promql .prql .ps .ps1 .psd1 .psm1 .pug .purs .py .pyi .pyw .ql .qml .r .rasi .razor .rb .rbs .re .rego .res .resi .rkt .robot .roc .rs .s .scad .scala .scm .scss .sh .shtml .sig .slang .smali .smk .sml .sol .sp .sparql .sql .squirrel .st .stan .star .sv .svelte .svh .sw .swift .tact .tal .tape .tcl .td .templ .tera .tf .tfvars .tl .tla .trigger .ts .tsconfig .tsx .twig .typoscript .typst .v .vb .verilog .vhd .vhdl .vim .vrl .vue .w .wast .wat .wgsl .wl .yuck .zig .ziggy .zsh"
 SP_EXT_CONFIG=".beancount .capnp .cedarschema .cfg .cook .cpon .desktop .diff .dtd .dts .dtsi .ebnf .gitattributes .gitignore .hjson .hocon .ini .journal .kdl .ldg .ledger .mod .patch .pbtxt .pem .pgn .properties .proto .ron .smithy .textproto .thrift .todotxt .toml .tres .tscn .tsp .ttl .wit .xml .xsl .xslt .yaml .yml"
 SP_EXT_DOCS=".adoc .asciidoc .bib .dj .htm .html .markdown .md .mermaid .mmd .norg .org .po .pot .rst .rtf .tex"
 SP_EXT_EXCLUDED=".csv .json .json5 .psv .tsv"
 
-# "Would semble index it" (node -e prefix): port of pathspec 1.1.1 GitIgnoreSpecPattern + semble 0.6.2 file_walker, per-dir .gitignore then .sembleignore, last match wins.
+# "Would semble index it" (node -e): pathspec 1.1.1 GitIgnoreSpecPattern + semble 0.9.0 file_walker port; .git/info/exclude, per-dir ignores, last wins.
 # shellcheck disable=SC2016  # JavaScript source, not shell: $ is literal
 SP_IGNORE_JS='
 const spFs=require("fs"),spPath=require("path");
@@ -79,6 +79,18 @@ function spIgnored(abs,isDir,specs){
   return [ig,found];
 }
 const spBaseSpec=root=>spSpecOf(root,String(process.env.SP_SKIPD||"").split(" ").filter(Boolean).map(d=>d+"/"));
+// semble 0.9.0 _load_git_info_exclude: root .git/info/exclude; a worktree .git file -> gitdir -> commondir.
+function spGitExclude(root){
+  try{ let g=spPath.join(root,".git");
+    if(spFs.statSync(g).isFile()){
+      g=spPath.join(root,spFs.readFileSync(g,"utf8").trim().replace(/^gitdir:/,"").trim());
+      const cd=spPath.join(g,"commondir");
+      if(spFs.existsSync(cd)&&spFs.statSync(cd).isFile()) g=spPath.join(g,spFs.readFileSync(cd,"utf8").trim());
+    }
+    const ex=spPath.join(g,"info","exclude");
+    return spFs.statSync(ex).isFile()?spSpecOf(root,spFs.readFileSync(ex,"utf8").split(/\r\n|\r|\n/)):null;
+  }catch(e){ return null; } }
+const spRootSpecs=root=>{ const ex=spGitExclude(root); return ex?[spBaseSpec(root),ex]:[spBaseSpec(root)]; };
 '
 
 SP_DISCLOSURE="This corpus is code+docs+config, so .md/.markdown, .rst, .adoc and .html/.htm ARE indexed. Still unreachable at any content setting: .json/.json5/.csv/.tsv/.psv (semble's data bucket belongs to no content type) and any suffix absent from _EXTENSION_TO_LANGUAGE — notably .mdx and .txt. Use rg/Grep for those. Every consumer must pass the same --content set so it selects the shared index-code-config-docs variant."
@@ -172,7 +184,7 @@ function walk(dir,depth,inherited){
     bump(b,e);
   }
 }
-walk(process.env.SP_ROOT,0,[spBaseSpec(process.env.SP_ROOT)]);
+walk(process.env.SP_ROOT,0,spRootSpecs(process.env.SP_ROOT));
 // docsOnly counts toward indexable (corpus includes `docs`); key name kept for wire compat = "docs bucket".
 out.totals.indexable=out.totals.code+out.totals.config+out.totals.docsOnly;
 process.stdout.write(JSON.stringify(out));'
@@ -196,7 +208,7 @@ sp_cache_info_fallback() {
   dir=""
   [ -n "$hash" ] && dir="$(sc_cache_root_code)/$hash"
   SP_CODEROOT="$(sc_cache_root_code)" \
-  SP_HASH="$hash" SP_DIR="$dir" SP_WANT_CT="$(sc_content_set_csv)" \
+  SP_HASH="$hash" SP_DIR="$dir" SP_WANT_CT="$(sc_content_set_csv)" SP_FORMAT="$SEMBLE_CACHE_FORMAT" \
   SP_WANT_LEAF="$(sc_index_leaf)" \
   SP_NONET="${SEMBLE_NO_NETWORK:-}" node -e '
 const fs=require("fs"),path=require("path");
@@ -226,14 +238,15 @@ if(!fs.existsSync(idx)){
   process.stdout.write(JSON.stringify(out));process.exit(0);
 }
 out.present=true;
-const need=["chunks.json","metadata.json","bm25_index","semantic_index"];
-if(need.some(n=>!fs.existsSync(path.join(idx,n)))){out.staleness="incomplete";process.stdout.write(JSON.stringify(out));process.exit(0);}
+// Both layouts are complete: bm25_index (cache_version 1) or sparse_index (3); the format check below decides reuse.
+const need=["chunks.json","metadata.json","semantic_index"];
+if(need.some(n=>!fs.existsSync(path.join(idx,n)))||!["bm25_index","sparse_index"].some(n=>fs.existsSync(path.join(idx,n)))){out.staleness="incomplete";process.stdout.write(JSON.stringify(out));process.exit(0);}
 let md=null;
 try{md=JSON.parse(fs.readFileSync(path.join(idx,"metadata.json"),"utf8"));}catch(e){md=null;}
 out.metadata=md;
 if(md===null||process.env.SP_NONET==="1"){out.staleness="unknown";process.stdout.write(JSON.stringify(out));process.exit(0);}
 const ct=Array.isArray(md.content_type)?md.content_type.slice().sort().join(","):"";
-if(ct!==process.env.SP_WANT_CT||md.cache_version!==1){out.staleness="mismatch";process.stdout.write(JSON.stringify(out));process.exit(0);}
+if(ct!==process.env.SP_WANT_CT||Number(md.cache_version)!==Number(process.env.SP_FORMAT)){out.staleness="mismatch";process.stdout.write(JSON.stringify(out));process.exit(0);}
 let stale=false;
 const files=(md.files&&typeof md.files==="object")?md.files:{};
 const t=Number(md.time)||0;
@@ -531,7 +544,7 @@ const files=[];   // {rel, size, hash}
 function suffix(n){const i=n.lastIndexOf(".");return i<=0?"":n.slice(i).toLowerCase();}
 
 // Walk only what semble indexes, else already-excluded paths come back as proposals.
-const baseSpec=spBaseSpec(ROOT);
+const baseSpec=spRootSpecs(ROOT);
 function walk(dir,depth,inherited){
   const own=spDirSpec(dir); const specs=own?[...inherited,own]:inherited;
   let ents;try{ents=fs.readdirSync(dir,{withFileTypes:true});}catch(e){return;}
@@ -551,7 +564,7 @@ function walk(dir,depth,inherited){
     files.push({rel:path.relative(ROOT,p),size:st.size,hash:h,docs:docsExt.has(suffix(en.name))});
   }
 }
-walk(ROOT,0,[baseSpec]);
+walk(ROOT,0,baseSpec);
 
 // Exact chunk counts when the index is on disk; byte share otherwise. Both are
 // reported so the proposal always says which number it is standing on.

@@ -43,6 +43,7 @@ fs.appendFileSync(env.FIX_LOG, JSON.stringify(args)+'\\n');
 let op;
 switch(args[0]) {
   case 'rev-parse': process.exit(env.FIX_EXISTING_TAG==='yes'?0:1); break;
+  case 'ls-remote': process.exit(env.FIX_REMOTE_TAG==='yes'?0:Number(env.FIX_REMOTE_RC||2)); break;
   case 'tag':
     if (args[1]==='--list') {
       process.stdout.write('v0.1.0\\nv1.0.0\\n'+(fs.existsSync(env.FIX_TAG) && env.FIX_BAD_COUNT!=='yes'?'v1.2.3\\n':''));
@@ -70,7 +71,7 @@ if (op==='tag') fs.writeFileSync(env.FIX_TAG, 'created');
   });
   const run = (body, cwd, env) => spawnSync('/bin/bash', ['-c', body], { cwd, env, encoding: 'utf8' });
   const mutations = (cwd) => readFileSync(join(cwd, 'git-log'), 'utf8').split('\n').filter(Boolean).map(JSON.parse)
-    .filter((args) => args[0] !== 'rev-parse' && !(args[0] === 'tag' && args[1] === '--list'));
+    .filter((args) => !['rev-parse', 'ls-remote'].includes(args[0]) && !(args[0] === 'tag' && args[1] === '--list'));
   const body = releases[0].replaceAll('X.Y.Z', '1.2.3').replaceAll('<summary>', 'summary');
   // GIVEN one chain link fails WHEN the fence runs THEN status, stop point and markers are exact.
   for (const [failure, status, calls] of [
@@ -96,15 +97,62 @@ if (op==='tag') fs.writeFileSync(env.FIX_TAG, 'created');
   const ex = run(body, existDir, envFor(existDir, { FIX_EXISTING_TAG: 'yes' }));
   check('chain.existing-tag', { status: ex.status, calls: mutations(existDir) }, { status: 1, calls: [] },
     'a pre-existing tag aborts before any release write');
+  // GIVEN the tag already on origin or origin unreachable WHEN the fence runs THEN nothing is written.
+  for (const [label, extra] of [['remote-tag', { FIX_REMOTE_TAG: 'yes' }], ['remote-down', { FIX_REMOTE_RC: '128' }]]) {
+    const dir = join(temp, label);
+    mkdirSync(dir);
+    const r = run(body, dir, envFor(dir, extra));
+    check(`chain.${label}`, { status: r.status, calls: mutations(dir) }, { status: 1, calls: [] },
+      `${label}: the ls-remote guard aborts before any release write`);
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
 
-// ── 3. BT-F18: CI verified by the pushed SHA, never the newest rows ───────
-check('f18.ci-by-sha', [
-  (agentText.match(/select\(\.headSha == \\"\$SHA\\"\)/g) || []).length,
-  (agentText.match(/gh run watch "\$RUN_ID" --exit-status/g) || []).length,
-], [1, 1], 'CI resolves the run for the pushed SHA and watches it with --exit-status');
+// ── 3. BT-F18: CI verified by the pushed SHA, every failure kept in the exit ─
+{
+  const ci = blocks(agentText).filter((b) => b.includes('gh run list --commit "$SHA"') && b.includes('gh run watch "$RUN_ID" --exit-status'));
+  check('f18.ci-one-fence', ci.length, 1, 'exactly one CI fence resolves runs by --commit and watches with --exit-status');
+  check('f18.no-masked-echo', blocks(agentText).flatMap((b) => b.split('\n')).filter((l) => /\|\|\s*echo/.test(l)), [],
+    'no fenced command masks a failure with || echo');
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-admin-ci-'));
+  try {
+    const bin = join(dir, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\necho abc123\n', { mode: 0o755 });
+    // Poll n of `run list` prints field n of FIX_SEQ (`,` = newline, last field repeats); watch logs its id.
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2" in
+  "run list") [ "$3 $4" = "--commit abc123" ] || exit 0
+    n=$(( $(cat "$FIX_DIR/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FIX_DIR/n"
+    v=$(printf '%s' "$FIX_SEQ" | awk -F'|' -v n="$n" '{ print (n > NF) ? $NF : $n }')
+    [ -z "$v" ] || printf '%s\\n' "$v" | tr ',' '\\n'; exit 0 ;;
+  "run watch") echo "$3" >> "$FIX_DIR/watched"; [ "$3" = "$FIX_RED" ] && exit 1; exit 0 ;;
+esac
+exit 9
+`, { mode: 0o755 });
+    writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    // GIVEN runs registering over several polls WHEN one is red THEN every run is watched, exit and CI_FAILED exact.
+    const ROWS = [
+      { name: 'all-green', seq: '11,22', red: 'none', expect: { status: 0, stderr: '', watched: ['11', '22'] } },
+      { name: 'one-red', seq: '11,22', red: '22', expect: { status: 1, stderr: 'CI_FAILED 22\n', watched: ['11', '22'] } },
+      { name: 'late-run', seq: '|11|11,22', red: 'none', expect: { status: 0, stderr: '', watched: ['11', '22'] } },
+      { name: 'never', seq: '', red: 'none', expect: { status: 3, stderr: 'CI not observed for abc123\n', watched: [] } },
+    ];
+    for (const row of ROWS) {
+      const fx = mkdtempSync(join(dir, 'fx-'));
+      writeFileSync(join(fx, 'watched'), '');
+      const r = spawnSync('/bin/bash', ['-c', ci[0]], { encoding: 'utf8',
+        env: { ...process.env, PATH: bin + ':' + process.env.PATH, FIX_RED: row.red, FIX_SEQ: row.seq, FIX_DIR: fx } });
+      const w = join(fx, 'watched');
+      check(`f18.ci-run.${row.name}`, { status: r.status, stderr: r.stderr,
+        watched: readFileSync(w, 'utf8').split('\n').filter(Boolean) }, row.expect,
+      `GIVEN ${row.name} WHEN the CI fence polls THEN it waits for a stable run set and watches each run`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh run list -L 3') && !l.includes('never')), [],
   '`gh run list -L 3` survives only where it is forbidden');
 

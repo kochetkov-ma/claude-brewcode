@@ -13,5 +13,6 @@ reddit / forum / slack / discord / chat.
 
 ## PASS 2 -- inject (from `human-patterns.md`)
 Apply its "reddit / forum" or "slack / discord / chat" section and the global hard-guards.
-Mismatched slang reads faker than formality; let absent capitalization, never typos, carry casualness.
+Mismatched slang reads faker than formality; absent capitalization, one name per thing and the gated
+slips of `human-patterns.md` (default ON here, `--no-typos` turns them off) carry casualness.
 A list of points becomes prose with the same points; no point, detail or question is added.

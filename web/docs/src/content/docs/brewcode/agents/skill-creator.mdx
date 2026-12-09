@@ -50,10 +50,10 @@ Expected result: a `SKILL.md` and the needed references, scripts and tests. Logs
   <li><div><strong>Choose invocation</strong><p>Apply the invocation policy and decide between forked and inline execution.</p></div></li>
   <li><div><strong>Write</strong><p>Free-text prompt entry point, a PLAN block before actions, details in references loaded on demand.</p></div></li>
   <li><div><strong>Validate and evaluate</strong><p>Run <code>brewcode/scripts/validate-skill.sh</code>, then test three to five realistic prompts against fresh-session baselines.</p></div></li>
-  <li><div><strong>Hand back</strong><p>Return paths to the main caller, which runs <code>brewtools:text-optimize</code> on them.</p></div></li>
+  <li><div><strong>Hand back</strong><p>Return paths and an <code>OPTIMIZE:</code> line; the main caller runs <code>brewtools:text-optimize</code> on them, then an independent verifier.</p></div></li>
 </Steps>
 
-It refuses briefs over about 5 files or 10 steps and returns a split proposal. It does not spawn agents or run its own optimization; the main caller does ([delegation](/brewcode/skills/#delegation)). Generic refusals: [scope guard](/brewcode/agents/#scope-guard).
+One skill (its `SKILL.md`, references, scripts, tests and README) is one unit; a brief for several skills or independent deliverables gets a split proposal. It does not spawn agents or run its own optimization; the main caller does ([delegation](/brewcode/skills/#delegation)). Generic refusals: [scope guard](/brewcode/agents/#scope-guard).
 
 <Spoiler id="invocation-policy" title="Invocation policy">
 
@@ -70,7 +70,9 @@ The distributed-product rule is repository policy, stricter than upstream defaul
 
 <Spoiler id="execution-and-tools" title="Execution and tools">
 
-- A skill with `context: fork` starts an ordinary subagent, not a conversation fork: tools are filtered and `AskUserQuestion` is unavailable.
+- A skill with `context: fork` starts an ordinary subagent, not a conversation fork: tools are filtered and `AskUserQuestion` is unavailable, so the skill takes its read-only or default branch and returns the question. Since 2.1.337, `background: false` also keeps a running skill out of the Desktop, cloud and Remote Control "Run in background" action.
+- Descriptions follow verb + "Use when …" + `Triggers:` (3-5); the lead stays English, and non-English trigger words are allowed where users write that language.
+- Writes into `.claude/skills/` are protected-path writes; when an unattended run is denied, the agent reports the mode or approval it needs instead of working around it.
 - The agent carries no `Agent` tool; split and optimization requests go back to the caller.
 - `allowed-tools` preapproves calls; it is not a sandbox. Grants clear on the next user message, skill instructions persist. Under managed `allowManagedPermissionRulesOnly`, marketplace plugin skills lose `allowed-tools` since 2.1.284 unless the source is official or vouched by managed settings.
 - Scope permissions to the needed calls. Bare `Bash`, `Write` or `Edit` fits only a user-invoked skill with open-ended shell or write paths.
@@ -81,7 +83,7 @@ The distributed-product rule is repository policy, stricter than upstream defaul
 
 <Spoiler id="validation-and-references" title="Validation and references">
 
-The bundled validator checks frontmatter (opening `---` on line 1), naming (no trailing or double hyphen), prompt contract and structure, and warns on an unquoted description holding `: ` or ` #` and on braced `CLAUDE_*` tokens named in prose; a pass complements evaluation but does not prove the workflow works. Confirmed fixes need another run.
+The bundled validator checks frontmatter (opening `---` on line 1), naming (no trailing or double hyphen), prompt contract and structure, and warns on an unquoted description holding `: ` or ` #` and on braced `CLAUDE_*` tokens named in prose; a pass complements evaluation but does not prove the workflow works. Confirmed fixes need another run. After optimization the main caller runs a fresh read-only verifier against `RUN_DIR/orig/` (current bytes from disk, no writer reports, 100% meaning), repairs any loss while preserving concurrent edits, and reruns the validator.
 
 References under `brewcode/references/` hold the frontmatter catalog, execution model, design patterns, activation troubleshooting, prompt contract and review checklist, refreshed through Claude Code 2.1.340. A typed mid-message `/name` lets the model run a user-only skill for that message; personal and project skills are absent from cloud sessions. The agent checkpoints artifact paths in its report directory; `maxTurns` is a loop stop, so partial work resumes from evidence.
 

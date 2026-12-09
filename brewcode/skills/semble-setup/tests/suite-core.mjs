@@ -18,7 +18,7 @@ const MCP_SH = join(SCRIPTS, 'semble-mcp.sh');
 const CACHE_SH = join(SCRIPTS, 'semble-cache.sh');
 const STATE_SH = join(SCRIPTS, 'semble-state.sh');
 
-const PIN = 'semble[mcp]==0.6.2';
+const PIN = 'semble[mcp]==0.9.0';
 
 // ── isolated base ───────────────────────────────────────────────────────────
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'semble-b-')));
@@ -257,6 +257,15 @@ check('detect.correct.expected', detCorrect.expected, { command: 'uvx', args: CO
 check('detect.correct.conn', detCorrect.connectivity, 'connected', 'connectivity comes from `claude mcp get` exit status only');
 check('detect.correct.schema', detCorrect.schema, 1, 'detect --json carries schema 1');
 
+// GIVEN no semble_code in any scope WHEN detect THEN no bounded `claude mcp get` probe runs, connectivity unknown
+for (const name of ['absent', 'upstream', 'malformed']) {
+  writeClaudeJson(FIXTURES[name]);
+  resetLog();
+  const det = json(run(MCP_SH, ['detect', '--json']));
+  check(`detect.${name}.noprobe`, [det.state, det.connectivity, readFileSync(LOG, 'utf8')],
+    [EXPECTED_STATE[name], 'unknown', ''], 'nothing registered -> nothing to probe');
+}
+
 writeClaudeJson(FIXTURES.stale);
 const detStale = json(run(MCP_SH, ['detect', '--json']));
 check('detect.stale.state', detStale.state, 'stale_args', 'floating pin is detected as stale_args');
@@ -470,7 +479,7 @@ check('state.unknownkey.exit', okPatch.status, 0, 'patch succeeds');
 check('state.unknownkey.preserved', afterPatch.customKey, { a: 1 }, 'unknown top-level keys survive verbatim');
 check('state.unknownkey.phase', afterPatch.phase, 'prereq_ready', 'the patched key is applied');
 check('state.unknownkey.projectRoot', afterPatch.projectRoot, PROJ, 'projectRoot is rewritten from sc_project_root');
-check('state.unknownkey.version', afterPatch.approvedVersion, '0.6.2', 'approvedVersion is the pin');
+check('state.unknownkey.version', afterPatch.approvedVersion, '0.9.0', 'approvedVersion is the pin');
 
 // `disabled` is not healable from absent: nothing was ever set up to disable.
 resetProject();
@@ -765,7 +774,7 @@ for (const [label, args] of [
   check(`refresh.${label}.prompt`, after.resumePrompt, LIVE_PROMPT, 'resumePrompt is rewritten from the constant');
   check(`refresh.${label}.cacheRoot`, after.cacheRoot, CODE_ROOT, 'cacheRoot is recomputed from the environment');
   check(`refresh.${label}.repoHash`, after.repoHash, PROJ_HASH, 'repoHash is recomputed from the project root');
-  check(`refresh.${label}.version`, after.approvedVersion, '0.6.2', 'approvedVersion stays the pin');
+  check(`refresh.${label}.version`, after.approvedVersion, '0.9.0', 'approvedVersion stays the pin');
   check(`refresh.${label}.enabled`, after.enabled, true, 'enabled is NOT reset as a side effect');
   check(`refresh.${label}.completed`, after.completed,
     label === 'complete' ? ['mcp', 'warm', 'smoke', 'guidance'] : ['mcp', 'warm', 'smoke'],
@@ -790,12 +799,12 @@ check('refresh.refused.exit', run(STATE_SH, ['phase', 'ready']).status, 1, 'the 
 check('refresh.refused.bytes', sha(STATE_FILE), shaStale,
   'a refused transition leaves the file byte-identical, stale fields included');
 
-// ── 10g. the SD fallback resolves both plugin-cache layouts ───────────────
-// D6: fallback globbed only `skills/semble-setup`, missed pre-rename `skills/semble` (brewcode/4.10.1); D7: `${CLAUDE_SKILL_DIR}` substitutes BARE only, `SD="${CLAUDE_SKILL_DIR:-$(find ...)}"` never.
+// ── 10g. SD fallback: both cache layouts (D6: pre-rename `skills/semble`), ACTIVE profile cache only (F4: CLAUDE_CONFIG_DIR) ──
+// D7: `${CLAUDE_SKILL_DIR}` substitutes BARE only, `SD="${CLAUDE_SKILL_DIR:-$(find ...)}"` never.
 const SD_LINES = [...SKILL_MD.matchAll(
-  /^SD="\$\{CLAUDE_SKILL_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find [^\n]*\)"$/gm)].map((m) => m[0]);
-// Count includes Step 3.3b guidance+agents block: sole writer of the version-stamped rule file, so `upgrade` clears `stale`.
-check('sd.count', SD_LINES.length, 18, 'every EXECUTE block re-resolves the skill dir');
+  /^SD="\$\{CLAUDE_SKILL_DIR\}"; C="\$\{CLAUDE_CONFIG_DIR:-\$HOME\/\.claude\}"; export CLAUDE_PROJECT_DIR="\$\{CLAUDE_PROJECT_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find "\$C\/plugins\/cache\/[^\n]*\)"$/gm)].map((m) => m[0]);
+// Count includes the Step 3.2b guidance+agents block: sole writer of the version-stamped rule file, so `upgrade` clears `stale`.
+check('sd.count', SD_LINES.length, 14, 'every bash block re-resolves the skill dir');
 check('sd.identical', new Set(SD_LINES).size, 1, 'all of them are the same block, character for character');
 // Prose may NAME the broken spelling (Step 0 explains why it is broken); no
 // assignment may USE it.
@@ -805,9 +814,10 @@ check('sd.noglob', SD_LINES[0].includes('ls -d'), false,
   'the fallback uses find, not a shell glob that zsh turns into a hard error');
 // Row 45: the Bash tool has no CLAUDE_PROJECT_DIR; the braced token is substituted to the dir hooks get.
 const PD_LINE = 'export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}"';
-check('sd.projectDir', [...SKILL_MD.matchAll(
-  /^SD="\$\{CLAUDE_SKILL_DIR\}"\n\[ -n "\$SD" \] \|\| SD="\$\(find [^\n]*\)"\n(.*)$/gm)].map((m) => m[1]),
-Array(SD_LINES.length).fill(PD_LINE), 'every SD block exports the substituted project dir on its third line');
+check('sd.projectDir', SD_LINES.map((l) => l.split('\n')[0].endsWith(PD_LINE)),
+  Array(SD_LINES.length).fill(true), 'every SD block exports the substituted project dir on its first line');
+check('sd.cacheWarn', SKILL_MD.includes('case "$SD" in "$C"/plugins/cache/*)'), true,
+  'the cache warning watches the active profile cache, not a hardcoded ~/.claude');
 {
   const g = join(BASE, 'pd-git');
   mkdirSync(join(g, 'sub'), { recursive: true });
@@ -819,12 +829,12 @@ Array(SD_LINES.length).fill(PD_LINE), 'every SD block exports the substituted pr
     'substituted -> the session dir wins over the git toplevel; unsubstituted (empty) -> git toplevel');
 }
 
-function sdResolve(layouts) {
+function sdResolve(layouts, cfg = '') {
   const h = mkdtempSync(join(BASE, 'sdhome-'));
   for (const rel of layouts) mkdirSync(join(h, rel), { recursive: true });
   const r = spawnSync('bash', ['-c', `${SD_LINES[0]}\nprintf '%s' "$SD"`], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: h, CLAUDE_SKILL_DIR: '' },
+    env: { ...process.env, HOME: h, CLAUDE_SKILL_DIR: '', CLAUDE_CONFIG_DIR: cfg && join(h, cfg) },
     timeout: 20000,
   });
   return (r.stdout || '').replace(h, '<HOME>');
@@ -846,6 +856,10 @@ check('sd.layout.version-order', sdResolve([`${CACHE}/4.9.0/skills/semble-setup`
   `<HOME>/${CACHE}/4.10.1/skills/semble`,
   'sort -V orders 4.10.1 above 4.9.0 instead of sorting them as strings');
 check('sd.layout.none', sdResolve([]), '', 'no cache at all yields an empty SD, which the Step 0 guard turns into ❌');
+const CACHE_A = '.claude-a/plugins/cache/claude-brewcode/brewcode';
+check('sd.layout.profile', sdResolve([`${CACHE}/9.0.0/skills/semble-setup`, `${CACHE_A}/4.11.0/skills/semble-setup`], '.claude-a'),
+  `<HOME>/${CACHE_A}/4.11.0/skills/semble-setup`,
+  'CLAUDE_CONFIG_DIR set -> that profile cache answers, even when ~/.claude holds a newer version');
 check('sd.layout.decoy', sdResolve([`${CACHE}/4.11.0/skills/superreview`, `${CACHE}/4.11.0/agents/semble`]),
   '', 'neither a same-named agents dir nor a sibling skill is mistaken for the skill dir');
 // And the case the old spelling could never reach: the substitution DID happen,
@@ -878,14 +892,14 @@ check('cache.resolve.legacy', res.legacyIndexDir, join(CODE_ROOT, hashA.out, 'in
 const CONTENT_CSV = 'code,config,docs';
 
 function makeIndex(repo, {
-  contentType = ['code', 'docs', 'config'], version = 1, files = {}, complete = true,
-  leaf = 'index-code-config-docs', reset = true,
+  contentType = ['code', 'docs', 'config'], version = 3, files = {}, complete = true,
+  leaf = 'index-code-config-docs', reset = true, sparse = 'sparse_index',
 } = {}) {
   const h = sh('sc_repo_hash "$T_ARG"', { T_ARG: repo }).out;
   const idx = join(CODE_ROOT, h, leaf);
   if (reset) rmSync(join(CODE_ROOT, h), { recursive: true, force: true });
   else rmSync(idx, { recursive: true, force: true });
-  mkdirSync(join(idx, 'bm25_index'), { recursive: true });
+  if (sparse) mkdirSync(join(idx, sparse), { recursive: true });
   mkdirSync(join(idx, 'semantic_index'), { recursive: true });
   writeFileSync(join(idx, 'chunks.json'), '[]');
   const meta = {
@@ -893,7 +907,7 @@ function makeIndex(repo, {
     content_type: contentType, chunk_size: 512, cache_version: version, files,
   };
   writeFileSync(join(idx, 'metadata.json'), JSON.stringify(meta));
-  if (!complete) rmSync(join(idx, 'bm25_index'), { recursive: true, force: true });
+  if (!complete) rmSync(join(idx, 'semantic_index'), { recursive: true, force: true });
   return h;
 }
 
@@ -933,8 +947,20 @@ check('cache.info.oldset.mismatch', json(run(CACHE_SH, ['info', '--repo', REPO_C
 makeIndex(REPO_C, { contentType: ['code'] });
 check('cache.info.mismatch', json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], { SEMBLE_NO_NETWORK: undefined })).staleness, 'mismatch', 'content_type != {code,docs,config} -> mismatch');
 
-makeIndex(REPO_C, { version: 2 });
-check('cache.info.version', json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], { SEMBLE_NO_NETWORK: undefined })).staleness, 'mismatch', 'cache_version != 1 -> mismatch');
+// GIVEN each persisted layout WHEN info + project audit read it THEN complete layouts never read `incomplete`;
+// only the format the pinned semble writes (SEMBLE_CACHE_FORMAT=3) is reusable, any other is rebuilt -> mismatch.
+for (const [tag, version, sparse, want] of [
+  ['v3-sparse', 3, 'sparse_index', 'fresh'],
+  ['v1-bm25', 1, 'bm25_index', 'mismatch'],
+  ['v2', 2, 'sparse_index', 'mismatch'],
+  ['no-sparse', 3, '', 'incomplete'],
+]) {
+  makeIndex(REPO_C, { version, sparse });
+  const env = { SEMBLE_NO_NETWORK: undefined, SEMBLE_PROJECT_ROOT: REPO_C };
+  check(`cache.format.${tag}`, [json(run(CACHE_SH, ['info', '--repo', REPO_C, '--json'], env)).staleness,
+    json(run(join(SCRIPTS, 'semble-project.sh'), ['audit', '--json'], env)).cache.staleness], [want, want],
+  'both staleness readers agree on the layout and the cache_version the pin writes');
+}
 
 makeIndex(REPO_C, { files: { 'x.py': { mtime_ns: 1, start: 0, count: 1 } } });
 const future = new Date(Date.now() + 600000);
@@ -980,7 +1006,7 @@ const BIG_ROOT = join(BASE, 'cache-big', 'semble-code');
 mkdirSync(REPO_BIG, { recursive: true });
 const hBig = sh('sc_repo_hash "$T_ARG"', { T_ARG: REPO_BIG }).out;
 const bigIdx = join(BIG_ROOT, hBig, 'index-code-config-docs');
-mkdirSync(join(bigIdx, 'bm25_index'), { recursive: true });
+mkdirSync(join(bigIdx, 'sparse_index'), { recursive: true });
 mkdirSync(join(bigIdx, 'semantic_index'), { recursive: true });
 writeFileSync(join(bigIdx, 'chunks.json'), '[]');
 const bigFiles = {};
@@ -989,7 +1015,7 @@ for (let i = 0; i < 18000; i += 1) {
   bigFiles[`src/pkg_${n}/module_${n}.py`] = { mtime_ns: 1, start: i, count: 1 };
 }
 const bigMeta = {
-  root_path: REPO_BIG, time: 1754150000, content_type: ['code', 'docs', 'config'], cache_version: 1, files: bigFiles,
+  root_path: REPO_BIG, time: 1754150000, content_type: ['code', 'docs', 'config'], cache_version: 3, files: bigFiles,
 };
 const bigMetaText = JSON.stringify(bigMeta);
 writeFileSync(join(bigIdx, 'metadata.json'), bigMetaText);
@@ -1217,12 +1243,12 @@ check('timeout.path.stub', sh('sc_timeout_path', { SEMBLE_TIMEOUT_BIN: TIMEOUT_S
   'the backing binary is reported by absolute path');
 
 // Delegation to a real binary keeps every argument its own argv element.
-const delegated = sh(`sc_timeout 42 printf '%s|%s\\n' 'semble[mcp]==0.6.2' two`,
+const delegated = sh(`sc_timeout 42 printf '%s|%s\\n' 'semble[mcp]==0.9.0' two`,
   { SEMBLE_TIMEOUT_BIN: TIMEOUT_STUB });
-check('timeout.delegate.stdout', delegated.out, 'semble[mcp]==0.6.2|two',
+check('timeout.delegate.stdout', delegated.out, 'semble[mcp]==0.9.0|two',
   'the wrapped command runs with its argv intact');
 check('timeout.delegate.log', readFileSync(TIMEOUT_LOG, 'utf8'),
-  "42 printf %s|%s\\n semble[mcp]==0.6.2 two\n",
+  "42 printf %s|%s\\n semble[mcp]==0.9.0 two\n",
   'the binary was invoked with the seconds first and the pin as one word');
 
 // Tolerance window `Math.abs(elapsed - centre) <= tol`: centre = (secs + 1) * 1000 (SECONDS whole-second tick + 0.1 s TERM->KILL),
@@ -1287,12 +1313,12 @@ check('timeout.watch.stderr',
 
 // ── probe argv gate ────────────────────────────────────────────────────────
 // `--version` joined semble's _CLI_DISPATCH_ARGS in 0.5.4 (older pins -> blocking stdio server): argv from pin, exact strings.
-check('probearg.pin', sh('printf %s "$SEMBLE_PIN_VERSION"').out, '0.6.2',
-  'the shipped pin is 0.6.2');
+check('probearg.pin', sh('printf %s "$SEMBLE_PIN_VERSION"').out, '0.9.0',
+  'the shipped pin is 0.9.0');
 check('probearg.default', sh('sc_semble_probe_arg').out, '--version',
   'the shipped pin dispatches --version');
 for (const [v, want] of [
-  ['0.5.4', '--version'], ['0.5.5', '--version'], ['0.6.0', '--version'], ['0.6.2', '--version'], ['1.0.0', '--version'],
+  ['0.5.4', '--version'], ['0.5.5', '--version'], ['0.6.0', '--version'], ['0.9.0', '--version'], ['1.0.0', '--version'],
   ['0.5.3', '--help'], ['0.5.2', '--help'], ['0.4.9', '--help'], ['0.5.10', '--version'],
   ['', '--help'], ['0.5', '--help'], ['garbage', '--help'], ['0.5.x', '--help'],
 ]) {

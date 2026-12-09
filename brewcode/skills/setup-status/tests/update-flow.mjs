@@ -24,3 +24,9 @@ test('GIVEN the trimmed update-flow.md WHEN its level-2 headings are listed THEN
   assert.deepEqual(MD.split('\n').filter(l => l.startsWith('## ')), ['## 4. Plans and the RESULT grammar', '## 6. Unattended block'],
     'the plugin-update sections live in brewtools now; §4 and §6 stay byte-exact for the lockstep tests');
 });
+
+test('GIVEN §4 WHEN reading the plan row fields THEN they equal upgrade-plan.mjs header fields, drift included', () => {
+  const doc = MD.match(/plan row: `\{([^}]*)\}`/)?.[1].split(', ');
+  const script = readFileSync(join(STATUS_DIR, 'scripts/upgrade-plan.mjs'), 'utf8').match(/stdin JSON \[\{([^}]*)\}\]/)?.[1].split(', ');
+  assert.deepEqual(doc, script, 'rv9 F9: §4 omitted drift, which Phase 3b sends on drifted disabled rows');
+});

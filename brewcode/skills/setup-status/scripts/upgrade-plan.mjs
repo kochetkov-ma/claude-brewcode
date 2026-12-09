@@ -18,9 +18,12 @@ const UPGRADE_WORD = /^\/?[a-z0-9-]+:[a-z0-9-]+ upgrade ([A-Za-z0-9_][A-Za-z0-9_
 
 function fail(msg, rc) { process.stderr.write(`upgrade-plan: ${msg}\n`); process.exit(rc); }
 const stageOf = id => STAGES.findIndex(rows => rows.includes(id)) + 1;
-const upgradeWord = r => UPGRADE_WORD.exec(typeof r.command === 'string' ? r.command : '')?.[1];
-// The Command's word after `upgrade` names the scope; the input field covers a Command without one.
+// Commands arrive as Phases 3-4 print them: trim, drop one wrapping pair of backticks.
+const cmdOf = r => (typeof r.command === 'string' ? r.command.trim().replace(/^`(.*)`$/s, '$1') : '');
+const upgradeWord = r => UPGRADE_WORD.exec(cmdOf(r))?.[1];
+// The Command's word after `upgrade` names the scope (row 6) or team (row 1); the input field covers a Command without one.
 const scopeOf = r => (SCOPES.includes(upgradeWord(r)) ? upgradeWord(r) : r.scope);
+const teamOf = r => r.team ?? (TEAM.test(upgradeWord(r) ?? '') ? upgradeWord(r) : undefined);
 
 // '' = valid; else the rc 1 message. A scope/team the Command disagrees with would upgrade the wrong target.
 function invalid(r) {
@@ -36,7 +39,7 @@ function invalid(r) {
 
 // 'drop' = needs no command; '' = auto; any other string = manual, with that reason.
 function decide(r, { quick, depth }) {
-  const st = r.state, cmd = r.command ?? '';
+  const st = r.state, cmd = cmdOf(r);
   const verb = /^\/?[a-z0-9-]+:[a-z0-9-]+ (\S+)/.exec(cmd)?.[1] ?? 'none';
   const restamp = st === 'current (restamp pending)';
   const disabled = st.startsWith('disabled');
@@ -51,7 +54,7 @@ function decide(r, { quick, depth }) {
   if (cmd.includes(', then ')) return 'parked: enable, upgrade and disable run by hand';
   if (!restamp && verb !== 'upgrade') return `prescribes ${verb}`;
   if (SCOPED.includes(r.row) && !SCOPES.includes(scopeOf(r))) return 'no scope token';
-  if (r.row === 1 && !TEAM.test(r.team ?? '')) return 'no team name';
+  if (r.row === 1 && !TEAM.test(teamOf(r) ?? '')) return 'no team name';
   if (depth === 0) return 'spawn depth 0: no subagent can run';
   if (depth === 1 && DELEGATES.includes(r.row)) return 'spawn depth 1: this owner delegates to a subagent';
   if (quick && r.class === 'B') return 'quick run: class B is a long run';
@@ -91,7 +94,7 @@ function main(argv) {
     const dir = join(roots[plugin], 'skills', skill);
     // decide() already proved the scope (row 6) or team (row 1) token present.
     const scoped = SCOPED.includes(r.row), tag = scoped ? 'scope' : r.row === 1 ? 'team' : '';
-    const token = scoped ? scopeOf(r) : tag ? r.team : '';
+    const token = scoped ? scopeOf(r) : tag ? teamOf(r) : '';
     auto.push({ ...base, global: scoped && token === 'global', model: r.class === 'A' ? 'sonnet' : frontmatterModel(join(dir, 'SKILL.md')),
       brief: { ID: `${base.setup}${token && ` ${tag}=${token}`}`, SKILL: join(dir, 'SKILL.md'), CLAUDE_SKILL_DIR: dir, CLAUDE_PLUGIN_ROOT: roots[plugin],
         ARGUMENTS: `upgrade${token && ` ${token}`} --unattended` } });

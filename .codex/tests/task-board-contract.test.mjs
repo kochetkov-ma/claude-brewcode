@@ -90,7 +90,7 @@ test('native optimization references retain cited vendors, model names and targe
   // GIVEN: actual model-advice references and the scoped resource producer.
   const start = GENERATOR.indexOf('function skillSigil(');
   const end = GENERATOR.indexOf('// Per-file, exact-text overrides');
-  const references = ['rules-review.md', 'max-compression.md', 'standard-compression.md'];
+  const references = ['rules-review.md', 'standard-compression.md'];
   for (const name of references) {
     const relative = `brewtools/skills/text-optimize/references/${name}`;
     const source = readFileSync(path.join(ROOT, relative), 'utf8');
@@ -206,7 +206,7 @@ test('memory-sync scope wording follows the recursive producer and deadline word
       'installer must remove the conflicting shallow inventory and widening example');
     assert.match(installer, /only rules".*user-narrowed scope: re-verify only rules, recursively/,
       'installer example must keep the user-narrowed authorized write set');
-    assert.match(emitted, /"only rules" authorizes rules alone/,
+    assert.match(emitted, /Explicit restrictions \("only rules", "do not touch agents"\) filter writes before dispatch/,
       'emitted runtime must independently enforce the same narrow write set');
   } finally {
     rmSync(target, { recursive: true, force: true });

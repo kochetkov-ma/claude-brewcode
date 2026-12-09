@@ -551,8 +551,8 @@ const TRAVERSAL = '../../../outside/README';
       'GIVEN a dash-led name WHEN parsed THEN it is refused'],
     [`install a"$(touch ${marker})`, refused(NAME_CHARS),
       'GIVEN a name with a quote and a command substitution WHEN parsed THEN it is refused'],
-    [`my team" $(touch ${marker})`, ok('install', 'my'),
-      'GIVEN prose with a command substitution WHEN parsed THEN only the first word is the name'],
+    [`my team" $(touch ${marker})`, [0, [], [], [], []],
+      'GIVEN prose with a command substitution WHEN parsed THEN it is prose: no mode, no name, nothing executed'],
   ];
   for (const [args, expected, message] of cases) check(`a11.detect[${args}]`, detect(args), expected, message);
   const accented = runUtf8(DETECT, ['install café'], root);

@@ -56,7 +56,9 @@ roster_lists_agent() {
         if is_separator_row "$_line"; then _past=1; continue; fi
         [ "$_past" -eq 0 ] && continue
         _a=$(printf '%s' "$_line" | cut -d'|' -f2 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed 's/`//g')
-        [ "$_a" = "$AGENT" ] && { _hit=0; break; }
+        # A legacy `removed` row no longer owns its (deleted) agent.
+        _st=$(printf '%s' "$_line" | cut -d'|' -f5 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        [ "$_a" = "$AGENT" ] && [ "$_st" != "removed" ] && { _hit=0; break; }
         ;;
     esac
   done < "$_md"

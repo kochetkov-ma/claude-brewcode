@@ -1,6 +1,6 @@
 ---
 title: "Agents"
-description: "The three Brewtools agents: text-optimizer, ssh-admin and deploy-admin, with models, triggers and tools."
+description: "The two Brewtools agents: ssh-admin and deploy-admin, with models, triggers and tools."
 order: 32
 ---
 
@@ -8,17 +8,16 @@ import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../components/mdx';
 
 # Agents
 
-Agents are specialist roles defined in markdown with their own model, toolset and system prompt. Brewtools has 3.
+Agents are specialist roles defined in markdown with their own model, toolset and system prompt. Brewtools has 2. The `text-optimize` skill runs its own worker prompt (`agents/text-optimizer.md` inside the skill) through `general-purpose` subagents, not a plugin agent.
 
 ## Summary table
 
 | # | Agent | Model | Description |
 |---|-------|-------|-------------|
-| 1 | [text-optimizer](/brewtools/agents/text-optimizer/) | sonnet | Optimizes text/docs for LLM token efficiency. Triggers: optimize prompt, reduce tokens, compress. |
-| 2 | [ssh-admin](/brewtools/agents/ssh-admin/) | inherit | Linux server admin: SSH, Docker, systemd, Nginx, SSL. Triggers: ssh admin, server management. |
-| 3 | [deploy-admin](/brewtools/agents/deploy-admin/) | inherit | GitHub Actions deployment: workflows, releases, GHCR, CI/CD. Triggers: deploy, release. |
+| 1 | [ssh-admin](/brewtools/agents/ssh-admin/) | inherit | Linux server admin: SSH, Docker, systemd, Nginx, SSL. Triggers: ssh admin, server management. |
+| 2 | [deploy-admin](/brewtools/agents/deploy-admin/) | inherit | GitHub Actions deployment: workflows, releases, GHCR, CI/CD. Triggers: deploy, release. |
 
-<Spoiler id="scope-guard" title="Scope guard: shared by all 3 agents">
+<Spoiler id="scope-guard" title="Scope guard: shared by both agents">
 
 Each agent sizes the task before starting. **One bounded unit = one deliverable, ~5 files, ~10 steps.** Anything bigger, or spanning several independent deliverables, makes the agent stop and return a split proposal: 2-N bounded subtasks, each with its scope and a suggested owner. Mid-flight the rule is the same: stop at the next clean boundary, report done / remaining / how to split.
 
@@ -28,9 +27,9 @@ Subagents have no `AskUserQuestion` (removed in Claude Code 2.1.233). `ssh-admin
 
 | Rule | Applies to |
 |------|-----------|
-| One bounded unit per run, otherwise split proposal | text-optimizer, ssh-admin, deploy-admin |
+| One bounded unit per run, otherwise split proposal | ssh-admin, deploy-admin |
 | Split per target: one agent per host / environment / service / repo, never one agent looping over all | ssh-admin, deploy-admin |
-| Missing brief fields: state the assumption or ask once, never invent scope | all three |
+| Missing brief fields: state the assumption or ask once, never invent scope | both |
 
 Phrase multi-target work as separate requests: "deploy staging" + "deploy prod", not "deploy to all environments".
 

@@ -9,13 +9,10 @@ if [ -z "$SKILL_DIR" ]; then
     exit 1
 fi
 
-# Exemptions (prompt-contract.md section 5). EXEMPT_KIND=reference: pure reference skill, skips 8-10.
-# EXEMPT_KIND=standalone: marketplace-root skills/<name> or openclaw/<name>, outside any plugin, skips 7-10.
+# Exemption (prompt-contract.md section 5). EXEMPT_KIND=standalone: marketplace-root skills/<name> or
+# openclaw/<name>, outside any plugin, skips 7-10.
 EXEMPT_KIND=""
 is_exempt_skill() {
-    case "$1" in
-        */.claude/skills/claude-plugin-guide) EXEMPT_KIND=reference; return 0 ;;
-    esac
     _gp=$(dirname "$(dirname "$1")")
     case "$(basename "$(dirname "$1")")" in skills|openclaw) ;; *) return 1 ;; esac
     if [ -f "$_gp/.claude-plugin/marketplace.json" ] \
@@ -172,8 +169,7 @@ else
     EXEMPT=0
 fi
 
-# 7. argument-hint present and prompt-first (contract section 1). Applies even to reference-
-# exempt skills: a reference skill still accepts [prompt] in position 1.
+# 7. argument-hint present and prompt-first (contract section 1); only standalone skills are exempt.
 ARG_HINT=$(echo "$FRONTMATTER" | grep -E '^argument-hint:' | head -1 | sed 's/^argument-hint:[[:space:]]*//' | tr -d '"' | tr -d "'" || true)
 if [ "$EXEMPT_KIND" = "standalone" ]; then
     check ok "argument-hint exempt (standalone root skill): $ABS_SKILL_DIR"

@@ -118,6 +118,10 @@ rule 3 = steps 5-6.
    records the literal `Skipped (--noask)`; it never suppresses a ground-truth STOP (missing
    target, several candidates, destructive confirmation).
 
+A `context: fork` skill runs as a regular SA without `AskUserQuestion`: wherever steps 4-6 would
+ask, it takes the read-only or default branch (never the destructive one) and puts the question in
+its return; its rule 1 replaces the canonical `AskUserQuestion` clause accordingly.
+
 > Arguments that do not parse as a mode/id/path are **prose, not an error**. Extract the id, path or
 > target from the prose; never treat the first word of a sentence as a positional id.
 
@@ -139,15 +143,14 @@ first mutation; a read-only mode prints it immediately before its report.
 
 ## 5. Exemptions
 
-Two exemption kinds, exhaustive (mirrored exactly by `is_exempt_skill` in `validate-skill.sh`):
+One exemption kind, exhaustive (mirrored exactly by `is_exempt_skill` in `validate-skill.sh`):
 
 | Kind | Matches (absolute skill dir) | Exempt from (validator checks) | Why |
 |------|------------------------------|--------------------------------|-----|
-| `reference` | path ends in `/.claude/skills/claude-plugin-guide` | section, mode table, PLAN block (8-10); still needs the `[prompt]`-first hint (7) and uses the prompt to scope its answer | pure reference lookup: no modes, no writes |
 | `standalone` | `<root>/skills/<name>` or `<root>/openclaw/<name>`, where `<root>/.claude-plugin/` has `marketplace.json` and no `plugin.json` | the hint too (7-10) | portable copy outside any plugin, run by other agent runtimes (today: `skills/brewpage-publish`, `openclaw/brewpage-publish`) |
 
-Both kinds may also place one `$ARGUMENTS` occurrence anywhere in prose (check 20: their first
-occurrence, not the `## Prompt contract` slot).
+It may also place one `$ARGUMENTS` occurrence anywhere in prose (check 20: its first occurrence, not the
+`## Prompt contract` slot).
 
 Any other skill missing the prompt-first hint, the section, the keyword table (2+ modes) or the PLAN
 block is a defect reported by a `review-prompt.md` review and `validate-skill.sh`.

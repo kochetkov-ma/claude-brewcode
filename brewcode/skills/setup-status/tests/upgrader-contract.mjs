@@ -1,17 +1,18 @@
 #!/usr/bin/env node
-// Pins brewcode:setup-upgrader: frontmatter, tokens, git bans, fmd stamps; grammar and brief vs setup-status refs.
+// Pins the setup-upgrader worker (Read-loaded, not registered): stamp-only frontmatter, tokens, bans, fmd stamps, grammar, brief.
 // Run: node <this file>; rc 1 on any failed check.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = join(fileURLToPath(import.meta.url), '..');
-const AGENTS = join(HERE, '..');
-const PLUGIN_ROOT = join(AGENTS, '..');
+const SKILL_DIR = join(HERE, '..');
+const PLUGIN_ROOT = join(SKILL_DIR, '..', '..');
 const REPO = join(PLUGIN_ROOT, '..');
+const AGENTS = join(PLUGIN_ROOT, 'agents');
+const WORKER = 'brewcode/skills/setup-status/agents/setup-upgrader.md';
 
-const UPGRADER = readFileSync(join(AGENTS, 'setup-upgrader.md'), 'utf8');
-const HOOK_CREATOR = readFileSync(join(AGENTS, 'hook-creator.md'), 'utf8');
+const UPGRADER = readFileSync(join(REPO, WORKER), 'utf8');
 const BUMP = readFileSync(join(REPO, '.claude', 'scripts', 'bump-version.sh'), 'utf8');
 const PLUGIN_VERSION = JSON.parse(readFileSync(join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
 const REFS = join(PLUGIN_ROOT, 'skills', 'setup-status', 'references');
@@ -56,34 +57,20 @@ function section(text, heading) {
 const fm = Object.fromEntries(frontmatter(UPGRADER));
 const lines = UPGRADER.split('\n');
 
-check('GIVEN setup-upgrader WHEN frontmatter read THEN hook-creator key order and the spec values',
-  {
-    keys: frontmatter(UPGRADER).map(([k]) => k),
-    name: fm.name,
-    model: fm.model,
-    maxTurns: fm.maxTurns,
-    tools: fm.tools,
-    triggers: /Triggers:/.test(fm.description || ''),
-  },
-  {
-    keys: frontmatter(HOOK_CREATOR).map(([k]) => k),
-    name: 'setup-upgrader',
-    model: 'inherit',
-    maxTurns: '80',
-    tools: 'Read, Write, Edit, Bash, Agent',
-    triggers: false,
-  },
-  'keys in hook-creator.md:1-13 order (no hooks/permissionMode/disallowedTools), tools without Glob/Grep, no Triggers:');
+check('GIVEN the setup-upgrader worker WHEN frontmatter read THEN only the stamp keys, no runtime agent keys, and no registered copy',
+  { keys: frontmatter(UPGRADER).map(([k]) => k), registered: readdirSync(AGENTS).includes('setup-upgrader.md') },
+  { keys: ['doc_type', 'version', 'content_version', 'generated_by', 'last_updated'], registered: false },
+  'a Read-loaded worker ignores name/model/maxTurns/tools; keeping them would mislead, and a plugin agents/ copy would register it again');
 
-check('GIVEN setup-upgrader WHEN stamp fields read THEN fmd fields match the brewcode plugin',
+check('GIVEN the setup-upgrader worker WHEN stamp fields read THEN fmd fields match the brewcode plugin',
   { doc_type: fm.doc_type, version: fm.version, generated_by: fm.generated_by, dated: /^"\d{4}-\d{2}-\d{2}"$/.test(fm.last_updated || '') },
   { doc_type: 'llm', version: `"${PLUGIN_VERSION}"`, generated_by: '"brewcode"', dated: true },
   'bump-version.sh fmd kind rewrites version, content_version, generated_by and last_updated in place');
 
-check('GIVEN setup-upgrader WHEN scanned for load-time tokens THEN no literal dollar-brace or dollar-ARGUMENTS',
+check('GIVEN the setup-upgrader worker WHEN scanned for load-time tokens THEN no literal dollar-brace or dollar-ARGUMENTS',
   lines.map((l, i) => (l.includes('${') || l.includes('$ARGUMENTS') ? i + 1 : 0)).filter(Boolean),
   [],
-  'a plugin agent body gets dollar-brace tokens substituted with brewcode root; spell names bare instead');
+  'only SKILL.md is substituted: a Read-loaded worker would get the raw token; spell names bare instead');
 
 const never = section(UPGRADER, 'Never').join('\n');
 check('GIVEN the Never section WHEN git and scratch bans listed THEN every ban is present',
@@ -128,14 +115,27 @@ check('GIVEN the Return Contract WHEN its line cap read THEN it equals the cap i
 
 const stamped = (BUMP.match(/^STAMPED_FILES='[\s\S]*?'$/m) || [''])[0]
   .split('\n').map((l) => l.replace(/^STAMPED_FILES='/, '').replace(/'$/, ''))
-  .filter((l) => l.startsWith('brewcode/agents/') && l.endsWith('|fmd|brewcode'))
+  .filter((l) => (l.startsWith('brewcode/agents/') || l.startsWith(WORKER)) && l.endsWith('|fmd|brewcode'))
   .map((l) => l.split('|')[0]).sort();
-check('GIVEN brewcode/agents/*.md WHEN bump-version.sh STAMPED_FILES read THEN each agent has one fmd line',
+check('GIVEN brewcode/agents/*.md and the worker WHEN bump-version.sh STAMPED_FILES read THEN each has one fmd line',
   stamped,
-  readdirSync(AGENTS).filter((f) => f.endsWith('.md')).map((f) => `brewcode/agents/${f}`).sort(),
-  'an agent without a |fmd|brewcode line keeps a stale version stamp after a release');
+  [...readdirSync(AGENTS).filter((f) => f.endsWith('.md')).map((f) => `brewcode/agents/${f}`), WORKER].sort(),
+  'an agent or worker without a |fmd|brewcode line keeps a stale version stamp after a release');
 
-console.log('\nsuite-setup-upgrader (brewcode:setup-upgrader contract)');
+const procedure = section(UPGRADER, 'Procedure').join('\n');
+const runnerPath = join(SKILL_DIR, 'agents', '..', 'scripts', 'fence-run.sh');
+check('GIVEN the Procedure WHEN its .claude/ write route read THEN it runs inside fence-run.sh, never a bare heredoc or Write/Edit',
+  {
+    fenceRun: procedure.includes('`FENCE_RUN` = `bash "<dir of this file>/../scripts/fence-run.sh"`'),
+    runnerExists: existsSync(runnerPath),
+    bareHeredocRoute: procedure.includes('a whole emitted file as a quoted heredoc'),
+    brief: SPAWN_FENCE.includes("run inside setup-status's fence-run.sh heredoc"),
+  },
+  { fenceRun: true, runnerExists: true, bareHeredocRoute: false, brief: true },
+  'CC 2.1.340 denies Write/Edit and a direct cat >/mkdir on .claude/ as sensitive; only the runner command line is checked');
+
+
+console.log('\nupgrader-contract (setup-upgrader worker contract)');
 for (const line of results) console.log(line);
 console.log(`\n  passed=${passed} failed=${failed} total=${passed + failed}\n`);
 process.exit(failed === 0 ? 0 : 1);

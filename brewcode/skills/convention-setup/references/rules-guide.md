@@ -24,13 +24,9 @@
 
 ## 2. Duplicate Detection
 
-| Similarity | Action |
-|------------|--------|
-| >70% | Skip -- already covered |
-| 40-70% | Merge into existing entry (enhance description) |
-| <40% | New rule candidate |
-
-Compare each candidate semantically against every entry of every `.claude/rules/*.md` (same intent = duplicate: same class, pattern or "Instead"). Merging keeps the existing rule number, expands "Instead" with new info and adds a missing "Why"; it never creates a second entry.
+Main does not dedup: the organizer is the single dedup pass (its 3-Check Protocol reads every
+`.claude/rules/*.md` and CLAUDE.md on disk). Main only drops a candidate that repeats another
+candidate of the same run.
 
 ## 3. Interactive Batching (AskUserQuestion)
 
@@ -66,44 +62,37 @@ Options: Accept all | Select by number (e.g., "1,3,5") | Skip batch | Stop
 
 ## 4. bc-rules-organizer Spawn
 
-After all batches, spawn one organizer per target file (its accepted rules = one bounded unit,
-about 5 files / 10 steps), all in one message. Main prepares the scaffolds first:
-`rules.sh create`/`create-specialized` create pairs, so never run them inside a one-file organizer. Preserve
-existing files; a briefed target still absent goes back to main as a path, never an out-of-scope
-sibling. Rule files are written into the project's `.claude/rules/`, copied, never symlinked from
-outside the project: such a link needs the external-imports approval, and a path-scoped one never loads.
+After all batches, spawn one organizer worker per target prefix pair (`{stack}` or generic), all in
+one message, as `general-purpose` on `haiku`. The worker owns scaffolding (`rules.sh create` /
+`create-specialized`) and dedup; main never scaffolds. Rule files are written into the project's
+`.claude/rules/`, copied, never symlinked from outside the project: such a link needs the
+external-imports approval, and a path-scoped one never loads. No text-optimize pass runs on rule files.
 
-> `${CLAUDE_PLUGIN_ROOT}` below is the brewcode plugin root: replace it with the absolute path
-> `SKILL.md` P7 gives before spawning; the organizer receives the prompt as plain text.
+`WORKER_FILE` and `PLUGIN_ROOT` are absolute paths `SKILL.md` P7 gives; substitute both before spawning.
 
 ```
-Agent(subagent_type="brewcode:bc-rules-organizer", prompt="
+Agent(subagent_type="general-purpose", model="haiku", description="rules organizer: {prefix}", prompt="
+WORKER: Read WORKER_FILE whole and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.
+TOOLS: Read and Bash; every .claude/ write is the worker file's PUT heredoc, never Write/Edit
+      (sensitive path: prompts, or denied headless). No Agent, Skill or WebFetch.
 GOAL: this project's conventions were just extracted into .claude/convention/ docs; the rules the
       user accepted must land in .claude/rules/ so every later session picks them up automatically.
-ROLE: own the briefed project rule file plus CHECKPOINT_REPORT only. Update PROJECT
-      .claude/rules/ -- NEVER ~/.claude/rules/. No nested delegation.
-      Do NOT touch .claude/convention/ docs, CLAUDE.md, or project source.
-SCOPE: TARGET_RULE_FILE (one of .claude/rules/{stack}-avoid.md or
-       .claude/rules/{stack}-best-practice.md; generic avoid.md / best-practice.md without a stack).
-       Checkpoint/report: CHECKPOINT_REPORT, resolved by main under
-       .claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md; record each finished file immediately.
-       Plugin templates: ${CLAUDE_PLUGIN_ROOT}/templates/rules/
-       Validation: bash \"${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh\" validate
-       Main scaffold command only: bash \"${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh\" create
-       Out of bounds for writes: every other file, including optimizer snapshots.
-CONTEXT: these rules already passed extraction from the convention docs, similarity dedup against
-      the existing .claude/rules/*.md, and per-batch user approval -- do not re-judge them and do
-      not invent extra rules. Still check for duplicates against the files on disk before writing;
-      40-70% similar means merge into the existing numbered entry, not a new row.
+ROLE: own the briefed prefix pair plus CHECKPOINT_REPORT only. Update PROJECT .claude/rules/ --
+      NEVER ~/.claude/rules/. No nested delegation. Do NOT touch .claude/convention/ docs,
+      CLAUDE.md, other rule files, or project source.
+SCOPE: PREFIX={prefix or empty for generic} PATHS={JSON glob array or empty}
+       -> .claude/rules/{prefix}-avoid.md + {prefix}-best-practice.md (generic: avoid.md + best-practice.md).
+       PLUGIN_ROOT=PLUGIN_ROOT (rules.sh + templates/rules/ live there).
+       Checkpoint/report: CHECKPOINT_REPORT under .claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md.
+CONTEXT: rules passed extraction from the convention docs and per-batch user approval; you are the
+      only dedup pass (3-Check Protocol against the files on disk). Do not invent extra rules.
       Accepted rules:
       {ACCEPTED_RULES_JSON}
 CONSUMER: unscoped .claude/rules/*.md loads at session start; a path-scoped rule loads when Claude
-      reads, writes or edits a matching file (incl. single-file cat/head in Bash). Rows must parse;
-      do not promise every rule loads in every session. Source column: 'convention' for all
-      extracted rules.
-DONE: validate script passes; return your File | Paths | Change table and summary line, plus
-      CHECKPOINT_REPORT and the written paths for optimization. Main owns P5 (text-optimize
-      via `Skill`) and acceptance; never invoke `brewtools:text-optimize` or spawn optimizers.
+      reads, writes or edits a matching file. Rows must parse. Source column: 'convention'.
+DONE: rules.sh validate passes; return your File | Paths | Change table and summary line plus
+      CHECKPOINT_REPORT. Never invoke text-optimize.
+agent-router: skip
 ")
 ```
 

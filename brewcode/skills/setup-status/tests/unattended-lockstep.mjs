@@ -100,7 +100,7 @@ test('GIVEN every RESULT sample in the owners, the runner and the agent WHEN pla
   const refs = dir => (existsSync(join(ROOT, dir, 'references')) ? readdirSync(join(ROOT, dir, 'references')) : [])
     .filter(name => name.endsWith('.md')).map(name => `${dir}/references/${name}`);
   const files = [...OWNERS.flatMap(dir => [`${dir}/SKILL.md`, ...refs(dir)]),
-    `${STATUS}/SKILL.md`, `${STATUS}/references/upgrade-runner.md`, 'brewcode/agents/setup-upgrader.md'];
+    `${STATUS}/SKILL.md`, `${STATUS}/references/upgrade-runner.md`, `${STATUS}/agents/setup-upgrader.md`];
   const found = files.map(file => [file, [...read(file).matchAll(SAMPLE)].map(match => match[0])]).filter(([, samples]) => samples.length);
   const fill = sample => FILL.reduce((text, [token, value]) => text.replaceAll(token, value), sample);
   const bad = Object.fromEntries(found.map(([file, samples]) => [file, samples.filter(s => !GRAMMAR.test(fill(s)))]));
@@ -108,7 +108,7 @@ test('GIVEN every RESULT sample in the owners, the runner and the agent WHEN pla
     'RESULT done brewcode:teams-setup cv=6.9.4->? pending=0 note="x"', 'RESULT ok brewcode:teams-setup cv=6.9->? pending=0 note="x"'];
   assert.deepEqual({ bad, control: control.map(line => GRAMMAR.test(line)) }, {
     bad: Object.fromEntries([...OWNERS.map(dir => `${dir}/SKILL.md`), `${STATUS}/references/upgrade-runner.md`,
-      'brewcode/agents/setup-upgrader.md'].map(file => [file, []])),
+      `${STATUS}/agents/setup-upgrader.md`].map(file => [file, []])),
     control: [true, false, false],
   }, 'runner parses every RESULT line with the update-flow.md §4 regex: a sample off it is a broken contract');
 });

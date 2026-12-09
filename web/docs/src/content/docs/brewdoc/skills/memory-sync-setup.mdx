@@ -22,9 +22,9 @@ A generic memory sweep cannot tell an intentional Russian trigger alias from a l
 
 ## What it does
 
-The skill is a generator in the family of `brewcode:superreview-setup` and `brewtools:task-board-setup`: it produces a working artifact instead of doing the work itself. It scans the memory surface (root and nested `CLAUDE.md`, rules, conventions, the `AGENTS.md` family, agents, skills, the memory dir), then emits five files. `docs/**` is out of scope, owned by a separate doc flow (`/docs`, `docsync-setup`).
+The skill is a generator in the family of `brewcode:superreview-setup` and `brewtools:task-board-setup`: it produces a working artifact instead of doing the work itself. It scans the memory surface (root and nested `CLAUDE.md`, rules, conventions, the `AGENTS.md` family, agents, skills, the memory dir), then emits six files. `docs/**` is out of scope, owned by a separate doc flow (`/docs`, `docsync-setup`).
 
-The emitted `/memory-sync` runs disjoint batches, verifies each with an independent checker, and is non-growth: no file ends longer than it started. Focus text steers emphasis; an explicit "only rules" narrows what may be written.
+The emitted `/memory-sync` runs disjoint batches and is non-growth: no file ends longer than it started. By default (`quick`) it syncs only the files that changed since the last sync or name something the change touched; `full` (and `all`) sweeps everything. A bundled `scripts/verify.sh` runs the mechanical checks; an independent checker re-verifies every batch that changed facts. Focus text steers emphasis; an explicit "only rules" narrows what may be written.
 
 ## When to use
 
@@ -52,7 +52,8 @@ Batches:    6  (disjoint)
 Excluded:   docs/** (separate doc flow), source code, secrets,
             .claude/reports/**, .claude/worktrees/**
 
-Run it:  /memory-sync                       -> scope session (default), whole surface
+Run it:  /memory-sync                       -> scope session, level quick (touched batches only)
+         /memory-sync full                  -> session facts, every batch
          /memory-sync all "only rules"      -> re-verify facts in authorized rules only
 ```
 
@@ -73,16 +74,16 @@ Counts are illustrative; real ones come from the scanned project.
 | Mode | Writes | Does |
 |------|--------|------|
 | `status` | nothing | Runs `generate.sh status`: provenance rows, surface stamped vs counted now, missing files. Verdict `IN SYNC` / `STALE (n drifts)` / `STALE-LEGACY (n drifts)` / `NOT INSTALLED`, prefixed `PARKED - ` when disabled |
-| `install` | 5 files | Full analysis and emit. Refuses if the dir exists |
+| `install` | 6 files | Full analysis and emit. Refuses if the dir exists |
 | `upgrade` | edits | Re-scans, refreshes tables, keeps hand-edits, ends with `generate.sh restamp` (also deletes a pre-5.5.1 `disable-model-invocation` key) |
 | `enable` | one rename | `SKILL.md.disabled` -> `SKILL.md`; no regeneration |
 | `disable` | one rename | `SKILL.md` -> `SKILL.md.disabled`. Claude Code discovers a project skill only through `SKILL.md`, so references and hand-edits stay byte-identical |
-| `uninstall` | deletes manifest | Removes `SKILL.md` (or parked form) plus the 4 references, after confirmation; user-added files are kept and listed |
+| `uninstall` | deletes manifest | Removes `SKILL.md` (or parked form), the 4 references, `scripts/verify.sh` and the last-sync state, after confirmation; user-added files are kept and listed |
 | `purge` | deletes dir | The whole `.claude/skills/memory-sync/`, plus crashed `.memory-sync-emit.*` staging |
 
 Under `--unattended`, `upgrade` skips when the emitted skill is parked or not installed; see [how the flag works](/brewcode/skills/setup-status/#the-unattended-flag).
 
-Enable/disable is entry-file parking, not a flag: `status` reports `INSTALLED=parked`, never `NOT INSTALLED`. Removed aliases: `init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`, `cleanup`.
+Enable/disable is entry-file parking, not a flag: `status` reports `INSTALLED=parked`, never `NOT INSTALLED`. Removed aliases: `init`, `on`, `off`, `reset`, `create`, `cleanup`.
 
 </Spoiler>
 
@@ -91,13 +92,14 @@ Enable/disable is entry-file parking, not a flag: `status` reports `INSTALLED=pa
 | Axis | Behavior |
 |------|----------|
 | Scope | `session` (default), `branch`, `commit <sha>` / `<a>..<b>`, `recent[:N]` (default 10), `all` |
+| Level | `quick` (default except `all`): only files changed since the last sync or naming a changed term; skipped batches are listed. `full`: every batch (also `all`, `hard`, first run) |
 | Depth | `NORMAL` (default) or `HARD` |
 | Reach | `MEMORY` (default) or `REFS` (adds tracked outside references cited by always-loaded files) |
-| Phases | GATHER (parallel, read-only) -> SYNC (one agent per batch, one message) -> VERIFY (checker is never the writer) -> SELF-SYNC -> PROPOSE (new agent/skill proposed, never auto-created) -> REPORT (chat only) |
-| Agents | Re-audited against current best practice every sweep |
+| Phases | GATHER (the coordinator, one Bash call via `verify.sh`) -> SYNC (one background agent per unit of at most 800 lines or 10 files, one message) -> VERIFY (script per batch as it finishes; an independent checker, never the writer, only when facts changed) -> SELF-SYNC -> PROPOSE (new agent/skill proposed, never auto-created) -> REPORT (chat only) |
+| Agents | Re-audited against current best practice: all at `full` or every 30 days, else the changed ones |
 | Invocation | Model-invocable by design; no `disable-model-invocation` |
 
-Emits `SKILL.md` plus `references/memory-guide.md`, `agent-audit.md`, `hard-sync.md`, `prompting-guide.md`, nothing else. A fresh `.claude/skills/` needs `/reload-skills` once.
+Emits `SKILL.md` plus `references/memory-guide.md`, `agent-audit.md`, `hard-sync.md`, `prompting-guide.md` and `scripts/verify.sh`, nothing else. A fresh `.claude/skills/` needs `/reload-skills` once.
 
 </Spoiler>
 
@@ -128,7 +130,7 @@ Scope picks change facts, depth picks processing, reach picks editable files; us
 
 <Spoiler id="prompt-quality-pass" title="Prompt quality pass">
 
-Each sweep applies the 18-rule table in `references/prompting-guide.md` to authorized instruction files (`CLAUDE.md`, `.claude/rules/**/*.md`, `AGENTS.md`, agent and skill bodies).
+Each sweep applies the 20-rule table in `references/prompting-guide.md` to authorized instruction files (`CLAUDE.md`, `.claude/rules/**/*.md`, `AGENTS.md`, agent and skill bodies).
 
 | Violation | `NORMAL` | `HARD` |
 |-----------|----------|--------|
@@ -142,7 +144,7 @@ A lossless guard protects paths, CLI flags, thresholds, versions, model ids, inc
 <Spoiler id="generator-internals" title="Generator internals">
 
 - **Restamp.** `generate.sh restamp` rewrites provenance keys in place and refuses to write if anything outside them would move. Genuine drift still needs a verified correction.
-- **Surface counts** prune `.claude/reports/**` and `.claude/worktrees/**` (copies, not memory). `surface_files` is always the script's own count.
+- **Surface counts** prune `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and nested `CLAUDE.md`/`AGENTS.md` inside git-ignored directories (copies and runtime workspaces, not memory). `surface_files` is always the script's own count; a missing key counts as one drift.
 - **Version.** Read from `plugin.json` by self-location; if unreadable, `emit` and `restamp` hard-fail rather than stamp `unknown`.
 - **Git visibility.** A real set difference (`git ls-files` vs `find`, `comm -23`): `git-tracked`, `git-ignored`, `no-commits`, or `mixed (N tracked, M untracked)`. `mixed` or `git-ignored` tells VERIFY to re-read files, never trust `git diff` alone.
 - **Foreign marker blocks** (such as `brewcode:semble` in `CLAUDE.md`) are preserved byte for byte and reported as `managed by <setup>`.

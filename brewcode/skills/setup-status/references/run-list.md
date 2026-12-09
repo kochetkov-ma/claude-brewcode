@@ -32,7 +32,7 @@ Run in this order, one per session:
 1. `/brewcode:semble-setup upgrade "re-copy the three hooks"` (auto)
 
 **Stage 2 — Convention foundation** (before agents and review)
-2. `/brewcode:convention-setup upgrade "regenerate the documents"` — class C: an interview upgrade, run it yourself
+2. `/brewcode:convention-setup upgrade "restamp the documents, re-analyse only if the templates moved"` — class C: an interview upgrade, run it yourself
 
 **Stage 6 — Final docs sync** (snapshots the finished config)
 3. `/brewdoc:docsync-setup install`

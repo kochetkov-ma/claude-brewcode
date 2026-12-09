@@ -13,6 +13,9 @@ doc-claude.brewcode.app {
     redir /brewtools/skills/provider-switch* /brewtools/skills/ permanent
     redir /brewtools/skills/context-slim* /brewtools/skills/ permanent
     redir /brewtools/skills/secrets-scan* /brewtools/skills/ permanent
+    redir /brewcode/agents/bc-rules-organizer* /brewcode/skills/convention-setup/ permanent
+    redir /brewcode/agents/setup-upgrader* /brewcode/skills/setup-status/ permanent
+    redir /brewtools/agents/text-optimizer* /brewtools/skills/text-optimize/ permanent
 
     root * /srv
     encode zstd gzip

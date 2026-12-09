@@ -12,7 +12,7 @@ import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotic
 <SourceLink path="brewtools/agents/ssh-admin.md" kind="file" label="View agent file on GitHub" />
 
 <Callout type="tip">
-**Call the agent directly:** ask Claude to use `brewtools:ssh-admin`. No slash command wraps it. Keep the server inventory (host, user, port, key path) in `CLAUDE.local.md`; ssh-admin reads it at the start of every task and returns `## NEEDS-INPUT` when it is missing.
+**Call the agent directly:** ask Claude to use `brewtools:ssh-admin`. No slash command wraps it. Name the target in the request (`user@host`, or an `~/.ssh/config` alias). Otherwise ssh-admin reads an optional `## SSH Servers` section in `CLAUDE.local.md`, one line per host: `- ALIAS: user@host:port key=PATH dir=APP_DIR`. No target anywhere returns `## NEEDS-INPUT`.
 </Callout>
 
 ## Quick reference
@@ -20,15 +20,15 @@ import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotic
 | Field | Value |
 |-------|-------|
 | Model | `inherit` — runs on the session's model |
-| Tools | Read, Write, Edit, Bash, Glob, Grep, WebFetch, WebSearch |
+| Tools | Read, Write, Edit, Bash, WebFetch, WebSearch |
 | Triggers | "ssh admin", "server management" |
-| Inventory | Reads `CLAUDE.local.md` in the project root |
+| Target | Request, then `~/.ssh/config` alias, then `CLAUDE.local.md` `## SSH Servers` |
 | Permission | `default` — destructive ops return as an `APPROVAL REQUIRED` envelope |
 | Scope | One bounded unit per run; one agent per host |
 
 ## What it does
 
-SSH Admin manages Linux servers over SSH: health checks, Docker deployments, firewalls, reverse proxies, and hardening. It loads the host inventory from `CLAUDE.local.md` first and never guesses connection details. Read-only work runs freely; every destructive command returns as an envelope that needs sign-off.
+SSH Admin manages Linux servers over SSH: health checks, Docker deployments, firewalls, reverse proxies, and hardening. It resolves the target from the request, `~/.ssh/config` or `CLAUDE.local.md` and never guesses connection details. Read-only work runs freely; every server mutation returns as an envelope that needs sign-off.
 
 ## When to use
 
@@ -48,21 +48,21 @@ The agent reviews the current UFW rules, proposes the changes as an `APPROVAL RE
 ## Flow
 
 <Steps>
-  <li><div><strong>Load inventory</strong><p>Reads host aliases, IPs, users, and key paths from <code>CLAUDE.local.md</code>. A missing file returns a <code>## NEEDS-INPUT</code> block; it never guesses a host.</p></div></li>
+  <li><div><strong>Resolve the target</strong><p>Takes the host from the request, else an <code>~/.ssh/config</code> alias, else <code>CLAUDE.local.md</code> <code>## SSH Servers</code>. None returns a <code>## NEEDS-INPUT</code> block; it never guesses a host.</p></div></li>
   <li><div><strong>Verify SSH and gather state</strong><p>Tests `ssh -o ConnectTimeout=10 -o BatchMode=yes USER@HOST 'echo OK'`, then collects a read-only baseline: uptime, memory, disk, containers, ports, failed units.</p></div></li>
-  <li><div><strong>Classify and envelope</strong><p>Remote mutations and MODIFY / SERVICE / DELETE / PRIVILEGE operations become exact envelopes (see Approval contract).</p></div></li>
+  <li><div><strong>Classify and envelope</strong><p>Every remote mutation (CREATE through PRIVILEGE) becomes an exact envelope (see Approval contract).</p></div></li>
   <li><div><strong>Execute and verify</strong><p>Runs the approved ids, validates configs first (<code>caddy validate</code>, <code>nginx -t</code>), restarts, and re-checks the service.</p></div></li>
   <li><div><strong>Report</strong><p>Returns server, actions taken, verification results, and a final status (Success / Partial / Failed).</p></div></li>
 </Steps>
 
 ## Approval contract
 
-Subagents cannot ask the user, so decisions stay with the main session. SSH Admin does all non-destructive work first, then returns every MODIFY-or-above operation as an envelope (ids `A1..AN`) and stops:
+Subagents cannot ask the user, so decisions stay with the main session. SSH Admin does all non-destructive work first, then returns every server mutation as an envelope (ids `A1..AN`) and stops:
 
 ```text
 ## APPROVAL REQUIRED
 ### A1
-COMMAND:      <exact command, copy-pasteable>
+COMMAND:      <exact command; multi-line in one fenced block>
 HOST:         <server alias / user@host>
 EFFECT:       <what changes, incl. downtime>
 ROLLBACK:     <reverse command, or NONE>
@@ -82,31 +82,35 @@ Missing host or key returns `## NEEDS-INPUT`, never a guess. Scope and brief rul
 
 | Class | Examples | Action |
 |-------|----------|--------|
-| READ | `ls`, `cat`, `df`, `docker ps`, `systemctl status`, `ufw status` | Free |
-| CREATE | `mkdir`, `touch`, `docker pull` | Free if non-destructive |
-| MODIFY | `chmod`, `chown`, `sed`, config edits | Envelope |
+| READ | `ls`, `cat`, `df`, `docker ps`, `systemctl status`, `ufw status`, `sshd -T` | Free |
+| LOCAL | drafting configs and reports on this machine | Free |
+| CREATE | remote `mkdir`, `touch`, `docker pull`, upload | Envelope |
+| MODIFY | `chmod`, `chown`, `sed`, remote config edits, `docker login` | Envelope |
 | SERVICE | `restart`, `reload`, `docker compose up` | Envelope |
-| DELETE | `rm`, `docker rm`, `docker volume rm`, `drop` | Always envelope |
-| PRIVILEGE | `sudo`, `su`, firewall rules, user management | Always envelope |
+| DELETE | `rm`, `docker rm`, `docker volume rm`, `drop` | Envelope |
+| PRIVILEGE | `sudo`, `su`, firewall rules, user management, sshd changes | Envelope |
 
 | Guard | Rule |
 |-------|------|
 | Non-interactive output | `--no-pager` on `journalctl`/`systemctl`, bounded reads (`-n 50`, `--tail 100`); a pager hangs the run |
 | Lockout | Allow new access, validate sshd, reload, prove a new session, then disable old access |
 | Data destruction | `docker system prune -af --volumes` and `rsync --delete` are DELETE level, with an explicit statement of what is removed |
+| Docker vs ufw | Published ports bypass ufw; internal services bind `127.0.0.1:PORT:PORT`; `ufw allow OpenSSH` before `ufw enable` |
+| Deploy and rollback | Record the running tag, then `docker compose up -d --wait` on an exact `IMAGE_TAG`; rollback is the same command with the recorded tag |
 
 </Spoiler>
 
 <Spoiler id="ssh-patterns" title="SSH patterns, Compose limits, registry login">
 
-Non-interactive: `ssh -o ConnectTimeout=10 -o BatchMode=yes USER@HOST "command"`; files: `scp -o ConnectTimeout=10 FILE USER@HOST:/path/`; interactive: ask the user to run `! ssh USER@HOST` in the prompt.
+Non-interactive: `ssh -o ConnectTimeout=10 -o BatchMode=yes USER@HOST "command"`; files: `scp -o ConnectTimeout=10 FILE USER@HOST:/path/`; a password or interactive login returns `## NEEDS-INPUT` with a key-based auth suggestion.
 
 Compose limits use `mem_limit` and `cpus`, never `deploy.resources.*` (Swarm-only).
 
 Registry credentials stay outside model-visible output: a user-supplied environment value or a mode-600 token file, passed to password-stdin. Remote registry login is a mutation and needs its own envelope.
 
 ```bash
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1
+printf '%s' "$GHCR_TOKEN" | ssh USER@HOST 'docker login ghcr.io -u USERNAME --password-stdin' >/dev/null 2>&1
 ```
 
 Missing credentials return NEEDS-INPUT; the agent never asks for token values in chat or copies auth state between tools.
@@ -115,7 +119,7 @@ Missing credentials return NEEDS-INPUT; the agent never asks for token values in
 
 <Spoiler id="health-and-hardening" title="sshd hardening checklist">
 
-In `/etc/ssh/sshd_config`: `PermitRootLogin no` (no root SSH), `PasswordAuthentication no` (key-only), `MaxAuthTries 3` (brute-force limit), custom `Port` such as 2222 (less scan noise).
+In a drop-in `/etc/ssh/sshd_config.d/00-hardening.conf`, never `sshd_config` itself: the first value wins and cloud-init's `50-cloud-init.conf` can keep passwords on. Set `PermitRootLogin no`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no` (key-only), `MaxAuthTries 3`, and prove the result with `sshd -T`. On Ubuntu 22.10+/24.04 the unit is `ssh` and socket-activated: a `Port` change needs `systemctl daemon-reload && systemctl restart ssh.socket`.
 
 </Spoiler>
 

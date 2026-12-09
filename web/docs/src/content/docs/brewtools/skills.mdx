@@ -8,7 +8,7 @@ import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../compon
 
 # Skills
 
-Skills are slash commands that define what to do. Brewtools has 6: text processing, plugin updates, subagent budgeting and routing, and session orchestration. SSH and deployment work moved to the [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) agents. Each works on its own; the `-setup` skills first install a mechanism into a project or profile.
+Skills are slash commands that define what to do. Brewtools has 6: text processing, plugin updates, subagent budgeting and routing, and session orchestration. SSH and deployment work runs through the [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) agents. Each works on its own; the `-setup` skills first install a mechanism into a project or profile.
 
 ## Summary table
 
@@ -50,7 +50,7 @@ One subagent = one bounded unit; the spawn rules live in [Brewcode: Delegation](
     Install, commands and plugin structure.
   </Card>
   <Card title="Agents" icon="user" href="/brewtools/agents/">
-    The three specialist agents.
+    The two specialist agents.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills">
     Skill sources and READMEs.

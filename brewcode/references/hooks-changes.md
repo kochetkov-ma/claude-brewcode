@@ -17,6 +17,9 @@ Source: [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELO
 | 2.1.335 | cloud sessions load plugins from a repo's `.claude/skills`: a hook reaching out of its plugin folder with `../` fails there and can block shell commands; Read's PDF page images are readable only while the call and its POT hooks run | keep hook paths inside the plugin root; read page images in POT, never later |
 | 2.1.336 | managed settings from an Enterprise Admin Console org now carry hooks (incl. ones saved in the console); managed hooks get no `ANTHROPIC_BASE_URL` that org sets | expect console hooks as a managed source; a managed hook calling the API sets its own base URL |
 | 2.1.339 | Windows: temp paths use long names where `%TEMP%` is an 8.3 short name | hooks and `if` rules naming the short path: name the long one too |
+| 2.1.339 | a warning names what will change for hooks that edit tool input (`updatedInput`) after auto mode's built-in safety check ends (direct API or gateway sessions) | read the warning; keep PTU rewrites minimal and tool-valid |
+| 2.1.339 | behind a company proxy (or self-hosted runner `--proxy-authorization-*`) with the Bash sandbox on, HTTP hooks need their host in `sandbox.network.allowedDomains` | list each HTTP hook host there (`hooks-types-config.md` HTTP hook) |
+| 2.1.340 | auto mode no longer refuses many actions a hook had changed; HTTP hooks at `localhost` no longer refused on some machines | on an older CLI expect auto-mode refusals after a PTU rewrite |
 
 ## Changes 2.1.297 -> 2.1.309
 

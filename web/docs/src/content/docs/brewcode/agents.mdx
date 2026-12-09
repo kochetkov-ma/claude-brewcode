@@ -1,6 +1,6 @@
 ---
 title: "Agents"
-description: "All 7 brewcode agents: models, tools, triggers, and the shared Scope guard that stops oversized tasks."
+description: "All 5 brewcode agents: models, tools, triggers, and the shared Scope guard that stops oversized tasks."
 order: 12
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../compon
 
 # Agents
 
-Agents (brewers) are specialized roles defined in markdown files with their own model, toolset and system prompt. Brewcode ships 7 (5 public + 2 internal helpers). The five public agents are specialists only: skills, agents, hooks, mods and shell scripts.
+Agents (brewers) are specialized roles defined in markdown files with their own model, toolset and system prompt. Brewcode ships 5, all specialists: skills, agents, hooks, mods and shell scripts.
 
 Generic roles (developer, tester, reviewer, architect) are not shipped. Every project generates its own into `.claude/agents/` with [/brewcode:teams-setup](/brewcode/skills/teams-setup/) or by asking the [agent-creator](/brewcode/agents/agent-creator/) agent; skills that need a reviewer or implementer pick the project's agent, falling back to `general-purpose`. Brewcode skills spawn the relevant agent automatically via the `Agent` tool.
 
@@ -21,23 +21,21 @@ Generic roles (developer, tester, reviewer, architect) are not shipped. Every pr
 | [hook-creator](/brewcode/agents/hook-creator/) | inherit | Read, Write, Edit, Bash | Creates and debugs Claude Code hooks. Triggers: create hook, PreToolUse hook, debug hook. |
 | [bash-expert](/brewcode/agents/bash-expert/) | inherit | Read, Write, Edit, Bash | Creates sh/bash scripts for Mac/Linux. Triggers: create script, bash script, shell script. |
 | [mod-creator](/brewcode/agents/mod-creator/) | inherit | Read, Write, Edit, Bash, Skill | Creates, tests and ships Claude Code mods (hooks-module plugins). Triggers: create mod, hooks module, mod API. |
-| [bc-rules-organizer](/brewcode/agents/bc-rules-organizer/) | haiku | Read, Write, Edit, Bash | Internal. Spawned only by /brewcode:convention-setup. No direct/auto use. |
-| [setup-upgrader](/brewcode/agents/setup-upgrader/) | inherit | Read, Write, Edit, Bash, Agent | Internal. Spawned only by /brewcode:setup-status upgrade, one stale setup per spawn: runs that owner's upgrade section unattended, ends with one RESULT line. No direct/auto use. |
 
-`inherit` runs on the session's model unless the spawn sets one, so you control the tier. Only the internal `bc-rules-organizer` is pinned to haiku (cheap file reorganization). The description string is what Claude matches against when auto-selecting an agent.
+`inherit` runs on the session's model unless the spawn sets one, so you control the tier. The description string is what Claude matches against when auto-selecting an agent.
 
 <ModPromo variant="strip" />
 
 ## Technical details
 
-<Spoiler id="scope-guard" title="Scope guard: shared by all 5 public agents">
+<Spoiler id="scope-guard" title="Scope guard: shared by all 5 agents">
 
-Every public brewcode agent sizes the task before starting. One bounded unit = one deliverable, roughly 5 files, roughly 10 steps. Anything larger is refused up front.
+Every brewcode agent sizes the task before starting. Each creator defines its own unit as one deliverable: one skill, one agent, one hook with its script and config, one mod. `bash-expert` adds a size cap of roughly 5 files and 10 steps. Anything larger is refused up front.
 
 | Situation | What the agent does |
 |-----------|---------------------|
 | Brief fits one bounded unit | Starts immediately |
-| Brief exceeds ~5 files / ~10 steps, or bundles independent deliverables | Stops before starting, returns a split proposal: 2-N bounded subtasks, each with scope and a suggested owner |
+| Brief exceeds one unit (for `bash-expert` also ~5 files / ~10 steps), or bundles independent deliverables | Stops before starting, returns a split proposal: 2-N bounded subtasks, each with scope and a suggested owner |
 | Scope grows mid-flight | Stops at the next clean boundary, reports done / remaining / how to split |
 | Brief lacks GOAL, SCOPE, CONTEXT, CONSUMER or acceptance | States the assumption in the report, or asks once; never invents scope |
 
@@ -47,11 +45,11 @@ Agents deliver for the CONSUMER, not the literal wording: the result must be usa
 
 <Spoiler id="creator-contract-suite" title="Creator contract suite">
 
-`agents/tests/suite-creator-contract.mjs` is a 120-check regression suite that pins what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the Claude Code hook, subagent and mod API, so an upstream change fails a test instead of silently teaching a stale one.
+`agents/tests/suite-creator-contract.mjs` is a regression suite that pins what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the Claude Code hook, subagent and mod API, so an upstream change fails a test instead of silently teaching a stale one.
 
 </Spoiler>
 
-`bc-rules-organizer` is internal: spawned only by [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/). Agents [text-optimizer](/brewtools/agents/text-optimizer/), [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) live in [Brewtools](/brewtools/agents/).
+Two skills carry their own worker prompts instead of plugin agents: [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) (rules organizer) and [`/brewcode:setup-status`](/brewcode/skills/setup-status/) (`upgrade` worker); each spawns a `general-purpose` subagent that reads the prompt from the skill's `agents/` folder. Agents [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) live in [Brewtools](/brewtools/agents/).
 
 ## Related
 

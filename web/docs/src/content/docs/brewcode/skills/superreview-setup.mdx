@@ -80,19 +80,19 @@ Run the emitted skill with `/superreview "deep review of the auth refactor"` for
   <li>
     <div>
       <strong>Load and scan</strong>
-      <p>Phase 0 reads the emit templates; Phase 1 runs <code>generate.sh scan</code> for stack, agents, rules, source groups, gates and tracker.</p>
+      <p>Phase 0 confirms the target repo and never reads the emit templates whole; Phase 1 runs <code>generate.sh scan</code> for stack, agents, rules, source groups, gates and tracker.</p>
     </div>
   </li>
   <li>
     <div>
       <strong>Clarify</strong>
-      <p>Phase 1.5 asks one <code>AskUserQuestion</code> for what the scan cannot resolve: baseline, shared surfaces, arbiter, gate commands.</p>
+      <p>Phase 1.5 asks one <code>AskUserQuestion</code> after the scan: create the missing domain experts, plus what the scan cannot resolve (baseline, shared surfaces, arbiter, gate commands).</p>
     </div>
   </li>
   <li>
     <div>
       <strong>Domain experts</strong>
-      <p>Phase 1.6 spawns <code>brewcode:agent-creator</code> for each uncovered source group; 1.6b creates or reuses <code>intent-guard.md</code>.</p>
+      <p>On approval, Phase 1.6 spawns <code>brewcode:agent-creator</code> for each uncovered source group; 1.6b creates or reuses <code>intent-guard.md</code>.</p>
     </div>
   </li>
   <li>
@@ -104,7 +104,7 @@ Run the emitted skill with `/superreview "deep review of the auth refactor"` for
   <li>
     <div>
       <strong>Fill and validate</strong>
-      <p>Phase 3 fills block placeholders by Edit; Phase 4 runs <code>generate.sh validate</code>.</p>
+      <p>Phase 3 finds block placeholders with <code>rg</code> and fills them by Edit; Phase 4 runs <code>generate.sh validate</code>.</p>
     </div>
   </li>
   <li>
@@ -117,14 +117,14 @@ Run the emitted skill with `/superreview "deep review of the auth refactor"` for
 
 ## Good to know
 
-- `QUICK` is the intent pass alone: one agent, mechanical gates, no experts. `EXTENDED` adds experts, two scope passes and adversarial validation.
+- `QUICK` is the intent pass alone: one agent, mechanical gates, no experts. `EXTENDED` adds experts, one scope pass and adversarial validation.
 - The emitted skill needs no plugin and is read-only: it reports and recommends `/simplify`, never edits code.
 - Run [`convention-setup`](/brewcode/skills/convention-setup/) first so the generator can use your patterns.
 - Every run keeps scratch files in one private `mktemp -d` dir, never `/tmp` directly.
 
 ## Delegation
 
-The generator fans out one `brewcode:agent-creator` per uncovered source group, in one message; the emitted skill routes file groups of about 5 files to domain owners, splitting oversized groups into two rows. Every spawn carries the six-field brief, also shipped in the emitted `references/agent-prompt.md`. Rule and fields: [Delegation](/brewcode/skills/#delegation).
+The generator fans out one `brewcode:agent-creator` per uncovered source group, in one message; the emitted skill routes file groups of up to about 20 files or 800 changed lines to domain owners, splitting bigger groups. Every spawn carries the six-field brief, also shipped in the emitted `references/agent-prompt.md`. Rule and fields: [Delegation](/brewcode/skills/#delegation).
 
 ## Technical details
 
@@ -135,10 +135,10 @@ The emitted skill scores whole-word matches against its QUICK and EXTENDED keywo
 | | `QUICK` (default) | `EXTENDED` |
 |---|---|---|
 | Triggered by | "quick", "fast", or no depth word | "deep", "thorough", "full review" |
-| Spawns | 1 (`intent-guard`) | `intent-guard` + domain experts + scope passes A and B + `{0,1,2}` general |
+| Spawns | 1 (`intent-guard`) | `intent-guard` + domain experts + one scope pass + `{0,1,2}` general + 1-4 validator batches |
 | Mechanical gates, intent pass | yes | yes |
 | Domain-expert findings, scope baseline + gate | no | yes |
-| Adversarial validation | no, pool is self-verdicted | yes, per finding |
+| Adversarial validation | no, pool is self-verdicted | yes, per finding: full check on P0-P2, existence and accuracy on P3 |
 | Interrupt on more than 50 files | no | yes |
 | `INCOMPLETE` possible | intent pass failed or baseline unreadable | those, plus `UNVALIDATED` |
 | Self-sync (Phase 4b) | no | yes |
@@ -164,12 +164,12 @@ The emitted skill scores whole-word matches against its QUICK and EXTENDED keywo
 
 Tier 1 wins; a contradiction between tiers is itself a finding. Unreadable governing request: the guard returns `not run - intent baseline unavailable` and the coordinator marks the review `INCOMPLETE`. Empty findings mean `ALIGNED` only after comparing against a readable baseline.
 
-It reports 12 drift classes: `intent#scope|scale|indirection|files|tests|deps|arch|policy|skip|artifacts|naming|conflict`, each with a verbatim quote, source tier and delivered evidence. Output opens with `VERDICT: ALIGNED | MINOR DRIFT | MAJOR DRIFT` and a `Sources: T1..T5` line; the merged report restates it as `DRIFT:`. Long evidence goes to the coordinator, which persists it.
+It reports 12 drift classes: `intent#scope|scale|indirection|files|tests|deps|arch|policy|skip|artifacts|naming|conflict`, each with a verbatim quote, source tier and delivered evidence. Output is the `VERDICT: ALIGNED | MINOR DRIFT | MAJOR DRIFT` line, a `Sources: T1..T5` line and one JSON object, with no second copy of the findings; the merged report restates the verdict as `DRIFT:`. Its 15-call evidence budget is backed by `maxTurns: 20`. Long evidence goes to the coordinator, which persists it.
 
 `scripts/generate.sh` is the only writer, through `emit` (full) and `emit-agent` (agent alone, used by [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/)). It prints one line: `INTENT_GUARD: CREATED|REUSE|MIGRATED <path>`. A usable file (non-empty, `name: intent-guard`, no placeholders) is reused byte-untouched; an empty or placeholder-laden one is backed up to `.bak-<ts>` and recreated. `MIGRATED` restamps metadata of a retired-stamp or gate-failing file after a body byte-compare guard. Until Phase 3 adapts the three seeded blocks (invariants, drift examples, evidence commands), `validate` warns `INTENT_GUARD: UNTAILORED`.
 
 <Callout type="warning" title="An existing intent-guard.md does not gain new clauses">
-Reuse is byte-untouched, so `upgrade` never rewrites its body. `validate` warns on a current-stamped file missing the Return Contract marker; copy the three paragraphs after the cap line of `references/intent-guard.md.template` into its `## 5. Output` by hand.
+Reuse is byte-untouched, so `upgrade` never rewrites its body. `validate` warns on a current-stamped file missing the return-length rule; copy `## 5. Output` of `references/intent-guard.md.template` over the live section by hand.
 </Callout>
 
 </Spoiler>
@@ -177,13 +177,13 @@ Reuse is byte-untouched, so `upgrade` never rewrites its body. `validate` warns 
 <Spoiler id="execution-shape" title="Emitted skill: execution shape">
 
 - **Mode** is computed: `FULL_PROJECT` (whole-project request), `EXPLICIT` (SHA, branch, folder or file), `UNCOMMITTED` (dirty tree), `LAST_COMMITS` (fallback `HEAD~2..HEAD`). Git-ignored files are OUT, tracked-or-will-be-tracked are IN.
-- **Gates first.** Real build, lint, type and test commands run before the fan-out; output is `CONFIRMED-BY-EXECUTION` and shared with every agent.
+- **Gates in parallel.** Real build, lint, type and test commands run as one background Bash call in the same message as the agents; failures enter the pool as `CONFIRMED-BY-EXECUTION` rows.
 - **Experts at runtime.** The live `.claude/agents/**/*.md` roster is read each run; recon-only agents are excluded; an unowned surface falls back to `Explore` and is DEGRADED.
 - **Scope baseline** (task, issue, recorded decisions) is resolved read-only; none means `UNKNOWN` and a permanent P2 cap.
-- **One fan-out** in one message: experts, scope pass A (diff side), scope pass B (baseline side), 0-2 general.
-- **Validation.** A non-owning validator checks each candidate, at most 40 per spawn and 4 spawns. Unvalidatable findings are `UNVALIDATED` and the verdict gets `- INCOMPLETE`.
-- **Scope gate.** Phase 3b `AskUserQuestion` on unsanctioned expansion or unproven absence; rewrites priorities only.
-- **Report** at `.claude/reports/{TIMESTAMP}_superreview/REPORT.md` with a Scope Discipline / Blast Radius section and a verdict per finding. Read-only.
+- **One fan-out** in one message: `intent-guard`, experts, one scope pass (creep, delivery, closeout), 0-2 general.
+- **Validation.** The coordinator de-duplicates first, then non-owning validators run in parallel batches of up to 15 candidates (4 max) with `effort: high`, following `references/validator.md`. Unvalidatable findings are `UNVALIDATED` and the verdict gets `- INCOMPLETE`.
+- **Scope gate.** One `AskUserQuestion` on unsanctioned expansion or unproven absence; rewrites priorities only.
+- **Report** at `.claude/reports/{TIMESTAMP}_superreview/REPORT.md` with a verdict per finding; `QUICK` writes a compact form without the expert, scope and validation sections. Read-only.
 
 </Spoiler>
 
@@ -196,7 +196,7 @@ Reuse is byte-untouched, so `upgrade` never rewrites its body. `validate` warns 
 | Roster refresh | Live roster differs from the routing tables | Add the new agent's row; mark a vanished one `MISSING -> Explore` |
 | Gate repair | A gate reported `not run` and `command -v <bin>` proves the binary absent | Fix the row or annotate `not available in this project` |
 | Scope baseline | Baseline `UNKNOWN`, or tracker differs from `TRACKER_LABEL` | Correct `references/scope.md` section 1 |
-| Shared-surface append | Pass A named a surface missing from section 2 | Append the row |
+| Shared-surface append | The scope pass named a surface missing from section 2 | Append the row |
 
 Non-growth is measured: `wc -l` before and after, printed as `Self-sync: before -> after (delta)`; a positive delta is reverted and printed as a proposal. Depth semantics, corpus rule, UNKNOWN cap, focus order and the read-only invariant are decisions and stay untouched. DEGRADED groups and new `intent-guard.md` drift rows are only proposed.
 
@@ -234,7 +234,7 @@ The emitted skill self-modifies (Phase 4b), so `emit` refuses on a live install:
 
 | Command | Effect |
 |---------|--------|
-| `generate.sh upgrade` | Writes no live file except restamped metadata. Stages a fresh emit under `.upgrade-staging/`, reports each asset against the pristine `.template-baseline/` as `IDENTICAL`, `DIFFERS (<n> template line(s))`, `MISSING -> restored RAW (NEEDS PHASE 3)` or `NO BASELINE - full diff, tailoring included`. Port each delta by targeted Edit, then promote `.upgrade-staging/.template` to the new baseline |
+| `generate.sh upgrade` | Writes no live file except restamped metadata. Stages a fresh emit under `.upgrade-staging/`, reports each asset against the pristine `.template-baseline/` as `IDENTICAL`, `DIFFERS (<n> template line(s))`, `MISSING -> restored RAW (NEEDS PHASE 3)`, `MISSING -> restored` (no placeholder in its body, such as a new `references/validator.md`) or `NO BASELINE - full diff, tailoring included`. Port each delta by targeted Edit, then promote `.upgrade-staging/.template` to the new baseline |
 | `SUPERREVIEW_FORCE=1 generate.sh emit` | Overwrites the install and discards every tailored and self-synced edit; only for an explicit clean regeneration |
 
 `DIFFERS` counts template lines, never your tailoring; never replace a live file with the staged copy. A `MISSING` file is a raw template: run Phase 3 on it. The per-stack reference is re-derived from the installed tree. `.template-baseline/` and `.upgrade-staging/` carry a `.gitignore` of `*`.
@@ -251,9 +251,10 @@ Run `upgrade`, never re-emit, when an agent is added, removed or renamed; a rule
 
 | Kind | Names |
 |------|-------|
-| Scalar (Phase 2, sed) | `PROJECT_NAME`, `STACK_LABEL`, `STACK_REF`, `SOURCE_GLOB`, `PATHSPEC_GLOBS`, `ARBITER_AGENT`, `VALIDATOR_AGENT`, `SCOPE_AGENT_A`, `SCOPE_AGENT_B`, `TRACKER_LABEL` |
+| Scalar (Phase 2, sed) | `PROJECT_NAME`, `STACK_LABEL`, `STACK_REF`, `SOURCE_GLOB`, `PATHSPEC_GLOBS`, `ARBITER_AGENT`, `VALIDATOR_AGENT`, `SCOPE_AGENT_A`, `TRACKER_LABEL`, `SPEC_LOCATION`, `PLAN_LOCATION`, `POLICY_LOCATION` |
 | Block, `SKILL.md` (Phase 3) | `DOMAIN_AGENTS_TABLE`, `GENERAL_AGENTS_TABLE`, `RULE_POINTER_TABLE`, `RULE_PREFLIGHT_LIST`, `FILE_GROUP_MAP`, `GATE_COMMANDS`, `FOCUS_TABLE`, `FOCUS_EMPHASIS`, `SIMPLIFY_AGENTS` |
 | Block, `references/scope.md` | `TEAM_NOTE`, `BASELINE_RESOLUTION_BASH`, `SANCTION_PRECEDENCE_TABLE`, `OWNERSHIP_SIGNALS_BASH`, `SHARED_SURFACES_TABLE` |
+| Seeded block, `intent-guard.md` (Phase 3, only when created) | project invariants, drift examples, evidence commands |
 
 Runtime placeholders such as `{MODE}`, `{COUNT}`, `{FILE_LIST}` are allow-listed in `validate` and resolve on each `/superreview` run. The scanner strips `${VAR}` shell expansions before matching.
 
@@ -281,6 +282,7 @@ Runtime placeholders such as `{MODE}`, `{COUNT}`, `{FILE_LIST}` are allow-listed
   references/
     agent-prompt.md         # expert selection + domain-owner prompt contract
     scope.md                # baseline, ownership, taxonomy, delivery, closeout
+    validator.md            # per-finding validation, priority map, validator JSON
     report-template.md      # merged P0-P3 report layout
     {stack}.md              # java-kotlin | typescript-react | python | go (one)
   .template-baseline/       # pristine templates, git-ignored, upgrade's diff source
@@ -305,7 +307,7 @@ Runtime placeholders such as `{MODE}`, `{COUNT}`, `{FILE_LIST}` are allow-listed
 
 <Spoiler id="version-and-ownership" title="Version and ownership">
 
-Every artifact this skill writes (`SKILL.md`, `references/agent-prompt.md`, `report-template.md`, `scope.md`, `intent-guard.md`) carries the shared stamp described in [Artifact metadata](/brewcode/overview/#artifact-metadata), with `generated_by: "brewcode:superreview-setup"`. `intent-guard.md` also ends with a `<!-- generated_by: brewcode:superreview-setup` anchor. If no real `X.Y.Z` resolves, the writer refuses and the caller exits 1:
+Every artifact this skill writes (`SKILL.md`, `references/agent-prompt.md`, `report-template.md`, `scope.md`, `validator.md`, `intent-guard.md`) carries the shared stamp described in [Artifact metadata](/brewcode/overview/#artifact-metadata), with `generated_by: "brewcode:superreview-setup"`. `intent-guard.md` also ends with a `<!-- generated_by: brewcode:superreview-setup` anchor. If no real `X.Y.Z` resolves, the writer refuses and the caller exits 1:
 
 ```
 ❌ cannot resolve the plugin version (X.Y.Z) from <plugin.json path> — refusing to stamp an artifact with a fake version

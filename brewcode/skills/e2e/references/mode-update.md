@@ -1,117 +1,59 @@
 # Mode: UPDATE
 
-Update existing E2E scenarios and tests.
-Contents: U0 Prerequisites, U1 Scope, U2 Find Artifacts, U3 Apply, U4 Review Cycle, U5 Summary.
+Change existing E2E scenarios and tests in place. Reuses `mode-create.md`: its briefs, Review Loop,
+C5 approval and C8 run. Contents: U1 Scope, U2 Targets, U3 Scenario Changes, U4 Re-approval,
+U5 Test Changes, U6 Run, U7 Report.
 
-## U0: Prerequisite Check
+Read `.claude/e2e/config.json` and `.claude/e2e/analysis.md` (if present) first. Scenario and
+status writes under `.claude/` go through `bash ${CLAUDE_SKILL_DIR}/scripts/put.sh '<rel path>'`
+(SKILL Phase 3): briefs keep the C3 WRITE line.
 
-Check `.claude/agents/e2e-*.md` count. If <3 → "Run `/brewcode:e2e install` first." STOP.
-Read `.claude/e2e/config.json` for stack, framework, paths.
+## U1: Scope
 
-## U1: Scope Definition
+PROMPT non-empty -> the update context. Empty -> ONE `AskUserQuestion`: "What to update?" (examples:
+"add negative scenarios to payment tests", "refactor auth steps to use new API", "update data layer
+for new schema").
 
-If PROMPT is non-empty → use as update context.
-If PROMPT is empty → AskUserQuestion: "What to update?"
-  Provide examples: "add negative scenarios to payment tests", "refactor auth steps to use new API", "update data layer for new schema"
+## U2: Targets
 
-## U2: Find Existing Artifacts
+Scan `{config.scenarioDir}/` and `{config.testSourceDir}/`, match the scope, print
+`# | type | file | status | change type` (types below), then `AskUserQuestion`: "Confirm these
+{N} scenarios and {M} tests as update targets?" -- "Confirm" / "Adjust" (feedback, re-match once) / "Cancel".
 
-1. Scan `{config.scenarioDir}/` for existing scenarios
-2. Scan `{config.testSourceDir}/` for existing E2E tests
-3. Match scope from U1 to found artifacts
+| Change type | Agent | Action |
+|-------------|-------|--------|
+| New scenarios for an existing flow | e2e-scenario-analyst | Add scenario files, `status: draft` |
+| Modify scenarios | e2e-scenario-analyst | Rewrite in place, set `status: draft` |
+| New tests / modify tests | e2e-automation-tester | From approved scenarios only (rule S1), keep scenario ids |
+| Refactor steps/support/pages | e2e-automation-tester | Shared layers, keep every caller compiling |
+| Architecture changes | e2e-architect | Patterns, base classes/fixtures |
 
-Present to user:
+One scenario domain or test domain (~<=5 files) per agent; independent targets in ONE message. Brief
+= the create C3 (scenarios) or C6 (tests, refactor, architecture) brief with GOAL "the user asked for
+{PROMPT}; deliver it for ONE target without disturbing the rest of the suite", SCOPE `{TARGET_FILES}`
+(out of bounds: every artifact U2 did not list) and DONE adding "added/modified/removed".
 
-| # | Type | File | Status | Matches Scope? |
-|---|------|------|--------|----------------|
+## U3: Scenario Changes (skip when none)
 
-AskUserQuestion: "Found {N} scenarios and {M} tests matching scope. Confirm update targets?"
+Apply the scenario rows, then the create Review Loop with KIND = scenarios on the changed files only
+(`{CHANGED_FILES}`).
 
-## U3: Apply Updates
+## U4: Re-approval (skip when no scenario changed)
 
-Based on update type:
+Create C5 on the changed/new scenarios only. Tests of a scenario still in `draft` are not written or
+edited (rule S1): report them as waiting.
 
-| Type | Agent | Action |
-|------|-------|--------|
-| New scenarios for existing flow | e2e-scenario-analyst | Add scenarios, preserve existing |
-| Modify existing scenarios | e2e-scenario-analyst | Edit scenarios, update status to `draft` |
-| New tests from approved scenarios | e2e-automation-tester | Write tests following architecture |
-| Modify existing tests | e2e-automation-tester | Edit tests, maintain traceability |
-| Refactor steps/support | e2e-automation-tester | Refactor shared layers |
-| Architecture changes | e2e-architect | Update patterns, base classes |
+## U5: Test Changes
 
-Assign ONE scenario group/test domain (~<=5 files) per agent; fan out independent targets in ONE message.
+Apply the test/refactor/architecture rows (DONE includes `{config.compileCommand}` green), then the
+create Review Loop with KIND = tests on `{CHANGED_FILES}`.
 
-```
-Agent(subagent_type="{AGENT_FROM_TABLE}", prompt="
-GOAL: this project already has an E2E suite; the user asked for {PROMPT} and this task delivers
-      that change for ONE target without disturbing the rest of the suite.
-ROLE: you own {TARGET_FILES} and the action '{ACTION_FROM_TABLE}'. Do NOT touch other domains'
-      scenarios or tests, shared layers you were not assigned, CI config, or production code.
-SCOPE: {TARGET_FILES} under {config.scenarioDir} / {config.testSourceDir}.
-       Out of bounds: every artifact U2 did not list.
-CONTEXT: install already fixed the framework {config.testFramework}, the e2e-* agent roster and the
-      rules at {config.rulesPath} -- follow them, do not re-decide. U2 listed the existing
-      artifacts and the user confirmed these targets in U2, so the scope is closed. Existing
-      scenarios/tests outside your target keep working; sibling agents may be updating other
-      targets in parallel -- reuse shared steps and support layers, never redefine them.
-      Modified scenarios go back to status: draft; new tests must come from approved scenarios.
-CONSUMER: U4 runs a reviewer + cross-check cycle on exactly your diff (max 3 cycles) and U5
-      re-verifies traceability -- every approved scenario must still have >=1 test. So keep each
-      test's reference to its source scenario, and report blockers instead of deleting a test.
-DONE: change applied and compiles; report as: files changed | added/modified/removed | scenarios
-      touched | tests touched | blockers.
-")
-```
+## U6: Run
 
-## U4: Review Cycle (MAX_CYCLES=3)
+Create C8 on the changed test files. Modified scenarios that pass -> `status: automated`.
 
-Same pattern as CREATE mode C4/C7:
-```
-cycle = 0
-while cycle < 3:
-  1. Agent(e2e-reviewer): validate changes against rules.
-     GOAL: an existing E2E suite is being changed in place; you gate the change before it lands.
-     ROLE: review the U3 diff only. Read-only, no edits, no new scenarios or tests.
-     SCOPE: the files U3 touched ({CHANGED_FILES}); out of bounds: the untouched rest of the suite.
-     CONTEXT: U2 matched these artifacts to the user-confirmed scope and U3 applied the change of
-       type {UPDATE_TYPE}; rules {config.rulesPath} and the existing architecture are settled --
-       judge against them. Cycle {cycle} of max 3. Existing tests not in the diff stay as they are.
-     CONSUMER: step 3 cross-checks your findings and step 4 sends the confirmed ones back to the
-       agent that made the change -- so give file + line + rule broken + a fix proposal.
-     DONE: findings table (file | rule | severity | fix proposal) or "no issues".
-  2. If no issues → break
-  3. Agent(different agent): re-check reviewer findings (cross-domain verification).
-     GOAL: do not send the author chasing a finding that is not real.
-     ROLE: verify the reviewer's findings. Read-only -- do NOT fix, do NOT add findings.
-     SCOPE: only the files named in the findings; out of bounds: everything else.
-     CONTEXT: you are deliberately a different agent type than the reviewer. The change being
-       reviewed is {UPDATE_TYPE} on {CHANGED_FILES}; traceability (every approved scenario keeps
-       >=1 test) must survive any fix you endorse.
-     CONSUMER: step 4 fixes only what you confirm; U5 reports the rest to the user.
-     DONE: per finding: real / downgraded / false-positive + one-line reason.
-  4. Confirmed issues → Agent(original agent): fix.
-     GOAL: land the confirmed fixes so this update can close.
-     ROLE: you own the files you already changed in U3; do NOT expand the change, do NOT refactor
-       neighbouring code, do NOT edit scenarios you were not asked to touch.
-     SCOPE: {CHANGED_FILES} only.
-     CONTEXT: the findings below survived a reviewer plus a cross-check, so they are real -- fix,
-       do not re-litigate. Preserve existing scenarios/tests outside the finding; keep every
-       test's traceability comment to its source scenario.
-     CONSUMER: the loop re-runs the reviewer on your output (cycle {cycle} of 3); leftovers go to
-       the user in U5 as a blocker list.
-     DONE: each finding fixed or explicitly declined with a reason; report as: file | finding |
-       what changed.
-  5. cycle++
-if cycle == 3 and issues remain:
-  AskUserQuestion: "Review cycle limit reached. {N} issues remain: {list}. Continue anyway?"
-```
+## U7: Report (Output Format)
 
-## U5: Final Summary
-
-AskUserQuestion with:
-- Files modified (diff summary: added/changed/removed lines)
-- Scenarios updated/added
-- Tests updated/added
-- Traceability check: every approved scenario still has >=1 test
-- Next: `/brewcode:e2e review` recommended after significant changes
+Results: files added/changed/removed, scenarios re-approved, tests touched, reviews used, run verdict,
+traceability (every approved scenario still has >=1 test). Next Steps: `/brewcode:e2e review` after
+significant changes.

@@ -8,7 +8,7 @@ reference material, guidelines, background knowledge.
 **Skill fork (`context: fork`):** regular isolated SA, fresh context, no conversation access. It is
 NOT a conversation fork (`/subtask` / `subagent_type: fork`), which inherits history and skips tool
 filters. Background by default since v2.1.218; `background: false` waits for the result in the
-invoking turn. SKILL.md body = task prompt. CLAUDE.md loaded, EXCEPT with `agent: Explore` or
+invoking turn (2.1.337+: also keeps any running SK in the conversation, no Desktop/cloud/RC "Run in background"). SKILL.md body = task prompt. CLAUDE.md loaded, EXCEPT with `agent: Explore` or
 `agent: Plan`. A fork with guidelines but no actionable task returns nothing useful.
 
 Fork/background caveats — decide `background` on these, not on phase count:
@@ -48,7 +48,7 @@ per-session cap on total SAs — the 200-spawn cap added in 2.1.212 was removed 
 Two filters narrow a regular SA's pool; only a conversation fork skips both. **`AskUserQuestion`
 is removed from regular SAs, even when listed in `tools:`** — a SK must put open questions in the
 SA's return. A background SA keeps the reduced built-in set, including `Skill`, `LSP` (2.1.280+),
-and `Agent` below the depth limit; see `agents/references/agent-scope-and-tools.md` for the full pool.
+and `Agent` below the depth limit; see `agent-scope-and-tools.md` (same dir) for the full pool.
 
 House preference (not a platform limit): spawn from the main conversation.
 
@@ -56,7 +56,7 @@ House preference (not a platform limit): spawn from the main conversation.
 |---|---|---|
 | SK with FORK from **main conversation** | Use this | Session binding + hook context injection intact |
 | FORK SK, inline SK (no `context`) or `Agent` tool from a **SA** | Avoid | Nested spawn bypasses both |
-| `Skill` tool from **SA** | Avoid in BC | Upstream supports runtime skills; BC distributed SKs use `DMI: true` (except `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`) and cannot be model-invoked on their own initiative — use the twin agent. This is house policy, !=a platform ban |
+| `Skill` tool from **SA** | Avoid in BC | Upstream supports runtime skills; BC distributed SKs use `DMI: true` (exceptions: `frontmatter-fields.md` Invocation Control) and cannot be model-invoked on their own initiative — `Read` the SKILL.md by path (`agent-scope-and-tools.md` Recommended patterns) or return to the caller. This is house policy, !=a platform ban |
 
 ## Agent field
 

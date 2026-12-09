@@ -4,9 +4,9 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 6.15.0 |
+| Version | 6.16.0 |
 | Skills | 6 |
-| Agents | 3 |
+| Agents | 2 |
 | Hooks | 0 |
 
 ## Install
@@ -63,7 +63,7 @@ Utilities for text, ops and subagent control: token-efficient text optimization,
 
 ```bash
 /brewtools:text-optimize CLAUDE.md              # auto-detect mode
-/brewtools:text-optimize -x CLAUDE.md           # max mode, 2 verification rounds
+/brewtools:text-optimize -d CLAUDE.md           # deep mode, strong-model readers (-x/--max are aliases)
 /brewtools:text-human 3be67487                  # clean all files from a commit
 /brewtools:text-human "humanize this blog post: <text>"
 /brewtools:plugin-update                        # update every installed plugin and mod, no questions; what changed, what else to install
@@ -85,7 +85,7 @@ A `-setup` suffix marks a skill that installs a mechanism; recurring tools keep 
 
 | Skill | Purpose | Model |
 |-------|---------|-------|
-| [`text-optimize`](skills/text-optimize/README.md) | Optimize text for LLM token efficiency (`-l\|-s\|-d\|-x\|--max`) | sonnet |
+| [`text-optimize`](skills/text-optimize/README.md) | Optimize text for LLM token efficiency (`-m\|-s\|-d`, standard default; `-l` = medium, `-x\|--max` = deep) | sonnet |
 | [`text-human`](skills/text-human/README.md) | Strip AI artifacts, fix unicode, fit register | sonnet |
 | [`plugin-update`](skills/plugin-update/README.md) | Update every installed plugin and mod of the marketplace in one run without questions; prints versions before and after, sums up what changed in your language and lists what else you can install | sonnet |
 | [`agent-deadline-setup`](skills/agent-deadline-setup/README.md) | Soft wall-clock budget for subagents: warns at 80%, blocks non-finalizing tools at 100% | sonnet |
@@ -98,9 +98,10 @@ Arguments for every command: [Brewtools overview](https://doc-claude.brewcode.ap
 
 | Agent | Model | Purpose |
 |-------|-------|---------|
-| [text-optimizer](agents/text-optimizer.md) | sonnet | Optimizes text/docs for LLM token efficiency |
 | [ssh-admin](agents/ssh-admin.md) | inherit | Linux server admin: SSH, Docker, systemd, Nginx, SSL |
 | [deploy-admin](agents/deploy-admin.md) | inherit | GitHub Actions deployment: workflows, releases, GHCR, CI/CD |
+
+`text-optimize` runs its own worker prompt (`skills/text-optimize/agents/text-optimizer.md`) as `general-purpose` subagents, not as a plugin agent.
 
 Each agent stops and proposes a split when a task exceeds one bounded unit (one deliverable, ~5 files): [scope guard](https://doc-claude.brewcode.app/brewtools/agents/#scope-guard).
 
@@ -110,7 +111,7 @@ Each agent stops and proposes a split when a task exceeds one bounded unit (one 
 brewtools/
 +-- .claude-plugin/plugin.json
 +-- skills/       # 6 skills, one directory each
-+-- agents/       # text-optimizer, ssh-admin, deploy-admin
++-- agents/       # ssh-admin, deploy-admin
 ```
 
 Brewtools covers text, ops and subagent control; [Brewcode](../brewcode/README.md) is the authoring toolkit. Both install from the same marketplace and work independently.

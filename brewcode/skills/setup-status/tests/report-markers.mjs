@@ -24,7 +24,8 @@ const LINES = FILES.flatMap(scan);
 const picto = text => [...text.matchAll(PICTO)].map(match => match[0]);
 const isRunLine = row => row.file === 'references/upgrade-runner.md' && row.fence === null && row.text.startsWith('`Rows to run: ');
 const isQ1 = row => row.file === 'SKILL.md' && row.fence === null && row.text.startsWith('| Q1 `Upgrade N setups now?`');
-const isFenceCheck = row => row.fence === 'bash' || row.text.startsWith('> **STOP if ❌**');
+// The 2b brief's WORKER line carries the worker's own load-failure check, as convention-setup's does.
+const isFenceCheck = row => row.fence === 'bash' || row.text.startsWith('> **STOP if ❌**') || (row.fence === 'text' && row.text.startsWith('WORKER: '));
 
 test('GIVEN SKILL.md and upgrade-runner.md WHEN scanning every pictograph THEN only 🟢🔵🔴⚪ mark status, ✅❌ stay fence checks, 🌐 only in the run line and Q1', () => {
   const allowed = row => [...MARKERS, ...(isFenceCheck(row) ? ['✅', '❌'] : []), ...(isRunLine(row) || isQ1(row) ? ['🌐'] : [])];

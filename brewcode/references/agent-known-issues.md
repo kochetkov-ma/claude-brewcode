@@ -19,7 +19,7 @@ Historical reports, !=current platform guarantees: closing as NOT PLANNED does n
 | Regular SAs cannot prompt the user | `AskUserQuestion` removed even when declared; conversation forks exempt, skill `context: fork` not exempt | Return the decision request to the caller; the caller asks |
 | Regular SAs have no parent history | Clean ctx per invocation; conversation forks inherit it | Pass ctx via `Agent(prompt=...)` |
 | Short SP | The AG's own body + environment details replace the full CC prompt | Compensate with detailed AG body |
-| No SA wall-clock timeout | Turns/tokens bound a SA, never elapsed time | `maxTurns` + `PreToolUse` soft deadline |
+| No SA wall-clock timeout | Turns/tokens bound a SA, never elapsed time | `maxTurns` + `PreToolUse` soft deadline (`/brewtools:agent-deadline-setup` when installed) |
 | PLG AGs ignore `permissionMode`/`hooks`/`mcpServers`/`initialPrompt` | Live docs exclude these keys. `experimental.cacheTtl` is file-only, not CLI JSON, and PLG AGs support it | Move AG to `.claude/agents/`, or use session-wide permissions/hooks where appropriate |
 | `isolation: remote` not a FM value | Invocation-level only, always backgrounded, availability-gated | In FM use `worktree` or omit; request `remote` from the `Agent(...)` call |
 | Main's permission mode overrides FM `permissionMode` | Main's mode decides: see the note under Permission Modes in `agent-frontmatter-fields.md` | Don't rely on FM `permissionMode`; narrow with `tools:`/`disallowedTools` |

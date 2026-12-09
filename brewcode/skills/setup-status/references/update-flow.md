@@ -2,13 +2,13 @@
 
 Normative reference of `/brewcode:setup-status upgrade`: §4 the plan row and the RESULT grammar, §6 the Unattended
 block. Section numbers and headings are stable anchors (`tests/unattended-lockstep.mjs`,
-`brewcode/agents/tests/suite-setup-upgrader.mjs`); §1-§3 and §5 were the plugin-update flow, now
+`tests/upgrader-contract.mjs`); §1-§3 and §5 were the plugin-update flow, now
 `brewtools/skills/plugin-update/references/update-flow.md`.
 
 ## 4. Plans and the RESULT grammar
 
-setup-status `upgrade` plan row: `{row, setup, scope, team, class, state, before, plugin, command}`; `scope` only on row 6,
-`team` only on row 1; `class` A/B/C is the roster's last column. Every unattended setup run ends with exactly one line of the §6 item 5 grammar:
+setup-status `upgrade` plan row: `{row, setup, scope, team, class, state, drift, before, plugin, command}`; `scope` only on row 6,
+`team` only on row 1, `drift` (`behind|differs`) only on a disabled row with drift; `class` A/B/C is the roster's last column. Every unattended setup run ends with exactly one line of the §6 item 5 grammar:
 
 ```text
 ^RESULT (ok|partial|skipped|failed) ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)( scope=(project|global)| team=[A-Za-z0-9_][A-Za-z0-9_-]*)? cv=([0-9]+\.[0-9]+\.[0-9]+|\?)->([0-9]+\.[0-9]+\.[0-9]+|\?) pending=([0-9]+) note="([^"]*)"$
@@ -19,7 +19,7 @@ setup-status `upgrade` plan row: `{row, setup, scope, team, class, state, before
 | `ok` and the re-probe reads current | 🟢 | continue |
 | `partial` | 🔵 | continue; pending items become manual commands |
 | `skipped` | ⚪ | continue; the row's command is printed |
-| `failed`; `ok` but the re-probe still stale; any `OUTSIDE` path; HEAD or stash count moved; no `RESULT` line; a maxTurns partial | 🔴 | STOP; the remaining rows print as manual commands; never revert |
+| `failed`; `ok` but the re-probe still stale; any `OUTSIDE` path; HEAD or stash count moved; no `RESULT` line; the worker not started | 🔴 | STOP; the remaining rows print as manual commands; never revert |
 
 The re-probe is the verdict, never the child's claim.
 

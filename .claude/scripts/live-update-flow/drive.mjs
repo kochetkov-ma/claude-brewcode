@@ -227,7 +227,9 @@ const plain = (s) => s.replace(/[*`]/g, '').trim()
 
 // ---- upgrader spawns: the setup-status contract (upgrade-runner.md 2b-2c), judged on transcript order ----
 const SCOPE_CHECK = /scope-guard\.sh[\s\S]*(?<![\w-])check\s+["']?(?:\$PWD|\$\{PWD\}|\/)/
-const spawnOf = (b, step) => ({ id: b.id, step, desc: b.input?.description ?? '', type: b.input?.subagent_type ?? '', model: b.input?.model ?? '', rib: 'run_in_background' in (b.input ?? {}) ? b.input.run_in_background : 'absent' })
+// setup-upgrader = a general-purpose spawn whose description starts `upgrade ` and whose brief loads the skill-local worker file.
+const isUpgrader = (input) => input?.subagent_type === 'general-purpose' && /^upgrade /.test(input?.description ?? '') && /\/agents\/setup-upgrader\.md\b/.test(input?.prompt ?? '')
+const spawnOf = (b, step) => ({ id: b.id, step, desc: b.input?.description ?? '', type: b.input?.subagent_type ?? '', upgrader: isUpgrader(b.input), model: b.input?.model ?? '', rib: 'run_in_background' in (b.input ?? {}) ? b.input.run_in_background : 'absent' })
 // Async launch = its marker or a later task-notification; si/ci = entry index of the spawn / of its completion (-1 = none).
 function spawnWindows(tr, spawns) {
   const use = new Map()
@@ -292,7 +294,7 @@ function judgeSpawns(tr, wins, endIdx) {
 // Offline: node drive.mjs --judge-transcript <transcript.jsonl>; judges every setup-upgrader spawn, no tmux, no model turn.
 function judgeFile(file) {
   const tr = readJsonl(file)
-  const spawns = tr.flatMap((e) => (e.type === 'assistant' ? blocks(e).filter((b) => b.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Task') && b.input?.subagent_type === 'brewcode:setup-upgrader').map((b) => spawnOf(b, 'su')) : []))
+  const spawns = tr.flatMap((e) => (e.type === 'assistant' ? blocks(e).filter((b) => b.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Task') && isUpgrader(b.input)).map((b) => spawnOf(b, 'su')) : []))
   const v = judgeSpawns(tr, spawnWindows(tr, spawns), tr.length)
   process.stdout.write(`${v.ok ? 'PASS' : 'FAIL'}  su.spawn-contract  ${v.detail}\n`)
   for (const r of v.rows) process.stdout.write(`  ${r.why.length ? 'FAIL' : 'PASS'}  ${r.w.desc}: spawn@${r.w.si} done@${r.w.ci} scope-check@${r.sc} passed=${JSON.stringify(r.w.rib)} ${r.mode}${r.why.length ? ` -> ${r.why.join('; ')}` : ''}\n`)
@@ -890,12 +892,12 @@ class Run {
     const spawns = all.filter((b) => b.name === 'Agent' || b.name === 'Task')
     L.spawns = spawns.map((b) => spawnOf(b, b.step))
     L.windows = spawnWindows(tr, L.spawns)
-    const upWins = L.windows.filter((w) => w.type === 'brewcode:setup-upgrader').sort((a, b) => a.si - b.si)
+    const upWins = L.windows.filter((w) => w.upgrader).sort((a, b) => a.si - b.si)
     const upIdx = upWins.length ? inStep(upWins.at(-1).step).map((e) => tr.indexOf(e)) : []
     const contract = judgeSpawns(tr, upWins, upIdx.length ? Math.max(...upIdx) + 1 : tr.length)
     this.record(`${n}.su.spawn-contract`, contract.ok, contract.detail)
     const suSpawns = L.spawns.filter((s) => s.step === 'su')
-    this.record(`${n}.su.spawns`, suSpawns.length > 0 && suSpawns.every((s) => s.type === 'brewcode:setup-upgrader'), `${suSpawns.length} spawn(s): ${suSpawns.map((s) => `${s.desc} [${s.type}/${s.model || 'inherit'}]`).join('; ')}`)
+    this.record(`${n}.su.spawns`, suSpawns.length > 0 && suSpawns.every((s) => s.upgrader), `${suSpawns.length} spawn(s): ${suSpawns.map((s) => `${s.desc} [${s.type}/${s.model || 'inherit'}]`).join('; ')}`)
     const lock = (suRes.match(/^LOCK (\S+)$/m) ?? [])[1]
     const lockLeft = lock !== undefined && exists(lock)
     this.record(`${n}.su.unlocked`, lock !== undefined && !lockLeft, lock === undefined ? 'no LOCK line' : `${lock} ${lockLeft ? 'still held at the end' : 'released'}`)

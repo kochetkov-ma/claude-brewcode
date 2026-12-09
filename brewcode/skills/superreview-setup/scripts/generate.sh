@@ -41,7 +41,7 @@ trap '[ -n "$_bd" ] && rm -rf "$_bd"; [ -n "$_igt" ] && rm -rf "$_igt"' EXIT
 
 validate_templates() {
   for t in "$REFS/SKILL.md.template" "$REFS/scope.md.template" "$REFS/agent-prompt.md" \
-           "$REFS/report-template.md" "$REFS/intent-guard.md.template"; do
+           "$REFS/report-template.md" "$REFS/validator.md" "$REFS/intent-guard.md.template"; do
     if [ ! -f "$t" ]; then
       echo "❌ Emit template not found: $t"
       exit 1
@@ -190,7 +190,6 @@ resolve_scalars() {
   ARBITER_AGENT="${ARBITER_AGENT:-general-purpose}"
   VALIDATOR_AGENT="${VALIDATOR_AGENT:-general-purpose}"
   SCOPE_AGENT_A="${SCOPE_AGENT_A:-Explore}"
-  SCOPE_AGENT_B="${SCOPE_AGENT_B:-Explore}"
   TRACKER_LABEL="${TRACKER_LABEL:-local task board + issue tracker (read-only)}"
   # intent-guard tier sources (Tier 2/3/4). `none` is a legitimate value — an absent source is REPORTED, never invented.
   SPEC_LOCATION="${SPEC_LOCATION:-.claude/specs/**}"
@@ -208,7 +207,7 @@ resolve_scalars() {
   # Sanitize every scalar before it lands on a sed RHS: escape backslash FIRST, then ampersand
   # (& is the whole-match backreference in sed replacements). Order matters.
   for _var in PROJECT_NAME STACK_LABEL STACK_REF SOURCE_GLOB PATHSPEC_GLOBS ARBITER_AGENT VALIDATOR_AGENT \
-              SCOPE_AGENT_A SCOPE_AGENT_B TRACKER_LABEL SPEC_LOCATION PLAN_LOCATION POLICY_LOCATION \
+              SCOPE_AGENT_A TRACKER_LABEL SPEC_LOCATION PLAN_LOCATION POLICY_LOCATION \
               PLUGIN_VERSION CONTENT_VERSION GENERATED_BY LAST_UPDATED; do
     v="${!_var}"; v="${v//\\/\\\\}"; v="${v//&/\\&}"; printf -v "$_var" '%s' "$v"
   done
@@ -226,7 +225,6 @@ _subst_raw() {
       -e "s${_sep}{ARBITER_AGENT}${_sep}${ARBITER_AGENT}${_sep}g" \
       -e "s${_sep}{VALIDATOR_AGENT}${_sep}${VALIDATOR_AGENT}${_sep}g" \
       -e "s${_sep}{SCOPE_AGENT_A}${_sep}${SCOPE_AGENT_A}${_sep}g" \
-      -e "s${_sep}{SCOPE_AGENT_B}${_sep}${SCOPE_AGENT_B}${_sep}g" \
       -e "s${_sep}{TRACKER_LABEL}${_sep}${TRACKER_LABEL}${_sep}g" \
       -e "s${_sep}{SPEC_LOCATION}${_sep}${SPEC_LOCATION}${_sep}g" \
       -e "s${_sep}{PLAN_LOCATION}${_sep}${PLAN_LOCATION}${_sep}g" \
@@ -245,7 +243,8 @@ _subst() { _subst_raw "$1" > "$2"; }
 EMIT_SET='SKILL.md.template|SKILL.md
 agent-prompt.md|references/agent-prompt.md
 report-template.md|references/report-template.md
-scope.md.template|references/scope.md'
+scope.md.template|references/scope.md
+validator.md|references/validator.md'
 
 # Those rel paths alone, one per line, in emit order.
 _emit_rels() { printf '%s\n' "$EMIT_SET" | cut -d'|' -f2; }
@@ -281,12 +280,12 @@ copy_raw_templates() {
 }
 
 # ── shared: per-stack reference of this install (emit decided it; bare-env upgrade reads it back) ──
-# Catalog = references/*.md on disk minus agent-prompt/report-template (`*.template` never matches `*.md`).
+# Catalog = references/*.md on disk minus agent-prompt/report-template/validator (`*.template` never matches `*.md`).
 _stack_catalog() {
   for _f in "$REFS"/*.md; do
     [ -f "$_f" ] || continue
     _b="$(basename "$_f")"
-    case "$_b" in agent-prompt.md|report-template.md) continue ;; esac
+    case "$_b" in agent-prompt.md|report-template.md|validator.md) continue ;; esac
     printf '%s\n' "$_b"
   done
 }
@@ -302,7 +301,7 @@ _installed_stack_refs() {
 # ── shared: "is something already installed here?" (emit refuses if non-empty, upgrade requires it) ──
 # Any live artifact counts, SKILL.md.disabled included: keying on SKILL.md alone let emit re-default a partial install.
 _live_artifacts() {
-  for _rel in SKILL.md SKILL.md.disabled references/agent-prompt.md references/report-template.md references/scope.md; do
+  for _rel in SKILL.md SKILL.md.disabled references/agent-prompt.md references/report-template.md references/scope.md references/validator.md; do
     if [ -f "$TARGET/$_rel" ]; then printf '%s\n' "$_rel"; fi
   done
   _stack_catalog | while IFS= read -r _b; do
@@ -313,8 +312,8 @@ _live_artifacts() {
 # The same set as one space-separated line, for messages and `[ -n ]` tests.
 _live_artifact_list() { _live_artifacts | tr '\n' ' ' | sed 's/[[:space:]]*$//'; }
 
-# ── shared: the ONE unresolved-placeholder scanner; every token check goes through here ──
-# Strip shell `${UPPER_SNAKE}` first (contains `{UPPER_SNAKE}`; no BSD `grep -P` lookbehind); {2,} skips 1-char runtime tokens.
+# ONE placeholder scanner for every token check: strip shell `${UPPER_SNAKE}` first (no BSD `grep -P`); {2,} skips 1-char tokens.
+# shellcheck disable=SC2016
 TOKEN_STRIP_SED='s/\${[A-Z_][A-Z_]*}//g'
 TOKEN_RE='\{[A-Z_]{2,}\}'
 # One BARE token per line — no guard character, so what `validate` prints is exactly what must be fixed.
@@ -697,10 +696,10 @@ upgrade_skill() {
       echo "UPGRADE_STACK=$STACK_REFS (derived from the installed tree)"
     else
       # Undeterminable (no stack doc, or deleted by hand): guess nothing, stage nothing per-stack,
-      # but never abort: the other four artifacts still need their restamp.
+      # but never abort: the other stack-independent artifacts still need their restamp.
       STACK_REF="none"
       echo "UPGRADE_STACK=none — ❌ NO per-stack reference found in $TARGET_REFS/ or $BASELINE/references/"
-      echo "   (candidates: $(_stack_catalog | tr '\n' ' ' | sed 's/[[:space:]]*$//')). No stack doc is staged or restamped; the other four"
+      echo "   (candidates: $(_stack_catalog | tr '\n' ' ' | sed 's/[[:space:]]*$//')). No stack doc is staged or restamped; the other"
       echo "   artifacts are. Re-run as: STACK_REF=<name>.md generate.sh upgrade — it is then restored RAW."
     fi
   fi
@@ -731,8 +730,13 @@ upgrade_skill() {
       # RAW from `.template/`, never staging: bare-env defaults would silently re-guess install-time scalars.
       # RAW leaves named {TOKEN}s for `validate` = NEEDS PHASE 3 contract; the restamp loop refreshes metadata.
       cp "$STAGING/.template/$_rel" "$TARGET/$_rel"
-      _restored=$((_restored+1))
-      echo "UPGRADE: $_rel MISSING -> restored RAW (NEEDS PHASE 3: scalar AND block placeholders)"
+      # Body tokens decide: frontmatter metadata is restamped below, so a token-free body needs no Phase 3.
+      if [ -n "$(_fm_body "$TARGET/$_rel" | sed "$TOKEN_STRIP_SED" | grep -oE "$TOKEN_RE" || true)" ]; then
+        _restored=$((_restored+1))
+        echo "UPGRADE: $_rel MISSING -> restored RAW (NEEDS PHASE 3: scalar AND block placeholders)"
+      else
+        echo "UPGRADE: $_rel MISSING -> restored (no setup-time placeholder in its body — no Phase 3 needed)"
+      fi
     elif [ -f "$BASELINE/$_rel" ]; then
       if cmp -s "$BASELINE/$_rel" "$STAGING/.template/$_rel"; then
         echo "UPGRADE: $_rel IDENTICAL (template unchanged since install — live file untouched)"
@@ -864,7 +868,7 @@ EOF
 
   # (c) required emitted assets — a missing one silently guts a phase of the emitted skill.
   # .claude/agents/intent-guard.md is EXECUTED by the emitted skill at BOTH depths: without it, QUICK is empty.
-  for _req in "$TARGET_REFS/agent-prompt.md" "$TARGET_REFS/report-template.md" "$TARGET_REFS/scope.md"; do
+  for _req in "$TARGET_REFS/agent-prompt.md" "$TARGET_REFS/report-template.md" "$TARGET_REFS/scope.md" "$TARGET_REFS/validator.md"; do
     if [ ! -f "$_req" ]; then
       echo "❌ missing emitted asset: $_req"
       _errors=$((_errors+1))
@@ -915,8 +919,8 @@ EOF
     # so the clause arrives only by hand -> WARN with the source line, never fail.
     if ! grep -qF 'Verdict first, <=30 lines' "$IG_PATH"; then
       echo "⚠️ $IG_PATH has no return-length rule in '## 5. Output' (agent predates it)."
-      echo "   Fix: copy the three paragraphs after the cap line of references/intent-guard.md.template into"
-      echo "   the live '## 5. Output' section — the body is byte-untouchable, so no script writes it for you"
+      echo "   Fix: copy '## 5. Output' of references/intent-guard.md.template over the live section by hand —"
+      echo "   the body is byte-untouchable, so no script writes it for you"
     fi
   elif [ "$_ig_state" = "FOREIGN" ]; then
     echo "ℹ️ $IG_PATH carries no template stamp of any generation — treated as the project's own hand-written agent, not checked against the template"

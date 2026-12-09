@@ -1,6 +1,6 @@
 ---
 name: memory-sync-setup
-description: "Generates a project-tailored memory-sync skill: memory surface batches, checkable-fact catalogue, non-growth sync, independent verify, self-sync, agent re-audit. Triggers: memory sync init, generate memory sync, sync memory skill, установи memory-sync, синхронизируй память"
+description: "Generates a project-tailored memory-sync skill: memory surface batches, checkable-fact catalogue, non-growth sync, independent verify, self-sync, agent re-audit. Triggers: memory sync setup, generate memory sync, sync memory skill, установи memory-sync, синхронизируй память"
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge] [fine-tune-prompt] [--unattended]"
@@ -8,7 +8,7 @@ allowed-tools: [Read, Edit, Glob, Grep, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.15.0 content_version=6.10.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
 
 # Memory Sync Generator (brewdoc:memory-sync-setup)
 
@@ -18,8 +18,8 @@ verification commands, roster and language policy are what let the emitted skill
 aliases from violations, stale claims from current ones, and facts gone from reality from merely deleted prose.
 
 **OUTPUT:** `<target>/.claude/skills/memory-sync/` -- `SKILL.md` + `references/memory-guide.md` +
-`references/agent-audit.md` + `references/hard-sync.md` + `references/prompting-guide.md`; nothing else (no agent,
-rule or hook). `<target>` = the git toplevel, or `MEMORY_SYNC_ROOT=<abs path>`.
+`references/agent-audit.md` + `references/hard-sync.md` + `references/prompting-guide.md` + `scripts/verify.sh`;
+nothing else (no agent, rule or hook). `<target>` = the git toplevel, or `MEMORY_SYNC_ROOT=<abs path>`.
 
 ## Prompt contract
 
@@ -50,24 +50,25 @@ RESULT: <what the user ends up holding>
 
 A long-running multi-agent coordinator that diffs instruction memory against the code for a SCOPE and repairs it --
 facts FIRST, dedup second, compression third -- under a NON-GROWTH prime directive (every file ends `<=` its original
-line count, total delta `<= 0`). It sweeps the WHOLE memory surface every run in disjoint batches, so parallel edits
-never collide. Three orthogonal axes: `{SCOPE}` = WHICH change facts drive the sweep, `{DEPTH}` = HOW HARD the
-surface is cut, `{REACH}` = HOW WIDE the editable set is.
+line count, total delta `<= 0`). The surface is split into disjoint batches, so parallel edits never collide. Four
+orthogonal axes: `{SCOPE}` = WHICH change facts drive the sweep, `{LEVEL}` = WHICH batches run, `{DEPTH}` = HOW HARD
+the surface is cut, `{REACH}` = HOW WIDE the editable set is.
 
 | Axis | Emitted behaviour |
 |------|-------------------|
 | Scopes | `session` (DEFAULT -- facts from THIS conversation, no gather agent), `branch` (diff vs the derived default branch), `commit <sha>` / `commit <a>..<b>`, `recent[:N]` (default 10), `all` (every checkable fact re-verified) |
+| Level | `quick` (DEFAULT for every scope but `all`): only files changed since the last sync or naming a change-fact term, picked by `verify.sh select`; skipped batches are listed, never silent. `full` (`full`, scope `all`, depth `HARD`, or no last-sync state): every batch, today's whole sweep |
 | Depth | `NORMAL` (DEFAULT -- fact sync + dedup + compression) or `HARD` (+ the two passes of `references/hard-sync.md`), from the token `hard` or that intent in prose ("too much context", "aggressive", "почисти жёстко") |
 | Reach | `MEMORY` (DEFAULT -- the instruction surface only) or `REFS` (plus the git-TRACKED outside references that always-loaded instruction files cite and tell their reader to open); never overrides the docs/source/secrets exclusions |
 | HARD pass A | rules `paths:` PRECISION audit -- a missing glob loads the rule into EVERY context at launch, a broad one on the first matching file access (nearly every session), so the glob must be the narrowest covering the rule's real subject. Verdicts `OK` / `TOO_BROAD` / `TOO_NARROW` / `DANGLING` / `MISSING` / `CORRECTLY_GLOBAL`; a genuinely repo-wide subject carries none and one is never invented |
 | HARD pass B | OBVIOUS-KNOWLEDGE PURGE -- what a competent model already knows is DELETED, not compressed; kept: decisions that invert a default, domain invariants, environment quirks, explicit prohibitions |
 | Focus | free text after the scope token: emphasis ordering only, never a filter or batch skip |
-| Phase GATHER | parallel read-only agents: change facts + target inventory BY ENUMERATION (`{ENUMERATION_BASH}`), never a hardcoded list |
-| Phase SYNC | ONE bounded agent per disjoint batch, ALL spawned in ONE message, each given its files, the change facts and house invariants |
-| Phase VERIFY | independent read-only checkers, one per EDITED batch, never its writer: re-verify added/fixed facts in code, prove removed facts gone from REALITY, assert frontmatter/ids/secrets/language |
-| Phase SELF-SYNC | updates ITSELF: re-enumerated counts, new batches, sections for memory layers the project gained. Scope DECISIONS (batch table, exclusions) change only on explicit user instruction |
+| Phase GATHER | the coordinator itself, ONE Bash call: inventory BY ENUMERATION (`{ENUMERATION_BASH}` as `batch<TAB>path` rows), `verify.sh snapshot` (baselines, broken refs, disjointness), `verify.sh changed` (since the last sync), `verify.sh select` (SPAWN units <= 800 baseline lines or <= 10 files). An `Explore` agent only for a git diff over ~300 lines |
+| Phase SYNC | ONE background agent per SPAWN unit, ALL spawned in ONE message, each given its files, the change facts, ONLY its catalogue rows and the house invariants -- never the whole SKILL.md |
+| Phase VERIFY | streams per spawn: `verify.sh check` runs the mechanical checks (lines, frontmatter, `last_updated`, ids, secrets, language) at once; an independent read-only checker, never the writer, only when the batch changed facts (re-verify added/fixed in code, removed gone from REALITY, memory deletes, audit fixes); `verify.sh bounds` gates the edit boundary and total delta |
+| Phase SELF-SYNC | updates ITSELF: re-enumerated counts, new batches, sections for memory layers the project gained; no agent when nothing drifted. Scope DECISIONS (batch table, exclusions) change only on explicit user instruction |
 | Phase PROPOSE | new agent / skill assessed against `{PROPOSAL_PRECEDENTS}` and PROPOSED in the report, never auto-created |
-| Agents | ALWAYS re-audited against current best practice (`references/agent-audit.md`), not only fact-checked |
+| Agents | re-audited against current best practice (`references/agent-audit.md`), not only fact-checked: every file at `full` or when the last full audit is over 30 days old, else the changed/hit ones |
 | Memory itself | BOTH kinds -- the memory dir and each per-agent store -- are swept as their own disjoint batches under the five rules of the emitted `references/memory-guide.md`: a duplication DELETE carries its quoted proof or the row stays, an event is promoted into a fact or dropped, a store born in a subdirectory is classified LIVE/ORPHAN/UNDECIDED and an orphan salvaged before removal, each store INDEX rewritten LAST |
 | Report | chat only, no report file; a run touching only the root CLAUDE.md is INCOMPLETE |
 
@@ -89,22 +90,23 @@ Mode tokens match case-insensitively; resolution and ties follow the Prompt cont
 | `uninstall` | uninstall, remove | удали, убери | yes |
 | `purge` | purge, wipe | вычисти, снеси | yes, destructive |
 
-Removed aliases `init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`, `cleanup`: map them
-(`init`/`create` -> `install`, `on` -> `enable`, `off` -> `disable`, `remove`/`reset`/`cleanup` -> `uninstall` or
-`purge` -- ASK which), say so in the PLAN block, and never print one as a command.
+Removed aliases `init`, `on`, `off`, `reset`, `create`, `cleanup`: map them (`init`/`create` -> `install`, `on` ->
+`enable`, `off` -> `disable`, `reset`/`cleanup` -> `uninstall` or `purge` -- ASK which), say so in the PLAN block, and
+never print one as a command.
 
 | Mode | Reads | Writes | Does |
 |------|-------|--------|------|
 | `status` (**DEFAULT when installed**) | target + emitted skill | NOTHING | Whether the skill exists, its provenance frontmatter (`doc_type` / `version` / `content_version` / `generated_by` / `last_updated` / `surface_files`), and how STALE its tables are: baked `surface_files` count vs now, batches with vanished paths, memory layers gained. Verdict `IN SYNC` / `STALE (n drifts)` / `STALE-LEGACY (n drifts)` (pre-5.0 tail stamp) / `NOT INSTALLED`, prefixed `PARKED - ` when disabled (`INSTALLED=parked`) -- parked and absent are never collapsed |
-| `install` (**DEFAULT when not installed**) | target | emits the 5 files | Full Phase 0-5 analysis + emit. Refuses an existing installation |
+| `install` (**DEFAULT when not installed**) | target | emits the 6 files | Full Phase 0-5 analysis + emit. Refuses an existing installation |
 | `upgrade` | target + emitted skill | Edits the emitted skill | Re-scan and REFRESH (see Mode: upgrade), ALWAYS ending with `generate.sh restamp`. PRESERVE hand-edits -- the emitted skill is EXPECTED to have self-modified (SELF-SYNC). Never blind-overwrite |
 | `enable` | target | one rename | `generate.sh enable`: `SKILL.md.disabled` -> `SKILL.md`, so `/memory-sync` is offered again. No stamp or hand-edit changes |
 | `disable` | target | one rename | `generate.sh disable`: `SKILL.md` -> `SKILL.md.disabled`. Claude Code discovers a project skill ONLY through `SKILL.md`, so `/memory-sync` leaves the roster while the 4 references and every SELF-SYNC hand-edit stay byte-identical. Deletes nothing |
-| `uninstall` | target | deletes the emit manifest | `generate.sh uninstall`: removes exactly what `emit` wrote -- `SKILL.md` (or its parked form) plus the 4 references; user-added files are KEPT and listed, so a removal never destroys a user's own note. Confirmation first |
-| `purge` | target | deletes the whole dir | `generate.sh purge`: removes `<target>/.claude/skills/memory-sync/` outright, user-added files included, plus any `.memory-sync-emit.*` staging a crashed emit left under `.claude/skills/`. Confirmation first |
+| `uninstall` | target | deletes the emit manifest | `generate.sh uninstall`: removes exactly what `emit` wrote -- `SKILL.md` (or its parked form), the 4 references, `scripts/verify.sh` -- plus the last-sync state; user-added files are KEPT and listed, so a removal never destroys a user's own note. Confirmation first |
+| `purge` | target | deletes the whole dir | `generate.sh purge`: removes `<target>/.claude/skills/memory-sync/` outright, user-added files included, the last-sync state, and any `.memory-sync-emit.*` staging a crashed emit left under `.claude/skills/`. Confirmation first |
 
-The generator registers no hooks and writes no settings or config: that dir (plus crashed-emit staging) is its whole
-footprint.
+The generator registers no hooks and writes no settings or config: that dir, crashed-emit staging and the emitted
+skill's last-sync state (`git rev-parse --git-path memory-sync.state`, untracked; `.sync-state` in the skill dir
+outside git) are its whole footprint.
 
 > `upgrade` NEVER runs `emit` over a live installation: `emit` refuses to overwrite, and its override
 > `MEMORY_SYNC_FORCE=1` DESTROYS hand-edits, so it is never the answer to a stale stamp. Upgrade works through
@@ -151,7 +153,9 @@ that carries content, the stamp touched only through the metadata-only `restamp`
    bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "$ROOT" memory-sync-upgrade && echo "OK" || echo "FAILED"
    ```
 2. With the drift list as worklist, run Phase 1 (re-scan) -> Phase 3 (targeted `Edit`s): re-enumerate the surface,
-   refresh the batch / fact / invariant tables, ADD sections for memory layers the project gained. PRESERVE
+   refresh the batch / fact / invariant tables, ADD sections for memory layers the project gained. An install
+   emitted before the `quick`/`full` levels lacks the `verify.sh` phases: port them from the template and rewrite
+   `{ENUMERATION_BASH}` to print `batch<TAB>path` rows (step 3 restores `scripts/verify.sh`). PRESERVE
    hand-edited sections: before REPLACING one that diverges from the template, show the diff and
    `AskUserQuestion`; declined = no edit, continue.
 3. **Restamp -- ALWAYS, whatever `STAMP_FORMAT` said:** it is the only route to a fresh stamp, and Phase 4
@@ -167,7 +171,8 @@ that carries content, the stamp touched only through the metadata-only `restamp`
    It rewrites `version` / `content_version` / `last_updated` / `surface_files` (adds `doc_type` / `generated_by`
    when missing), drops a pre-5.0 tail stamp and a legacy `disable-model-invocation`, and re-copies a
    `references/*.md` ONLY when its sole difference from the plugin source is the release stamp line. Report its
-   `RESTAMPED:` / `REMOVED:` / `REF …` lines verbatim. `REF DIFFERS:` is a decision, not a failure -- `hard-sync.md`
+   `RESTAMPED:` / `REMOVED:` / `REF …` / `SCRIPT …` lines verbatim; `scripts/verify.sh` carries no project content,
+   so restamp re-copies it whenever it differs. `REF DIFFERS:` is a decision, not a failure -- `hard-sync.md`
    always differs (Phase 3 filled its two BLOCKs): diff against `${CLAUDE_SKILL_DIR}/references/<name>` and port
    real prose changes by hand, never by re-copying over filled tables.
 4. Phase 4 `validate`, then the scope gate, then the Phase 5 report. **EXECUTE** using Bash tool:
@@ -198,7 +203,7 @@ A rename that parks or restores `/memory-sync` without losing a hand-edit; `unin
    find "$ROOT/.claude/skills/memory-sync" -type f | sort
    ```
 3. **ASK** via `AskUserQuestion`, ONCE, naming the real count:
-   - `uninstall`: "Delete the 5 emitted files under `<target>/.claude/skills/memory-sync/` (N files present)?
+   - `uninstall`: "Delete the 6 emitted files under `<target>/.claude/skills/memory-sync/` (N files present)?
      Hand-edits to them are lost; anything you added yourself is kept."
      Options: **Yes, uninstall** / **Purge instead (deletes the whole dir)** / **Cancel**.
    - `purge`: "Delete `<target>/.claude/skills/memory-sync/` entirely (N files)? Nothing is recoverable."
@@ -218,8 +223,8 @@ A rename that parks or restores `/memory-sync` without losing a hand-edit; `unin
 
 ### Delegation (every Agent this generator spawns AND the fan-out it emits)
 
-One subagent owns one bounded batch (one deliverable, ~<=5 files, ~<=10 steps); larger work splits into N disjoint
-tasks spawned in one message, so progress stays observable and correctable.
+One subagent owns one bounded unit (one deliverable, <= ~800 baseline lines or <= 10 files, ~<=10 steps); larger work
+splits into N disjoint tasks spawned in one message, so progress stays observable and correctable.
 
 Every spawn brief carries six labeled fields, since a subagent starts with an empty context: GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
 A bare one-line task is never enough. When filling `{BATCH_TABLE}` in Phase 3, keep every batch one bounded unit --
@@ -237,6 +242,8 @@ Read the emit material under `${CLAUDE_SKILL_DIR}`:
   thirteen BLOCK placeholders
 - `references/prompting-guide.md` -- the source-verified Claude + OpenAI/Codex prompting-quality rule table applied at
   Phase 2/3; no BLOCK placeholders
+- `references/verify.sh` -- emitted verbatim as `scripts/verify.sh`: inventory snapshot, quick-level batch selection,
+  per-file mechanical checks, edit bounds, last-sync state
 - `scripts/generate.sh` -- `scan` / `emit` / `validate` / `restamp` / `status` / `enable` / `disable` / `uninstall` / `purge`
 
 Confirm the working directory is inside the TARGET repo; emitted paths are relative to its root.
@@ -260,7 +267,7 @@ your reads, determine:
 | **VERIFY-ONLY surfaces** | `AGENTS.md` that is a SYMLINK into a projection dir (`.codex/**`) or sits inside vendor markers (`<!-- BEGIN:... -->`); any file another tool owns. Refs checked for RESOLUTION, content NEVER edited | `{BATCH_TABLE}` (VERIFY-ONLY column) |
 | **Memory dir** | `autoMemoryDirectory` in `.claude/settings*.json`, else `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<hash>/memory/` (active profile); in scope only on user confirmation (Phase 1.5) | `{MEMORY_DIR}` |
 | **Per-agent memory stores** | one store per agent, loaded only while its agent runs. ENUMERATE them (`find` / `ls` over the memory root and any configured per-agent store dir), never a hardcoded roster; note each store's INDEX file apart from its rows. Per-agent memory resolves against the session CWD, so a store is born wherever a session ran: RECORD the plausible session roots (task workspaces, module roots, anything a session would `cd` into) against the runtime/archived trees of the EXCLUDED table -- the emitted live/orphan call depends on it (`references/memory-guide.md` rule 5). Stores can exist while `{MEMORY_DIR}` is `none` | `{BATCH_TABLE}`, `{ENUMERATION_BASH}` |
-| **Exclusions** | `docs/**` (separate doc flow -- refs INTO it resolution-checked, contents never edited), ALL source code (read-only evidence), secrets dirs, task-board / operational state (`.claude/features/**`), build output, git-ignored scratch, run-artifact snapshots (`.claude/reports/**`), worktree checkouts (`.claude/worktrees/**`) | `{EXCLUDED_TABLE}` |
+| **Exclusions** | `docs/**` (separate doc flow -- refs INTO it resolution-checked, contents never edited), ALL source code (read-only evidence), secrets dirs, task-board / operational state (`.claude/features/**`), build output, git-ignored scratch, run-artifact snapshots (`.claude/reports/**`, `.codex/reports/**`), worktree checkouts (`.claude/worktrees/**`) | `{EXCLUDED_TABLE}` |
 | **Cited outside references** | git-TRACKED paths OUTSIDE the instruction tree that an ALWAYS-LOADED instruction file (no `paths:` gate) names and tells its reader to open. REACH-GATED, never excluded: editable only at `{REACH}` = `REFS`, resolution-checked at the `MEMORY` default; the emitted skill re-enumerates them per run | `{ENUMERATION_BASH}`, `{VERIFY_EXTRA}` |
 | **Default branch** | DERIVE: `git symbolic-ref --short refs/remotes/origin/HEAD`, else the branch CI checks out. NEVER hardcode `main`: repos promote from `staging`/`develop` too | `{DEFAULT_BRANCH}` |
 | **Git visibility** | `git ls-files -- .claude '*CLAUDE.md' '*AGENTS.md'` vs the same surface ON DISK, plus the `.gitignore` rules behind it. `git-ignored` OR `mixed` (some rows tracked, some not) -> `git status`/`git diff` can NEVER account for every memory edit, so VERIFY re-reads files directly | `{GIT_VISIBILITY}`, `{VERIFY_EXTRA}` |
@@ -319,14 +326,16 @@ bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit && echo "✅ emit" || echo "
 > **STOP if ❌** -- check that `references/SKILL.md.template` exists and the target `.claude/` is writable. Over an
 > existing installation `emit` refuses by design: use `upgrade`.
 
-`emit` writes the five OUTPUT files and appends six provenance keys before the closing `---` of the emitted
+`emit` writes the six OUTPUT files and appends six provenance keys before the closing `---` of the emitted
 frontmatter: `doc_type: llm` (bare enum), then quoted `version` (brewdoc plugin version, self-located from
 `brewdoc/.claude-plugin/plugin.json`, never hardcoded), `content_version` (this generator's last-changed release,
 from its own stamp line), `generated_by: "brewdoc:memory-sync-setup"`, `last_updated` (emit date) and
 `surface_files` (e.g. `"38 files: 3 root, 5 nested CLAUDE.md, ..."`). `status`, `validate` and `upgrade` read
 them; `status` compares the leading integer of `surface_files` against a live re-count. `surface_files` is always the
 script's own count (`emit` and `restamp` re-derive it; an exported `SURFACE_COUNTS` fills only the body), and every
-count prunes `.claude/reports/**` and `.claude/worktrees/**`: snapshots and checkouts, never memory.
+count prunes `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and nested `CLAUDE.md`/`AGENTS.md`
+inside a git-ignored directory: snapshots, checkouts and runtime copies, never memory. A frontmatter stamp without
+`surface_files` is one `status` drift (`restamp` adds it).
 
 > `disable-model-invocation` MUST NOT be set on the emitted skill: plain-prose invocation ("память устарела",
 > "sync memory") is a first-class path beside `/memory-sync [scope]`. `generate.sh restamp` strips it from legacy
@@ -343,8 +352,8 @@ one left, so a partial fill cannot pass.
 | `{BATCH_TABLE}` | SKILL.md | one row per DISJOINT batch: id, concrete files, which are VERIFY-ONLY and why. Overlapping batches are a defect: disjointness is the collision guarantee |
 | `{EXCLUDED_TABLE}` | SKILL.md | one row per exclusion WITH its reason, else it is re-litigated every run |
 | `{INVARIANTS_TABLE}` | SKILL.md | frontmatter contract, `paths:` glob validation, language policy, doc style, stable numbered ids + positional citers, reacting hooks. Every cell a FACT read from the repo, source named |
-| `{FACT_CATALOGUE}` | SKILL.md | `\| claim \| how to verify \|` rows: a real one-line command, plus today's expected answer when short |
-| `{ENUMERATION_BASH}` | SKILL.md | ONE fenced bash block re-deriving each batch's file list (`ls`, `find ... -name '*.md' \| sort`, `git ls-files`): counts rot, enumeration does not |
+| `{FACT_CATALOGUE}` | SKILL.md | `\| claim \| how to verify \|` rows: a real one-line command, plus today's expected answer when short. Name the concrete term or path in the claim cell: the coordinator pastes into each brief only the rows matching that spawn's files |
+| `{ENUMERATION_BASH}` | SKILL.md | ONE fenced bash block re-deriving each batch's file list (`ls`, `find ... -name '*.md' \| sort`, `git ls-files`) and printing `batch<TAB>path` rows (third column `verify` for VERIFY-ONLY members, `nosplit` on every row of a memory-home batch), ending with the `sort \| uniq -d` assertion over the path column: counts rot, enumeration does not. `verify.sh` reads exactly that format |
 | `{AGENT_CHECKS_TABLE}` | SKILL.md | agent-batch checks: `name:` vs filename, description + triggers, `tools:` minimality, ownership globs resolve, MCP prefixes name configured servers, handoff pointers name agents that EXIST |
 | `{SKILL_CHECKS_TABLE}` | SKILL.md | skill-batch checks: `name:` vs directory, one-line action-first `description:`, `allowed-tools:` matches actual use, `argument-hint:` matches implemented modes, every cited reference exists AND every existing reference is cited |
 | `{EXPERT_ROSTER_TABLE}` | SKILL.md | live roster: agent -> owned path group -> specialty, recon agents read-only; drives batch ownership and the re-audit |
@@ -404,8 +413,10 @@ Files written:
 - .claude/skills/memory-sync/references/agent-audit.md
 - .claude/skills/memory-sync/references/hard-sync.md
 - .claude/skills/memory-sync/references/prompting-guide.md
+- .claude/skills/memory-sync/scripts/verify.sh
 
-Run it:  /memory-sync                       -> scope session (default), depth NORMAL, whole surface
+Run it:  /memory-sync                       -> scope session, level quick: only batches the session's facts touch
+         /memory-sync full                  -> session facts, every batch (the whole sweep)
          /memory-sync all "only rules"      -> user-narrowed scope: re-verify only rules, recursively
          /memory-sync branch                -> facts from the branch diff vs {DEFAULT_BRANCH}
          /memory-sync all hard              -> + paths: precision audit + obvious-knowledge purge
@@ -441,9 +452,10 @@ never emit, or a template token missing here, is a defect.
 **BLOCKS** -- the thirteen in the Phase 3 table (the single list), filled by the AI via `Edit`; `generate.sh` never
 touches them.
 
-> RUNTIME tokens -- `{SCOPE}`, `{FOCUS}`, `{DEPTH}`, `{REACH}`, `{BATCH}`, `{FILE_LIST}`, `{FACTS}`,
-> `{BROKEN_REFS}`, `{DATE}`, `{N}`, `{M}`, `{K}` -- are resolved per RUN by the emitted skill and MUST remain in it;
-> `validate` allow-lists them (`RUNTIME_ALLOW` in `generate.sh`; the two lists match exactly).
+> RUNTIME tokens -- `{SCOPE}`, `{LEVEL}`, `{FOCUS}`, `{DEPTH}`, `{REACH}`, `{BATCH}`, `{FILE_LIST}`, `{FACTS}`,
+> `{FACT_ROWS}`, `{INVARIANT_ROWS}`, `{BROKEN_REFS}`, `{DATE}`, `{N}`, `{M}`, `{K}` -- are resolved per RUN by the
+> emitted skill and MUST remain in it (`{N}`/`{M}`/`{K}` are display-only counts); `validate` allow-lists them
+> (`RUNTIME_ALLOW` in `generate.sh`; the two lists match exactly).
 
 ---
 
@@ -463,7 +475,7 @@ touches them.
 | `validate` fails with `stamped version … != plugin version …` | A plugin version behind: `generate.sh restamp`, then re-run `validate` |
 | `validate` reports a missing `references/*.md` while `SKILL.md` is present | `generate.sh restamp` re-copies a MISSING reference from the plugin and reports `REF RESTORED:` (`emit` refuses over a live install) |
 | Target has no `.claude/agents/` | Emit anyway: `{EXPERT_ROSTER_TABLE}` = `none -- batches owned by general-purpose`, no agent batch in `{BATCH_TABLE}`, re-audit covers the skill roster only |
-| Target has no program that spawns agents | `{RUNTIME_SEAT_ROSTER}` gets the single `none` row and the emitted `Runtime workflow seats` section (~26 lines) STAYS: the repo may gain a workflow later |
+| Target has no program that spawns agents | `{RUNTIME_SEAT_ROSTER}` gets the single `none` row and the emitted runtime-seat paragraph STAYS: the repo may gain a workflow later |
 | Target has no `.claude/rules/` or conventions | Emit the batches that DO exist; none points at a missing dir |
 | Only a root CLAUDE.md exists | Emit a single-batch skill and say so; never invent a batch |
 | Memory dir not resolvable | `MEMORY_DIR="none"`; the emitted skill skips that batch and says why |

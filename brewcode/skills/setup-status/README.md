@@ -1,6 +1,6 @@
 # Setup Status
 
-Shows, for each of the nine setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `brewcode:setup-upgrader` subagent per setup, re-checked after each.
+Shows, for each of the nine setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `general-purpose` subagent per setup running the skill's own worker prompt ([agents/setup-upgrader.md](agents/setup-upgrader.md)), re-checked after each.
 
 ## Install
 
@@ -70,6 +70,6 @@ Not covered: recurring tools such as e2e, text-optimize and publish have no inst
 ## Related
 
 - [Full documentation](https://doc-claude.brewcode.app/brewcode/skills/setup-status/)
-- [Setup Upgrader agent](https://doc-claude.brewcode.app/brewcode/agents/setup-upgrader/)
+- [Upgrade worker prompt](agents/setup-upgrader.md)
 - [Convention Setup](../convention-setup/README.md)
 - [Brewcode overview](../../README.md)

@@ -63,7 +63,8 @@ GOAL: humanize <commit|folder> block <N>/<M> so it reads as human-written; sibli
 ROLE: edit only your block's files in place, targeted Edit per passage. Do NOT touch other
   files, do NOT auto-fix behavior-changing items -- surface them.
 SCOPE: in -- <exact file list>. Out -- every other path, git history, build output.
-CONTEXT: flow per file <path: code|docs|social|article>, PASS 2 inject <ON|OFF> per domain.
+CONTEXT: flow per file <path: code|docs|social|article>, PASS 2 inject <ON|OFF> per domain,
+  slips <ON|OFF> per file (mixed default OFF; `--typos` -> ON for social/article files only).
   Before the first edit Read: <abs flows/<flow>.md>, <abs ai-patterns.md>, <abs human-patterns.md>,
   <abs ru-patterns.md if Cyrillic>, <abs language ref for code>. Invariants (verbatim from
   SKILL.md): no new content; protected spans byte-identical; RU typography kept; stop rule (no

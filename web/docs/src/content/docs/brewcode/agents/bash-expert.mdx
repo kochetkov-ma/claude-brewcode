@@ -12,7 +12,7 @@ import { Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../compon
 | Field | Value |
 |-------|-------|
 | Model | `inherit`: runs on the session's model |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, WebFetch |
+| Tools | Read, Write, Edit, Bash, WebFetch |
 | Triggers | "create script", "bash script", "shell script" |
 | Output | `.sh` file + `bash -n` + ShellCheck report |
 
@@ -31,7 +31,7 @@ Bash Expert writes and validates one bounded script. It matches repository conve
 write an install script that works on macOS and Linux
 ```
 
-Expected result: an executable `.sh` with strict mode, usage header and `help` subcommand, plus a report of `bash -n` and ShellCheck results.
+Expected result: an executable `.sh` with strict mode, usage header, `--help` and `--dry-run`, plus a report of `bash -n` and ShellCheck results.
 
 ## How it works
 
@@ -53,24 +53,21 @@ It refuses batches such as "write the whole CI toolchain" and returns a split pr
 | Required var | `${VAR:?error msg}` | Mandatory input |
 | Soft failure | `cmd \|\| echo "Warning: optional step failed" >&2` | Optional steps |
 
-Mode detection follows the canonical modes:
+Brewcode setup scripts take the canonical modes `status|install|upgrade|enable|disable|uninstall|purge`, lowercased with `tr`; an unknown mode goes to stderr with exit 2. Secrets come from `read -rs`, a file or stdin, never argv, `echo` or `set -x`.
 
-```bash
-ARGS_LOWER=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
-case "$ARGS_LOWER" in
-  status|install|upgrade|enable|disable|uninstall|purge) MODE="$ARGS_LOWER" ;;
-  '') MODE="default" ;;
-  *) echo "Unsupported mode: $ARGS_LOWER" >&2; exit 2 ;;
-esac
-```
+| bash 3.2 / strict-mode trap | Fix |
+|------|-----|
+| `"${arr[@]}"` on an empty array under `set -u` dies on bash before 4.4 | `${arr[@]+"${arr[@]}"}` |
+| `$(...)` does not inherit `errexit` | `x=$(a && b)` |
+| `local x=$(cmd)` hides the failure | `local x; x=$(cmd)` |
 
 | Feature | macOS | Linux |
 |---------|-------|-------|
 | Brew prefix | `/opt/homebrew` (ARM), `/usr/local` (Intel) | `/home/linuxbrew/.linuxbrew` |
 | `/bin/bash` | 3.2: no `${v,,}`, `mapfile`, `declare -A` | 4+ |
-| timeout | absent; coreutils adds `gtimeout` | `timeout` |
+| timeout | `/usr/bin/timeout` on recent releases; older: coreutils `gtimeout` | `timeout` |
 | sed in-place | `sed -i ''` | `sed -i` |
-| readlink | native `-f` on macOS 15; older `greadlink -f` | `readlink -f` |
+| readlink | `-f` since macOS 12.3; older `greadlink -f` | `readlink -f` |
 
 Derive the prefix via `$(brew --prefix)`, never hardcode. For JSON use `jq`, fall back to `python3`; never regex or `grep -P` on macOS.
 
@@ -84,7 +81,7 @@ Derive the prefix via `$(brew --prefix)`, never hardcode. For JSON use `jq`, fal
 
 `${CLAUDE_PLUGIN_ROOT}` is substituted in plugin skill/agent text and hook/MCP commands, not in ordinary scripts: they receive or derive the root. Status symbols: `🟢` success, `🔴` error, `⚪` skipped, `🔵` active; warnings use `Warning:`.
 
-Delivery checklist: shebang, strict mode, usage header, `shellcheck` clean, `chmod +x`, `bash -n`, `help` works, error paths tested, idempotent re-run.
+Delivery checklist: shebang, strict mode, usage header, `shellcheck -x` clean, `chmod +x`, `bash -n`, a run under macOS `/bin/bash` 3.2, `--help` works, bad usage exits 2, idempotent re-run.
 
 </Spoiler>
 

@@ -301,7 +301,7 @@ function clearState() {
   check('10-platform', j.platform, process.platform === 'darwin' ? 'darwin' : 'linux',
     'platform must be the resolved uname family');
   check('10-projectRoot', j.projectRoot, PROJECT, 'projectRoot must be the injected SEMBLE_PROJECT_ROOT');
-  check('10-pin', j.pin, { approved: '0.6.2', spec: 'semble[mcp]==0.6.2' }, 'pin must be the approved 0.6.2 spec');
+  check('10-pin', j.pin, { approved: '0.9.0', spec: 'semble[mcp]==0.9.0' }, 'pin must be the approved 0.9.0 spec');
 
   for (const sec of ['mcp', 'cache', 'guidance', 'agents', 'coverage']) {
     check(`11-${sec}-error-type`, typeof (j[sec] || {}).error, 'string',
@@ -538,6 +538,24 @@ cat "\${SEMBLE_STUB_GUIDANCE:?}"
   const noCounts = guidRun(withHooks({ wiredCount: 0, wantCount: 0 }));
   check('38-nocounts-verdict', noCounts.verdict, 'ready',
     'wantCount=0 means the counts were not reported - never downgrade on a missing measurement');
+
+  // GIVEN correct semble_code + a stray upstream `semble` WHEN status runs THEN the user removal step, never `install` (loop)
+  const UP = { type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]', 'semble'], env: {} };
+  const RM = 'claude mcp remove semble -s ';
+  for (const [tag, upUser, upLocal, payload, want] of [
+    ['user', UP, null, healthy, ['partial', `User step (the skill never removes the upstream server): ${RM}user`,
+      'unpinned upstream `semble` server also registered (user)']],
+    ['both+retired', UP, UP, withHooks({ retired: ['semble-explore.mjs'] }), ['partial',
+      `Run /brewcode:semble-setup upgrade\nThen remove the unpinned upstream server: ${RM}user && ${RM}local`,
+      'stale (remove via upgrade): semble-explore.mjs; unpinned upstream `semble` server also registered (user, local)']],
+  ]) {
+    setDetect({ schema: 1, state: 'upstream_unpinned', dump: { ...dump, upstreamUser: upUser, upstreamLocal: upLocal },
+      expected: {}, diff: [], connectivity: 'connected' });
+    const r = guidRun(payload);
+    check(`38c-stray-${tag}`, [r.verdict, r.nextStep, r.__reason], want,
+      'a stray upstream server beside a correct semble_code names its removal command');
+  }
+  setDetect({ schema: 1, state: 'correct', dump, expected: {}, diff: [], connectivity: 'connected' });
 
   // GIVEN a hand-edited rule with an old stamp WHEN status runs THEN nextStep is the user's review + --force, no hand merge
   const RULE = join(PROJECT, '.claude', 'rules', 'semble-first.md');
@@ -987,8 +1005,8 @@ writeFileSync(BREW_LOG, '');
   check('83-check-status', cj.status, 'precondition', 'the status field must be precondition');
   check('83-check-schema', cj.schema, 1, 'install schema is exactly 1');
   check('83-check-uvx', cj.uvx, { present: false, version: '' }, 'uvx must be reported absent');
-  check('83-check-spec', cj.semble.spec, 'semble[mcp]==0.6.2', 'the pinned spec is never floating');
-  check('83-check-pin', cj.semble.pin, '0.6.2', 'the approved pin');
+  check('83-check-spec', cj.semble.spec, 'semble[mcp]==0.9.0', 'the pinned spec is never floating');
+  check('83-check-pin', cj.semble.pin, '0.9.0', 'the approved pin');
   check('83-check-commands', cj.commands, [], 'check runs nothing, so it records no commands');
   check('83-check-brewlog', readFileSync(BREW_LOG, 'utf8'), '', 'check must not invoke brew');
 
@@ -1013,15 +1031,15 @@ writeFileSync(BREW_LOG, '');
   const sj = safeParse(semNoUvx.stdout);
   check('86-semble-nouvx-exit', semNoUvx.status, 3, '`semble` without uvx must exit 3');
   check('86-semble-nouvx-commands', sj.commands,
-    ["uvx --from 'semble[mcp]==0.6.2' semble --version"],
-    'the probe command is single-quoted (zsh globs the brackets) and uses --version on the 0.6.2 pin, never bare semble');
+    ["uvx --from 'semble[mcp]==0.9.0' semble --version"],
+    'the probe command is single-quoted (zsh globs the brackets) and uses --version on the 0.9.0 pin, never bare semble');
   check('86-semble-resolvable', sj.semble.resolvable, false, 'nothing was resolved');
   check('86-semble-toolInstalled', sj.semble.toolInstalled, false, 'default mode is uvx-ephemeral');
 
   const semTool = runInstall(['semble', '--tool', '--json']);
   const stj = safeParse(semTool.stdout);
   check('87-tool-commands', stj.commands,
-    ["uvx --from 'semble[mcp]==0.6.2' semble --version", "uv tool install 'semble[mcp]==0.6.2'"],
+    ["uvx --from 'semble[mcp]==0.9.0' semble --version", "uv tool install 'semble[mcp]==0.9.0'"],
     '--tool adds exactly one extra command, still pinned and quoted');
 
   const all = runInstall(['all', '--json']);
@@ -1151,7 +1169,7 @@ writeFileSync(BREW_LOG, '');
   check('94f-all-dry-note', adj.note, 'uv/uvx not on PATH; uvx is not on PATH - install uv first',
     'the coreutils step adds nothing to the note when it is only skipped');
   check('94f-all-dry-order', adj.commands,
-    ['brew install uv', 'brew install coreutils', "uvx --from 'semble[mcp]==0.6.2' semble --version"],
+    ['brew install uv', 'brew install coreutils', "uvx --from 'semble[mcp]==0.9.0' semble --version"],
     'all runs check -> uv -> coreutils -> semble, in that order');
   check('94f-all-dry-step', adj.timeout.coreutils.status, 'skipped', 'the coreutils step is reported in `all`');
   check('94f-all-dry-brewlog', readFileSync(BREW_LOG, 'utf8'), '', 'a dry `all` installs nothing');
@@ -1197,7 +1215,7 @@ writeFileSync(BREW_LOG, '');
 
   const correctCfg = JSON.parse(fixtureText(join('claude-json', 'correct.json'))).mcpServers.semble_code;
   check('99-correct-args', correctCfg.args,
-    ['--from', 'semble[mcp]==0.6.2', 'semble', '--content', 'code', 'docs', 'config'],
+    ['--from', 'semble[mcp]==0.9.0', 'semble', '--content', 'code', 'docs', 'config'],
     'the correct fixture must carry the exact frozen argv');
   check('99-correct-env', correctCfg.env, { SEMBLE_CACHE_LOCATION: CACHE_CODE },
     'placeholder substitution must yield an absolute cache root');
@@ -1207,7 +1225,7 @@ writeFileSync(BREW_LOG, '');
 
 // ═══ 11. Version check: registration vs pin vs upstream, per config dir ═══
 {
-  const PIN = '0.6.2';
+  const PIN = '0.9.0';
   const SPEC = `semble[mcp]==${PIN}`;
   const OFFLINE = { latest: null, status: 'unknown', reason: 'offline', advisory: '' };
   const entry = (spec, extra = {}) => ({
@@ -1314,14 +1332,14 @@ writeFileSync(BREW_LOG, '');
       { SEMBLE_NO_NETWORK: '0', SEMBLE_UPSTREAM_URL: `file://${f}` }).stdout).upstream;
   };
   check('106-upstream', [
-    upstream('up-newer.json', JSON.stringify({ info: { version: '0.6.3' } })),
+    upstream('up-newer.json', JSON.stringify({ info: { version: '0.9.1' } })),
     upstream('up-same.json', JSON.stringify({ info: { version: PIN } })),
-    upstream('up-older.json', JSON.stringify({ info: { version: '0.6.1' } })),
+    upstream('up-older.json', JSON.stringify({ info: { version: '0.8.0' } })),
     upstream('up-garbage.json', '<html>not json</html>'),
   ], [
-    { latest: '0.6.3', status: 'behind', reason: 'ok', advisory: `pin behind upstream (${PIN} < 0.6.3)` },
+    { latest: '0.9.1', status: 'behind', reason: 'ok', advisory: `pin behind upstream (${PIN} < 0.9.1)` },
     { latest: PIN, status: 'current', reason: 'ok', advisory: '' },
-    { latest: '0.6.1', status: 'ahead', reason: 'ok', advisory: `pin ahead of upstream (${PIN} > 0.6.1)` },
+    { latest: '0.8.0', status: 'ahead', reason: 'ok', advisory: `pin ahead of upstream (${PIN} > 0.8.0)` },
     { latest: null, status: 'unknown', reason: 'unparseable', advisory: '' },
   ], 'pin vs upstream is numeric per component and never changes a row verdict');
   const unreachable = runStatus(['--versions', '--json'],
@@ -1374,7 +1392,7 @@ writeFileSync(BREW_LOG, '');
   const REAL_MCP = join(SRC_SCRIPTS, 'semble-mcp.sh');
   const REAL_LIB = join(SRC_SCRIPTS, 'lib', 'semble-common.sh');
   const registered = JSON.stringify({ mcpServers: { semble_code: {
-    type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.6.2', 'semble', '--content', 'code', 'docs', 'config'],
+    type: 'stdio', command: 'uvx', args: ['--from', 'semble[mcp]==0.9.0', 'semble', '--content', 'code', 'docs', 'config'],
     env: { SEMBLE_CACHE_LOCATION: CACHE }, alwaysLoad: true } } });
   const mcpEnv = {
     PATH: `${OKBIN}:/usr/bin:/bin`, HOME: H, SEMBLE_TEST_HOME: H, TMPDIR: BASE, LANG: 'C',

@@ -1,7 +1,7 @@
 # Language coverage — what `--content code docs config` actually indexes
 
 > Authority: semble 0.6.2 wheel, `semble/index/files.py`, `semble/index/file_walker.py`, `semble/cache.py`
-> (2026-10-12; suffix map and walker unchanged since 0.5.5, whose tag tests were checked 2026-08-27).
+> (2026-10-12; suffix map unchanged 0.5.5-0.9.0, re-checked 2026-12-09). 0.9.0's walker also reads the root `.git/info/exclude`.
 > Suffix tables generated from those constants: 281 code + 44 config + 17 docs = 342 indexed suffixes;
 > the five data suffixes are excluded.
 
@@ -30,7 +30,7 @@ and `_walk` yields on `found or item.suffix.lower() in extensions`. A `.gitignor
 `.sembleignore` pattern that un-ignores a path (`!…`) and ends in a file extension sets
 `found` to `True`, so the extension filter is skipped: the file is indexed whatever its suffix's bucket, if any.
 
-Present in the 0.6.2 walker; output below is from a 0.5.4 reproduction:
+Present in the 0.6.2 and 0.9.0 walkers; output below is from a 0.5.4 reproduction:
 
 ```text
 .gitignore:  package-lock.json / !sub/package-lock.json / *.png / !keep.png
