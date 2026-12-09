@@ -51,9 +51,10 @@ else echo "HEAD=n/a STASH=n/a"; fi
 
 ### 2b. Spawn
 
-`Agent(subagent_type: "brewcode:setup-upgrader", model: <auto row model>, description: "upgrade <setup>",
+`Agent(subagent_type: "general-purpose", model: <auto row model>, description: "upgrade <setup>",
 prompt: <brief>)`. `model` comes from Phase 3b: `sonnet` for class A, the owner's frontmatter `model`
-for class B.
+for class B. The worker is `WORKER_FILE` (`SKILL.md` Phase 6 gives its absolute path), loaded by Read:
+no registered agent, so no `maxTurns` or tool allowlist beyond the brief's `TOOLS:` line.
 
 Background key, one rule: add `run_in_background: false` (boolean, never the string `"false"`) only
 when the Agent tool's schema lists `run_in_background` (fork mode off: headless `claude -p`, the SDK),
@@ -73,8 +74,10 @@ the owner plugin's Phase 0 `VERSION`, never a `content_version`. The DONE line s
 RESULT grammar the upgrader fills:
 
 ```text
+WORKER: Read <WORKER_FILE> whole and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.
+TOOLS: Read, Write, Edit, Bash, Agent only; no Skill or WebFetch.
 GOAL: Run the unattended `upgrade` of <ID> for /brewcode:setup-status upgrade, then end with one RESULT line.
-ROLE: brewcode:setup-upgrader for one roster row.
+ROLE: setup-upgrader worker for one roster row.
   OWNED: <project row: section 4 project prefixes joined to PROJECT, plus PROJECT/.claude/settings.json and PROJECT/.claude/settings.local.json; global row (plan `global` true): section 4 GLOBAL column joined to GLOBAL, nothing else; space-separated>
 SCOPE:
   ID: <ID>
@@ -83,10 +86,15 @@ SCOPE:
   CLAUDE_PLUGIN_ROOT: <CLAUDE_PLUGIN_ROOT>
   CLAUDE_PROJECT_DIR: <PROJECT>
   ARGUMENTS: <ARGUMENTS>
-CONTEXT: setup-status classified this row `<state>` (installed stamp <before>, plugin-side stamp <plugin>, plugin release <release>): <Found cell>. Not alone: earlier rows' writes are not yours; no git writes; spawn only where the owner's upgrade section spawns. Do NOT take any of this on trust - re-verify each claim against current bytes; a row that does not reproduce -> report loudly, never work around.
+CONTEXT: setup-status classified this row `<state>` (installed stamp <before>, plugin-side stamp <plugin>, plugin release <release>): <Found cell>. Not alone: earlier rows' writes are not yours; no git writes; spawn only where the owner's upgrade section spawns. Writes under .claude/ go through Bash (the section's fences, a quoted heredoc for an emitted file), never Write/Edit: those prompt or are denied there. Do NOT take any of this on trust - re-verify each claim against current bytes; a row that does not reproduce -> report loudly, never work around.
 CONSUMER: the setup-status main session: it reads your last RESULT line, then re-probes the row itself (the re-probe is the verdict) and checks that only OWNED paths changed and HEAD and the stash did not move.
 DONE: the owner's upgrade section ran under its Unattended block; at most 12 lines, then exactly one last line: RESULT <ok|partial|skipped|failed> <ID> cv=<before>-><after> pending=<n> note="<one line>"
+agent-router: skip
 ```
+
+`agent-router: skip` is the router's escape hatch: a `general-purpose` brief naming `SKILL.md`,
+hooks or `.sh` would otherwise be rerouted or denied. `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1`
+(headless/SDK) removes `general-purpose`: every row then fails to spawn, 2d row 4.
 
 With agent-deadline installed its budget (default 20 min) applies to each upgrader: a long class B row can
 be cut, which returns no `RESULT` line.
@@ -125,7 +133,7 @@ re-probe, and Phase 7 says so once.
 | 1 | any `OUTSIDE <path>` line | `🔴 wrote outside its scope: <paths>. Stopped here` | STOP |
 | 2 | `FAILED scope` (the 2c check line) with no `OUTSIDE` line | `🔴 scope check did not run: <scope-guard's first line, mark dropped>. Stopped here` | STOP |
 | 3 | `HEAD` or `STASH` differs from 2a | `🔴 moved HEAD or the stash. Stopped here` | STOP |
-| 4 | the spawn hit `maxTurns` (partial-marked result) | `🔴 turn limit hit. Stopped here` | STOP |
+| 4 | the spawn failed, or the worker could not load its prompt (the WORKER line's stop) | `🔴 worker not started: <first error line>. Stopped here` | STOP |
 | 5 | no `RESULT` | `🔴 no RESULT line. Stopped here` | STOP |
 | 6 | `RESULT failed` | `🔴 failed: <note>. Stopped here` | STOP |
 | 7 | `RESULT ok`, re-probe not current | `🔴 still <state> after upgrade. Stopped here` | STOP |
@@ -206,7 +214,7 @@ then the list.
 | 7 | **memory-sync-setup** | 6.6.0 | 6.6.0 | 🔴 failed: `validate` error `<line>`. Stopped here |
 
 ### Run these yourself, one per session
-1. 🔵 `/brewcode:convention-setup upgrade "regenerate the documents"`: class C: an interview upgrade, run it yourself
+1. 🔵 `/brewcode:convention-setup upgrade "restamp the documents, re-analyse only if the templates moved"`: class C: an interview upgrade, run it yourself
 2. 🔵 `/brewtools:task-board-setup upgrade "apply the 2 pending edits: TRACKER.md, rules/tasks.md"`: 2 edits wait for your OK
 3. 🔵 `/brewdoc:memory-sync-setup upgrade "validate failed: <line>"`: stopped the run
 4. 🔵 `/brewdoc:docsync-setup upgrade "re-copy docsync-gate.mjs, it differs from the plugin asset"`: modified: a hand edit or a missed re-copy, diff it first

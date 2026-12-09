@@ -62,3 +62,13 @@ test('GIVEN generated, hand-written, linked, hidden and non-md entries WHEN the 
   assert.deepEqual({ zsh: run('zsh', root), bash: run('bash', root) }, { zsh: want, bash: want },
     'same set and order as the former bash glob: dotfiles, dirs and non-md skipped, a symlinked doc counted');
 });
+
+test('GIVEN generated docs saved with CRLF line ends WHEN the CONV fence runs under zsh -f and bash THEN each still counts as generator-owned', t => {
+  const root = project(t, {
+    '.claude/convention/reference-patterns.md': '---\r\ngenerated_by: "brewcode:convention-setup"\r\n---\r\n# Patterns\r\n',
+    '.claude/convention/testing-conventions.md': '<!-- brewcode-meta: version=6.15.0 generated_by=brewcode:convention-setup -->\r\n# Tests\r\n',
+  });
+  const want = { rc: 0, stdout: 'CONV docs=2 owned=2 rule=absent names=reference-patterns.md testing-conventions.md\nOK\n', stderr: '' };
+  assert.deepEqual({ zsh: run('zsh', root), bash: run('bash', root) }, { zsh: want, bash: want },
+    'rv9 F6: the "?$ anchor failed on a trailing CR, so generated docs read as hand-written (rule 3c)');
+});

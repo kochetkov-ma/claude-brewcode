@@ -130,4 +130,23 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
     assert.deepEqual(declared, { sh: want, bash: want }, 'a declared skill moves content_version only when an emitted unit changes');
 }
 
+// GIVEN the repo's own EMITTED_SETS WHEN each declared unit is resolved THEN its SKILL.md is a stamped marker, the unit exists, an opener is found
+{
+    const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+    const decl = (BUMP.match(/^EMITTED_SETS='([\s\S]*?)'$/m)?.[1] ?? '').split('\n').map(line => line.split('|'));
+    const markers = (BUMP.match(/^STAMPED_FILES='([\s\S]*?)'$/m)?.[1] ?? '').split('\n').filter(l => l.endsWith('|marker|' + l.split('|')[2])).map(l => l.split('|')[0]);
+    const unit = ([skillMd, rel, opener]) => {
+        const file = join(repo, dirname(skillMd), rel);
+        let body = '';
+        try { body = readFileSync(file, 'utf8'); } catch { return 'missing'; }
+        return !markers.includes(skillMd) ? 'not a marker SKILL.md' : opener && !body.includes(opener) ? 'opener not found' : 'ok';
+    };
+    const actual = Object.fromEntries(decl.map(d => [`${d[0]}|${d[1]}`, unit(d)]));
+    const skills = [...new Set(decl.map(([skillMd]) => skillMd.split('/').at(-2)))].sort();
+    assert.deepEqual({ actual, skills }, {
+        actual: Object.fromEntries(decl.map(d => [`${d[0]}|${d[1]}`, 'ok'])),
+        skills: ['convention-setup', 'docsync-setup', 'e2e', 'memory-sync-setup', 'superreview-setup', 'task-board-setup', 'teams-setup'],
+    }, 'a declared unit that is gone snapshots empty on both sides and freezes content_version; every setup that emits declares its set');
+}
+
 console.log('suite-bump-content-version: all assertions passed');

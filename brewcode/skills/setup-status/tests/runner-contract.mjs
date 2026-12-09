@@ -41,7 +41,7 @@ test('GIVEN upgrade-runner.md 2b WHEN reading the spawn shape THEN the template 
     leads: [...skill, ...runner.split('\n')].filter(line => /spawn with `run_in_background|<brief>, run_in_background/.test(line)),
     foreground: [...skill, ...runner.split('\n')].filter(line => /one foreground|, foreground\./.test(line)),
   }, {
-    template: '`Agent(subagent_type: "brewcode:setup-upgrader", model: <auto row model>, description: "upgrade <setup>", prompt: <brief>)`',
+    template: '`Agent(subagent_type: "general-purpose", model: <auto row model>, description: "upgrade <setup>", prompt: <brief>)`',
     rule: true, why: true, noKey: true, wait: true, phase6: true, leads: [], foreground: [],
   }, 'e2e P4 + 6.10.0 live: a template carrying the key made an interactive spawn pass "false" as a string where the schema has no such key');
 });
@@ -70,4 +70,17 @@ test('GIVEN the 2b brief WHEN reading CONTEXT THEN each version carries its kind
     done: true,
     release: true,
   }, 'e2e P8: "plugin <content_version>" read as the plugin release made upgraders report a brief mismatch');
+});
+
+test('GIVEN the 2b brief and Phase 6 WHEN reading the worker wiring THEN the brief loads the skill-local worker by an absolute path and skips the router', () => {
+  const lines = fence.split('\n');
+  assert.deepEqual({
+    first: lines[0], tools: lines[1], last: lines.at(-1),
+    phase6: flat(section('## Phase 6')).includes('`WORKER_FILE` = `${CLAUDE_SKILL_DIR}/agents/setup-upgrader.md`'),
+    plugin: [...skill, ...runner.split('\n')].filter(line => line.includes('brewcode:setup-upgrader')),
+  }, {
+    first: 'WORKER: Read <WORKER_FILE> whole and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.',
+    tools: 'TOOLS: Read, Write, Edit, Bash, Agent only; no Skill or WebFetch.',
+    last: 'agent-router: skip', phase6: true, plugin: [],
+  }, 'd1 W1: the upgrader is a Read-loaded worker; ${} is substituted only in SKILL.md, and agent-router judges general-purpose briefs');
 });

@@ -180,13 +180,13 @@ test('GIVEN absolute-path hook rows as the whole row 2 wiring signal WHEN readin
   const absClause = row.split('; otherwise ').find(clause => clause.startsWith('`absoluteCount`')) ?? '';
   const notes = read('brewcode/skills/setup-status/references/row-notes.md').split('\n')
     .find(line => line.startsWith('- Absolute-path hook rows')) ?? '';
-  const ladder = read('brewcode/skills/semble-setup/SKILL.md').split('\n').find(line => line.startsWith('> `partial` -> `.nextStep`:')) ?? '';
+  const ladder = read('brewcode/skills/semble-setup/SKILL.md').split('\n').find(line => line.startsWith('| absolute-path hook rows (`.guidance.absoluteCount`)')) ?? '';
   const actual = {
     fieldListed: row.split('|')[1].includes('`absoluteCount`'),
     clauses,
     absPair: PAIR.map(cond => absClause.includes(cond)),
     notesPair: [...PAIR.map(cond => notes.includes(cond.replace(' == ', '` == `').replace(' + ', '` + `'))), notes.includes('Command `upgrade`')],
-    sembleLadder: /only absolute-path hook rows \(`\.guidance\.absoluteCount`[^;]*-> `upgrade`/.test(ladder),
+    sembleLadder: ladder.endsWith('| `upgrade` |'),
   };
   assert.deepEqual(actual, {
     fieldListed: true,

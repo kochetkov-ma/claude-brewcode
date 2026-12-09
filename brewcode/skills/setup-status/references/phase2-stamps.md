@@ -42,12 +42,12 @@ read_meta() {
       cv=$({ grep -o '"content_version"[[:space:]]*:[[:space:]]*"[^"]*"' "$rf" 2>/dev/null || true; } | head -1 | sed 's/.*:[[:space:]]*"//; s/"$//')
       sg=$({ grep -o '"generated_by"[[:space:]]*:[[:space:]]*"[^"]*"' "$rf" 2>/dev/null || true; } | head -1 | sed 's/.*:[[:space:]]*"//; s/"$//') ;;
     *.mjs|*.js|*.sh|*.bash)
-      m=$({ sed -n '1,5p' "$rf" | grep -o 'brewcode-meta:.*' || true; } | head -1)
+      m=$({ sed -n '1,5p' "$rf" | tr -d '\r' | grep -o 'brewcode-meta:.*' || true; } | head -1)
       v=$({ printf '%s\n' "$m" | grep -o 'version=[^ ]*' || true; } | sed 's/version=//')
       cv=$({ printf '%s\n' "$m" | grep -o 'content_version=[^ ]*' || true; } | sed 's/content_version=//; s/-->$//')
       sg=$({ printf '%s\n' "$m" | grep -o 'generated_by=[^ ]*' || true; } | sed 's/generated_by=//; s/-->$//') ;;
     *)
-      h=$(sed -n '1,40p' "$rf")
+      h=$(sed -n '1,40p' "$rf" | tr -d '\r')
       m=$({ printf '%s\n' "$h" | grep -o 'brewcode-meta:.*' || true; } | head -1)
       v=$({ printf '%s\n' "$h" | grep -o '^version:[[:space:]]*.*' || true; } | head -1 | sed 's/^version:[[:space:]]*//; s/^"//; s/"$//; s/[[:space:]]*$//')
       [ -n "$v" ] || v=$({ printf '%s\n' "$h" | grep -oE '^\|[[:space:]]*Version[[:space:]]*\|[^|]*\|' || true; } | head -1 | sed 's/^.*Version[[:space:]]*|[[:space:]]*//; s/[[:space:]]*|$//')
@@ -61,6 +61,7 @@ read_meta() {
   esac
   v=${v:-}; cv=${cv:-}; sg=${sg:-}
 }
+semver() { printf '%s\n' "${1}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; }
 stamp_one() {
   sf=${1}; so=${2}; ss=${3}
   case "$sf" in GLOBAL/*) sf="$G/${sf#GLOBAL/}" ;; esac
@@ -72,10 +73,7 @@ stamp_one() {
     if [ ! -f "$PLUGIN_ROOT/$ss" ]; then srcmiss="$PLUGIN_ROOT/$ss"
     else
       read_meta "$PLUGIN_ROOT/$ss"
-      case "$cv" in
-        ''|*'{'*|*'}'*|*'<'*|*'>'*) : ;;
-        *) ref=$cv; basis=cv-src ;;
-      esac
+      if semver "$cv"; then ref=$cv; basis=cv-src; fi
     fi
   fi
   read_meta "$sf"
@@ -90,6 +88,7 @@ stamp_one() {
     return
   fi
   case "$hv" in *'{'*|*'}'*|*'<'*|*'>'*) echo "PLACEHLD  $sf ($hv)"; return ;; esac
+  semver "$hv" || { echo "MALFORMED $sf ($hv)"; return; }
   # content_version is measured against its SOURCE; source absent -> no reference, so no verdict
   # ($PLUGIN_VER there reports a current artifact BEHIND). A version-only artifact keeps $PLUGIN_VER.
   if [ -n "$srcmiss" ] && [ -n "$cv" ]; then
@@ -100,7 +99,11 @@ stamp_one() {
   if [ -z "$ref" ] || [ -z "$cv" ]; then ref=$PLUGIN_VER; basis=plugin-ver; fi
   if [ "$hv" = "$ref" ]; then echo "CURRENT   $sf ($hv, $basis)"; return; fi
   older=$(printf '%s\n%s\n' "$hv" "$ref" | sort -V | head -1 || true)
-  if [ "$older" = "$hv" ]; then echo "BEHIND    $sf ($hv -> $ref, $basis)"; else echo "AHEAD     $sf ($hv > $ref, $basis)"; fi
+  if [ "$older" = "$hv" ]; then echo "BEHIND    $sf ($hv -> $ref, $basis)"; return; fi
+  # Above the plugin-side cv but not above the release: an older installer stamped its release; content is current.
+  top=$(printf '%s\n%s\n' "$hv" "$PLUGIN_VER" | sort -V | tail -1 || true)
+  if [ "$basis" = cv-src ] && [ "$top" = "$PLUGIN_VER" ]; then echo "RESTAMP   $sf ($hv -> $ref, cv-src, plugin $PLUGIN_VER)"
+  else echo "AHEAD     $sf ($hv > $ref, $basis)"; fi
 }
 SEEN=0; TOTAL=0
 while IFS='|' read -r pl pat owner src; do
@@ -120,7 +123,8 @@ while IFS='|' read -r pl pat owner src; do
         else stamp_one "$artifact" "$owner" "$src"; fi
       done <<< "$row_paths" ;;
     *'*'*)
-      gms=$({ find . -path "./$pat" 2>/dev/null || true; } | sed 's|^\./||' | sort)
+      gb=${pat%%\**}; gb=${gb%/*}; gd=$(printf '%s' "${pat#"$gb"/}" | tr -cd / | wc -c | tr -d ' ')
+      gms=$({ find -L "$gb" -mindepth $((gd + 1)) -maxdepth $((gd + 1)) -path "$pat" 2>/dev/null || true; } | sort)
       [ -n "$gms" ] || echo "MISSING   $pat (glob matched nothing)"
       while IFS= read -r gm; do [ -n "$gm" ] || continue; stamp_one "$gm" "$owner" "$src"; done <<< "$gms" ;;
     *) stamp_one "$pat" "$owner" "$src" ;;
@@ -160,7 +164,7 @@ Each heredoc line is `plugin|path|expected-owner|content_version-source`:
 
 | Field | Rule |
 |-------|------|
-| path | project-relative. `GLOBAL/` = the active config dir: row 6 is scanned in both scopes, and `MISSING` on the scope that is not installed is no finding. A glob prints one verdict per match (row 1: one per team) and one `MISSING` when it matches nothing |
+| path | project-relative. `GLOBAL/` = the active config dir: row 6 is scanned in both scopes, and `MISSING` on the scope that is not installed is no finding. A glob prints one verdict per match (row 1: one per team) and one `MISSING` when it matches nothing. Its `*` spans one path segment (`find -L` at the pattern's own depth: a nested `old/archive/team.md` is no team, a symlinked `.claude/teams` is followed) |
 | expected-owner | the row's own `<plugin>:<skill>`. Empty skips the owner check |
 | content_version-source | `$PLUGIN_ROOT`-relative, read with the same carrier dispatch as the artifact: the asset itself for a byte copy (`assets/<same name>`), the generator's `SKILL.md` for a generated artifact (every installer takes `{CONTENT_VERSION}` from its `brewcode-meta:` marker), the one hook that parses it for a hook config (rows 6, 7: `agent-deadline-guard.mjs`, `agent-router.mjs`, as each setup's own `status` compares), never the `INSTALL.md` runbook that writes it. Empty = no per-artifact comparison, `$PLUGIN_VER` is the reference |
 
@@ -168,7 +172,7 @@ Each heredoc line is `plugin|path|expected-owner|content_version-source`:
 (`references/artifact-metadata.md` §6): an asset untouched for three releases is three behind the
 release on both sides, so comparing it to the release reports a current install as `BEHIND`.
 `$PLUGIN_VER` (basis `plugin-ver`) is the reference only when the artifact carries no
-`content_version`, the line names no source, or the source's value is absent or placeholder-shaped;
+`content_version`, the line names no source, or the source's value is not a bare `X.Y.Z`;
 otherwise the basis is `cv-src`. Every verdict line prints its basis.
 
 How the seventeen lines map onto the nine setups (the two assertions enforce it):
@@ -188,7 +192,9 @@ second line is the fallback, never a contradiction to reconcile.
 |---------|-------|------------------|
 | `CURRENT` | headline stamp == the reference (`cv-src`, or `$PLUGIN_VER` on the fallback) | `current` (if the row's byte pairs agree) |
 | `BEHIND` | headline stamp < the reference | `stale (installed X.Y.Z, plugin A.B.C)` |
-| `AHEAD` | headline stamp > the reference: installed from a newer plugin than the one in use | `stale (installed X.Y.Z, plugin A.B.C)`. Say the plugin is behind; do not tell the user to upgrade the project |
+| `AHEAD` | headline stamp > the reference and, on `cv-src`, > `$PLUGIN_VER` too: installed from a newer plugin than the one in use | `stale (installed X.Y.Z, plugin A.B.C)`. Say the plugin is behind; do not tell the user to upgrade the project |
+| `RESTAMP` | `cv-src` only: headline stamp > the plugin-side `content_version` but <= `$PLUGIN_VER`. An older installer stamped its release; the content has not changed since the source's `content_version` | `stale (restamp only)`: one `upgrade` restamps it. Never `AHEAD`: the plugin is not behind |
+| `MALFORMED` | the headline stamp is not a bare `X.Y.Z` (`unknown`, `latest`, `v6.9.0`) and holds no placeholder character | `partial`: the generator wrote a non-version; `sort -V` would rank it `AHEAD` |
 | `SRC-MISS` | the line's `content_version` source is absent from the plugin root, so no reference exists. The only line printed for that artifact; applies only to an artifact that itself carries a `content_version` (a `version`-only artifact is measured against `$PLUGIN_VER` as usual) | `version unknown (plugin asset missing)`, as `NOSRC` in Phase 2b. Never `stale`: falling back to `$PLUGIN_VER` reports a byte-current artifact as `BEHIND` |
 | `LEGACY-FMT` | no headline stamp (neither `content_version` nor `version`), but a retired spelling is present (`memory-sync template vX.Y.Z`, `intent-guard template v2`, `SKILL METADATA - generated <ts>`, `<!-- last-updated: -->`, `updatedAt` / `lastUpdated` / `checkedAt` …) | `stale (legacy stamp)`: one `upgrade` restamps it |
 | `LEGACY-NONE` | file exists and carries neither `content_version` nor `version` in any carrier, and no retired spelling | `stale (legacy, unstamped)` |
@@ -225,9 +231,9 @@ stripped `-->`), and the plugin `SKILL.md` sources, whose marker sits below the 
 The `PLACEHLD` test is generic, never a list of known tokens: it matches any `{`, `}`, `<` or `>` in
 the value, covering the sanctioned single-brace `{PLUGIN_VERSION}` and `{CONTENT_VERSION}`
 (`references/artifact-metadata.md` §4) and the retired forms (`{{PLUGIN_VERSION}}`,
-`<plugin X.Y.Z>`, `<date +%F>`, `<YYYY-MM-DD>`). A real `X.Y.Z` holds none, and an unsubstituted
-token never reaches `sort -V`, which would turn "substitution never ran" into a confident
-`BEHIND`/`AHEAD`.
+`<plugin X.Y.Z>`, `<date +%F>`, `<YYYY-MM-DD>`). A real `X.Y.Z` holds none. Any other value that
+is not a bare `X.Y.Z` reads `MALFORMED`, and a source value of that shape is no reference (basis
+`plugin-ver`): only bare versions reach `sort -V`, which ranks `unknown` or `v6.9.0` as `AHEAD`.
 
 The `LEGACY-FMT` grep names the exact retired strings of `references/artifact-metadata.md` §8;
 `SKILL METADATA` matches only when followed by `generated`, because live skills use the bare words.
@@ -281,7 +287,8 @@ while IFS='|' read -r pl a b; do
   [ -d "$root" ] || continue
   case "$a" in GLOBAL/*) a="$G/${a#GLOBAL/}" ;; esac
   case "$a" in
-    *'*'*) { find . -path "./$a" 2>/dev/null || true; } | sed 's|^\./||' | sort |
+    *'*'*) gb=${a%%\**}; gb=${gb%/*}; gd=$(printf '%s' "${a#"$gb"/}" | tr -cd / | wc -c | tr -d ' ')
+           { find -L "$gb" -mindepth $((gd + 1)) -maxdepth $((gd + 1)) -path "$a" 2>/dev/null || true; } | sort |
            while IFS= read -r gm; do pair "$gm" "$root/$b"; done ;;
     *) pair "$a" "$root/$b" ;;
   esac
@@ -307,6 +314,7 @@ BT|.claude/hooks/agent-router.mjs|skills/agent-router-setup/assets/agent-router.
 BD|.claude/skills/memory-sync/references/memory-guide.md|skills/memory-sync-setup/references/memory-guide.md
 BD|.claude/skills/memory-sync/references/agent-audit.md|skills/memory-sync-setup/references/agent-audit.md
 BD|.claude/skills/memory-sync/references/prompting-guide.md|skills/memory-sync-setup/references/prompting-guide.md
+BD|.claude/skills/memory-sync/scripts/verify.sh|skills/memory-sync-setup/references/verify.sh
 BD|.claude/hooks/docsync-track.mjs|skills/docsync-setup/assets/docsync-track.mjs
 BD|.claude/hooks/docsync-watch.mjs|skills/docsync-setup/assets/docsync-watch.mjs
 BD|.claude/hooks/docsync-gate.mjs|skills/docsync-setup/assets/docsync-gate.mjs

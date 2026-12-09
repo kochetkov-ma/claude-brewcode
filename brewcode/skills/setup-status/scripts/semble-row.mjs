@@ -60,11 +60,11 @@ if (retired.length) {
   emit('partial', 'install', gaps.join('; '), `${SETUP} install "repair: ${gaps.join('; ')}"`);
 } else if (stampStale && rule === 'user_modified') {
   emit('partial', 'edited-stale',
-    `semble-first.md hand-edited (content_version ${cv || 'none'}, plugin ${tcv}): upgrade keeps it as is; never edit it on the user's behalf`,
+    `semble-first.md hand-edited (content_version ${cv || 'none'}, plugin ${tcv || 'none'}): upgrade keeps it as is; never edit it on the user's behalf`,
     `none, the user decides: review \`diff -u ${ruleFile} ${tpl}\`; replace: \`${SETUP} upgrade --force\` (backs up ${ruleFile}.bak.<epoch> first)`);
 } else if (stampStale) {
-  emit('stale', 'stamp-stale', `semble-first.md at content_version ${cv || 'none'}, plugin ${tcv}`,
-    `${SETUP} upgrade "re-sync the semble-first.md stamp to content_version ${tcv}"`);
+  emit('stale', 'stamp-stale', `semble-first.md at content_version ${cv || 'none'}, plugin ${tcv || 'none'}`,
+    `${SETUP} upgrade "re-sync the semble-first.md stamp to content_version ${tcv || 'none'}"`);
 } else if (rule === 'user_modified') {
   emit('current', 'edited-current', `semble-first.md hand-edited at the current content_version ${cv}: supported, its byte pair DIFFERS by design`,
     `${SETUP} status`);

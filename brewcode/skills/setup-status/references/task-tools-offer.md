@@ -49,15 +49,17 @@ if (fs.existsSync(file)) {
   if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) { console.error(`REFUSED ${file} is not a JSON object — fix it by hand`); process.exit(1); }
 }
 cfg.env = { ...(cfg.env || {}), CLAUDE_CODE_ENABLE_TODO_TOOLS: "1" };
-const tmp = `${file}.tmp-${process.pid}`;
+const real = fs.existsSync(file) ? fs.realpathSync(file) : file, tmp = `${real}.tmp-${process.pid}`;
 fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n");
-fs.renameSync(tmp, file);
+if (fs.existsSync(real)) fs.chmodSync(tmp, fs.statSync(real).mode & 0o7777);
+fs.renameSync(tmp, real);
 console.log(`WROTE ${file} env.CLAUDE_CODE_ENABLE_TODO_TOOLS=1`);
 ' global && echo "✅" || echo "❌ FAILED"
 ```
 
 Every other key survives: the merge parses, adds one key under `env`, and renames a temp file over
-the original, so a crash mid-write leaves the old file intact. It holds the `settings.json.lock` dir
+the original, so a crash mid-write leaves the old file intact. A symlinked `settings.json` (dotfile
+repo) is written through to its target, the link kept; the file mode is kept too. It holds the `settings.json.lock` dir
 the other setup skills' merges take (`mkdir`; held 10 s -> abort with nothing written, older than
 30 s -> stale, broken) over the whole read-modify-write, so a concurrent setup merge is not erased.
 An unparsable settings file is refused, never rewritten: say so and hand the path back.

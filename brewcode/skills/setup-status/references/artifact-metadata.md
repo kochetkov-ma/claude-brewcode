@@ -69,7 +69,7 @@ a defect and never a staleness signal.
 | Artifact | Fields |
 |----------|--------|
 | mechanism `a`, byte-copied into the project | `version` + `content_version` + `generated_by`, and `doc_type` when the carrier is `.md` frontmatter. **NEVER `last_updated`** |
-| mechanism `a`, hand-maintained SHIPPED file that is NOT copied anywhere (the 10 plugin agents, this spec doc) | all five - the date legitimately means "shipped in the release of that day" |
+| mechanism `a`, hand-maintained SHIPPED file that is NOT copied anywhere (the plugin agents, the skill-local worker prompts, this spec doc) | all five - the date legitimately means "shipped in the release of that day" |
 | mechanism `b` (substituted at install) and mechanism `c` (written by the model) | all applicable fields, `content_version` and `last_updated` included |
 
 A byte-copied asset omits `last_updated` because the value would be the RELEASE date,
@@ -279,7 +279,8 @@ and `bump-version.sh` keeps stamping the PLUGIN-side copy.
 
 `memory-guide.md`, `agent-audit.md` and `prompting-guide.md` are `cp`d from the same
 `EMITTED_REFS` as `hard-sync.md` and may be hand-edited by the emitted skill's self-sync, yet are NOT exempt: no
-generator mode writes into them.
+generator mode writes into them. `scripts/verify.sh` (`EMITTED_SCRIPTS`) is `cp`d verbatim, unstamped, and
+`restamp` always re-copies it: its `DIFFERS` is a hand edit until the next `upgrade`.
 
 Audit for `{TOKEN}`-filled files: every byte-copied `STAMPED_FILES` path carrying a
 placeholder. Kinds `fmd` and `marker` are dropped (shipped files copied nowhere: agents, this
@@ -346,8 +347,8 @@ version is reported as such, never defaulted.
 
 ### A writer that cannot resolve the version never stamps `unknown`
 
-`unknown` is not a version: `sort -V` accepts it, the `PLACEHLD` character test misses it, and
-`setup-status` reports a confident verdict on a value that means "the resolver failed". Two
+`unknown` is not a version: `sort -V` accepts it and the `PLACEHLD` character test misses it, so
+`setup-status` reads it as `MALFORMED` (`partial`), a value that means "the resolver failed". Two
 shapes are sanctioned, nothing else:
 
 | Shape | Writers (examples) | Behaviour |

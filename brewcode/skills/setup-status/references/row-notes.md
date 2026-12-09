@@ -13,9 +13,9 @@ it prescribes a mode. `$BC` / `$BT` / `$BD` = the plugin roots from Phase 0.
 | 4 task-board | step `U5b` restamps every emitted carrier, also when every content row is `SKIP`; withheld (`partial`, stamps stay behind) while any content row is declined or unasked | - |
 | 6 agent-deadline | replays the install at the same budget (`defaultMinutes` / `byAgentType` / `hardStopRatio` read back from the config): both hooks, registrations, JSON stamps | the `enabled` value: a disabled setup stays disabled |
 | 7 agent-router | replays the install at the recorded `level`: fresh `agent-router.mjs`, registrations, restamped JSON, no question | behaviour values in the config |
-| 9 memory-sync | `restamp`, the last step of `upgrade`: the anchor's stamp, then `refresh_refs` (table below) | a reference whose content differs |
+| 9 memory-sync | `restamp`, the last step of `upgrade`: the anchor's stamp, then `refresh_refs` (table below); `scripts/verify.sh` is always re-copied (`SCRIPT RECOPIED:`, the plugin copy wins) | a reference whose content differs |
 | 10 docsync | replays the install with `MODE=upgrade`: hooks, registrations, restamped `config.json` | `threshold_days`, `exclude` |
-| 12 convention | regenerates the documents from current evidence, refreshes the loading rule's metadata | disabled state, local wording |
+| 12 convention | restamps first (`convention.sh restamp`): stamp-only while the emitted templates did not move; restamp rc 3 (docs predate the templates) or `--reextract` -> incremental P0-P8 editing the documents in place | disabled state, local wording |
 
 ## Findings no mode clears
 
@@ -77,6 +77,7 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 - Twelve stamped carriers with the spec layer on (the anchor + eleven secondaries), eleven with it off. `TASK_TEMPLATE.md` is deliberately unstamped, because its frontmatter is copied into every task card.
 - A control file without frontmatter (a pre-generator `board.md`, `TRACKER.md`, `INDEX.md`, `backlog/README.md`) is stamped by `upgrade` (`10-upgrade.md` U5b) with one `<!-- brewcode-meta: version=... content_version=... generated_by=brewtools:task-board-setup -->` line, read here through the marker carrier. `LEGACY-NONE` on such a file means no `upgrade` ran since 6.5.6, so one `upgrade` clears it; `LEGACY-NONE` again right after an upgrade is a defect to name, never a second `upgrade`.
 - Absent `task-spec` under `TASK_SPEC_MODE` `on` or `unknown` keeps its missing-artifact signal; `upgrade` retrofits the spec + design layer and keeps every task id.
+- Every write of its unattended `upgrade` lands in the protected `.claude/` (U3 ADD files, U5b restamp, the leftover-gate fixes): the setup-upgrader worker makes each through Bash (the runbook's fences; an ADD file as a quoted heredoc of the substituted template), never `Write`/`Edit`, which prompt in default/acceptEdits and are denied in dontAsk. A denial is `failed` `denied <path>`, never a retry.
 
 ## Row 6 agent-deadline
 
@@ -92,7 +93,7 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 ## Row 9 memory-sync
 
 - Fallback headline on a pre-5.6 anchor: the quoted `version:` (the brewdoc plugin version). Empty `version:` + a last line starting `<!-- memory-sync template v` = `stale (legacy stamp)`; empty with no tail stamp = `stale (legacy, unstamped)`. A trailing `surface_files:` key is skill-specific: ignore it.
-- `prompting-guide.md` absent = an install predating it: `stale`; `upgrade` restores it.
+- `prompting-guide.md` or `scripts/verify.sh` absent = an install predating it: `stale`; `upgrade` restores it (`generate.sh validate` fails without `verify.sh`).
 - `refresh_refs` re-copies a reference only when that is provably lossless and prints which case fired:
 
 | Line | Condition | Clears `DIFFERS`? |

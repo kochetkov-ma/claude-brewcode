@@ -29,14 +29,14 @@ brewtools/skills/agent-deadline-setup/assets/agent-deadline-cleanup.mjs|mjs|brew
 brewtools/skills/agent-router-setup/assets/agent-router.mjs|mjs|brewtools:agent-router-setup
 brewtools/agents/ssh-admin.md|fmd|brewtools
 brewtools/agents/deploy-admin.md|fmd|brewtools
-brewtools/agents/text-optimizer.md|fmd|brewtools
+brewtools/skills/text-optimize/agents/text-optimizer.md|fmd|brewtools
 brewcode/agents/agent-creator.md|fmd|brewcode
 brewcode/agents/bash-expert.md|fmd|brewcode
 brewcode/skills/convention-setup/agents/bc-rules-organizer.md|fmd|brewcode
 brewcode/agents/hook-creator.md|fmd|brewcode
 brewcode/agents/mod-creator.md|fmd|brewcode
 brewcode/agents/skill-creator.md|fmd|brewcode
-brewcode/agents/setup-upgrader.md|fmd|brewcode
+brewcode/skills/setup-status/agents/setup-upgrader.md|fmd|brewcode
 brewcode/skills/setup-status/references/artifact-metadata.md|fmd|brewcode
 brewdoc/skills/docsync-setup/assets/docsync-track.mjs|mjs|brewdoc:docsync-setup
 brewdoc/skills/docsync-setup/assets/docsync-watch.mjs|mjs|brewdoc:docsync-setup
@@ -204,7 +204,35 @@ strip_meta_for_diff() {
 # A marker SKILL.md's content_version tracks only what it EMITS into user projects. Declared skill: one line per
 # emitted unit `<SKILL.md>|<skill-relative path>|<heredoc opener or empty>`; an opener keeps opener..next `EOF` line.
 EMITTED_SETS='brewcode/skills/convention-setup/SKILL.md|references/conventions-guide.md|
-brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF'
+brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF
+brewcode/skills/teams-setup/SKILL.md|references/framework-files.md|
+brewcode/skills/teams-setup/SKILL.md|references/agent-template.md|
+brewcode/skills/superreview-setup/SKILL.md|references/SKILL.md.template|
+brewcode/skills/superreview-setup/SKILL.md|references/agent-prompt.md|
+brewcode/skills/superreview-setup/SKILL.md|references/report-template.md|
+brewcode/skills/superreview-setup/SKILL.md|references/scope.md.template|
+brewcode/skills/superreview-setup/SKILL.md|references/validator.md|
+brewcode/skills/superreview-setup/SKILL.md|references/intent-guard.md.template|
+brewcode/skills/superreview-setup/SKILL.md|references/go.md|
+brewcode/skills/superreview-setup/SKILL.md|references/java-kotlin.md|
+brewcode/skills/superreview-setup/SKILL.md|references/python.md|
+brewcode/skills/superreview-setup/SKILL.md|references/typescript-react.md|
+brewcode/skills/e2e/SKILL.md|references/agent-template.md|
+brewcode/skills/e2e/SKILL.md|references/e2e-rules.md|
+brewcode/skills/e2e/SKILL.md|references/e2e-architecture.md|
+brewcode/skills/e2e/SKILL.md|references/mode-install.md|
+brewcode/skills/e2e/SKILL.md|references/mode-rules.md|
+brewtools/skills/task-board-setup/SKILL.md|references/02-task-tracker-agent.md|
+brewtools/skills/task-board-setup/SKILL.md|references/03-task-board-skill.md|
+brewtools/skills/task-board-setup/SKILL.md|references/04-tasks-rule.md|
+brewtools/skills/task-board-setup/SKILL.md|references/05-features-templates.md|
+brewtools/skills/task-board-setup/SKILL.md|references/08-task-spec-skill.md|
+brewtools/skills/task-board-setup/SKILL.md|references/09-spec-templates.md|
+brewtools/skills/task-board-setup/SKILL.md|references/10-upgrade.md|
+brewtools/skills/task-board-setup/SKILL.md|references/11-methodology-cron.md|
+brewdoc/skills/docsync-setup/SKILL.md|assets/INSTALL.md|
+brewdoc/skills/memory-sync-setup/SKILL.md|references/SKILL.md.template|
+brewdoc/skills/memory-sync-setup/SKILL.md|references/verify.sh|'
 
 # Meta-stripped emitted units of a marker SKILL.md: declared set, else references/ + templates/; $1 = tag or "" for worktree.
 skill_refs_snapshot() {
