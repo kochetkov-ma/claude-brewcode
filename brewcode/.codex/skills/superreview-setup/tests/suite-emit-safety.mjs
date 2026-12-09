@@ -51,9 +51,10 @@ const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFi
     existsSync(join(root, REFS, 'agent-prompt.md')),
     existsSync(join(root, REFS, 'report-template.md')),
     existsSync(join(root, REFS, 'scope.md')),
+    existsSync(join(root, REFS, 'validator.md')),
     existsSync(join(root, REFS, 'python.md')),
     existsSync(join(root, '.codex/agents/intent-guard.toml')),
-  ], [true, true, true, true, true, true]);
+  ], [true, true, true, true, true, true, true]);
 }
 
 // ── 2. emit refuses over a LIVE install; FORCE overrides ───────────────────────
@@ -133,7 +134,8 @@ const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFi
     existsSync(join(root, REFS, 'agent-prompt.md')),
     existsSync(join(root, REFS, 'report-template.md')),
     existsSync(join(root, REFS, 'scope.md')),
-  ], [true, true, true]);
+    existsSync(join(root, REFS, 'validator.md')),
+  ], [true, true, true, true]);
 
   // What the install REPORTS as live must agree with the sweep: the refusal lists artifacts.
   const refused = run(root, 'emit', { STACK_REF: 'go.md' });
@@ -202,12 +204,13 @@ for (const stack of ['go.md', 'java-kotlin.md', 'python.md', 'typescript-react.m
   // GIVEN a fresh install on this stack
   const root = project(`upgrade-${stack}`);
   run(root, 'emit', { STACK_REF: stack });
-  const live = ['SKILL.md', 'references/agent-prompt.md', 'references/report-template.md', 'references/scope.md', `references/${stack}`];
+  const live = ['SKILL.md', 'references/agent-prompt.md', 'references/report-template.md', 'references/scope.md',
+    'references/validator.md', `references/${stack}`];
 
   // WHEN upgrade runs with a bare environment
   const up = run(root, 'upgrade');
 
-  // THEN it exits 0, restamps each live artifact once, and all five carry one release stamp
+  // THEN it exits 0, restamps each live artifact once, and all six carry one release stamp
   check(`upgrade exits 0 (${stack})`, up.code, 0);
   check(`upgrade restamps each live artifact once (${stack})`,
     up.out.split('\n').filter(l => l.startsWith('RESTAMP: ')).map(l => l.split(' ')[1]),
@@ -357,6 +360,32 @@ for (const mode of ['upgrade', 'emit-agent']) {
       + 'never pick a temp dir by glob (`rm -rf` on the newest `tmp.*`): it may belong to another run.',
     beforeFirstFence: true,
   }, 'headless children must not invent world-readable /tmp logs or glob-picked temp dirs');
+}
+
+// ── 14. an install from before validator.md existed: upgrade restores it, no Phase 3, validate stays clean ─
+{
+  // GIVEN a live install whose references and baseline lack validator.md
+  const root = project('upgrade-pre-validator');
+  run(root, 'emit', { STACK_REF: 'python.md' });
+  rmSync(join(root, REFS, 'validator.md'));
+  rmSync(join(root, SKILL, '.template-baseline', 'references', 'validator.md'));
+
+  // WHEN upgrade runs, then validate
+  const up = run(root, 'upgrade');
+  const val = run(root, 'validate', { SUPERREVIEW_ALLOW_NO_EXPERTS: '1' });
+
+  // THEN the asset is restored without a Phase 3 demand, stamped, and validate names no token in it
+  check('pre-validator install upgrades cleanly', {
+    code: up.code,
+    line: up.out.split('\n').filter(l => l.startsWith('UPGRADE: references/validator.md')),
+    stamp: stamp(join(root, REFS, 'validator.md')),
+    valErrors: val.out.split('\n').filter(l => l.startsWith('❌') && l.includes('validator.md')),
+  }, {
+    code: 0,
+    line: ['UPGRADE: references/validator.md MISSING -> restored (no setup-time placeholder in its body — no Phase 3 needed)'],
+    stamp: RELEASE_STAMP,
+    valErrors: [],
+  }, 'a new emitted asset must not strand old installs in NEEDS PHASE 3');
 }
 
 rmSync(BASE, { recursive: true, force: true });

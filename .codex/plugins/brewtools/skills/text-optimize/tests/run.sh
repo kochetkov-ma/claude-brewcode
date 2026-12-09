@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh [suite ...] - run every brewtools:text-optimize tests/suite-*.mjs (bare or file names), sorted; rc 1 on any failure.
-# Then runs the legacy prose-lint script. Example suite: `guard`.
+# Example suite: `guard`.
 set -euo pipefail
 # Suites never see the live profile: always an empty temp CODEX_HOME, set or unset.
 CODEX_HOME="$(mktemp -d)"; export CODEX_HOME
@@ -71,18 +71,6 @@ for suite in $SUITES; do
     FAILED_NAMES="${FAILED_NAMES}${FAILED_NAMES:+ }$name(exit $rc)"
   fi
 done
-
-# Prose lint over SKILL.md / references / agent - structural, not behavioural.
-printf '\n=== test-optimize.sh (prose lint) ===\n'
-TOTAL=$((TOTAL + 1))
-set +e
-bash "$SCRIPT_DIR/../scripts/test-optimize.sh"
-rc=$?
-set -e
-if [ "$rc" -ne 0 ]; then
-  FAILED=$((FAILED + 1))
-  FAILED_NAMES="${FAILED_NAMES}${FAILED_NAMES:+ }test-optimize.sh(exit $rc)"
-fi
 
 printf '\n=== text-optimize suites ===\n'
 printf '| Suite set | Value |\n'

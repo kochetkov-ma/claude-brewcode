@@ -63,7 +63,7 @@ Utilities for text, ops and subagent control: token-efficient text optimization,
 
 ```bash
 /brewtools:text-optimize CLAUDE.md              # auto-detect mode
-/brewtools:text-optimize -x CLAUDE.md           # max mode, 2 verification rounds
+/brewtools:text-optimize -d CLAUDE.md           # deep mode (-x/--max are aliases)
 /brewtools:text-human 3be67487                  # clean all files from a commit
 /brewtools:text-human "humanize this blog post: <text>"
 /brewtools:plugin-update                        # update every installed plugin and mod, no questions; what changed, what else to install
@@ -85,7 +85,7 @@ A `-setup` suffix marks a skill that installs a mechanism; recurring tools keep 
 
 | Skill | Purpose | Model |
 |-------|---------|-------|
-| [`text-optimize`](skills/text-optimize/README.md) | Optimize text for LLM token efficiency (`-l\|-s\|-d\|-x\|--max`) | sonnet |
+| [`text-optimize`](skills/text-optimize/README.md) | Optimize text for LLM token efficiency (`-l\|-s\|-d`; `-x\|--max` = deep) | sonnet |
 | [`text-human`](skills/text-human/README.md) | Strip AI artifacts, fix unicode, fit register | sonnet |
 | [`plugin-update`](skills/plugin-update/README.md) | Update every installed plugin and mod of the marketplace in one run without questions; prints versions before and after, sums up what changed in your language and lists what else you can install | sonnet |
 | [`agent-deadline-setup`](skills/agent-deadline-setup/README.md) | Soft wall-clock budget for subagents: warns at 80%, blocks non-finalizing tools at 100% | sonnet |

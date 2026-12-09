@@ -41,7 +41,8 @@ const TEAM_SHARED_REQUIREMENTS = [
   'An absent `trace.jsonl` is valid before the first event or after cleanup',
   'Before any team mutation, run the read-only, offline preflight `python3 -I -S scripts/prepare-tokenizer.py check`',
   'Only after that approval, run `python3 -I -S scripts/prepare-tokenizer.py prepare && python3 -I -S scripts/prepare-tokenizer.py check`',
-  '`verify-team.sh` and token counts use isolated `prepare-tokenizer.py run count-tokens.py` without network, installation, fallback, host Python injection, or an unverified runtime',
+  '`verify-team.sh` and token counts use isolated `prepare-tokenizer.py run count-tokens.py` without network, installation, host Python injection, or an unverified runtime',
+  'on an unsupported runtime `verify-team.sh` warns, skips token ceilings and keeps the byte/char ceilings',
   'so the create-only emitter atomically creates the absent guard before the full `verify-team.sh` bootstrap check',
   'resolve `REPORT_ROOT` from the narrowest applicable durable project guidance',
   'Every slash-separated segment must match `^[A-Za-z0-9._-]+$`',
@@ -136,6 +137,8 @@ function resourceTarget(plugin, skill, relative) {
   // Claude-only invocation contract suites (DMI, allowed-tools); the generator drops them from the mirror.
   if (plugin === 'brewtools' && skill === 'text-optimize' && relative === 'tests/suite-frontmatter.mjs') return null;
   if (plugin === 'brewtools' && skill === 'text-human' && relative.startsWith('tests/')) return null;
+  // Skill-local worker prompts (Claude spawn targets); the generator never copies a skill's agents/ dir.
+  if (relative.startsWith('agents/')) return null;
   return relative.replaceAll('claude-md', 'agents-md').replaceAll('claude-local', 'codex-local');
 }
 
@@ -302,6 +305,10 @@ for (const skill of ['task-board-setup']) {
   const metadata = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', skill, 'agents', 'openai.yaml'), 'utf8');
   if (!/allow_implicit_invocation: false/.test(metadata)) fail(`${skill} must require explicit user invocation`);
 }
+
+// Phase 2 draft worker keeps the native role although the Claude source spawns general-purpose.
+const textOptimizeSkill = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', 'text-optimize', 'SKILL.md'), 'utf8');
+if (!textOptimizeSkill.includes('Assigned role: text-optimizer.')) fail('text-optimize: Phase 2 worker must carry Assigned role: text-optimizer');
 
 for (const skill of ['text-optimize', 'text-human']) {
   const metadata = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', skill, 'agents', 'openai.yaml'), 'utf8');

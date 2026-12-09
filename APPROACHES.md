@@ -534,8 +534,9 @@ fails a test instead of shipping.
 
 The skill side is enforced by `brewcode/scripts/validate-skill.sh`, which exits non-zero on a
 failed check. Source of truth for the prompt rules: `brewcode/references/prompt-contract.md`.
-15 distributed skills: 6 in brewcode, 3 in brewdoc, 6 in brewtools. The workspace-local `.claude/skills/*` ship with nothing; `claude-plugin-guide` is the single
-contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[prompt]` in position 1.
+15 distributed skills: 6 in brewcode, 3 in brewdoc, 6 in brewtools. The workspace-local `.claude/skills/*` ship with nothing. The single contract exemption is
+`standalone` (portable marketplace-root `skills/` and `openclaw/` copies), hard-coded in `is_exempt_skill` of
+`validate-skill.sh` and mirrored in `prompt-contract.md` §5.
 
 | Rule | Enforced by | What it looks like | Purpose | Problem solved |
 |---|---|---|---|---|

@@ -37,7 +37,7 @@ Match DIR substrings case-insensitively; all sub-steps are offered by default. D
 | `skip dedup`, `no dedup`, `skip rules` | disable 5e (rules dedup/compress) |
 | `also dedupe rules`, `dedup rules` | force-enable 5e even if other hints narrow scope |
 | `budget N`, `max N lines`, `target N` | override BUDGET_OPTIMAL=N (and OVER=N*1.5 rounded) |
-| `aggressive`, `max compress`, `deep` | add `-d` (or `-x` only if `max`/`extreme`/`atomic` present) to the 5f TO commands |
+| `aggressive`, `max compress`, `deep` | add `-d` to the 5f TO commands (`max`/`extreme`/`atomic` too: max retired -> deep) |
 | `report only`, `dry run`, `propose only` | run 5a detection + present a full plan, but make NO edits even if approved -- emit plan as the deliverable |
 | anything else | record as free-form intent; apply best-effort to phrasing of proposals, do NOT invent new behaviors |
 
@@ -168,7 +168,7 @@ After 5b/5d/5e, compression of the remaining CMD + touched MODCMD + RULES belong
 
 - Runs only with approval: 5c plan step 4, or (5c not triggered) one AskUser line offering it. Declined -> no call.
 - After the approved edits, invoke TO through the Skill tool, ONE call over every approved file (TO runs them in parallel): skill `brewtools:text-optimize`, args = their absolute paths, e.g. `<CMD_PATH> <MOD>/CLAUDE.md <TARGET>/.claude/rules/`. Append `--allow-dirty` only when the approved edits above left those files uncommitted; TO refuses other dirty targets.
-- TO auto-detects `CLAUDE.md` and `.claude/rules/*.md` as LLM-only files and selects DEEP mode. DIR `aggressive`/`deep` -> add `-d`; DIR `max`/`extreme`/`atomic` -> add `-x` (max mode, 2 mandatory verify rounds).
+- TO auto-detects `CLAUDE.md` and `.claude/rules/*.md` as LLM-only files and selects DEEP mode. DIR `aggressive`/`deep` -> add `-d`; DIR `max`/`extreme`/`atomic` -> also `-d` (max retired; `-x` is a deep alias).
 - TO owns its AskUser/verification; do not duplicate it.
 - DIR `report only`/`dry run`/`propose only`, or TO not available in this session (brewtools not installed) -> no call: list the equivalent `/brewtools:text-optimize <paths>` commands for the user instead.
 

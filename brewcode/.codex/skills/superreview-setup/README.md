@@ -31,7 +31,7 @@ $brewcode:superreview-setup [status|install|upgrade|enable|disable|uninstall|pur
 
 No arguments: `status` when the skill is already emitted, `install` when it is not. `intent-guard.toml` survives all seven verbs; it is shared with `$brewcode:teams-setup`.
 
-`<fine-tune-prompt>` sets the emphasis of the emitted Focus table (e.g. "weight reuse highest"); scope discipline stays rank 1.
+`<fine-tune-prompt>` sets the emphasis of the emitted Focus table (e.g. "weight reuse highest"); the scope pass runs on every `EXTENDED` run whatever the emphasis.
 
 ## What it generates
 
@@ -40,8 +40,8 @@ No arguments: `status` when the skill is already emitted, `install` when it is n
 | Intent pass (`intent-guard`: asked vs delivered, 12 drift classes) | yes | yes |
 | Mechanical gates (real build, lint, type, test commands) | yes | yes |
 | Domain experts, selected from the live agent roster | no | yes |
-| Scope discipline (baseline, delivery, closeout passes) | no | yes |
-| Adversarial per-finding validation | no | yes |
+| Scope discipline (one scope pass: creep, delivery, closeout) | no | yes |
+| Adversarial per-finding validation (parallel batches, `effort: high`) | no | yes |
 
 Output: one merged P0-P3 report at `.codex/reports/{TIMESTAMP}_superreview/REPORT.md`.
 
@@ -50,10 +50,9 @@ Output: one merged P0-P3 report at `.codex/reports/{TIMESTAMP}_superreview/REPOR
 | File | Role |
 |------|------|
 | `scripts/generate.sh` | `scan` / `emit` / `emit-agent` / `upgrade` / `enable` / `disable` / `uninstall` / `purge` / `validate` |
-| `references/*.template`, `agent-prompt.md`, `report-template.md` | Emitted skill, agent contract, scope reference, report layout |
+| `references/*.template`, `agent-prompt.md`, `validator.md`, `report-template.md` | Emitted skill, agent contract, scope reference, validator procedure, report layout |
 | `references/{python,java-kotlin,typescript-react,go}.md` | Per-stack reference, one emitted |
 | `references/generator/phase1-aspects.md` | Phase 1 aspects: how each is detected, the placeholder it drives (generator-only, never emitted) |
-| `references/generator/emitted-skill.md` | Phase-by-phase recap of the emitted skill's behavior (generator-only, never emitted) |
 
 ## Run the emitted skill
 

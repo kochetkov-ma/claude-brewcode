@@ -131,8 +131,8 @@ bash "<skill-directory>/scripts/agent-owners.sh" "{name}"
 rm -f ".codex/agents/{name}.toml" ".codex/agents/{name}.toml.disabled"
 ```
 
-2. Update team.md: set status to `removed`
-3. Record via trace-ops.sh: `bash "<skill-directory>/scripts/trace-ops.sh" add ".codex/teams/{TEAM}" "$SID" "system" "track" "completed" "removed {name}: cleanup"`
+2. Update team.md: delete its `## Agents` row and decrement `Agents`.
+3. Record via trace-ops.sh: `bash "<skill-directory>/scripts/trace-ops.sh" add ".codex/teams/{TEAM}" "${SID:-teamsetp}" "system" "track" "completed" "removed {name}: cleanup"`
 
 ## Step 4: Summary
 
@@ -147,7 +147,7 @@ Output report:
 | Trace entries kept | {N} |
 | Agents removed | {list or "none"} |
 | Archive file | trace-archive.jsonl |
-| Cursor | reset |
+| Cursor | reset or unchanged |
 ```
 
 ## Step P: Purge (mode `purge` only)

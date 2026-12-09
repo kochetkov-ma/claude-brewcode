@@ -206,7 +206,7 @@ test('memory-sync scope wording follows the recursive producer and deadline word
       'installer must remove the conflicting shallow inventory and widening example');
     assert.match(installer, /only rules".*user-narrowed scope: re-verify only rules, recursively/,
       'installer example must keep the user-narrowed authorized write set');
-    assert.match(emitted, /"only rules" authorizes rules alone/,
+    assert.match(emitted, /Explicit restrictions \("only rules", "do not touch agents"\) filter writes before dispatch/,
       'emitted runtime must independently enforce the same narrow write set');
   } finally {
     rmSync(target, { recursive: true, force: true });
