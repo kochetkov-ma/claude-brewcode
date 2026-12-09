@@ -1,0 +1,7 @@
+# Lessons
+
+- Authoring refs drifted 31 CC releases (2.1.309 -> 2.1.340) and CI pinned an older CC than refs claimed -> on each refresh bump `CLAUDE_CODE_VERSION` in validate.yml/tests.yml together with refs `verified_on`, run mods-ref-check + suite-creator-contract -> one version for docs and gates.
+- Frontmatter limit assumed "64000 bytes" -> probe with `claude plugin validate --strict`: CC counts UTF-16 units of the FM incl. trailing newline, fails > 65536 -> probe boundaries before encoding a limit in a validator.
+- `claude plugin validate --strict` type-checks mod modules AND tests since 2.1.323; ICON_MISSING is only a directory-listing warning -> read the failing finding, don't guess from warnings.
+- Removing a plugin from the marketplace broke updates for users who still had it -> add it to `retired` in the shared update-flow data (both copies byte-identical) and print a scoped uninstall (`--scope project` for project installs).
+- Skill usage evidence: transcripts in every `~/.claude*/projects` keep ~5 days, usage counters from 11-01 -> combine both plus setup outputs before declaring a skill unused.
