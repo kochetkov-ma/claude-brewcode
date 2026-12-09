@@ -7,8 +7,8 @@ block. Section numbers and headings are stable anchors (`tests/unattended-lockst
 
 ## 4. Plans and the RESULT grammar
 
-setup-status `upgrade` plan row: `{row, setup, scope, team, class, state, before, plugin, command}`; `scope` only on rows 6
-and 11, `team` only on row 1; `class` A/B/C is the roster's last column. Every unattended setup run ends with exactly one line of the §6 item 5 grammar:
+setup-status `upgrade` plan row: `{row, setup, scope, team, class, state, before, plugin, command}`; `scope` only on row 6,
+`team` only on row 1; `class` A/B/C is the roster's last column. Every unattended setup run ends with exactly one line of the §6 item 5 grammar:
 
 ```text
 ^RESULT (ok|partial|skipped|failed) ([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)( scope=(project|global)| team=[A-Za-z0-9_][A-Za-z0-9_-]*)? cv=([0-9]+\.[0-9]+\.[0-9]+|\?)->([0-9]+\.[0-9]+\.[0-9]+|\?) pending=([0-9]+) note="([^"]*)"$

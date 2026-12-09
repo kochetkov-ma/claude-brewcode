@@ -43,7 +43,7 @@ Remove only redundant docstrings, never by visibility/test location alone. Keep 
 | Obvious functions (name = purpose) | Non-obvious side effects |
 | Trivial Args restating name | Raises with conditions |
 | Trivial Returns restating function | Examples with edge cases |
-| Class docstring when name is clear | Type explanations for Any/Union |
+| Non-public class docstring when name is clear | Type explanations for Any/Union; public API docstrings (rewrite, never delete) |
 
 ### Docstring Styles
 

@@ -4,8 +4,8 @@
 > names, paths, URLs and headings are not yours. Read it for the shape (probe-then-run, every version
 > file in lockstep, verify the published artifact, gate on a version check) and translate each step.
 >
-> **Do not execute any command from the example blocks in another repo.** `/brewtools:deploy`
-> P4 Step 0 probes for the real tooling first.
+> **Do not execute any command from the example blocks in another repo.** `deploy-admin`
+> probes for the real tooling first (release steps 1, 6 and 8).
 
 ## EXAMPLE — Release Flow (claude-brewcode repo)
 
@@ -39,7 +39,7 @@
 > In THAT repo: never edit versions manually, always `bash .claude/scripts/bump-version.sh X.Y.Z`.
 > Product versions match; the native compatibility schema version is independent. Read the helper
 > for current generated coverage instead of hard-coding a carrier count.
-> In YOUR repo: use whatever P4 Step 0 discovered — the equivalent script, or every version file by hand.
+> In YOUR repo: use whatever the probe found — the equivalent script, or every version file by hand.
 
 ## EXAMPLE — RELEASE-NOTES.md Format (claude-brewcode repo)
 
@@ -63,7 +63,7 @@
 
 | Rule | Details |
 |------|---------|
-| `> Docs:` line | MUST list doc pages for ALL affected skills/agents/hooks |
+| `> Docs:` line | MUST list doc pages for ALL affected skills, agents and hooks |
 | URL pattern | `https://doc-claude.brewcode.app/{plugin}/{skills\|agents}/{name}/` |
 | Group by plugin | Separate `### brewcode`, `### brewdoc`, `### brewtools`, `### brewmod-placeholders`, `### brewmod-plan-effort`, `### brewmod-reminders` |
 | Group by type | `#### Added`, `#### Changed`, `#### Fixed` under each plugin |
@@ -71,7 +71,7 @@
 
 ## Changelog Generation
 
-Commits since the last tag (SKILL.md P4 Step 1), mapped by prefix:
+Commits since the last tag, mapped by prefix:
 
 | Commit prefix | Changelog type |
 |---------------|---------------|

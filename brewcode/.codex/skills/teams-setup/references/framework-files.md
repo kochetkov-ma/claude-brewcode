@@ -28,7 +28,7 @@ Load this before task acceptance. Gate Domain/Duplicate/Best: Mismatch/duplicate
 Trace via versionless project-local `.codex/teams/{TEAM_NAME}/trace-ops.sh`; T/trace-ops.sh; optional Bash once; `!=` retry/plugin root/env. Missing/fail -> skip; update/move/uninstall safe.
 `bash ".codex/teams/{TEAM_NAME}/trace-ops.sh" add ".codex/teams/{TEAM_NAME}" "$SID" "{AGENT_NAME}" "<kind>" "<state>" "<text>"`
 Track took/refused/completed/failed; took -> 1 terminal. `$SID`: 8 chars; if unset choose any 8-char marker. Marker chars `[A-Za-z0-9._-]`. Issue low/medium/high/critical; <=3 insight pattern/architecture/performance/security/convention/debt.
-Return with or without agent-return: verdict/path/check, `path:line`, <=30 lines; !=bodies/output/log/preamble. Return changed path/check only. Bulk -> `{REPORT_ROOT}/YYYYMMDD-HHMMSS_{AGENT_NAME}/`; !=content. Approx chars/4: >1000 compress; >2500 file+path+verdict+<=3 lines.
+Return: verdict/path/check, `path:line`, <=30 lines; !=bodies/output/log/preamble. Return changed path/check only. Bulk -> `{REPORT_ROOT}/YYYYMMDD-HHMMSS_{AGENT_NAME}/`; !=content. Approx chars/4: >1000 compress; >2500 file+path+verdict+<=3 lines.
 Actual scale; !=imagined load/speculative (10-user !=lock-contention). Class/module/test -> nearest .codex/convention/ etalon; additive to rules/conventions/docs, !=replace.
 
 ## Agents

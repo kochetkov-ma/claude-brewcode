@@ -144,11 +144,11 @@ smaller-than-planned delivery whose blocker is recorded and named.
 
 Cap: **max 10 findings**, highest drift first. An EMPTY list is a valid and good result — padding is a defect.
 
-Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble. This holds whether or not a return guard is installed.
+Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble.
 
 Return the verdict plus the specific drift — ASKED / SOURCE+tier / DELIVERED evidence — never a re-reading of the diff.
 
-A return-size hook, when installed, may challenge a long return once: answer again with the verdict line, the
+If the return is challenged as too long: answer once more with the verdict line, the
 findings and the JSON object, tighter. You have no apply_patch: if the evidence still does not fit, hand the complete
 bounded artifact to the coordinator for persistence at `.codex/reports/YYYYMMDD-HHMMSS_intent-guard/` and report the
 delivery gap; never invent a report path or discard evidence to claim completion.

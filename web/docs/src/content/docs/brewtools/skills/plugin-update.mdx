@@ -25,6 +25,9 @@ The run ends with one report in your language: versions before and after, what c
 
 The report language is the language of the prompt. With no prompt, the usual case, it follows the language of your recent messages in the session, else English. Commands, plugin names, versions and paths stay as they are.
 
+{/* Stable deep link, shared outside the docs: /brewtools/skills/plugin-update/#demo. Keep the id. */}
+<span id="demo"></span>
+
 ## Example
 
 ```text
@@ -58,12 +61,6 @@ claude plugin install <name>@claude-brewcode
 No longer in the marketplace:
 claude plugin uninstall <name>@claude-brewcode
 ```
-
-{/* Stable deep link, shared outside the docs: /brewtools/skills/plugin-update/#demo. Keep the id. */}
-<p align="center" id="demo">
-  <img src="/brewmods/update-flow.gif" alt="Claude Code terminal, real session recorded with brewcode 6.9.6, an earlier version of this skill: /brewtools:plugin-update updates every installed brewcode plugin, then prints the report with each component before and after, what changed and the next steps. /reload-plugins answers Reloaded: 3 plugins. /brewcode:setup-status upgrade prints its plan, runs one setup-upgrader subagent per stale setup and ends with Setups upgraded: 4 of 4 done." width="800" height="711" loading="lazy" />
-  <br /><small>Recorded with an earlier version that still asked one question about missing mods; the current skill asks nothing and lists them as install commands at the end. Real Claude Code 2.1.302 screens, sped up where the title bar shows ⏩.</small>
-</p>
 
 Versions, names and bullet text are illustrative; the wording follows your language. The skill never installs or uninstalls: the commands in the last section are yours to run.
 

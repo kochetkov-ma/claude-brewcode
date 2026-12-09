@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 const RULES_SH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'rules.sh');
-const META = 'doc_type: llm\nversion: "6.5.6"\ngenerated_by: "brewcode:rules"\nlast_updated: "2026-10-13"\n';
+const META = 'doc_type: llm\nversion: "6.5.6"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2026-10-13"\n';
 const TABLE = '\n# Rules\n\n| # | Avoid | Instead | Why |\n|---|-------|---------|-----|\n| 1 | a | b | c |\n';
 
 function project(t, files) {

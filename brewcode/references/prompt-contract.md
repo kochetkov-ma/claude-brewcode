@@ -128,7 +128,7 @@ first mutation; a read-only mode prints it immediately before its report.
 
 - The five labels are literal ASCII tokens in this order. Values follow the conversation language
   (a `{{LANG}}`-parameterised emitted skill follows `{{LANG}}`).
-- Header line: `PLAN`, an em dash (not `--`), then the name as the user invokes it — `brewtools:deploy`
+- Header line: `PLAN`, an em dash (not `--`), then the name as the user invokes it — `brewtools:plugin-update`
   for a plugin skill, bare `docs` / `task-spec` for a project-local or emitted one.
 - `MODE` carries its reason (`explicit`, `matched keyword: X`, `default`, `checkpoint resume`), so a
   user who disagrees can re-run with an explicit mode.

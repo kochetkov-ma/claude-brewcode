@@ -445,7 +445,7 @@ if [ -f "$TEAM_DIR/team.md" ]; then
       'Issue low/medium/high/critical' 'insight pattern/architecture/performance/security/convention/debt.' \
       '`$SID`: 8 chars; if unset choose any 8-char marker.' \
       'Marker chars `[A-Za-z0-9._-]`.' \
-      'Return with or without agent-return:' 'verdict/path/check' '`path:line`' \
+      'verdict/path/check' '`path:line`' \
       'Return changed path/check only.' '!=bodies/output/log/preamble' \
       '!=content' 'Approx chars/4:' '>1000' '>2500' '<=3 lines.' \
       'Actual scale;' '!=imagined' 'load/speculative' '10-user' '!=lock-contention' \

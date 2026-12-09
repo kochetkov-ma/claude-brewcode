@@ -10,7 +10,7 @@ const MD = readFileSync(join(STATUS_DIR, 'references/update-flow.md'), 'utf8');
 
 test('GIVEN the §4 RESULT grammar WHEN matching setup result lines THEN the four outcomes with scope/team parse and the pre-fix forms do not', () => {
   const re = new RegExp(MD.slice(MD.indexOf('## 4. Plans and the RESULT grammar')).match(/```text\n(\^RESULT .*)\n```/)[1]);
-  const lines = ['RESULT ok brewtools:agent-return-setup scope=global cv=6.5.0->6.9.0 pending=0 note="thresholds kept"',
+  const lines = ['RESULT ok brewtools:agent-deadline-setup scope=global cv=6.5.0->6.9.0 pending=0 note="thresholds kept"',
     'RESULT partial brewtools:task-board-setup cv=6.5.6->6.5.6 pending=2 note="2 PATCH rows declined"',
     'RESULT skipped brewcode:teams-setup team=payments cv=?->? pending=0 note="not-upgrade"',
     'RESULT failed brewdoc:memory-sync-setup cv=6.6.0->? pending=1 note="validate failed"',

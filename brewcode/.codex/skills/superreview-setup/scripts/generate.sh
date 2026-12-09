@@ -768,7 +768,7 @@ upgrade_skill() {
   echo "  rm -rf \"$BASELINE\" && mv \"$STAGING/.template\" \"$BASELINE\" && rm -rf \"$STAGING\""
 }
 
-# Metadata frontmatter gate: 5 keys, D2 order, quoted like brewcode/skills/rules/scripts/rules.sh; one line per defect, rc 1.
+# Metadata frontmatter gate: 5 keys, D2 order, quoted like brewcode/scripts/rules.sh; one line per defect, rc 1.
 _check_meta_frontmatter() {
   _f="$1"; _bad=0
   _fm=$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f { print }' "$_f")
