@@ -6,7 +6,7 @@ Read at Phase 1 of `SKILL.md`. Path tokens in these fences are literal: fill the
 
 One generic block, fed from the roster. Paste the anchor + secondary paths of the rows in scope
 into the heredoc: project-relative, one per line, trailing `/` for a directory, globs allowed. For
-rows 6 and 11 also paste the same files under `GLOBAL=` as absolute paths.
+row 6 also paste the same files under `GLOBAL=` as absolute paths.
 
 **EXECUTE** using Bash tool:
 
@@ -87,7 +87,7 @@ import os from "node:os";
 import path from "node:path";
 const G = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 const files = [["project", ".claude/settings.json"], ["local", ".claude/settings.local.json"], ["global", path.join(G, "settings.json")]];
-const want = /(semble-[a-z]+|agent-deadline-[a-z]+|agent-return-[a-z]+|agent-router|docsync-[a-z]+)\.mjs/;
+const want = /(semble-[a-z]+|agent-deadline-[a-z]+|agent-router|docsync-[a-z]+)\.mjs/;
 // First word of command, unquoted, basename; not node = a project launcher wraps the hook.
 const launcher = c => { const m = /^\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|(\S+))/.exec(typeof c === "string" ? c : ""); return m ? String(m[1] ?? m[2] ?? m[3]).split(/[\\/]/).pop() : ""; };
 for (const [scope, f] of files) {
@@ -120,8 +120,7 @@ Compare with the roster's registration cell, in the scope where the hook files w
 | every listed line present | wired |
 | a line ending in `wrapped=<launcher>` | **custom**: the project runs that script through its own launcher (the first word of `command` is not `node`, e.g. `toolchain_preflight.py exec node -- <hook>.mjs`). Wired, user-owned, report-only. Its shape is never an "older shape" (no `if=`, one `docsync-track.mjs` handler, a missing sibling handler the fork dropped), and it never prescribes `install` or `upgrade`: the setups keep a wrapped handler and add no unwrapped copy of it, so a re-run only re-copies the hook files over the project's edits. Phase 3 rule 3b |
 | hook files on disk, no `REG` line for the row | `partial`: nothing fires. Prescribe `install` |
-| fewer lines than listed, or a line of an older shape (row 11 without `SubagentHandback`; row 10 with one `docsync-track.mjs` handler or no `if=`) | `stale`: registered by an earlier release. Prescribe `upgrade`, which re-merges the registrations |
-| a line naming `agent-return-budget.mjs` | a defect to name in *Found*: that file is a shared module |
+| fewer lines than listed, or a line of an older shape (row 10 with one `docsync-track.mjs` handler or no `if=`) | `stale`: registered by an earlier release. Prescribe `upgrade`, which re-merges the registrations |
 | `UNPARSABLE` | say which file; that scope's wiring is unknown |
 
 Row 7 is read with its owner's probe instead: its judge entry inlines a prompt only the owner can
@@ -153,7 +152,7 @@ A deliberately disabled setup is neither broken nor stale; every row leaves a pr
 
 | Mechanism | What `disable` does | Why it is probeable | Rows |
 |-----------|---------------------|---------------------|------|
-| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 10, 11 |
+| **live config flag** | flips one key in the setup's own JSON; every file stays on disk, byte-identical | the reader (a hook) re-reads the key on every invocation, so the flag is the state | 2, 6, 7, 10 |
 | **entry-file parking** | renames the one filename discovery keys on to `<name>.disabled`; the body is byte-identical and nothing is deleted | Claude Code discovers a project agent only as `.claude/agents/<n>.md`, a project skill only as `<dir>/SKILL.md`, and auto-loads a rule only as `.claude/rules/*.md` | 1, 3, 4, 9, 12 |
 
 **EXECUTE** using Bash tool — config flags, every scope. Each arm prints a line, so `ABSENT` is
@@ -172,19 +171,14 @@ flag() {
 { printf '%s\n' "$PWD/.claude" "$G"; [ "$G" = "$HOME/.claude" ] || printf '%s\n' "$HOME/.claude"; } |
 while IFS= read -r d; do
   flag agent-deadline "$d/agent-deadline.json"
-  flag agent-return "$d/agent-return.json"
 done
-gov() {  # mirrors each guard's loadConfig: climb to the nearest valid project config, then globals
-  NAME="${1}" START="$CWD0" RULE="${2}" PD="${CLAUDE_PROJECT_DIR}" node <<'NODE'
+gov() {  # mirrors the guard's loadConfig: climb to the nearest valid project config, then globals
+  NAME="${1}" START="$CWD0" node <<'NODE'
 const fs=require("fs"), path=require("path"), os=require("os");
-const name=process.env.NAME, pd=process.env.PD, env=(process.env.CLAUDE_CONFIG_DIR||"").trim();
+const name=process.env.NAME, env=(process.env.CLAUDE_CONFIG_DIR||"").trim();
 const globals=[...new Set([env?path.resolve(env):null,path.join(os.homedir(),".claude")].filter(Boolean))];
 const ok=f=>{try{const c=JSON.parse(fs.readFileSync(f,"utf8"));return !!c&&typeof c==="object"&&!Array.isArray(c);}catch{return false;}};
 let dir=path.resolve(process.env.START), hit=null;
-if(process.env.RULE==="project-root"&&pd&&fs.existsSync(pd)) dir=path.resolve(pd);
-const real=p=>{try{return fs.realpathSync(p);}catch{return "";}};
-const profileParent=d=>{const p=real(d); return !!p&&((!!process.env.HOME&&real(process.env.HOME)===p)||(!!env&&real(env)===path.join(p,".claude")));};
-if(process.env.RULE==="project-root"&&!(pd&&fs.existsSync(pd))) for(let d=dir;;){ if(fs.existsSync(path.join(d,".git"))||(fs.existsSync(path.join(d,".claude"))&&!profileParent(d))){ dir=d; break; } const up=path.dirname(d); if(up===d) break; d=up; }
 console.log(name+" CLIMB-START "+dir);
 for(let i=0;i<16&&!hit;i++){
   if(globals.includes(path.join(dir,".claude"))) break;
@@ -194,7 +188,7 @@ for(let i=0;i<16&&!hit;i++){
 console.log(name+" GOVERNING "+(hit||globals.map(g=>path.join(g,name)).find(ok)||"none"));
 NODE
 }
-gov agent-deadline.json cwd; gov agent-return.json project-root
+gov agent-deadline.json
 flag agent-router .claude/brewtools/agent-router.json
 flag docsync .claude/docsync/config.json
 for f in .claude/semble/state.json; do
@@ -207,22 +201,19 @@ echo "OK"
 
 | Rows | `"enabled":true` | `"enabled":false` | `no-key` | no config |
 |------|------------------|-------------------|----------|-----------|
-| 6, 11 (opt-in): read the file the `GOVERNING` line names | live | `disabled` | `disabled`: the guard returns before doing anything. Say *config carries no `enabled` key, the guard treats that as off* in *Found*; the fix is `enable`, not `upgrade` | `GOVERNING none` with the hook files present: `partial`, the guard is wired but has no config to read, so it can never arm |
+| 6 (opt-in): read the file the `GOVERNING` line names | live | `disabled` | `disabled`: the guard returns before doing anything. Say *config carries no `enabled` key, the guard treats that as off* in *Found*; the fix is `enable`, not `upgrade` | `GOVERNING none` with the hook files present: `partial`, the guard is wired but has no config to read, so it can never arm |
 | 7, 10 (opt-out) | live | `disabled` | live: never `disabled` on a missing key | a secondary (row 7) or anchor (row 10) MISS for Phase 3 |
 
-Row 2 is `disabled` on `"enabled":false`. An absent key means opposite things on rows 6/11 and 7/10: read the row, never a
-house default (a key-less row 6 or 11 reported live claims a deadline is enforced, or a return
-budget applied, when the guard returns on its first line). Rows 6 and 11 read the nearest project
-config first, then `$CLAUDE_CONFIG_DIR`, then `~/.claude`; a malformed (non-object) project config is
-skipped and the climb goes on, so read every scope before deciding. `gov()` mirrors each guard's
-`loadConfig` start dir: row 6 climbs from the payload `cwd` (the shell cwd before the `cd`), row 11
-from the session project dir, else the nearest `.git`/`.claude` ancestor of that cwd (`projectRoot()`; a `.claude` in HOME or
-in the active config dir's parent is a profile, skipped);
-each walks up at most 16 levels and stops at a global dir, so a config in an ancestor of the project
-dir, or under it on row 6, can govern. The `GOVERNING` file is the row's config
-secondary wherever it sits (with `CLAUDE_CONFIG_DIR` set, maybe `~/.claude/<name>.json`): a Phase 1
-MISS for it under `GLOBAL` is then not a finding and the row is not `partial`. `CLIMB-START` names the dir each
-climb starts from: never HOME or a profile parent unless it is the session project dir itself.
+Row 2 is `disabled` on `"enabled":false`. An absent key means opposite things on row 6 and rows 7/10: read the row, never a
+house default (a key-less row 6 reported live claims a deadline is enforced when the guard returns
+on its first line). Row 6 reads the nearest project config first, then `$CLAUDE_CONFIG_DIR`, then
+`~/.claude`; a malformed (non-object) project config is skipped and the climb goes on, so read every
+scope before deciding. `gov()` mirrors the guard's `loadConfig`: it climbs from the payload `cwd`
+(the shell cwd before the `cd`), walks up at most 16 levels and stops at a global dir, so a config in
+an ancestor of the project dir, or under it, can govern. The `GOVERNING` file is the row's config
+secondary wherever it sits (with `CLAUDE_CONFIG_DIR` set, maybe `~/.claude/agent-deadline.json`): a
+Phase 1 MISS for it under `GLOBAL` is then not a finding and the row is not `partial`. `CLIMB-START`
+names the dir the climb starts from.
 
 **EXECUTE** using Bash tool — entry-file parking. `LIVE` / `PARKED` / `ABSENT` are three distinct
 answers: `ABSENT` means never deployed, `PARKED` means deployed and switched off:

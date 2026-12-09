@@ -88,8 +88,8 @@ SCOPE: TARGET_RULE_FILE (one of .claude/rules/{stack}-avoid.md or
        Checkpoint/report: CHECKPOINT_REPORT, resolved by main under
        .claude/reports/YYYYMMDD-HHMMSS_rules-organizer/report.md; record each finished file immediately.
        Plugin templates: ${CLAUDE_PLUGIN_ROOT}/templates/rules/
-       Validation: bash \"${CLAUDE_PLUGIN_ROOT}/skills/rules/scripts/rules.sh\" validate
-       Main scaffold command only: bash \"${CLAUDE_PLUGIN_ROOT}/skills/rules/scripts/rules.sh\" create
+       Validation: bash \"${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh\" validate
+       Main scaffold command only: bash \"${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh\" create
        Out of bounds for writes: every other file, including optimizer snapshots.
 CONTEXT: these rules already passed extraction from the convention docs, similarity dedup against
       the existing .claude/rules/*.md, and per-batch user approval -- do not re-judge them and do

@@ -12,7 +12,7 @@ import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotic
 <SourceLink path="brewtools/agents/deploy-admin.md" kind="file" label="View agent file on GitHub" />
 
 <Callout type="tip">
-**Run `/brewtools:deploy setup` first.** The skill writes `CLAUDE.local.md` with your GitHub config, workflow inventory, and server targets. The agent reads that file at the start of every task.
+**Call the agent directly:** ask Claude to use `brewtools:deploy-admin`. No slash command wraps it. Keep `## GitHub Config`, `## Workflows:` and `## SSH Servers` in `CLAUDE.local.md`; the agent reads that file at the start of every task and returns `## NEEDS-INPUT` for anything it cannot probe.
 </Callout>
 
 ## Quick reference
@@ -106,7 +106,7 @@ Compound rules: `sudo` is PRIVILEGE; a pipeline or script takes the highest leve
 2. Commit, tag, and both pushes go in ONE envelope, run as a single `&&` chain: `git push origin HEAD` + `git push origin refs/tags/vX.Y.Z`, never `git push --tags`: SERVICE.
 3. Resolve the run for the commit SHA and `gh run watch --exit-status`; verify the published artifact (image, package, or `/version`). Nothing published is not a failure.
 
-Releases are created with `--draft` and published via `gh release edit TAG --draft=false`. Secrets: `gh secret set NAME < FILE`, never `--body "VALUE"`. Every version file must end on the same version. `${CLAUDE_PLUGIN_ROOT}/skills/deploy/references/release-best-practices.md` is a worked example of the flow, not commands for your repo.
+Releases are created with `--draft` and published via `gh release edit TAG --draft=false`. Secrets: `gh secret set NAME < FILE`, never `--body "VALUE"`. Every version file must end on the same version. `${CLAUDE_PLUGIN_ROOT}/references/release-best-practices.md` is a worked example of the flow, not commands for your repo.
 
 <Callout type="caution">
 **A pushed tag has no rollback.** `git reset --soft HEAD~1` and `git tag -d vX.Y.Z` recover only a failure before the first push. After `git push origin refs/tags/vX.Y.Z` succeeds, deleting or moving the tag is irreversible for anyone who fetched it. The escape is the next patch version.
@@ -125,16 +125,12 @@ Build, push, and deploy exact tags or digests with `docker build --platform linu
 - Verdict first, `<=30 lines`, `path:line`. No YAML, `gh run` logs, or changelog text; a CI run is cited by URL, a failure by step, job, URL, and one error line. Full logs go to `.claude/reports/YYYYMMDD-HHMMSS_deploy/`, returned as a path.
 - `maxTurns` stops loops, not publication. Each result is checkpointed with SHA, run id, and health evidence; the caller reads it before resuming and never repeats a logged tag or push.
 - Once pushed, report the partial state and use an approved next patch version. Credentials go to stdin, never argv or output.
-- [`/brewtools:agent-return-setup`](/brewtools/skills/agent-return-setup/) enforces the size budget when installed; the contract ships unconditionally.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="Deploy skill" icon="rocket" href="/brewtools/skills/deploy/">
-    Configures GitHub integration and writes <code>CLAUDE.local.md</code> for this agent.
-  </Card>
   <Card title="ssh-admin agent" icon="terminal" href="/brewtools/agents/ssh-admin/">
     Companion agent for VPS management over SSH.
   </Card>

@@ -18,7 +18,7 @@ last_updated: "2026-12-09"
 
 Create/debug CC bash/JS/mjs hooks: event-specific routing, schemas, failure policy.
 
-> Ref ver: 2.1.340 (changes through 2.1.340 in `hooks-changes.md`; `hooks:` in SKILL.md: `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/frontmatter-fields.md`) | 35 hook events | 5 hook types (command, http, mcp_tool, prompt, agent).
+> Ref ver: 2.1.340 (changes through 2.1.340 in `hooks-changes.md`; `hooks:` in SKILL.md: `${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md`) | 35 hook events | 5 hook types (command, http, mcp_tool, prompt, agent).
 
 ## Return contract
 
@@ -34,7 +34,7 @@ Config: .claude/settings.json (or specify location)
 Test fire: exit code, malformed-input policy, event-specific decision verified
 ```
 
-Add brief assumptions and any path you could not test-fire. Debug logs, payloads and failing runs go to `.claude/reports/YYYYMMDD-HHMMSS_hook-creator/` beside the checkpoint; return its path. An agent-return guard blocks a return over ~2500 est-tokens (chars/4) for compression; over ~6000, file the detail, return path + verdict + <=3 lines.
+Add brief assumptions and any path you could not test-fire. Debug logs, payloads and failing runs go to `.claude/reports/YYYYMMDD-HHMMSS_hook-creator/` beside the checkpoint; return its path.
 
 ## Scope and never
 
@@ -119,12 +119,12 @@ Goal -> location -> type. Scope, trust, reload and policy switches per location:
 
 | File | Read when |
 |---|---|
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-events.md` | Choosing an event or matcher -- 35-event table, lifecycle order, subagent report + synthetic prompts, async behavior, matcher syntax |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-io-contract.md` | Choosing an output schema or routing channel -- routing matrix, exit codes, failed-hook rules, every output schema, the 10,000-char cap |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-types-config.md` | Choosing a hook type or config location -- type/field catalog (`onFailure`, `if`), declaration-locations matrix (merge, trust, reload, policy switches) |
-| `${CLAUDE_PLUGIN_ROOT}/skills/skills/references/frontmatter-fields.md` / `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-frontmatter-fields.md` | Hook in a skill FM (`Hooks field detail`) / agent FM (`Hook Events`) |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-env.md` | Referencing an env var, or resolving the project root inside a hook |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-templates.md` | Writing a new hook -- bash/JS skeletons, fail-safe design, common patterns, Test, Validation Checklist |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/hooks-changes.md` | Updating a hook written for an older CLI -- changes 2.1.270 -> 2.1.340, older floors still in force, probe limits |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-events.md` | Choosing an event or matcher -- 35-event table, lifecycle order, subagent report + synthetic prompts, async behavior, matcher syntax |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-io-contract.md` | Choosing an output schema or routing channel -- routing matrix, exit codes, failed-hook rules, every output schema, the 10,000-char cap |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-types-config.md` | Choosing a hook type or config location -- type/field catalog (`onFailure`, `if`), declaration-locations matrix (merge, trust, reload, policy switches) |
+| `${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md` / `${CLAUDE_PLUGIN_ROOT}/references/agent-frontmatter-fields.md` | Hook in a skill FM (`Hooks field detail`) / agent FM (`Hook Events`) |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-env.md` | Referencing an env var, or resolving the project root inside a hook |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-templates.md` | Writing a new hook -- bash/JS skeletons, fail-safe design, common patterns, Test, Validation Checklist |
+| `${CLAUDE_PLUGIN_ROOT}/references/hooks-changes.md` | Updating a hook written for an older CLI -- changes 2.1.270 -> 2.1.340, older floors still in force, probe limits |
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->

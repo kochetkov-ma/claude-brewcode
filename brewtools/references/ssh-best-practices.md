@@ -1,6 +1,6 @@
 # SSH Best Practices
 
-All commands are scoped templates, not permission to change a host. Classify the exact command/target with `safety-rules.md`; remote/shared mutation, trust/config/permission changes and service actions require main-session approval or a delegate's exact incoming `APPROVED:` envelope ids. Recheck host/preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
+All commands are scoped templates, not permission to change a host. Classify the exact command/target with `## Safety Rules` in the ssh-admin agent; remote/shared mutation, trust/config/permission changes and service actions require main-session approval or a delegate's exact incoming `APPROVED:` envelope ids. Recheck host/preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
 
 ## Key Types
 

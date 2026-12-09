@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Stage n = STAGES[n - 1], rows in run order: the table in references/run-list.md (tests/upgrade-plan-lockstep.mjs).
-export const STAGES = [[11], [2], [12], [1], [7, 6, 3], [4], [9, 10]];
+export const STAGES = [[2], [12], [1], [7, 6, 3], [4], [9, 10]];
 export const ORDER = STAGES.flat();
-export const DELEGATES = [4, 6, 7, 11]; // owners whose upgrade spawns a subagent (SKILL.md Phase 0b)
-export const SCOPED = [6, 11]; // installed per scope: one input object per installed scope; row 1: one per team
+export const DELEGATES = [4, 6, 7]; // owners whose upgrade spawns a subagent (SKILL.md Phase 0b)
+export const SCOPED = [6]; // installed per scope: one input object per installed scope; row 1: one per team
 const SCOPES = ['project', 'global'];
 const DRIFTS = ['behind', 'differs']; // disabled rows: `differs` = only a DIFFERS pair under a current stamp
 const TEAM = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
@@ -89,7 +89,7 @@ function main(argv) {
     if (why) { manual.push({ ...base, reason: why }); continue; }
     if (!roots[plugin]) fail(`no --root for ${plugin} (row ${r.row})`, 1);
     const dir = join(roots[plugin], 'skills', skill);
-    // decide() already proved the scope (rows 6, 11) or team (row 1) token present.
+    // decide() already proved the scope (row 6) or team (row 1) token present.
     const scoped = SCOPED.includes(r.row), tag = scoped ? 'scope' : r.row === 1 ? 'team' : '';
     const token = scoped ? scopeOf(r) : tag ? r.team : '';
     auto.push({ ...base, global: scoped && token === 'global', model: r.class === 'A' ? 'sonnet' : frontmatterModel(join(dir, 'SKILL.md')),

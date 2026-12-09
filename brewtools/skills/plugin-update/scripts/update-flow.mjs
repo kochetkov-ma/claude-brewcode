@@ -1,18 +1,15 @@
 #!/usr/bin/env node
-// Update-flow core of plugin-update and setup-status: version diff, release notes between versions, offers, report.
-// Usage: update-flow.mjs latest | plan <dir> --mode update|check|all | report <dir>; exit 0 ok, 1 degraded, 2 usage.
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+// plugin-update facts: which installed claude-brewcode rows to update, then JSON facts + release-note slices for the report.
+// Usage: update-flow.mjs plan <dir> | report <dir>; exit 0 ok, 1 degraded (`error` set, JSON still printed), 2 usage.
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MARKET = 'claude-brewcode';
-const NON_MARKET = new Set(['inline', 'skills-dir', 'synced']);
-const MODES = ['update', 'check', 'all'];
 const SCOPES = ['user', 'managed', 'project', 'local'];
 const HEADING = /^(#{1,6}\s|---\s*$)/;
 const REF = join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'update-flow.md');
-const USAGE = 'usage: update-flow.mjs latest | plan <dir> --mode update|check|all | report <dir>';
+const USAGE = 'usage: update-flow.mjs plan <dir> | report <dir>';
 
 function ver(v) {
   const m = typeof v === 'string' ? v.trim().match(/^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/) : null;
@@ -20,7 +17,7 @@ function ver(v) {
 }
 
 // -1/0/1, or null when either side is not a version ("unknown").
-function cmp(a, b) {
+export function cmp(a, b) {
   const x = ver(a), y = ver(b);
   if (!x || !y) return null;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
@@ -29,68 +26,53 @@ function cmp(a, b) {
 
 const known = v => (ver(v) ? v.trim().replace(/^v/, '') : null);
 const atLeast = (a, b) => [0, 1].includes(cmp(a, b));
-const behind = (installed, latest) => latest !== null && !atLeast(installed, latest);
 const isDir = p => { try { return typeof p === 'string' && statSync(p).isDirectory(); } catch { return false; } };
 const real = p => { try { return realpathSync(p); } catch { return p; } };
 function read(file) { try { return file ? readFileSync(file, 'utf8') : null; } catch { return null; } }
 function json(text) { try { return JSON.parse(text); } catch { return null; } }
 function split(id) { const at = id.lastIndexOf('@'); return at < 0 ? [id, ''] : [id.slice(0, at), id.slice(at + 1)]; }
-const ours = r => split(r.id)[1] === MARKET;
-const foreign = r => { const m = split(r.id)[1]; return m !== '' && m !== MARKET && !NON_MARKET.has(m); };
-const suite = rows => new Set(rows.filter(ours).map(r => split(r.id)[0]));
 const scopeRank = s => (SCOPES.includes(s) ? SCOPES.indexOf(s) : SCOPES.length);
-const keyOf = r => `${r.scope}\u0000${r.projectPath ?? ''}`;
+const keyOf = r => `${r.id}\u0000${r.scope}\u0000${r.projectPath ?? ''}`;
 const byPlace = (a, b) => scopeRank(a.scope) - scopeRank(b.scope) || String(a.projectPath ?? '').localeCompare(String(b.projectPath ?? ''));
-const versionsIn = rows => rows.map(r => known(r.version)).filter(Boolean).sort(cmp);
-const versionsOf = (rows, name) => versionsIn(rows.filter(r => r.id === `${name}@${MARKET}`));
+const placed = r => ['project', 'local'].includes(r.scope);
+const orphaned = r => placed(r) && !isDir(r.projectPath);
 
-/** Parses the single json fence of references/update-flow.md section 3, the data single source. */
+/** Parses the single json fence of references/update-flow.md section 3: `{market, notesUrl, caps}`. */
 export function loadData(text = readFileSync(REF, 'utf8')) {
   const m = text.replace(/\r\n?/g, '\n').match(/^```json\n([\s\S]*?)\n```$/m);
   if (!m) throw new Error('update-flow.md: no json data block');
   return JSON.parse(m[1]);
 }
 
-const names = data => [...data.mods, ...data.plugins].map(x => x.name);
-// Retired suite plugins (data `retired`) are never updated or diffed: the report only prints their uninstall line.
-const isRetired = (r, data) => ours(r) && (data.retired || []).includes(split(r.id)[0]);
-const live = (rows, data) => rows && rows.filter(r => !isRetired(r, data));
-
-// `claude plugin list --json` array or `discover-plugins.sh` object -> rows; anything else -> null (inventory unknown).
+// `claude plugin list --json` array -> rows; anything else -> null (inventory unknown).
 function rowsOf(value) {
-  if (Array.isArray(value)) {
-    return value.filter(r => r && typeof r.id === 'string').map(r => ({
-      id: r.id, version: typeof r.version === 'string' ? r.version : 'unknown', scope: r.scope || 'user', projectPath: r.projectPath || null }));
-  }
-  if (value && typeof value === 'object' && !value.error && value.installed && typeof value.installed === 'object') {
-    return Object.entries(value.installed).map(([name, v]) => ({
-      id: `${name}@${v && v.marketplace}`, version: (v && v.version) || 'unknown', scope: 'user', projectPath: null }));
-  }
-  return null;
+  if (!Array.isArray(value)) return null;
+  return value.filter(r => r && typeof r.id === 'string').map(r => ({
+    id: r.id, version: typeof r.version === 'string' ? r.version : 'unknown', scope: r.scope || 'user', projectPath: r.projectPath || null }));
 }
 
-// `latest` output, or the flat fetch-latest-versions.sh map; null when unusable or when no entry is a real version (all "unknown").
-function latestOf(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.error) return null;
-  const nested = value.versions && typeof value.versions === 'object';
-  if (!Object.values(nested ? value.versions : value).some(v => known(v))) return null;
-  if (nested) return { versions: value.versions, autoUpdate: typeof value.autoUpdate === 'boolean' ? value.autoUpdate : null, notes: value.notes || null };
-  return { versions: value, autoUpdate: null, notes: null };
-}
-
-function marketplace(env) {
+/** Marketplace clone: catalog in order, latest per plugin (its plugin.json, else the catalog version), notes, autoUpdate. */
+export function marketplace(env, market) {
   const root = env.CLAUDE_CODE_PLUGIN_CACHE_DIR || join(env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude'), 'plugins');
-  const entry = (json(read(join(root, 'known_marketplaces.json'))) || {})[MARKET];
+  const entry = (json(read(join(root, 'known_marketplaces.json'))) || {})[market];
   const loc = entry && typeof entry.installLocation === 'string' ? entry.installLocation : null;
   if (!isDir(loc)) return null;
-  const notes = join(loc, 'RELEASE-NOTES.md');
-  return { installLocation: loc, autoUpdate: entry.autoUpdate === true, notes: existsSync(notes) ? notes : null };
+  const listed = json(read(join(loc, '.claude-plugin', 'marketplace.json')));
+  const catalog = listed && Array.isArray(listed.plugins)
+    ? listed.plugins.filter(p => p && typeof p.name === 'string').map(p => {
+      const src = typeof p.source === 'string' ? join(loc, p.source) : null;
+      const own = src ? (json(read(join(src, '.claude-plugin', 'plugin.json'))) || {}).version : null;
+      return { name: p.name, description: typeof p.description === 'string' ? p.description : '', latest: known(own) ?? known(p.version) };
+    })
+    : null;
+  return { loc, catalog, notes: join(loc, 'RELEASE-NOTES.md'), autoUpdate: entry.autoUpdate === true };
 }
 
 // Bullets after a bold label: stop at the first non-empty non-bullet line after a bullet, or a heading.
 function bulletsAfter(lines, start) {
   const bullets = [];
   let requirement = null;
+  if (start < 0) return { bullets, requirement };
   for (const line of lines.slice(start + 1)) {
     if (HEADING.test(line)) break;
     if (line.startsWith('- ')) { bullets.push(line.slice(2).trim()); continue; }
@@ -101,20 +83,22 @@ function bulletsAfter(lines, start) {
   return { bullets, requirement };
 }
 
+const label = (lines, text) => lines.findIndex(l => l.trim() === text);
+
 function parseSection({ version, lines }) {
-  const block = lines.findIndex(l => l.trim() === '**What changed for you**');
-  const mig = lines.findIndex(l => l.trim() === '**Migration:**');
-  const migration = mig < 0 ? [] : bulletsAfter(lines, mig).bullets;
-  if (block >= 0) return { version, ...bulletsAfter(lines, block), migration, fallback: false };
+  const migration = bulletsAfter(lines, label(lines, '**Migration:**')).bullets;
+  const removed = bulletsAfter(lines, label(lines, '**Removed**')).bullets;
+  const block = label(lines, '**What changed for you**');
+  if (block >= 0) return { version, ...bulletsAfter(lines, block), migration, removed, fallback: false };
   const end = lines.findIndex(l => HEADING.test(l));
   const plain = lines.slice(0, end < 0 ? lines.length : end).find(l => l.trim() && !/^[\s>#\-*|!`<]/.test(l));
-  return { version, bullets: plain ? [plain.trim()] : [], requirement: null, migration, fallback: true };
+  return { version, bullets: plain ? [plain.trim()] : [], requirement: null, migration, removed, fallback: true };
 }
 
-/** Notes for versions in (from, to], newest first, capped per version and in total; ❗ kept once, newest.
+/** Notes for versions in (from, to], newest first; bullets capped per version and in total, migration and removed never.
  *  A block bullet repeated as a migration bullet of its version shows once, as the migration. */
-export function releaseNotes(text, from, to, { source = null, link = null, caps = { perVersion: 3, total: 10 } } = {}) {
-  const empty = { source: null, requirement: null, migration: [], versions: [], hidden: 0, missing: false, link };
+export function releaseNotes(text, from, to, caps = { perVersion: 5, total: 40 }) {
+  const empty = { requirement: null, migration: [], removed: [], versions: [], hidden: 0, missing: false };
   const c = cmp(from, to);
   if (c === null || c >= 0) return empty;
   if (typeof text !== 'string') return { ...empty, missing: true };
@@ -125,252 +109,113 @@ export function releaseNotes(text, from, to, { source = null, link = null, caps 
     if (h) { cur = { version: h[1], lines: [] }; sections.push(cur); } else if (line.startsWith('## ')) cur = null; else if (cur) cur.lines.push(line);
   }
   const range = sections.filter(s => cmp(s.version, from) === 1 && cmp(s.version, to) !== 1).sort((a, b) => cmp(b.version, a.version)).map(parseSection);
-  if (!range.length) return { ...empty, source, missing: true };
+  if (!range.length) return { ...empty, missing: true };
   let left = caps.total, hidden = 0;
   const versions = range.map(s => {
     const own = s.bullets.filter(b => !s.migration.includes(b));
-    const bullets = own.slice(0, Math.min(caps.perVersion, left));
+    const bullets = own.slice(0, Math.max(0, Math.min(caps.perVersion, left)));
     left -= bullets.length;
     hidden += own.length - bullets.length;
     return { version: s.version, bullets, count: s.bullets.length, fallback: s.fallback };
   });
   return {
-    source, requirement: range.find(s => s.requirement)?.requirement ?? null,
+    requirement: range.find(s => s.requirement)?.requirement ?? null,
     migration: range.flatMap(s => s.migration.map(t => ({ version: s.version, text: t }))),
-    // No section at or above `to`: the clone is older than latest; `versions` keeps what it has.
-    versions, hidden, missing: !sections.some(s => cmp(s.version, to) !== -1), link,
+    removed: range.flatMap(s => s.removed.map(t => ({ version: s.version, text: t }))),
+    // No section at or above `to`: the clone is older than the target; `versions` keeps what it has.
+    versions, hidden, missing: !sections.some(s => cmp(s.version, to) !== -1),
   };
 }
 
-/** Per-row status updated|installed|current|behind|unknown|not-installed; after null -> check. A null latest is `unknown`, never current. */
-export function diff(before, after, versions, data = loadData()) {
-  const out = [];
-  for (const name of names(data)) {
-    const id = `${name}@${MARKET}`, latest = known((versions || {})[name]);
-    const b = (before || []).filter(r => r.id === id), a = (after || []).filter(r => r.id === id);
-    const places = [...new Map([...b, ...a].map(r => [keyOf(r), r])).values()].sort(byPlace);
-    if (!places.length) out.push({ name, id, scope: null, projectPath: null, before: null, after: null, latest, status: 'not-installed' });
-    for (const p of places) {
-      const br = b.find(r => keyOf(r) === keyOf(p)), ar = a.find(r => keyOf(r) === keyOf(p));
-      const row = { name, id, scope: p.scope, projectPath: p.projectPath, before: br ? br.version : null, after: ar ? ar.version : null, latest };
-      if (!after) row.status = latest === null ? 'unknown' : behind(row.before, latest) ? 'behind' : 'current';
-      else if (!br) row.status = 'installed';
-      else if (!ar) row.status = 'behind';
-      else row.status = latest === null ? 'unknown' : behind(row.after, latest) ? 'behind' : row.after !== row.before ? 'updated' : 'current';
-      out.push(row);
-    }
-  }
-  // Other marketplaces: only rows that changed (updated by `all`), named by full id.
-  for (const ar of (after || []).filter(foreign).sort((x, y) => x.id.localeCompare(y.id) || byPlace(x, y))) {
-    const br = (before || []).find(r => r.id === ar.id && keyOf(r) === keyOf(ar));
-    if (br && br.version === ar.version) continue;
-    out.push({ name: ar.id, id: ar.id, scope: ar.scope, projectPath: ar.projectPath, before: br ? br.version : null, after: ar.version, latest: null, status: br ? 'updated' : 'installed' });
-  }
-  return out;
+// Uninstall per install place: project/local run from projectPath (created first when gone).
+export const uninstallOf = r => (placed(r) && r.projectPath
+  ? `(${orphaned(r) ? `mkdir -p "${r.projectPath}" && ` : ''}cd "${r.projectPath}" && claude plugin uninstall ${r.id} --scope ${r.scope})`
+  : `claude plugin uninstall ${r.id}${r.scope && r.scope !== 'user' ? ` --scope ${r.scope}` : ''}`);
+
+function context(dir, env, data) {
+  const mk = marketplace(env, data.market);
+  const catalog = mk ? mk.catalog : null;
+  const latest = name => catalog?.find(p => p.name === name)?.latest ?? null;
+  const ours = rows => rows && rows.filter(r => split(r.id)[1] === data.market);
+  // Catalog unreadable -> nothing is "gone": every own row stays in play.
+  const live = r => !catalog || catalog.some(p => p.name === split(r.id)[0]);
+  const rank = r => (catalog ? catalog.findIndex(p => p.name === split(r.id)[0]) : 0);
+  const order = (a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id) || byPlace(a, b);
+  return { mk, catalog, latest, ours, live, order, before: ours(rowsOf(json(read(join(dir, 'before.json'))))) };
 }
 
-function fired(rows, versions, data) {
-  const have = suite(rows);
-  return data.migrations.filter(m => have.has(m.plugin) && !have.has(m.needsAbsent)).map(m => ({
-    needsAbsent: m.needsAbsent,
-    migration: { id: m.id, crossed: cmp(versionsOf(rows, m.plugin)[0], m.crossedAt) === -1 && atLeast((versions || {})[m.plugin], m.crossedAt),
-      message: m.message, docsUrl: m.docsUrl },
-  }));
-}
-
-/** Install offers: mods only when Claude Code >= ccMin (cc from `claude --version`), missing suite plugins always. */
-export function offers(rows, versions, ccText, data = loadData()) {
-  const cc = (typeof ccText === 'string' && ccText.match(/\d+\.\d+\.\d+/)?.[0]) || null;
-  const ccOk = atLeast(cc, data.ccMin);
-  const have = suite(rows);
-  const moved = fired(rows, versions, data);
-  return {
-    ccOk, cc, ccMin: data.ccMin,
-    mods: ccOk ? data.mods.filter(x => !have.has(x.name))
-      .map(x => ({ name: x.name, value: x.value, migration: moved.find(f => f.needsAbsent === x.name)?.migration ?? null })) : [],
-    plugins: data.plugins.filter(x => !have.has(x.name)).map(x => ({ name: x.name, value: x.value })),
-  };
-}
-
-function updateSet(rows, versions, mode, data) {
-  const order = names(data);
-  const rank = id => { const [n, m] = split(id); return m === MARKET ? (order.includes(n) ? order.indexOf(n) : order.length) : order.length + 1; };
-  const target = r => (ours(r) ? known(versions[split(r.id)[0]]) : null);
-  // Suite rows: an unknown latest or installed version counts as behind; other marketplaces only in `all`.
-  return rows.filter(r => (ours(r) ? !atLeast(r.version, target(r)) : mode === 'all' && foreign(r)))
-    .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id) || byPlace(a, b)).map(r => ({
-      id: r.id, scope: r.scope, projectPath: r.projectPath, before: r.version, latest: target(r),
-      orphan: ['project', 'local'].includes(r.scope) && !isDir(r.projectPath),
-    }));
-}
-
-function inputs(dir, env) {
-  const lat = latestOf(json(read(join(dir, 'latest.json'))));
-  const mk = marketplace(env);
-  return { lat, versions: lat ? lat.versions : {}, notesPath: lat?.notes || mk?.notes || null,
-    autoUpdate: lat && lat.autoUpdate !== null ? lat.autoUpdate : mk ? mk.autoUpdate : null, cc: read(join(dir, 'cc.txt')) };
-}
-
-function notesFor(rows, inp, data) {
-  const from = versionsIn((rows || []).filter(ours))[0] ?? null;
-  const to = names(data).map(n => known(inp.versions[n])).filter(Boolean).sort((a, b) => cmp(b, a))[0] ?? null;
-  const notes = releaseNotes(read(inp.notesPath), from, to, { source: inp.notesPath, link: data.notesUrl, caps: data.caps });
-  return { range: { from, to }, notes };
-}
-
-// Distinct inventory scopes (the prune step's input), `user` first.
-const scopesOf = rows => [...new Map(rows.map(r => [keyOf(r), { scope: r.scope, projectPath: r.projectPath }])).values()].sort(byPlace);
-
-function plan(dir, mode, env, data) {
-  const rows = live(rowsOf(json(read(join(dir, 'before.json')))), data);
-  const inp = inputs(dir, env);
-  const { range, notes } = notesFor(rows, inp, data);
-  const off = offers(rows || [], inp.versions, inp.cc, data);
+function plan(dir, env, data) {
+  const cx = context(dir, env, data);
   const out = {
-    mode, range, update: rows ? updateSet(rows, inp.versions, mode, data) : [], scopes: rows ? scopesOf(rows) : [],
-    offers: rows ? off : { ...off, mods: [], plugins: [] }, notes, autoUpdate: inp.autoUpdate,
+    update: (cx.before || []).filter(cx.live).sort(cx.order)
+      .map(r => ({ id: r.id, scope: r.scope, projectPath: r.projectPath, before: r.version, latest: cx.latest(split(r.id)[0]), orphan: orphaned(r) }))
+      .filter(u => u.latest === null || !atLeast(u.before, u.latest)),
+    catalog: cx.catalog ? 'ok' : 'unreadable',
   };
-  if (!rows) out.error = 'no-inventory';
-  else if (!inp.lat) out.error = 'no-latest';
+  if (!cx.before) out.error = 'no-inventory';
   return { text: `${JSON.stringify(out)}\n`, rc: out.error ? 1 : 0 };
 }
 
-function latest(env, data) {
-  const m = marketplace(env);
-  if (!m) return { text: `${JSON.stringify({ error: 'no-marketplace' })}\n`, rc: 1 };
-  const versions = Object.fromEntries(names(data).map(n => [n, known((json(read(join(m.installLocation, n, '.claude-plugin', 'plugin.json'))) || {}).version) || 'unknown']));
-  return { text: `${JSON.stringify({ versions, autoUpdate: m.autoUpdate, installLocation: m.installLocation, notes: m.notes })}\n`, rc: 0 };
-}
-
-const CELL = { updated: '🟢 updated', installed: '🟢 installed', current: '⚪ already current', 'not-installed': '⚪ not installed',
-  unknown: '⚪ latest unknown', orphan: '⚪ orphan install' };
-const TITLE = { unknown: '## ⚪ brewcode: latest versions unknown (offline?)', checkUnknown: '## 🔵 brewcode check: latest versions unknown',
-  unread: '## 🔴 brewcode: update result unknown (plugin list unreadable)' };
-
-function component(r) {
-  const where = r.scope && r.scope !== 'user' ? ` (${r.scope}${r.projectPath ? `: \`${r.projectPath}\`` : ''})` : '';
-  return `**${r.name}**${where}`;
-}
-
-// variant: check | update | unread (update run, after list unreadable: After is `—`, a behind row is unverified).
-function markOf(r, variant) {
-  if (r.status !== 'behind') return CELL[r.status];
-  if (variant === 'check') return '🔵 update available';
-  return variant === 'unread' ? `🔴 not verified, latest ${r.latest}` : `🔴 still ${r.after ?? r.before}, latest ${r.latest ?? 'unknown'}`;
-}
-
-function tableOf(rows, variant) {
-  const check = variant === 'check';
-  const head = check ? ['| Component | Installed | Latest | |', '|---|---|---|---|'] : ['| Component | Before | After | |', '|---|---|---|---|'];
-  return [...head, ...rows.map(r => {
-    const cells = check
-      ? [r.before ?? '—', r.latest ? (r.status === 'behind' ? `**${r.latest}**` : r.latest) : '—']
-      : [r.before ?? '—', r.after === null ? '—' : ['updated', 'installed'].includes(r.status) ? `**${r.after}**` : r.after];
-    return `| ${component(r)} | ${cells[0]} | ${cells[1]} | ${markOf(r, variant)} |`;
-  })];
-}
-
-// A project/local row whose directory is gone cannot be updated: never a failure, never "can be updated".
-const orphaned = r => ['project', 'local'].includes(r.scope) && !isDir(r.projectPath);
-// Uninstall per install place: project/local run from projectPath (created if gone, as the orphan route).
-const uninstallOf = (id, r) => (['project', 'local'].includes(r.scope) && r.projectPath
-  ? `(${orphaned(r) ? `mkdir -p "${r.projectPath}" && ` : ''}cd "${r.projectPath}" && claude plugin uninstall ${id} --scope ${r.scope})`
-  : `claude plugin uninstall ${id}${r.scope && r.scope !== 'user' ? ` --scope ${r.scope}` : ''}`);
-
-// `notes` covers (range.from, range.to]: an empty or unknown range yields no notes, so no block.
-function changes(range, notes) {
-  const shown = notes.versions.flatMap(v => v.bullets.map(b => `- **v${v.version}:** ${b}`));
-  if (!notes.missing && !shown.length && !notes.requirement && !notes.migration.length) return [];
-  const link = notes.link ? `[release notes](${notes.link})` : 'release notes';
-  const out = [`### What changed for you (${range.from} → ${range.to})`, ''];
-  if (notes.missing && !notes.versions.length) return [...out, `🔵 The release notes for these versions are not available here: ${link}.`];
-  if (notes.missing) out.push(`🔵 Notes for versions after ${notes.versions[0].version} are not in your local marketplace copy yet: ${link}.`, '');
-  if (notes.requirement) out.push(`🔵 ${notes.requirement}`, '');
-  out.push(...notes.migration.map(m => `- **v${m.version} migration:** ${m.text}`), ...shown);
-  if (notes.hidden) out.push(`- *+${notes.hidden} more:* ${link}`);
-  return out.at(-1) === '' ? out.slice(0, -1) : out;
-}
-
-// target: the latest brewcode when the after list is unreadable (snap holds only the old version), else null.
-function nextSteps(check, rows, snap, cwd, target = null) {
-  const steps = [];
-  const own = versionsOf(snap, 'brewcode').at(-1) ?? null;
-  const code = target ?? own;
-  if (check) {
-    const n = rows.filter(r => r.status === 'behind').length;
-    if (n) steps.push(`🔵 **\`/brewtools:plugin-update\`**: applies the ${n} update${n === 1 ? '' : 's'}.`);
-  } else {
-    steps.push('🔵 **`/reload-plugins`**: activates the new versions in this session (or `exit`, then `claude`).');
-    if (code && isDir(join(cwd, '.claude'))) {
-      const here = real(cwd);
-      const others = [...new Set(snap.filter(r => ours(r) && ['project', 'local'].includes(r.scope) && isDir(r.projectPath)
-        && real(r.projectPath) !== here).map(r => r.projectPath))].sort();
-      steps.push(`🔵 **\`/brewcode:setup-status upgrade\`**: brings this project's setups up to **${code}** in one run; `
-        + `repeat it in every project you use${others.length ? `: ${others.map(p => `\`${p}\``).join(', ')}` : ''}.`);
-    }
-  }
-  return steps.length ? ['### Next steps', '', ...steps.map((s, i) => `${i + 1}. ${s}`)] : [];
+function status(br, ar, latest, afterRead) {
+  if (orphaned(br || ar)) return 'orphan';
+  if (!afterRead) return latest !== null && atLeast(br.version, latest) ? 'current' : 'unknown';
+  if (!ar) return 'failed';
+  if (latest !== null && !atLeast(ar.version, latest)) return 'failed';
+  if (br && ar.version !== br.version) return 'updated';
+  return latest === null ? 'unknown' : 'current';
 }
 
 function report(dir, env, cwd, data) {
-  const raw = rowsOf(json(read(join(dir, 'before.json'))));
-  const before = live(raw, data);
-  if (!before) return { text: '🔴 The plugin list from before the update could not be read: run `claude plugin list` and compare by hand.\n', rc: 1 };
-  const afterFile = join(dir, 'after.json');
-  const afterText = read(afterFile);
-  const after = live(rowsOf(json(afterText)), data);
-  const check = afterText === null && !existsSync(afterFile);
-  const unreadable = !check && !after;
-  const variant = check ? 'check' : unreadable ? 'unread' : 'update';
-  const inp = inputs(dir, env);
-  const snap = after || before;
-  const rows = diff(before, after, inp.versions, data).map(r => (['behind', 'unknown'].includes(r.status) && orphaned(r) ? { ...r, status: 'orphan' } : r));
-  const installed = rows.filter(r => r.status !== 'not-installed').length;
-  const done = rows.filter(r => ['updated', 'installed'].includes(r.status)).length;
-  const failed = rows.filter(r => r.status === 'behind').length;
-  const unknown = rows.filter(r => r.status === 'unknown').length;
-  const title = check ? (unknown ? TITLE.checkUnknown : `## 🔵 brewcode check: ${failed} of ${installed} components can be updated`)
-    : unreadable ? TITLE.unread
-      : failed ? `## 🔴 brewcode: ${done} updated, ${failed} failed`
-        : unknown ? TITLE.unknown : done ? `## 🟢 brewcode updated: ${done} of ${installed} components` : '## ⚪ brewcode is current';
-  const blocks = [];
-  if (unreadable) blocks.push(['🔴 The plugin list after the update could not be read: the table shows the versions from before it.']);
-  blocks.push([title], tableOf(rows, variant));
-  const off = offers(snap, inp.versions, inp.cc, data);
-  const missingMod = rows.some(r => r.status === 'not-installed' && data.mods.some(x => x.name === r.name));
-  if (!off.ccOk && missingMod) {
-    blocks.push([`🔵 Mods need Claude Code **${data.ccMin}** or newer (you have **${off.cc ?? 'unknown'}**): run \`claude update\`, restart Claude Code, then run \`/brewtools:plugin-update\` again.`]);
+  const cx = context(dir, env, data);
+  const empty = { rows: [], changes: [], gone: [], available: [], next: { reload: false, setupUpgrade: null },
+    autoUpdate: cx.mk ? cx.mk.autoUpdate : null, notesUrl: data.notesUrl };
+  if (!cx.before) return { text: `${JSON.stringify({ ...empty, error: 'no-inventory' })}\n`, rc: 1 };
+  const after = cx.ours(rowsOf(json(read(join(dir, 'after.json')))));
+  const snap = after || cx.before;
+  const places = [...new Map([...cx.before, ...(after || [])].map(r => [keyOf(r), r])).values()].filter(cx.live).sort(cx.order);
+  const rows = places.map(p => {
+    const br = cx.before.find(r => keyOf(r) === keyOf(p)), ar = after?.find(r => keyOf(r) === keyOf(p));
+    const name = split(p.id)[0], latest = cx.latest(name);
+    return { name, scope: p.scope, projectPath: p.projectPath, before: br ? br.version : null,
+      after: after ? (ar ? ar.version : null) : (br ? br.version : null), latest, status: status(br, ar, latest, !!after) };
+  });
+  const text = read(cx.mk?.notes);
+  const groups = new Map();
+  for (const r of rows.filter(x => x.status === 'updated' && known(x.before) && known(x.after))) {
+    const k = `${known(r.before)}>${known(r.after)}`;
+    if (!groups.has(k)) groups.set(k, { from: known(r.before), to: known(r.after), names: [] });
+    if (!groups.get(k).names.includes(r.name)) groups.get(k).names.push(r.name);
   }
-  for (const { migration: m } of fired(snap, inp.versions, data)) blocks.push([`🔵 **Moved:** ${m.message} ([docs](${m.docsUrl}))`]);
-  const retired = raw.filter(r => isRetired(r, data));
-  for (const n of [...new Set(retired.map(r => split(r.id)[0]))]) {
-    const at = [...new Map(retired.filter(r => split(r.id)[0] === n).map(r => [keyOf(r), r])).values()].sort(byPlace);
-    blocks.push([`🔵 **${n}** was removed from the suite: ${at.map(r => `\`${uninstallOf(`${n}@${MARKET}`, r)}\``).join('; ')}.`]);
+  const changes = [...groups.values()].sort((a, b) => cmp(b.to, a.to) || cmp(a.from, b.from))
+    .map(g => ({ ...g, ...releaseNotes(text, g.from, g.to, data.caps) }));
+  const installed = new Set(snap.map(r => split(r.id)[0]));
+  const gone = !cx.catalog ? [] : [...new Set(snap.filter(r => !cx.live(r)).map(r => split(r.id)[0]))].sort()
+    .map(name => ({ name, commands: snap.filter(r => split(r.id)[0] === name).sort(byPlace).map(uninstallOf) }));
+  const available = (cx.catalog || []).filter(p => !installed.has(p.name))
+    .map(p => ({ name: p.name, description: p.description, command: `claude plugin install ${p.name}@${data.market}` }));
+  const code = snap.filter(r => split(r.id)[0] === 'brewcode').map(r => known(r.version)).filter(Boolean).sort(cmp).at(-1) ?? null;
+  let setupUpgrade = null;
+  if (installed.has('brewcode') && isDir(join(cwd, '.claude'))) {
+    const here = real(cwd);
+    const others = [...new Set(snap.filter(r => split(r.id)[0] === 'brewcode' && placed(r) && isDir(r.projectPath) && real(r.projectPath) !== here)
+      .map(r => r.projectPath))].sort();
+    setupUpgrade = { version: code, others };
   }
-  for (const o of [...off.mods, ...off.plugins]) blocks.push([`🔵 **${o.name}** is not installed (${o.value}): \`claude plugin install ${o.name}@${MARKET}\``]);
-  const { range, notes } = notesFor(before, inp, data);
-  // The ❗ requirement is the mods' Claude Code floor: shown only below `ccMin` or with `cc` unreadable.
-  blocks.push(changes(range, off.ccOk ? { ...notes, requirement: null } : notes), nextSteps(check, rows, snap, cwd, unreadable ? known(inp.versions.brewcode) : null));
-  if (inp.autoUpdate === false) blocks.push([`🔵 Auto-update is off for ${MARKET}: \`/plugin\` -> Marketplaces -> ${MARKET} -> **Enable auto-update**.`]);
-  return { text: `${blocks.filter(b => b.length).map(b => b.join('\n')).join('\n\n')}\n`, rc: unreadable || unknown ? 1 : 0 };
+  const out = { ...empty, rows, changes, gone, available,
+    next: { reload: !after || rows.some(r => r.status === 'updated'), setupUpgrade } };
+  if (!after) out.error = 'after-unreadable';
+  else if (!cx.catalog) out.error = 'no-catalog';
+  return { text: `${JSON.stringify(out)}\n`, rc: out.error ? 1 : 0 };
 }
 
 function main(argv, env, cwd) {
   const [cmd, ...rest] = argv;
   const usage = msg => ({ text: '', err: `update-flow.mjs: ${msg}\n${USAGE}\n`, rc: 2 });
+  if (!['plan', 'report'].includes(cmd)) return usage(cmd ? `unknown command: ${cmd}` : 'no command');
+  if (rest.length !== 1 || !isDir(rest[0])) return usage(`${cmd} needs one existing <dir>`);
   let data;
   try { data = loadData(); } catch (e) { return { text: `${JSON.stringify({ error: 'no-data' })}\n`, err: `${e.message}\n`, rc: 1 }; }
-  if (cmd === 'latest') return rest.length ? usage('latest takes no arguments') : latest(env, data);
-  if (cmd === 'plan') {
-    const at = rest.indexOf('--mode');
-    const mode = at < 0 ? undefined : rest[at + 1];
-    if (!MODES.includes(mode)) return usage(`--mode must be one of ${MODES.join('|')}`);
-    const pos = rest.filter((_, i) => i !== at && i !== at + 1);
-    if (pos.length !== 1 || !isDir(pos[0])) return usage('plan needs one existing <dir>');
-    return plan(pos[0], mode, env, data);
-  }
-  if (cmd === 'report') return rest.length !== 1 || !isDir(rest[0]) ? usage('report needs one existing <dir>') : report(rest[0], env, cwd, data);
-  return usage(cmd ? `unknown command: ${cmd}` : 'no command');
+  return cmd === 'plan' ? plan(rest[0], env, data) : report(rest[0], env, cwd, data);
 }
 
 /** Run only when executed directly; importing (tests) must not run the CLI. Doubt -> run. */

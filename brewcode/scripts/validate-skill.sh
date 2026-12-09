@@ -267,7 +267,7 @@ else
 fi
 
 # 11. Unknown top-level frontmatter key -> warning, never fail. Allow-list = the 20 native fields
-# (brewcode/skills/skills/references/frontmatter-fields.md) + house keys (`cli`/`version`: skills/SKILL.md).
+# (brewcode/references/frontmatter-fields.md) + house keys (`cli`/`version`, artifact-metadata stamps).
 ALLOWED_KEYS="name description when_to_use disable-model-invocation user-invocable arguments \
 argument-hint allowed-tools disallowed-tools model effort context background agent hooks paths \
 shell metadata license compatibility cli version content_version generated_by last_updated \

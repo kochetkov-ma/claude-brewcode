@@ -2,7 +2,7 @@
 description: Detailed description of all brewcode plugin commands
 ---
 
-[DICT: BC=brewcode, AG=agent, SK=skill, KB=KNOWLEDGE.jsonl, PLG=plugin, QR=quorum review]
+[DICT: BC=brewcode, AG=agent, SK=skill, PLG=plugin, QR=quorum review]
 
 # BC Plugin Commands
 
@@ -20,27 +20,26 @@ Setup skills draw their modes from one vocabulary, in this order:
 status | install | upgrade | enable | disable | uninstall | purge
 ```
 
-No arguments normally means `status` when installed and `install` when absent. `semble-setup` always defaults to `status`; `convention-setup` defaults to `install` after a status probe. All ten setup skills implement all seven verbs, via a live config flag (semble, agent-deadline, agent-return, agent-router, docsync) or entry-file parking (teams, superreview, task-board, memory-sync, convention). Skill-specific extras come after the canonical set (`semble-setup`: `reindex | optimize | resume`).
+No arguments normally means `status` when installed and `install` when absent. `semble-setup` always defaults to `status`; `convention-setup` defaults to `install` after a status probe. All nine setup skills implement all seven verbs, via a live config flag (semble, agent-deadline, agent-router, docsync) or entry-file parking (teams, superreview, task-board, memory-sync, convention). Skill-specific extras come after the canonical set (`semble-setup`: `reindex | optimize | resume`).
 
 ## Prompt contract
 
 Every skill takes a free-form RU/EN prompt in position 1: `argument-hint` is `[prompt] [mode1|mode2|...]`, never a bare mode. An explicit mode token wins; otherwise EN+RU keyword hits are scored. Skill positionals (`teams-setup` `[name]`, `superreview-setup` `[scope]`) follow the verb. At most ONE `AskUserQuestion` (max 4 questions), only when the answer changes what gets written.
 
-Before the first action every skill prints the 5-field block `PLAN — brewcode:<skill>` (`INPUT:`, `MODE:`, `SCOPE:`, `DO:`, `RESULT:`). Source: `skills/skills/references/prompt-contract.md`, enforced by `skills/skills/scripts/validate-skill.sh`.
+Before the first action every skill prints the 5-field block `PLAN — brewcode:<skill>` (`INPUT:`, `MODE:`, `SCOPE:`, `DO:`, `RESULT:`). Source: `references/prompt-contract.md`, enforced by `scripts/validate-skill.sh`.
 
 ## Quick Reference
 
 | # | Command | Purpose | Context | Model | Deps |
 |---|---------|---------|---------|-------|------|
-| 1 | `/brewcode:setup-status` | Read-only: which setups are current, stale, partial, modified, disabled or missing here | session | sonnet | -- |
+| 1 | `/brewcode:setup-status` | Which setups are current, stale, partial, modified, disabled or missing here; `upgrade` brings stale ones current | session | sonnet | -- |
 | 2 | `/brewcode:superreview-setup` | Generate project-tailored deep-review skill | session | opus | -- |
-| 3 | `/brewcode:rules` | Sync KB/session learnings → project rules | session | sonnet | -- |
-| 4 | `/brewcode:skills` | SK status/list/create/improve/review/sync | session | opus | -- |
-| 5 | `/brewcode:agents` | AG status/list/create/improve/review/sync | session | opus | -- |
-| 6 | `/brewcode:convention-setup` | Extract conventions/patterns/architecture → rules + docs | session | opus | -- |
-| 7 | `/brewcode:teams-setup` | Create/manage specialized AG teams | session | opus | -- |
-| 8 | `/brewcode:e2e` | E2E testing: BDD scenarios, autotests, review | session | opus | -- |
-| 9 | `/brewcode:semble-setup` | Semantic code-search MCP: install/audit/reindex/uninstall | session | opus | -- |
+| 3 | `/brewcode:convention-setup` | Extract conventions/patterns/architecture → rules + docs | session | opus | -- |
+| 4 | `/brewcode:teams-setup` | Create/manage specialized AG teams | session | opus | -- |
+| 5 | `/brewcode:e2e` | E2E testing: BDD scenarios, autotests, review | session | opus | -- |
+| 6 | `/brewcode:semble-setup` | Semantic code-search MCP: install/audit/reindex/uninstall | session | opus | -- |
+
+Skills, agents, hooks and mods are created by asking Claude directly: it spawns the matching creator AG (table below).
 
 `text-optimize` and `text-human` moved to brewtools. Renames from 5.0.0: migration table in the repo `RELEASE-NOTES.md`; no back-compat aliases.
 
@@ -49,7 +48,7 @@ Before the first action every skill prints the 5-field block `PLAN — brewcode:
 ```
 setup-status --> semble-setup (when applicable) --> convention-setup --> teams-setup --> superreview-setup
 
-rules / skills / agents / e2e: recurring tools
+setup-status / e2e: recurring tools
 ```
 
 Run setup skills one at a time, ideally one per fresh session: each is an interactive generator that fans out subagents, and two in a session degrade each other. Delegation pattern: [skills#delegation](https://doc-claude.brewcode.app/brewcode/skills/#delegation).
@@ -60,12 +59,12 @@ Run setup skills one at a time, ideally one per fresh session: each is an intera
 
 | AG | Model | Purpose |
 |----|-------|---------|
-| `agent-creator` | inherit | Create/improve AGs -- specialist for `/brewcode:agents` |
-| `skill-creator` | inherit | Create/improve SKs -- specialist for `/brewcode:skills` |
+| `agent-creator` | inherit | Create/improve AGs |
+| `skill-creator` | inherit | Create/improve SKs; runs `scripts/validate-skill.sh` |
 | `hook-creator` | inherit | Create/debug Claude Code hooks |
 | `bash-expert` | inherit | Professional sh/bash scripts for Mac/Linux |
 | `mod-creator` | inherit | Create/test/ship Claude Code mods (hooks-module plugins) |
-| `bc-rules-organizer` | haiku | Create/optimize `.claude/rules/*.md` -- internal, spawned only by `/brewcode:rules` and `/brewcode:convention-setup` |
+| `bc-rules-organizer` | haiku | Create/optimize `.claude/rules/*.md` -- internal, spawned only by `/brewcode:convention-setup` (`scripts/rules.sh`) |
 
 The three creator AGs are pinned by `agents/tests/suite-creator-contract.mjs`.
 
@@ -73,31 +72,31 @@ The three creator AGs are pinned by `agents/tests/suite-creator-contract.mjs`.
 
 ## 1. `/brewcode:setup-status`
 
-Read-only dashboard over every setup skill in the suite (BC + BT + BD). Reports one state per setup and prints the exact command to run, with a fine-tune prompt on `stale` and `partial`, never a bare `upgrade`. Page: [setup-status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/).
+Dashboard over every setup skill in the suite (BC + BT + BD). Reports one state per setup and prints the exact command to run, with a fine-tune prompt on `stale` and `partial`. Page: [setup-status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/).
 
 | Param | Value |
 |-------|-------|
-| Args | `[prompt] [<plugin>\|<skill>]` -- no args = full cross-plugin report |
+| Args | `[prompt] [report\|upgrade] [<plugin>\|<skill>]` -- no args = full cross-plugin report + one upgrade offer |
 | Context | session |
 | Model | sonnet |
 | Deps | none |
-| Tools | Read, Bash, Glob, Grep, AskUserQuestion |
+| Tools | Read, Bash, Glob, Grep, AskUserQuestion, Agent |
 
-**It never runs a setup**: no `Write` / `Edit` / `Agent` tools, no `--run`, no `--fix`. Run each setup by hand, one per fresh session.
+`report` writes nothing. `upgrade` runs each stale setup's own `upgrade --unattended` in one `setup-upgrader` AG per setup; `install`, `purge`, `--force` and `convention-setup` stay with the user.
 
 | Plugin | Covered setups |
 |--------|----------------|
 | brewcode | `teams-setup`, `semble-setup`, `convention-setup`, `superreview-setup` |
-| brewtools | `task-board-setup`, `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` |
+| brewtools | `task-board-setup`, `agent-deadline-setup`, `agent-router-setup` |
 | brewdoc | `memory-sync-setup`, `docsync-setup` |
 
-Recurring tools (`agents`, `rules`, `e2e`, `text-optimize`, `publish`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
+Recurring tools (`e2e`, `text-optimize`, `publish`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
 
 **Classification**, first match wins: `n/a` -> `disabled` -> `missing` -> `partial` -> `stale` -> `modified` -> `current` (`version unknown` when a plugin asset is missing). Anchor and secondaries are checked together: both absent = `missing`, anchor absent with secondaries = `partial`.
 
 **Staleness**: `content_version` is the headline, `cmp` only corroborates; `version` bumps every release and is never the stale/current decision. Carriers per setup (frontmatter key, `brewcode-meta:` token, JSON key, header row) are listed on the skill page.
 
-Output: one table plus a dependency-staged run-list (`partial` before `stale`/`modified` before `missing`; `disabled`, `current`, `n/a` never listed). The roster has 10 setups and 21 stamp carriers (brewcode 7, brewtools 11, brewdoc 3). A setup installed but absent from the roster raises a WARNING, never a silent edit.
+Output: one table plus a dependency-staged run-list (`partial` before `stale`/`modified` before `missing`; `disabled`, `current`, `n/a` never listed). The roster has 9 setups and 17 stamp carriers (brewcode 7, brewtools 7, brewdoc 3). A setup installed but absent from the roster raises a WARNING, never a silent edit.
 
 ```
 /brewcode:setup-status
@@ -141,96 +140,7 @@ Non-negotiables: domain experts (`validate` fails with zero) and scope disciplin
 
 ---
 
-### Shared dispatch (`rules` / `skills` / `agents`)
-
-The ENTIRE `$ARGUMENTS` is ONE free-form prompt; an explicit mode token wins, otherwise keywords decide:
-
-| Mode | Chosen when prompt signals |
-|------|----------------------------|
-| `status` (default) | status / overview / health |
-| `list` | "list" |
-| `create` | "create" / "new" |
-| `improve` | "improve" / "fix", or a bare existing name/path |
-| `review` | "review" / "validate" |
-| `sync` (**`skills`/`agents` only**) | "sync" / "memory sync" |
-
-Batch (not a mode): plural / "all" / several names -> one specialist spawn per item. Empty prompt = read-only status. `rules` has no `sync`.
-
----
-
-## 3. `/brewcode:rules`
-
-Manages `.claude/rules/*.md`: syncs KB (`KNOWLEDGE.jsonl`) or session learnings into deduplicated table-form rules. Project scope only, never `~/.claude/rules/`. Page: [rules](https://doc-claude.brewcode.app/brewcode/skills/rules/).
-
-| Param | Value |
-|-------|-------|
-| Args | `[prompt] [status\|list\|create\|improve\|review]` |
-| Context | session |
-| Model | sonnet |
-| Deps | none |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill |
-| Specialist | `bc-rules-organizer` (haiku), no separate creator |
-
-`create`/`improve` source (AskUserQuestion): (a) `KNOWLEDGE.jsonl` path (`t:"❌"` -> avoid, `t:"✅"` -> practice), (b) inline prompt, (c) session learnings (top 5). Dedup: within-file (>70% skip, 40-70% merge), cross-file antonym, CLAUDE.md duplicate (skip).
-
-```
-/brewcode:rules create rules from path/to/KNOWLEDGE.jsonl
-/brewcode:rules status
-```
-
----
-
-## 4. `/brewcode:skills`
-
-Manages Claude Code skills (shared dispatch above, incl. `sync`). Page: [skills](https://doc-claude.brewcode.app/brewcode/skills/skills/).
-
-| Param | Value |
-|-------|-------|
-| Args | `[prompt] [status\|list\|create\|improve\|review\|sync]` |
-| Context | session |
-| Model | opus |
-| Deps | none |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, Agent, WebSearch, WebFetch, AskUserQuestion, Skill |
-| Specialist | `brewcode:skill-creator` (create + improve) |
-
-`sync` runs `references/mode-sync.md` (S1-S6, engine shared with `agents`): scope `repo` (default) / `session` / `commit`; verdicts `STALE`/`DEAD`/`DUPLICATE`/`OBVIOUS`/`DRIFT`/`MISSING`; **DELETE first, FIX, ADD last**; every file ends <= its original line count.
-
-`create`/`improve` ask for invocation (User-only / LLM-auto / Both) and testing depth (Quick = validate script, Standard = 1 reviewer, Deep = 3-reviewer quorum 2/3 + E2E).
-
-```
-/brewcode:skills create a skill for db migrations
-/brewcode:skills sync
-```
-
----
-
-## 5. `/brewcode:agents`
-
-Manages Claude Code subagents (shared dispatch above, incl. `sync`, same engine as `skills`). Page: [agents](https://doc-claude.brewcode.app/brewcode/skills/agents/).
-
-| Param | Value |
-|-------|-------|
-| Args | `[prompt] [status\|list\|create\|improve\|review\|sync]` |
-| Context | session |
-| Model | opus |
-| Deps | none |
-| Tools | Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill |
-| Specialist | `brewcode:agent-creator` (create + improve) |
-
-`sync` scopes the S1-S6 engine to `.claude/agents/*.md` + `*/agents/*.md`; non-growth.
-
-`create` asks scope (Project `.claude/agents/` / Global `~/.claude/agents/` / Plugin `brewcode/agents/`), model (sonnet recommended / opus / haiku / inherit) and CLAUDE.md update. Description budget <= 150 tokens (~600 chars), lead <= 160 chars, 3-7 English triggers.
-
-> **The Plugin scope is offered only when `test -d brewcode/.claude-plugin`** (this workspace); `${CLAUDE_PLUGIN_ROOT}/agents/` is the shipped, read-only copy and is never written. `improve` on a name that resolves only there reports and stops.
-
-```
-/brewcode:agents create backend validator
-/brewcode:agents sync all
-```
-
----
-
-## 6. `/brewcode:convention-setup`
+## 3. `/brewcode:convention-setup`
 
 Installs project coding, testing and architecture conventions with reversible loading guidance. Run after semantic search, before teams and review setup (teams are not a prerequisite). Page: [convention-setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/).
 
@@ -254,7 +164,7 @@ Generated: `.claude/convention/{reference-patterns,testing-conventions,project-a
 
 ---
 
-## 7. `/brewcode:teams-setup`
+## 4. `/brewcode:teams-setup`
 
 Creates and manages dynamic teams of domain-specific AGs with a tracking framework: proposes a team (5-20 AGs), self-selection protocol, performance tracking, quorum review. Page: [teams-setup](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/).
 
@@ -291,7 +201,7 @@ Created: `.claude/teams/{name}/{team.md,trace.jsonl,trace-ops.sh}` and `.claude/
 
 ---
 
-## 8. `/brewcode:e2e`
+## 5. `/brewcode:e2e`
 
 Full-cycle E2E testing: testing AGs, BDD scenarios, autotests, QR. Stack-agnostic, layered. Page: [e2e](https://doc-claude.brewcode.app/brewcode/skills/e2e/).
 
@@ -324,7 +234,7 @@ Six modes only: `detect-mode.sh` rejects `uninstall`, `purge`, `upgrade`, `enabl
 
 ---
 
-## 9. `/brewcode:semble-setup`
+## 6. `/brewcode:semble-setup`
 
 Installs, audits, repairs, upgrades, enables, reindexes or uninstalls the `semble_code` semantic code-search MCP. Page: [semble-setup](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/).
 
@@ -361,18 +271,3 @@ Two SessionStart hooks, no external runtime.
 | `compact-recall.mjs` | SessionStart (`compact`) | Re-anchors plan/intent + task graph from this session's transcript only (64 MB cap); ladder plan-file -> plan-latest -> plan-missing -> plan-in-summary -> intent, appends [TASKS] on a TaskCreate |
 
 Artifact metadata (`doc_type`, `version`, `generated_by`, `last_updated`): [overview#artifact-metadata](https://doc-claude.brewcode.app/brewcode/overview/#artifact-metadata).
-
-## KB Format
-
-Input for `/brewcode:rules` (`create`/`improve` source (a)): one JSON per line.
-
-```jsonl
-{"ts":"2026-01-26T14:00:00","t":"❌","txt":"Avoid SELECT *","src":"sql_expert"}
-```
-
-| Field | Description |
-|-------|-------------|
-| `ts` | Timestamp |
-| `t` | Type: `❌` anti-pattern, `✅` practice, `ℹ️` fact |
-| `txt` | Entry text |
-| `src` | Source (AG) |

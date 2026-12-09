@@ -59,7 +59,7 @@ State: `<os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json` = `
 
 | Stop stamp age | Clock | When |
 |----------------|-------|------|
-| under 5 minutes | original clock continues, the pause counts | stop blocked once by another guard (e.g. the agent-return size check), harness nudge, quick `SendMessage` resume: an over-budget agent can only finalize |
+| under 5 minutes | original clock continues, the pause counts | stop blocked once by another Stop hook, harness nudge, quick `SendMessage` resume: an over-budget agent can only finalize |
 | 5 minutes or more, or state already pruned | fresh window from that call | a later resume, or any pause that long |
 
 ## Honest limits (verified on CC 2.1.220, stop/resume on 2.1.296 — state these to the user, do not oversell)

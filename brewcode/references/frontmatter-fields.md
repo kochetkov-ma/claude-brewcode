@@ -101,7 +101,7 @@ hooks:
           once: true   # suboption of a HOOK ENTRY — never a top-level sibling of name/description
 ```
 
-Same format as settings hooks (handler types/fields: `hooks-types-config.md`, events/matchers: `hooks-events.md`, exit codes/output: `hooks-io-contract.md`, all in `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/`). CC registers a SK's hooks when invoked and keeps them for the REST
+Same format as settings hooks (handler types/fields: `hooks-types-config.md`, events/matchers: `hooks-events.md`, exit codes/output: `hooks-io-contract.md`, all in `${CLAUDE_PLUGIN_ROOT}/references/`). CC registers a SK's hooks when invoked and keeps them for the REST
 OF THE SESSION, including turns after the SK's own. `once: true` removes the hook after its first
 SUCCESSFUL run (a failed, exit-2 or timed-out run leaves it registered) — honored only in SK
 frontmatter; ignored in settings.json and in agent frontmatter. Path: `hooks.<Event>[].hooks[].once`.

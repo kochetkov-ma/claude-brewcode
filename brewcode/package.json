@@ -1,13 +1,12 @@
 {
   "name": "claude-plugin-brewcode",
   "version": "6.14.0",
-  "description": "Brewcode - Claude Code authoring toolkit: skill, agent and rule creation and sync, semantic code search (semble), project conventions, E2E tests, generated review and domain-team skills, setup dashboard, post-compact plan re-anchor",
+  "description": "Brewcode - Claude Code authoring toolkit: skill, agent, hook and mod creator agents, semantic code search (semble), project conventions, E2E tests, generated review and domain-team skills, setup dashboard, post-compact plan re-anchor",
   "keywords": [
     "claude-code",
     "claude-plugin",
     "skills",
     "agents",
-    "rules",
     "semantic-search"
   ],
   "author": {
@@ -24,6 +23,8 @@
     "skills/",
     "agents/",
     "hooks/",
+    "references/",
+    "scripts/",
     "templates/",
     "README.md",
     "INSTALL.md"

@@ -623,18 +623,7 @@ function runHookTemplate(source, stdin) {
     true, 'hooks-types-config.md must state the 2.1.312 prompt/agent cap: 24 per session + 12 overdue, not 12 per event');
 }
 
-// ------------------------------- 13. shipped next steps name no repo-private /docs skill
-{
-  for (const ref of ['mode-sync.md', 'summary-template.md']) {
-    const body = readFileSync(join(PLUGIN_ROOT, 'skills/skills/references', ref), 'utf8');
-    check(`skill.noPrivateDocs.${ref}`, /`\/docs\b|\/docs "/.test(body), false,
-      `${ref} ships to third-party users and must not name this repo's /docs skill`);
-    check(`skill.projectDocs.${ref}`, /update the project's docs/i.test(body), true,
-      `${ref} must keep the generic project-docs reminder`);
-  }
-}
-
-// ------------------------------- 14. mod-creator (own block: FILES refver pins are hook-creator's CC 2.1.340 baseline)
+// ------------------------------- 13. mod-creator (own block: FILES refver pins are hook-creator's CC 2.1.340 baseline)
 
 {
   // GIVEN the mod-creator body WHEN read apart from FILES THEN its contract pieces are all present.
@@ -643,7 +632,7 @@ function runHookTemplate(source, stdin) {
     .filter((l) => /^[a-z_]+:/.test(l)).map((l) => l.split(':')[0]);
   const fmLine = (key) => ((mod.split(/^---$/m)[1] || '').split('\n').find((l) => l.startsWith(`${key}:`)) || '');
   const step0 = mod.split(/^## /m).find((h) => h.startsWith('Step 0')) || '';
-  const refDir = join(PLUGIN_ROOT, 'skills/agents/references');
+  const refDir = join(PLUGIN_ROOT, 'references');
   const cited = [...mod.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/[^\s`|]+\.md/g)].map((m) => m[0]);
 
   check('mod.fm.keyOrder', fmKeys(mod), fmKeys(text['hook-creator.md']),

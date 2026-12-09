@@ -941,7 +941,7 @@ const marks=JSON.parse(process.env.SG_MARKS);   // every basename ever owned, li
 const want=JSON.parse(process.env.SG_WANT);
 const tools=[process.env.SG_SEARCH,process.env.SG_RELATED];
 const add=JSON.parse(process.env.SG_PERM_ADD);            // P3: only tools no settings layer grants yet
-function lock(f){                                         // shared <settings>.lock (agent-return INSTALL.md): 10 s wait, >30 s stale
+function lock(f){                                         // shared <settings>.lock (agent-deadline INSTALL.md): 10 s wait, >30 s stale
   const l=f+".lock", w=new Int32Array(new SharedArrayBuffer(4));
   for(let i=0;i<100;i++){
     try{ fs.mkdirSync(l); return ()=>{ try{ fs.rmdirSync(l); }catch{} }; }

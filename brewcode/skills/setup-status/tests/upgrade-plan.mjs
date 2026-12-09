@@ -10,8 +10,8 @@ const ROOT = resolve(STATUS_DIR, '../../..');
 const PLAN = join(STATUS_DIR, 'scripts', 'upgrade-plan.mjs');
 const ROOTS = { brewcode: join(ROOT, 'brewcode'), brewtools: join(ROOT, 'brewtools'), brewdoc: join(ROOT, 'brewdoc') };
 const ROOT_ARGS = Object.entries(ROOTS).flatMap(([plugin, dir]) => ['--root', `${plugin}=${dir}`]);
-const ORDER = [11, 2, 12, 1, 7, 6, 3, 4, 9, 10];
-const STAGE = { 11: 1, 2: 2, 12: 3, 1: 4, 7: 5, 6: 5, 3: 5, 4: 6, 9: 7, 10: 7 };
+const ORDER = [2, 12, 1, 7, 6, 3, 4, 9, 10];
+const STAGE = { 2: 1, 12: 2, 1: 3, 7: 4, 6: 4, 3: 4, 4: 5, 9: 6, 10: 6 };
 const MODIFIED = 'modified: a hand edit or a missed re-copy, diff it first';
 const CLASS_C = 'class C: an interview upgrade, run it yourself';
 const FORCE = 'prescribes --force: your call';
@@ -20,8 +20,7 @@ const NO_DRIFT = 'disabled with no drift kind: diff it first';
 const ROSTER = {
   1: ['/brewcode:teams-setup', 'B', 'payments'], 2: ['/brewcode:semble-setup', 'A'], 3: ['/brewcode:superreview-setup', 'B'],
   4: ['/brewtools:task-board-setup', 'B'], 6: ['/brewtools:agent-deadline-setup', 'A', 'global'], 7: ['/brewtools:agent-router-setup', 'A'],
-  9: ['/brewdoc:memory-sync-setup', 'B'], 10: ['/brewdoc:docsync-setup', 'A'],
-  11: ['/brewtools:agent-return-setup', 'A', 'project'], 12: ['/brewcode:convention-setup', 'C'],
+  9: ['/brewdoc:memory-sync-setup', 'B'], 10: ['/brewdoc:docsync-setup', 'A'], 12: ['/brewcode:convention-setup', 'C'],
 };
 // Literal expectation per auto row for ROSTER's default input: [setup, model, global, brief ID, brief ARGUMENTS]; B owners all carry `model: opus`.
 const WANT = {
@@ -33,14 +32,13 @@ const WANT = {
   7: ['brewtools:agent-router-setup', 'sonnet', false, 'brewtools:agent-router-setup', 'upgrade --unattended'],
   9: ['brewdoc:memory-sync-setup', 'opus', false, 'brewdoc:memory-sync-setup', 'upgrade --unattended'],
   10: ['brewdoc:docsync-setup', 'sonnet', false, 'brewdoc:docsync-setup', 'upgrade --unattended'],
-  11: ['brewtools:agent-return-setup', 'sonnet', false, 'brewtools:agent-return-setup scope=project', 'upgrade project --unattended'],
 };
 const STALE = 'stale (installed 6.5.0, plugin 6.9.6)';
 const SEMBLE_FORCE = 'none, the user decides: review `diff -u rule tpl`; replace: `/brewcode:semble-setup upgrade --force` (backs up rule.bak.<epoch> first)';
 
 function row(id, extra = {}) {
   const [setup, cls, token] = ROSTER[id];
-  const place = [6, 11].includes(id) ? { scope: token } : id === 1 ? { team: token } : {};
+  const place = id === 6 ? { scope: token } : id === 1 ? { team: token } : {};
   return { row: id, setup, ...place, class: cls, state: STALE, before: '6.5.0', plugin: '6.9.6', command: `${setup} upgrade "re-copy"`, ...extra };
 }
 
@@ -62,19 +60,19 @@ function manual(id, reason, extra = {}) {
   return { row: id, stage: STAGE[id], setup: r.setup.slice(1), class: r.class, state: r.state, before: r.before, plugin: r.plugin, command: r.command, reason };
 }
 
-const ALL = [10, 9, 4, 3, 6, 7, 1, 12, 2, 11].map(id => row(id));
+const ALL = [10, 9, 4, 3, 6, 7, 1, 12, 2].map(id => row(id));
 
-test('GIVEN all 10 rows stale in reverse order WHEN planning THEN auto runs in stage order with sonnet for A and the owner model for B', () => {
+test('GIVEN all 9 rows stale in reverse order WHEN planning THEN auto runs in stage order with sonnet for A and the owner model for B', () => {
   const ran = ORDER.filter(id => id !== 12);
   assert.deepEqual(plan(ALL, ...ROOT_ARGS), { rc: 0, err: '', out: {
     auto: ran.map(id => auto(id)),
     manual: [manual(12, CLASS_C)],
-    counts: { auto: 9, quick: 5, long: 4, manual: 1 },
-  } }, 'stage order 11,2,12,1,7,6,3,4,9,10; class C never runs; every row carries its run-list stage; ID/ARGUMENTS carry the scope or team token');
+    counts: { auto: 8, quick: 4, long: 4, manual: 1 },
+  } }, 'stage order 2,12,1,7,6,3,4,9,10; class C never runs; every row carries its run-list stage; ID/ARGUMENTS carry the scope or team token');
 });
 
 test('GIVEN rows needing no command WHEN planning THEN they drop out, while a restamp-pending row and a keep-disabled behind-drift upgrade run', () => {
-  const keep = '/brewtools:agent-return-setup upgrade project "re-copy, keep disabled"';
+  const keep = '/brewtools:agent-deadline-setup upgrade project "re-copy, keep disabled"';
   const rows = [
     row(2, { state: 'n/a', command: 'claude plugin install brewcode@claude-brewcode' }), row(12, { state: 'missing', command: '/brewcode:convention-setup install' }),
     row(4, { state: 'version unknown (plugin asset missing)' }), row(7, { state: 'current', command: '/brewtools:agent-router-setup status' }),
@@ -82,10 +80,10 @@ test('GIVEN rows needing no command WHEN planning THEN they drop out, while a re
     row(10, { state: 'disabled', command: '/brewdoc:docsync-setup enable' }), row(6, { state: 'disabled', command: '/brewtools:agent-deadline-setup status' }),
     row(1, { state: 'disabled', command: '', drift: null }),
     row(3, { state: 'current (restamp pending)', command: '/brewcode:superreview-setup status' }),
-    row(11, { state: 'disabled', drift: 'behind', command: keep }),
+    row(6, { scope: 'project', state: 'disabled', drift: 'behind', command: keep }),
   ];
   assert.deepEqual(plan(rows, ...ROOT_ARGS), { rc: 0, err: '', out: {
-    auto: [auto(11, { state: 'disabled', command: keep }), auto(3, { state: 'current (restamp pending)', command: '/brewcode:superreview-setup status' })],
+    auto: [auto(6, { scope: 'project', state: 'disabled', command: keep }, [false, 'brewtools:agent-deadline-setup scope=project', 'upgrade project --unattended']), auto(3, { state: 'current (restamp pending)', command: '/brewcode:superreview-setup status' })],
     manual: [], counts: { auto: 2, quick: 1, long: 1, manual: 0 },
   } }, 'n/a, missing, version unknown, current*, and clean disabled (enable/status/empty) drop; restamp and disabled+behind+upgrade run');
 });
@@ -100,14 +98,13 @@ test('GIVEN one row per manual rule WHEN planning THEN each lands in manual with
     [2, { state: 'partial', command: '/brewcode:semble-setup upgrade --force' }, FORCE],
     [4, { state: 'partial', command: '/brewtools:task-board-setup install' }, 'prescribes install'],
     [9, { command: 'diff -u .claude/skills/memory-sync/references/memory-guide.md the-asset' }, 'prescribes none'],
-    [6, { scope: undefined }, 'no scope token'],
-    [11, { scope: 'local' }, 'no scope token'],
+    [6, { scope: 'local' }, 'no scope token'],
     [1, { team: '-rf' }, 'no team name'],
   ];
   const rows = cases.map(([id, extra]) => row(id, extra));
   assert.deepEqual(plan(rows, ...ROOT_ARGS), { rc: 0, err: '', out: {
-    auto: [], manual: [11, 2, 12, 1, 7, 6, 3, 4, 9, 10].map(id => cases.find(c => c[0] === id)).map(([id, extra, reason]) => manual(id, reason, extra)),
-    counts: { auto: 0, quick: 0, long: 0, manual: 10 },
+    auto: [], manual: ORDER.map(id => cases.find(c => c[0] === id)).map(([id, extra, reason]) => manual(id, reason, extra)),
+    counts: { auto: 0, quick: 0, long: 0, manual: 9 },
   } }, 'first matching rule wins; manual keeps stage order and carries the run-list stage');
 });
 
@@ -135,25 +132,19 @@ test('GIVEN disabled rows WHEN planning THEN only behind drift on a keeps-disabl
 test('GIVEN row 7 with a scope and row 2 with a team WHEN planning THEN both keep a bare ID and ARGUMENTS upgrade --unattended', () => {
   assert.deepEqual(plan([row(2, { team: 'payments' }), row(7, { scope: 'global' })], ...ROOT_ARGS), { rc: 0, err: '', out: {
     auto: [auto(2), auto(7)], manual: [], counts: { auto: 2, quick: 2, long: 0, manual: 0 },
-  } }, 'the scope/team tag follows the row id (6, 11 scope; 1 team), never the presence of a field; global stays false for row 7');
+  } }, 'the scope/team tag follows the row id (6 scope; 1 team), never the presence of a field; global stays false for row 7');
 });
 
-test('GIVEN two stale teams and both scopes of rows 6 and 11 WHEN planning THEN every object gets its own auto row in input order within a stage', () => {
+test('GIVEN two stale teams and both scopes of row 6 WHEN planning THEN every object gets its own auto row in input order within a stage', () => {
   const up = (setup, token, tail) => `${setup} upgrade ${token} "${tail}"`;
   const rows = [
     row(6, { scope: 'global', command: up('/brewtools:agent-deadline-setup', 'global', 're-copy both hooks') }),
     row(1, { team: 'global', command: up('/brewcode:teams-setup', 'global', 're-copy trace-ops.sh') }),
-    row(11, { scope: 'project', command: up('/brewtools:agent-return-setup', 'project', 're-copy the three hooks') }),
     row(6, { scope: 'project', command: up('/brewtools:agent-deadline-setup', 'project', 're-copy both hooks') }),
     row(1, { team: 'payments', command: up('/brewcode:teams-setup', 'payments', 're-copy trace-ops.sh') }),
-    row(11, { scope: 'global', command: up('/brewtools:agent-return-setup', 'global', 're-copy the three hooks') }),
   ];
   assert.deepEqual(plan(rows, ...ROOT_ARGS), { rc: 0, err: '', out: {
     auto: [
-      auto(11, { scope: 'project', command: '/brewtools:agent-return-setup upgrade project "re-copy the three hooks"' },
-        [false, 'brewtools:agent-return-setup scope=project', 'upgrade project --unattended']),
-      auto(11, { scope: 'global', command: '/brewtools:agent-return-setup upgrade global "re-copy the three hooks"' },
-        [true, 'brewtools:agent-return-setup scope=global', 'upgrade global --unattended']),
       auto(1, { team: 'global', command: '/brewcode:teams-setup upgrade global "re-copy trace-ops.sh"' },
         [false, 'brewcode:teams-setup team=global', 'upgrade global --unattended']),
       auto(1, { team: 'payments', command: '/brewcode:teams-setup upgrade payments "re-copy trace-ops.sh"' },
@@ -163,7 +154,7 @@ test('GIVEN two stale teams and both scopes of rows 6 and 11 WHEN planning THEN 
       auto(6, { scope: 'project', command: '/brewtools:agent-deadline-setup upgrade project "re-copy both hooks"' },
         [false, 'brewtools:agent-deadline-setup scope=project', 'upgrade project --unattended']),
     ],
-    manual: [], counts: { auto: 6, quick: 4, long: 2, manual: 0 },
+    manual: [], counts: { auto: 4, quick: 2, long: 2, manual: 0 },
   } }, 'a repeated row id is kept per team/scope, in input order; none merges or vanishes; a team named global is not the global scope');
 });
 
@@ -178,18 +169,18 @@ test('GIVEN a scoped row with no scope field WHEN its Command names the scope af
 test('GIVEN --quick WHEN planning all stale rows THEN only class A runs and class B goes manual as a long run', () => {
   const B = 'quick run: class B is a long run';
   assert.deepEqual(plan(ALL, '--quick', ...ROOT_ARGS), { rc: 0, err: '', out: {
-    auto: [11, 2, 7, 6, 10].map(id => auto(id)),
+    auto: [2, 7, 6, 10].map(id => auto(id)),
     manual: [manual(12, CLASS_C), ...[1, 3, 4, 9].map(id => manual(id, B))],
-    counts: { auto: 5, quick: 5, long: 0, manual: 5 },
+    counts: { auto: 4, quick: 4, long: 0, manual: 5 },
   } }, 'Q1 "Only the quick ones (K)" re-plans with --quick');
 });
 
-test('GIVEN --spawn-depth 1 WHEN planning THEN rows 4, 6, 7 and 11 go manual because their owners delegate', () => {
+test('GIVEN --spawn-depth 1 WHEN planning THEN rows 4, 6 and 7 go manual because their owners delegate', () => {
   const D = 'spawn depth 1: this owner delegates to a subagent';
   assert.deepEqual(plan(ALL, '--spawn-depth', '1', ...ROOT_ARGS), { rc: 0, err: '', out: {
     auto: [2, 1, 3, 9, 10].map(id => auto(id)),
-    manual: [manual(11, D), manual(12, CLASS_C), manual(7, D), manual(6, D), manual(4, D)],
-    counts: { auto: 5, quick: 2, long: 3, manual: 5 },
+    manual: [manual(12, CLASS_C), manual(7, D), manual(6, D), manual(4, D)],
+    counts: { auto: 5, quick: 2, long: 3, manual: 4 },
   } }, 'an upgrader at depth 1 cannot spawn hook-creator or the task-board analysts');
 });
 
@@ -197,7 +188,7 @@ test('GIVEN --spawn-depth 0 WHEN planning THEN every row is manual, in stage ord
   const Z = 'spawn depth 0: no subagent can run';
   assert.deepEqual(plan(ALL, '--spawn-depth', '0', ...ROOT_ARGS), { rc: 0, err: '', out: {
     auto: [], manual: ORDER.map(id => manual(id, id === 12 ? CLASS_C : Z)),
-    counts: { auto: 0, quick: 0, long: 0, manual: 10 },
+    counts: { auto: 0, quick: 0, long: 0, manual: 9 },
   } }, 'depth 0 = no upgrader can be spawned at all');
 });
 
@@ -208,8 +199,8 @@ test('GIVEN bad stdin, a bad field or a missing --root WHEN planning THEN rc 1 w
     [plan([row(6), { ...row(2), row: 5 }], ...ROOT_ARGS), /^upgrade-plan: row 1: needs row \(roster id\), setup, state, class A\|B\|C\n$/],
     [plan([{ ...row(2), class: 'D' }], ...ROOT_ARGS), /^upgrade-plan: row 0: needs row \(roster id\), setup, state, class A\|B\|C\n$/],
     [plan([row(2, { command: 7 })], ...ROOT_ARGS), /^upgrade-plan: row 0: command must be a string\n$/],
-    [plan([row(11, { state: 'disabled', drift: 'Behind' })], ...ROOT_ARGS), /^upgrade-plan: row 0: drift must be behind\|differs\n$/],
-    [plan([row(11, { scope: 'project', command: '/brewtools:agent-return-setup upgrade global "x"' })], ...ROOT_ARGS),
+    [plan([row(6, { state: 'disabled', drift: 'Behind' })], ...ROOT_ARGS), /^upgrade-plan: row 0: drift must be behind\|differs\n$/],
+    [plan([row(6, { scope: 'project', command: '/brewtools:agent-deadline-setup upgrade global "x"' })], ...ROOT_ARGS),
       /^upgrade-plan: row 0: scope project != Command scope global\n$/],
     [plan([row(1, { team: 'payments', command: '/brewcode:teams-setup upgrade billing "x"' })], ...ROOT_ARGS),
       /^upgrade-plan: row 0: team payments != Command team billing\n$/],

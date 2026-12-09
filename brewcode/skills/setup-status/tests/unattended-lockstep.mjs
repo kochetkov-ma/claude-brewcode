@@ -34,7 +34,6 @@ const ANCHORS = {
   'brewtools/skills/agent-router-setup': ASKS_NOTHING,
   'brewdoc/skills/memory-sync-setup': { heading: '### Mode: upgrade' },
   'brewdoc/skills/docsync-setup': { heading: '## Mode: upgrade' },
-  'brewtools/skills/agent-return-setup': ASKS_NOTHING,
 };
 
 function blockStarts(lines) {
@@ -76,7 +75,7 @@ test('GIVEN roster classes A and B WHEN reading each owner SKILL.md THEN the can
   }, 'update-flow.md §6 block, copied once, after the upgrade heading (trio: 2 lines below "`upgrade` asks nothing")');
 });
 
-test('GIVEN every shipped SKILL.md WHEN looking for the Unattended block THEN only the 10 A/B owners carry it and convention-setup lacks it', () => {
+test('GIVEN every shipped SKILL.md WHEN looking for the Unattended block THEN only the 8 A/B owners carry it and convention-setup lacks it', () => {
   const carriers = ['brewcode', 'brewdoc', 'brewtools'].flatMap(plugin =>
     readdirSync(join(ROOT, plugin, 'skills')).map(name => `${plugin}/skills/${name}`))
     .filter(dir => existsSync(join(ROOT, dir, 'SKILL.md')) && read(`${dir}/SKILL.md`).includes(BOLD));
@@ -86,14 +85,14 @@ test('GIVEN every shipped SKILL.md WHEN looking for the Unattended block THEN on
     'class C (interview) is never run unattended, so its owner must not advertise the block');
 });
 
-test('GIVEN each owner frontmatter WHEN reading argument-hint THEN the 10 A/B owners list [--unattended] and convention-setup does not', () => {
+test('GIVEN each owner frontmatter WHEN reading argument-hint THEN the 8 A/B owners list [--unattended] and convention-setup does not', () => {
   const hint = dir => (read(`${dir}/SKILL.md`).match(/^argument-hint: (.*)$/m) ?? ['', ''])[1];
   const actual = Object.fromEntries([...OWNERS, ...INTERVIEW].map(dir => [dir, hint(dir).includes('[--unattended]')]));
   assert.deepEqual(actual, Object.fromEntries([...OWNERS.map(dir => [dir, true]), ...INTERVIEW.map(dir => [dir, false])]),
     'the flag is a documented prompt token on every owner setup-status may run');
 });
 
-const FILL = [['<ok|partial|skipped|failed>', 'partial'], ['<id>', 'brewtools:agent-return-setup scope=global'],
+const FILL = [['<ok|partial|skipped|failed>', 'partial'], ['<id>', 'brewtools:agent-deadline-setup scope=global'],
   ['<ID>', 'brewcode:teams-setup team=payments'], ['<name>', 'payments'], ['<before>', '6.9.4'], ['<after>', '6.10.0'], ['<n>', '2']];
 const SAMPLE = /RESULT (?:ok|partial|skipped|failed|<ok\|partial\|skipped\|failed>) [^`\n]*/g;
 

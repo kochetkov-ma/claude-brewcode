@@ -15,7 +15,6 @@ it prescribes a mode. `$BC` / `$BT` / `$BD` = the plugin roots from Phase 0.
 | 7 agent-router | replays the install at the recorded `level`: fresh `agent-router.mjs`, registrations, restamped JSON, no question | behaviour values in the config |
 | 9 memory-sync | `restamp`, the last step of `upgrade`: the anchor's stamp, then `refresh_refs` (table below) | a reference whose content differs |
 | 10 docsync | replays the install with `MODE=upgrade`: hooks, registrations, restamped `config.json` | `threshold_days`, `exclude` |
-| 11 agent-return | reads `passTokens` / `fileTokens` back and replays the install for that scope: three files, three registrations, JSON stamps | the `enabled` value |
 | 12 convention | regenerates the documents from current evidence, refreshes the loading rule's metadata | disabled state, local wording |
 
 ## Findings no mode clears
@@ -49,7 +48,6 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 | 7 agent-router | keeps | `/brewtools:agent-router-setup upgrade "<what drifted>; keep it disabled"` | `$BT/skills/agent-router-setup/assets/INSTALL.md`: "reinstall must NOT silently re-enable a disabled setup" |
 | 9 memory-sync | refused | `/brewdoc:memory-sync-setup enable`, then `/brewdoc:memory-sync-setup upgrade "<what drifted>"`, then `/brewdoc:memory-sync-setup disable` | `$BD/skills/memory-sync-setup/scripts/generate.sh`: "run 'generate.sh enable' first, then restamp" |
 | 10 docsync | keeps | `/brewdoc:docsync-setup upgrade "<what drifted>; keep it disabled"` | `$BD/skills/docsync-setup/SKILL.md`: "`threshold_days` + `enabled` unchanged" |
-| 11 agent-return | keeps | `/brewtools:agent-return-setup upgrade <project\|global> "<what drifted>; keep it disabled"` | `$BT/skills/agent-return-setup/SKILL.md`: "thresholds + `enabled` preserved" |
 | 12 convention | keeps | `/brewcode:convention-setup upgrade "<what drifted>; keep the rule parked"` | `$BC/skills/convention-setup/SKILL.md`: "P0-P8, preserve disabled state" |
 
 ## Row 1 teams
@@ -80,12 +78,11 @@ Fill `<what drifted>` with the drifted files; `enable` stays the user's optional
 - A control file without frontmatter (a pre-generator `board.md`, `TRACKER.md`, `INDEX.md`, `backlog/README.md`) is stamped by `upgrade` (`10-upgrade.md` U5b) with one `<!-- brewcode-meta: version=... content_version=... generated_by=brewtools:task-board-setup -->` line, read here through the marker carrier. `LEGACY-NONE` on such a file means no `upgrade` ran since 6.5.6, so one `upgrade` clears it; `LEGACY-NONE` again right after an upgrade is a defect to name, never a second `upgrade`.
 - Absent `task-spec` under `TASK_SPEC_MODE` `on` or `unknown` keeps its missing-artifact signal; `upgrade` retrofits the spec + design layer and keeps every task id.
 
-## Rows 6 and 11 agent-deadline, agent-return
+## Row 6 agent-deadline
 
 - Two carriers per scope: the JSON config (headline; rewritten by `install`, `upgrade`, `enable`, `disable`) and the guard's `// brewcode-meta:` line.
-- With `CLAUDE_CONFIG_DIR` set, the hooks still fall back to a config in `~/.claude`. Phase 1b finds it there and the row is installed, not `partial`; Phase 2a does not read that file, so `MISSING` on `GLOBAL/<name>.json` is no finding and the guard's line is the headline.
-- Orphan config: the `GOVERNING` line names the project file while the project has no hook files and no `REG project`/`REG local` line for the row, and `REG global` has them. A project `uninstall` kept it by design and the global hooks obey it, so its stamp often reads `BEHIND`. Keep the Phase 3 state; *Found* `<file> GOVERNING: orphaned project config shadows the global one`. Command: `/brewtools:<setup> purge project "delete the orphaned project config so the global one governs"`, or keep it on purpose (the setup's own `status` prints `orphan_config=yes`). Never `upgrade`: it re-wires the project hooks and undoes the uninstall.
-- Row 11 with 1 or 2 of its three `.mjs` is `partial`, never `stale`: ESM resolves imports before evaluating, so a missing `agent-return-budget.mjs` makes both registered hooks exit 1 with a hook-error banner on every subagent spawn and return. Offer `install` for that scope.
+- With `CLAUDE_CONFIG_DIR` set, the hooks still fall back to a config in `~/.claude`. Phase 1b finds it there and the row is installed, not `partial`; Phase 2a does not read that file, so `MISSING` on `GLOBAL/agent-deadline.json` is no finding and the guard's line is the headline.
+- Orphan config: the `GOVERNING` line names the project file while the project has no hook files and no `REG project`/`REG local` line for the row, and `REG global` has them. A project `uninstall` kept it by design and the global hooks obey it, so its stamp often reads `BEHIND`. Keep the Phase 3 state; *Found* `<file> GOVERNING: orphaned project config shadows the global one`. Command: `/brewtools:agent-deadline-setup purge project "delete the orphaned project config so the global one governs"`, or keep it on purpose (its own `status` prints `orphan_config=yes`). Never `upgrade`: it re-wires the project hooks and undoes the uninstall.
 
 ## Row 7 agent-router
 

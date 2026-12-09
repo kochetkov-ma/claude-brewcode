@@ -1,5 +1,5 @@
 #!/bin/bash
-# rules.sh <read|check|create|create-specialized|list|validate> [options] - /brewcode:rules helper; usage: dispatch below.
+# rules.sh <read|check|create|create-specialized|list|validate> [options] - rules helper for bc-rules-organizer; usage: dispatch below.
 
 set -euo pipefail
 
@@ -9,8 +9,8 @@ ARG2="${3:-}"
 
 # Self-location: derive plugin root from script path
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# Path: scripts/rules.sh -> skills/rules/scripts -> skills/rules -> skills -> PLUGIN_ROOT
-PLUGIN_ROOT="$(dirname "$(dirname "$(dirname "$SCRIPT_DIR")")")"
+# Path: scripts/rules.sh -> PLUGIN_ROOT/scripts -> PLUGIN_ROOT
+PLUGIN_ROOT="$(dirname "$SCRIPT_DIR")"
 PLUGIN_TEMPLATES="$PLUGIN_ROOT/templates"
 # Manifest by self-location: correct in the dev checkout AND in the installed cache.
 PLUGIN_JSON="$PLUGIN_ROOT/.claude-plugin/plugin.json"
@@ -35,7 +35,7 @@ plugin_version() {
 }
 
 PLUGIN_VERSION="$(plugin_version)" || exit 1
-GENERATED_BY="brewcode:rules"
+GENERATED_BY="brewcode:convention-setup"
 LAST_UPDATED="$(date +%F)"
 
 # Validate plugin structure

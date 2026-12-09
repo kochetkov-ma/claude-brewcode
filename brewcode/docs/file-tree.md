@@ -22,22 +22,26 @@ brewcode/                                    # Plugin root directory
 │   ├── compact-recall.mjs                     # Post-compact re-anchor of plan/intent + task graph
 │   └── tests/                                 # run.sh + suite-session-start.mjs (offline)
 │
-├── agents/                                    # Plugin agents (6 total)
+├── agents/                                    # Plugin agents (7 total)
 │   ├── agent-creator.md                       # inherit: create/improve agents
 │   ├── bash-expert.md                         # inherit: sh/bash scripts
-│   ├── bc-rules-organizer.md                  # haiku: internal, rules/convention-setup
+│   ├── bc-rules-organizer.md                  # haiku: internal, convention-setup
 │   ├── hook-creator.md                        # inherit: create/debug hooks
 │   ├── mod-creator.md                         # inherit: create/test/ship mods
+│   ├── setup-upgrader.md                      # inherit: internal, setup-status upgrade
 │   ├── skill-creator.md                       # inherit: create/improve skills
 │   └── tests/                                 # run.sh + suite-creator-contract.mjs
 │
-├── skills/                                    # Skills (9 total; `-setup` = installs a mechanism)
-│   │
-│   ├── agents/                                # /brewcode:agents
-│   │   ├── SKILL.md                           # status/list/create/improve/review/sync (opus)
-│   │   ├── references/                        # agent-*, hooks-*, mods-* guides
-│   │   ├── scripts/mods-ref-check.mjs         # mods-api.md symbol drift check (rc 0/1/2)
-│   │   └── tests/                             # run.sh + suites + fixtures
+├── references/                                # Creator guides: agent-*, hooks-*, mods-*, prompt-contract,
+│                                              # frontmatter-fields, design-patterns, review-prompt, ... (24)
+│
+├── scripts/
+│   ├── validate-skill.sh                      # Skill validator (release gate, skill-creator)
+│   ├── mods-ref-check.mjs                     # mods-api.md symbol drift check (rc 0/1/2)
+│   ├── rules.sh                               # read/check/create/validate for bc-rules-organizer
+│   └── tests/                                 # run.sh + suites + validate-skill regression
+│
+├── skills/                                    # Skills (6 total; `-setup` = installs a mechanism)
 │   │
 │   ├── convention-setup/                      # /brewcode:convention-setup
 │   │   ├── SKILL.md                           # 7 canonical modes + full/conventions/rules/paths
@@ -52,11 +56,6 @@ brewcode/                                    # Plugin root directory
 │   │   ├── references/                        # agent-template, e2e-architecture, e2e-rules, mode-* (6)
 │   │   └── scripts/detect-mode.sh
 │   │
-│   ├── rules/                                 # /brewcode:rules
-│   │   ├── SKILL.md                           # KNOWLEDGE.jsonl → avoid.md + best-practice.md (sonnet)
-│   │   ├── scripts/rules.sh                   # read/check/create/validate
-│   │   └── tests/                             # run.sh + validate-paths.mjs
-│   │
 │   ├── semble-setup/                          # /brewcode:semble-setup
 │   │   ├── SKILL.md                           # status (default)/install/.../purge + reindex/optimize/resume
 │   │   ├── assets/                            # INSTALL.md, rule + ignore templates, hooks
@@ -65,16 +64,11 @@ brewcode/                                    # Plugin root directory
 │   │   └── tests/                             # run.sh + mjs suites + fixtures
 │   │
 │   ├── setup-status/                          # /brewcode:setup-status
-│   │   ├── SKILL.md                           # Roster + probes + classification; read-only (sonnet)
+│   │   ├── SKILL.md                           # Roster + probes + classification; report/upgrade (sonnet)
 │   │   ├── README.md
-│   │   ├── references/                        # artifact-metadata, phase1-probes, phase2-stamps, row-notes, task-tools-offer
+│   │   ├── references/                        # artifact-metadata, phase1-probes, phase2-stamps, row-notes, run-list, upgrade-runner, ...
+│   │   ├── scripts/                           # fence-run.sh, semble-row.mjs, upgrade-plan.mjs
 │   │   └── tests/                             # run.sh + mjs suites
-│   │
-│   ├── skills/                                # /brewcode:skills
-│   │   ├── SKILL.md
-│   │   ├── references/                        # mode-sync, prompt-contract, design-patterns, frontmatter-fields, ...
-│   │   ├── scripts/                           # list-skills.sh, validate-skill.sh
-│   │   └── tests/run.sh                       # validate-skill.sh regression (locale-independent)
 │   │
 │   ├── superreview-setup/                     # /brewcode:superreview-setup
 │   │   ├── SKILL.md                           # Emits .claude/skills/superreview/ (opus)
@@ -89,7 +83,7 @@ brewcode/                                    # Plugin root directory
 │       │                                      # toggle-team, trace-ops, verify-team (.sh); count-tokens.py, prepare-tokenizer.py
 │       └── tests/                             # run.sh + suite-*.mjs (lifecycle, intent-guard, multi-team, ...)
 │
-├── templates/rules/
+├── templates/rules/                           # Used by scripts/rules.sh
 │   ├── avoid.md.template                      # Avoid/Instead/Why table
 │   └── best-practice.md.template              # Practice/Context/Source table
 │
@@ -135,7 +129,7 @@ Files created by the plugin in the user's project:
     │   └── project-architecture.md
     │
     └── rules/
-        ├── avoid.md, best-practice.md         # From /brewcode:rules
+        ├── {stack}-avoid.md, {stack}-best-practice.md  # From /brewcode:convention-setup rules
         ├── semble-first.md                    # From /brewcode:semble-setup
         └── convention.md                      # Loading guidance; disable parks it as convention.md.disabled
 ```
@@ -148,9 +142,9 @@ Metadata fields on generated artifacts: [overview#artifact-metadata](https://doc
 |----------|-------|-------|
 | Plugin configuration | 2 | plugin.json, hooks.json |
 | Hooks | 2 | compact-recall, session-start (+ `lib/utils.mjs`) |
-| Agents | 6 | agent-creator, bash-expert, bc-rules-organizer, hook-creator, mod-creator, skill-creator |
-| Skills | 9 | agents, convention-setup, e2e, rules, semble-setup, setup-status, skills, superreview-setup, teams-setup |
-| Test runners (`tests/run.sh`) | 10 | one per skill with tests, plus agents and hooks |
+| Agents | 7 | agent-creator, bash-expert, bc-rules-organizer, hook-creator, mod-creator, setup-upgrader, skill-creator |
+| Skills | 6 | convention-setup, e2e, semble-setup, setup-status, superreview-setup, teams-setup |
+| Test runners (`tests/run.sh`) | 8 | one per skill with tests, plus agents, hooks and scripts |
 | Templates | 2 | rules(2) |
 
 ## Hook Events
@@ -166,7 +160,8 @@ Metadata fields on generated artifacts: [overview#artifact-metadata](https://doc
 |-------|-------|---------|
 | agent-creator | inherit | Creates and improves Claude Code agents |
 | bash-expert | inherit | Writes sh/bash scripts for Mac/Linux |
-| bc-rules-organizer | haiku | Internal: `.claude/rules/*.md` for `/brewcode:rules` and `/brewcode:convention-setup` |
+| bc-rules-organizer | haiku | Internal: `.claude/rules/*.md` for `/brewcode:convention-setup` |
+| setup-upgrader | inherit | Internal: one stale setup per spawn for `/brewcode:setup-status upgrade` |
 | hook-creator | inherit | Creates and debugs Claude Code hooks |
 | mod-creator | inherit | Creates, tests and ships Claude Code mods |
 | skill-creator | inherit | Creates and improves Claude Code skills |

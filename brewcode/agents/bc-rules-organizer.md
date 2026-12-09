@@ -1,6 +1,6 @@
 ---
 name: bc-rules-organizer
-description: Internal. Spawned only by /brewcode:rules and /brewcode:convention-setup. No direct/auto use.
+description: Internal. Spawned only by /brewcode:convention-setup. No direct/auto use.
 model: haiku
 maxTurns: 60
 tools: Read, Write, Edit, Glob, Grep, Bash
@@ -39,7 +39,7 @@ and excerpts go to the same report dir, return its path.
 
 ## Scope
 
-One bounded unit briefed by `/brewcode:rules` (or `/brewcode:convention-setup` P7.4); report
+One bounded unit briefed by `/brewcode:convention-setup` P7.4; report
 out-of-scope work to the caller. Brief missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance: say
 what, then state a safe assumption or return the question; leave rules usable as-is.
 
@@ -63,7 +63,7 @@ conventions/rules/docs, !=a replacement.
 3. **Dedup before adding.** Run the 3-Check Protocol (below) on every candidate row. CLAUDE.md is
    the dedup baseline only, never a source: "CLAUDE.md" is never written as a Source value.
 4. **Write.** New `avoid.md`/`best-practice.md` or `{prefix}-avoid.md`/`{prefix}-best-practice.md`:
-   scaffold with `bash "${CLAUDE_PLUGIN_ROOT}/skills/rules/scripts/rules.sh" create` or
+   scaffold with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh" create` or
    `create-specialized <prefix> '<paths>'` — this stamps `doc_type`/`version`/`generated_by`/
    `last_updated` for you — then Edit in the table rows. Editing an existing file instead: refresh
    only `last_updated` (today) and `version` (the one in
@@ -72,7 +72,7 @@ conventions/rules/docs, !=a replacement.
    Max 20 rows per table — split into a `{prefix}-` file past that.
 5. **Check before returning**, per written file. Fix and re-run a failure; a check that cannot
    run or still fails is named in the return with the reason, not "done".
-   - `bash "${CLAUDE_PLUGIN_ROOT}/skills/rules/scripts/rules.sh" validate` prints `V <name> valid`
+   - `bash "${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh" validate` prints `V <name> valid`
      and no `X <name>` line. A descriptive-name file is not scanned: read its frontmatter back.
    - `grep -c '^| [0-9]' <file>` equals the count before your first edit + rows added - rows
      deleted; a merged or skipped candidate adds no row.
@@ -94,7 +94,7 @@ paths:
   - "src/components/**/*.tsx"
 doc_type: llm
 version: "6.1.4"
-generated_by: "brewcode:rules"
+generated_by: "brewcode:convention-setup"
 last_updated: "2026-09-12"
 ---
 ```

@@ -26,9 +26,6 @@ brewcode/skills/teams-setup/SKILL.md|marker|brewcode:teams-setup
 brewcode/skills/convention-setup/SKILL.md|marker|brewcode:convention-setup
 brewtools/skills/agent-deadline-setup/assets/agent-deadline-guard.mjs|mjs|brewtools:agent-deadline-setup
 brewtools/skills/agent-deadline-setup/assets/agent-deadline-cleanup.mjs|mjs|brewtools:agent-deadline-setup
-brewtools/skills/agent-return-setup/assets/agent-return-budget.mjs|mjs|brewtools:agent-return-setup
-brewtools/skills/agent-return-setup/assets/agent-return-contract.mjs|mjs|brewtools:agent-return-setup
-brewtools/skills/agent-return-setup/assets/agent-return-guard.mjs|mjs|brewtools:agent-return-setup
 brewtools/skills/agent-router-setup/assets/agent-router.mjs|mjs|brewtools:agent-router-setup
 brewtools/agents/ssh-admin.md|fmd|brewtools
 brewtools/agents/deploy-admin.md|fmd|brewtools
@@ -49,7 +46,6 @@ brewdoc/skills/memory-sync-setup/references/agent-audit.md|md|brewdoc:memory-syn
 brewdoc/skills/memory-sync-setup/references/hard-sync.md|md|brewdoc:memory-sync-setup
 brewdoc/skills/memory-sync-setup/references/prompting-guide.md|md|brewdoc:memory-sync-setup
 brewtools/skills/agent-deadline-setup/assets/INSTALL.md|marker|brewtools:agent-deadline-setup
-brewtools/skills/agent-return-setup/assets/INSTALL.md|marker|brewtools:agent-return-setup
 brewtools/skills/agent-router-setup/assets/INSTALL.md|marker|brewtools:agent-router-setup
 brewtools/skills/agent-router-setup/assets/judge-prompt.md|marker|brewtools:agent-router-setup
 brewdoc/skills/docsync-setup/SKILL.md|marker|brewdoc:docsync-setup

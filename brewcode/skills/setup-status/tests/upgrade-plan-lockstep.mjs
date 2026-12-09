@@ -17,9 +17,9 @@ const stageTable = read('references/run-list.md').split('\n').map(line => /^\| (
 const phase0b = (SKILL.split('### Phase 0b')[1] ?? '').split(/\n## /)[0];
 const delegating = (/rows (\d+(?:, \d+)*(?:,? and \d+)?)/.exec(phase0b)?.[1] ?? '').match(/\d+/g)?.map(Number) ?? [];
 
-test('GIVEN the run-list stage table WHEN reading stages 1-7 THEN upgrade-plan STAGES and ORDER hold the same rows in the same order', () => {
+test('GIVEN the run-list stage table WHEN reading stages 1-6 THEN upgrade-plan STAGES and ORDER hold the same rows in the same order', () => {
   assert.deepEqual({ stages: stageTable.map(row => row.stage), rows: stageTable.map(row => row.rows), order: stageTable.flatMap(row => row.rows) },
-    { stages: [1, 2, 3, 4, 5, 6, 7], rows: STAGES, order: ORDER },
+    { stages: [1, 2, 3, 4, 5, 6], rows: STAGES, order: ORDER },
     'references/run-list.md stage table == STAGES (stage n = STAGES[n - 1]) and ORDER = their concatenation');
 });
 

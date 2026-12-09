@@ -8,7 +8,7 @@ import { Card, CardGrid, Callout, Steps, Tabs, TabItem, InstallPrompt, Spoiler, 
 
 # Installation
 
-These three plugins run in Claude Code: 21 skills, 10 agents, and 2 registered plugin hooks. The prompt below also installs the three [brewcode mods](#mods), placeholders first, after it checks that Claude Code is 2.1.301 or newer.
+These three plugins run in Claude Code: 15 skills, 10 agents, and 2 registered plugin hooks. The prompt below also installs the three [brewcode mods](#mods), placeholders first, after it checks that Claude Code is 2.1.301 or newer.
 
 <InstallPrompt plugin="all" mode="install" />
 
@@ -94,7 +94,7 @@ These three plugins run in Claude Code: 21 skills, 10 agents, and 2 registered p
   <li class="step step-primary">
     <div>
       <strong>Inspect project setup</strong>
-      <p>Inside a session, the dashboard probes ten setups and orders their commands by dependency. It never installs a setup; a stale one is upgraded only when you accept its offer or type <code>upgrade</code>.</p>
+      <p>Inside a session, the dashboard probes nine setups and orders their commands by dependency. It never installs a setup; a stale one is upgraded only when you accept its offer or type <code>upgrade</code>.</p>
       <pre><code>/brewcode:setup-status</code></pre>
     </div>
   </li>
@@ -128,7 +128,7 @@ claude plugin install brewmod-reminders@claude-brewcode
 Restart Claude Code after `claude update`. When Claude Code was already 2.1.301 or newer, `/reload-plugins` is enough.
 
 <Spoiler id="updating" title="Updating">
-  Run [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) in a session to update every installed plugin and mod and offer the missing ones in one question, then `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project.
+  Run [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) in a session to update every installed plugin and mod without questions; it summarizes the changes in your language and lists what is still available to install at the end. Then run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project.
 
   Or run the update commands manually, then reload and upgrade as above. The mods need Claude Code 2.1.301 or newer: if `claude --version` is lower, run `claude update` and restart Claude Code first. Run one `claude plugin update` per installed plugin; a second name in one call is silently ignored:
 
@@ -142,7 +142,7 @@ Restart Claude Code after `claude update`. When Claude Code was already 2.1.301 
   claude plugin update brewtools@claude-brewcode
   ```
 
-  Skip the lines of plugins you did not install. The empty `brewui` placeholder plugin was removed: if `claude plugin list` still shows it, run `claude plugin uninstall brewui@claude-brewcode` (a project install: run it inside that project with `--scope project`).
+  Skip the lines of plugins you did not install.
 
   <InstallPrompt plugin="all" mode="update" />
 </Spoiler>
@@ -166,10 +166,10 @@ Restart Claude Code after `claude update`. When Claude Code was already 2.1.301 
     Conventions, task board and deep review in ten minutes.
   </Card>
   <Card title="Full Setup" icon="list" href="/full-setup/">
-    The 11 `-setup` skills in recommended order.
+    The 9 `-setup` skills in recommended order.
   </Card>
   <Card title="Brewcode Overview" icon="building" href="/brewcode/overview/">
-    Architecture, 9 skills, 7 agents and 2 registered hooks.
+    Architecture, 6 skills, 7 agents and 2 registered hooks.
   </Card>
 </CardGrid>
 

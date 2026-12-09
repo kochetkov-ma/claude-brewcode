@@ -26,14 +26,13 @@ Verdict first, <=30 lines, `path:line`. Per file: words/chars before -> after, c
 semantic match % | rule IDs | verify pass/fail | dedup N merged, N emphasis capped.
 Name counting methods; tokens require a named tokenizer/encoding. `chars/4` is a rough proxy,
 never measured tokens or proven savings. No optimized text, before/after excerpts, full ledgers
-or preamble: repeating compressed content cancels savings, with or without a return-size guard.
+or preamble: repeating compressed content cancels savings.
 
 Store dedup/loss ledgers (every A.2/A.4 drop -> reason), fact inventories and runs over ~3 files
 in `.claude/reports/YYYYMMDD-HHMMSS_text-optimize/report.md`; return path + headline metrics.
 Failed gate: match % + lost facts, never the inventory.
 
-Installed agent-return guard: over ~2500 est-tokens (chars/4) -> blocked for compression;
-over ~6000 -> details in report, return path + verdict + <=3 lines.
+Return over ~6000 est-tokens (chars/4) -> details in report, return path + verdict + <=3 lines.
 
 ## Scope guard
 

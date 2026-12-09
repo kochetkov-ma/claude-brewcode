@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# run.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name.
 # Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VALIDATE="$SCRIPT_DIR/../scripts/validate-skill.sh"
+VALIDATE="$SCRIPT_DIR/../validate-skill.sh"
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'

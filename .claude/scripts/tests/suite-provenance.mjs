@@ -8,22 +8,11 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const text = readFileSync(join(ROOT, 'brewtools/skills/deploy/references/workflow-templates.md'), 'utf8');
-const fences = [...text.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const values = {
-  WORKFLOW_NAME: 'Docs', CONCURRENCY_GROUP: 'docs', OWNER: 'kochetkov-ma',
-  IMAGE_NAME: 'claude-brewcode-docs', DOCKER_CONTEXT: 'web/docs', UPSTREAM_WORKFLOW: 'Docs',
   HEALTH_CHECK_URL: 'https://doc-claude.brewcode.app/getting-started/',
   BUILD_INFO_URL: 'https://doc-claude.brewcode.app/build-info.json',
-  INTERNAL_BUILD_INFO_URL: 'https://doc-claude.brewcode.app/build-info.json',
-  INTERNAL_HEALTH_URL: 'https://doc-claude.brewcode.app/getting-started/',
-  UPSTREAM_WORKFLOW_PATH: '.github/workflows/docs.yml', BUILT_HEALTH_PAGE: '/srv/getting-started/index.html',
-  ENVIRONMENT: 'docs', SERVICE: 'docs', SERVICE_NAME: 'docs', TAG_VAR: 'DOCS_TAG',
-  DEPLOY_FILES_SOURCE: 'web/docs/deploy/docker-compose.yml', DEPLOY_SYNC_DIR: 'brewcode-docs-sync',
-  STRIP_COMPONENTS: '3', VPS_DEPLOY_PATH: '/opt/brewcode-docs', PUBLIC_URL: 'https://doc-claude.brewcode.app',
 };
-const expand = (str) => str.replace(/(?<!\$)\{\{([A-Z_]+)\}\}/g, (_, key) => values[key]);
 const parse = (str) => {
   const result = spawnSync('python3', ['-c', 'import sys; sys.path[:] = [p for p in sys.path if p]; import yaml,json; print(json.dumps(yaml.safe_load(sys.stdin.read())))'], { input: str, encoding: 'utf8' });
   assert.equal(result.status, 0, 'GIVEN a shipped workflow WHEN parsed THEN YAML is valid');
@@ -40,16 +29,6 @@ const pairs = [
       ['manual branch', 'workflow_dispatch', 'feature/one', 0, '1.2.3-manual-123'],
       ['untrusted manual branch', 'workflow_dispatch', 'feature$(touch HACKED)', 0, '1.2.3-manual-123'],
       ['untrusted branch push', 'push', 'feature$(touch HACKED)', 1, '1.2.3'],
-    ],
-  }],
-  ['template', parse(expand(fences[0])), parse(expand(fences[1])), {
-    buildStep: 'Build and push',
-    releaseOutputs: [],
-    prereleaseStatus: 0,
-    gateJob: 'deploy',
-    branchRuns: [
-      ['branch push', 'push', 'feature/one', 0, '1.2.3-feature-one-2'],
-      ['untrusted branch push', 'push', 'feature$(touch HACKED)', 0, '1.2.3-feature--touch-HACKED--2'],
     ],
   }],
 ];
@@ -331,7 +310,7 @@ try {
       check(lines(base.FIX_STDIN_LOG), [GHCR_TOKEN], label + ': remote ' + name + ' token reaches docker login via stdin');
       check(readFileSync(base.FIX_LOG, 'utf8').includes(GHCR_TOKEN), false, label + ': remote ' + name + ' token never in docker argv');
     }
-    // GIVEN no job token WHEN the remote script starts THEN source and template fail before any pull or .env edit.
+    // GIVEN no job token WHEN the remote script starts THEN the source fails before any pull or .env edit.
     writeFileSync(join(cwd, '.env'), 'DOCS_TAG=1.2.2\n');
     reset();
     const tokenless = bash(remote, { ...remoteEnv, GHCR_TOKEN: undefined }, cwd);
@@ -357,7 +336,7 @@ try {
         GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: branchOutput, GITHUB_REF: 'refs/heads/feature/one',
         GITHUB_REF_NAME: branch, GITHUB_RUN_ID: '123',
       }, branchDir);
-      // THEN the source accepts only manual builds, while the shipped template preserves bounded previews.
+      // THEN the source accepts only manual builds.
       check({ status: produced.status, metadata: JSON.parse(readFileSync(branchMetadata, 'utf8')), hacked: existsSync(join(branchDir, 'HACKED')) }, {
         status, metadata: { ...info, version }, hacked: false,
       }, label + ': ' + name + ' follows its explicit event policy without executing ref text');

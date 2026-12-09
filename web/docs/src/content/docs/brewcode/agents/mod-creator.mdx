@@ -49,6 +49,8 @@ Check whether the mod in ./my-mod still matches the installed Claude Code build
 and list every drifted symbol.
 ```
 
+Call it directly: ask Claude to use `brewcode:mod-creator` with one of these briefs. No slash command wraps it.
+
 ## How it works
 
 <Steps>
@@ -69,7 +71,7 @@ One bounded deliverable per run; oversized briefs return a split proposal ([scop
 | 2 | Load the `plugin-authoring` skill, derive the types file path | Derived each run, never stored |
 | 3 | `mods-ref-check.mjs` with types file and references dir | Exit 0 + first line `CLEAN`; exit 1 + `DRIFT`; anything else is an error, not drift. Last line `VERSION types X references Y` |
 
-On drift the agent works from the live types and reports every DRIFT row. The maintainer update (refresh references, add a changes entry, bump `verified_on` in all five files, re-run to exit 0) happens only when the brief asks and both markers exist at the git root: `brewcode/.claude-plugin/plugin.json` and `.claude/scripts/bump-version.sh`. Offline tests: `brewcode/skills/agents/tests/run.sh`; set `MODS_TYPES` for the live check.
+On drift the agent works from the live types and reports every DRIFT row. The maintainer update (refresh references, add a changes entry, bump `verified_on` in all five files, re-run to exit 0) happens only when the brief asks and both markers exist at the git root: `brewcode/.claude-plugin/plugin.json` and `.claude/scripts/bump-version.sh`. Offline tests: `brewcode/scripts/tests/run.sh`; set `MODS_TYPES` for the live check.
 
 </Spoiler>
 
@@ -95,7 +97,7 @@ Full list in the agent file; each rule is sourced from `validate` output or a li
 
 <Spoiler id="reference-pack" title="Reference pack and return contract">
 
-Five files under `brewcode/skills/agents/references/`, each stamped `verified_on`.
+Five files under `brewcode/references/`, each stamped `verified_on`. The drift check is `brewcode/scripts/mods-ref-check.mjs`.
 
 | File | Read when |
 |------|-----------|
@@ -115,7 +117,7 @@ Return: verdict first, at most 30 lines. Per mod: path and role, Step 0 verdict 
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Agents, skills, and project setup tools.</Card>
   <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">The three mods built with this agent.</Card>
   <Card title="Hook Creator" icon="wrench" href="/brewcode/agents/hook-creator/">Lifecycle hooks in settings or plugin hooks.json.</Card>
-  <Card title="Mod references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/agents/references">The five mods-*.md files and the drift-check script.</Card>
+  <Card title="Mod references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references">The five mods-*.md files; the drift check lives in brewcode/scripts/.</Card>
 </CardGrid>
 
 <UpdateNotice />

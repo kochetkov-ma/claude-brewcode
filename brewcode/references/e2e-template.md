@@ -60,7 +60,7 @@ exit "$TEE_EXIT_CODE"
 
 ```bash
 set -euo pipefail
-timeout 120 claude -p '/brewcode:skills create name="my-skill"' 2>&1 | tee output.log \
+timeout 120 claude -p '/my-plugin:my-skill check src/' 2>&1 | tee output.log \
   && PIPE_CODES=("${PIPESTATUS[@]}") || PIPE_CODES=("${PIPESTATUS[@]}")
 EXIT_CODE=${PIPE_CODES[0]}
 TEE_EXIT_CODE=${PIPE_CODES[1]}

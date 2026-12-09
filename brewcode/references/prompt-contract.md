@@ -2,7 +2,7 @@
 
 Applies to every `SKILL.md` shipped by `brewcode` / `brewdoc` / `brewtools`, every skill
 under `.claude/skills/`, and every skill template a `-setup` skill emits into a target repo.
-Used by `/brewcode:skills` and `brewcode:skill-creator`.
+Used by `brewcode:skill-creator` and `validate-skill.sh`.
 
 Why: nobody types positional keys (`<TASK_ID> [full|design]`); the user writes a sentence. The skill
 resolves mode and scope from it, asks at most one clarifying question, then states what it is about
@@ -150,4 +150,4 @@ Both kinds may also place one `$ARGUMENTS` occurrence anywhere in prose (check 2
 occurrence, not the `## Prompt contract` slot).
 
 Any other skill missing the prompt-first hint, the section, the keyword table (2+ modes) or the PLAN
-block is a defect reported by `/brewcode:skills review` and `validate-skill.sh`.
+block is a defect reported by a `review-prompt.md` review and `validate-skill.sh`.

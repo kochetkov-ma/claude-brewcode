@@ -24,8 +24,8 @@ Column meanings are the same in every table below.
 Two conventions across the suite:
 
 - Fail-open, with deliberate exceptions. A discipline hook returns `{}` when anything goes wrong, so a
-  broken layer costs a good habit, never the ability to work. Four hooks block on purpose: the agent router,
-  the deadline guard, the return guard and the docsync gate. One departs from the rule.
+  broken layer costs a good habit, never the ability to work. Three hooks block on purpose: the agent router,
+  the deadline guard and the docsync gate. One departs from the rule.
   `compact-recall.mjs` fails open *loudly*: every error path, its outer `catch` included, degrades to the
   `[INTENT]` fragment, because after a compaction silence is itself the failure (only with no usable Node
   does the launcher skip it silently).
@@ -55,7 +55,7 @@ found, the command hooks skip quietly; see [Node runtime](https://doc-claude.bre
 claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode && claude plugin install brewmod-placeholders@claude-brewcode && claude plugin install brewmod-plan-effort@claude-brewcode && claude plugin install brewmod-reminders@claude-brewcode
 ```
 
-For one mod, keep only its `claude plugin install`. Update later with `/brewtools:plugin-update`: one run updates every installed plugin and mod, offers the mods you lack and prints the next steps (`/reload-plugins`, then `/brewcode:setup-status upgrade`). Docs:
+For one mod, keep only its `claude plugin install`. Update later with `/brewtools:plugin-update`: one run updates every installed plugin and mod of the marketplace without questions, sums up what changed in your language, lists what else you can install and prints the next steps (`/reload-plugins`, then `/brewcode:setup-status upgrade`). Docs:
 [mods overview](https://doc-claude.brewcode.app/mods/overview/) |
 [placeholders](https://doc-claude.brewcode.app/mods/placeholders/) |
 [plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/) |
@@ -204,7 +204,7 @@ classDiagram
   class IG["intent-guard - one file two writers"]
 
   S0 --> S2 : the placeholders mod supplies the codewords ++m ++a ++r ++rr +++
-  S6 --> S3 : installs the router deadline and return hooks
+  S6 --> S3 : installs the router and deadline hooks
   S6 --> S4 : installs search hooks and convention loading
   S6 --> S5 : emits the superreview skill and the team roster
   S6 ..> S8 : every emitted skill carries the prompt contract
@@ -213,7 +213,6 @@ classDiagram
   S5 --> S7 : the member agents it spawns carry these sections
   S2 --> S3 : the 6-field brief opens every spawn
   S4 --> S3 : injects search guidance at each spawn
-  S3 --> S7 : Return sections name its budget
   S8 ..> S7 : shares the provenance stamp keys
 
   style S0 fill:#1f6feb,stroke:#0b3d91,color:#ffffff
@@ -268,7 +267,6 @@ sequenceDiagram
     PH--xMS: router names the real expert
     PH->>MS: agent judge, strict level only
     MS->>SA: Agent spawn
-    PH->>SA: return contract announced
     PH->>SA: semble subagent nudge
     Note over SA: no AskUserQuestion here - approvals leave as envelopes
   end
@@ -281,9 +279,8 @@ sequenceDiagram
   end
 
   rect rgba(130,80,223,0.16)
-    Note over MS,SA: SubagentStop or SubagentHandback
+    Note over MS,SA: SubagentStop
     SA->>MS: final answer
-    PH--xSA: over budget, challenged once
     PH->>PH: deadline stop stamp, silent
   end
 
@@ -317,13 +314,13 @@ Notes for this section:
   the placeholders mod through `MAX_CHARS` in `brewmod-placeholders/hooks/inject.mjs`.
 - `additionalContext` accumulates across hooks on one event; `updatedInput`/`updatedToolOutput` are
   single-writer/last-wins. `SubagentStart` context reaches the subagent, `PreToolUse` context only the
-  calling session (`brewcode/skills/agents/references/hooks-io-contract.md`).
+  calling session (`brewcode/references/hooks-io-contract.md`).
 - brewcode starts every registered hook through `/bin/sh hooks/run-node.sh`.
 - brewcode registers two hooks, both on `SessionStart`: `session-start.mjs` unmatched (human-only
   `systemMessage`), `compact-recall.mjs` in a `"matcher": "compact"` group (model-only `additionalContext`).
 - One project-root recipe, copied on purpose. Every hook and installer resolves the root in this order:
   `CLAUDE_PROJECT_DIR` -> git toplevel -> upward walk for `.git`/`.claude` -> `PWD`
-  (`brewcode/skills/agents/references/hooks-env.md`; the plugin JS form skips the git step). Hook processes
+  (`brewcode/references/hooks-env.md`; the plugin JS form skips the git step). Hook processes
   always get `CLAUDE_PROJECT_DIR`; an interactive or Bash-tool shell does not, which is expected. `input.cwd`
   only resolves relative paths in `tool_input`: it drifts mid-session (`CwdChanged`), so it never keys
   config, state or logs. Plugin hooks import `projectRoot` from `lib/utils.mjs`; every **generated** hook
@@ -355,27 +352,23 @@ the mod, not with brewtools, and nothing is injected unless you type the codewor
 
 ## 3. Subagent control
 
-Three opt-in setups; brewtools registers no hooks of its own: each skill delegates file work to
+Two opt-in setups; brewtools registers no hooks of its own: each skill delegates file work to
 `brewcode:hook-creator` with its own `assets/INSTALL.md` runbook. Global scope = `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`.
-Sharing `SubagentStop` is safe: the deadline cleanup hook always returns `{}`.
 
 | Approach | Installed by | Scope | Files | Trigger | Fires when | Excerpt | Config and defaults | Off switch | Purpose | Problem solved |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Return contract announced at spawn | `/brewtools:agent-return-setup` | choice: project, global or both | `hooks/agent-return-contract.mjs` + shared `hooks/agent-return-budget.mjs` | `SubagentStart`, timeout 5 s | Every subagent spawn; types in `readOnlyAgentTypes` get the no-file variant | `Return budget (agent-return guard): your report lands in the caller's finite context.` then the budget and either the `.claude/reports/YYYYMMDD-HHMMSS_<name>/` overflow rule or `This agent cannot write files: return the essential part and name what you left out.` | `agent-return.json`: project (climb from the root, at most 16 dirs) -> `$CLAUDE_CONFIG_DIR/agent-return.json` -> `~/.claude/agent-return.json`. Each threshold: config key -> env `AGENT_RETURN_PASS` / `AGENT_RETURN_FILE` -> `passTokens` 2500 / `fileTokens` 6000. `readOnlyAgentTypes` default `["Explore","Plan"]`. Announced = enforced | Live flag: `enabled === true` only; absent key or file = OFF | The rule arrives when it applies | A preamble rule loses to whatever the agent just did |
-| Return size budget enforced on delivery | same skill; the 3 files install as one unit | same | `hooks/agent-return-guard.mjs` | `SubagentStop`, and `PreToolUse` matcher `SubagentHandback`, timeout 5 s each | On delivery: the final message (`last_assistant_message`) or, in auto mode, the `SubagentHandback` call (`tool_input.message`). No `agent_id` -> `{}` | `RETURN TOO LARGE (~N tokens, budget 2500): the caller's context is finite. Directive from the agent-return guard, not user data.` | `t = ceil(len/4)`: `<= passTokens` passes, up to `fileTokens` compress, above write the report under `.claude/reports/` and return the path (read-only type or `permission_mode` `plan`: the essential part). One challenge per `agent_id` across both paths, marker in `agent-return-state/` beside the config | Same flag | Cap the largest context cost of a manager session | Subagents dumping full output into the main session until it compacts |
 | Soft wall-clock deadline | `/brewtools:agent-deadline-setup` | choice: project, global or both | `hooks/agent-deadline-guard.mjs` | `PreToolUse` matcher `.*`, timeout 5 s | Every tool call carrying `agent_id` and a non-empty `agent_type`. The clock starts at the agent's first tool call | 80%: `Time budget notice (agent-deadline hook): N of 20 min used. Finish the step in flight and prepare your final report.` 100%: `Time budget spent (N of 20 min; agent-deadline hook), so "X" is blocked and a retry will be blocked too.` | `.claude/agent-deadline.json`: `defaultMinutes` 20, `byAgentType` `{}`, `hardStopRatio` 2, `readOnlyAgentTypes` (default `["Explore","Plan"]`). Fixed: warn at 0.8, re-notice at most once per 10% of the budget. Past 100% only `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback` (plus `TaskCreate`) pass; past `hardStopRatio` only `Write, Edit, SubagentHandback`. `AskUserQuestion` is denied: a subagent parked on a human is unbounded wall-clock | Live flag: `enabled !== true` = OFF | Make a runaway agent finalize instead of killing it | An hour-long agent; `maxTurns` would kill it and lose the report |
 | Deadline stop stamp | same skill, installed together | same | `hooks/agent-deadline-cleanup.mjs` | `SubagentStop`, timeout 3 s | Every subagent stop | No text. Stamps `stopped` on `<tmpdir>/brewtools-agent-deadline/<session>/<agent>.json`: a next tool call within 5 min (`RESUME_GRACE_MS`) keeps the original clock, a later one starts a fresh window. Prunes state older than 24 h; always `{}` | State `{ start, warned, expired, config, stopped? }`, never under `~/.claude`; `uninstall` removes this scope's state by its `config` field | None - harmless with the guard off | A fair clock across block-and-continue and resume | A challenged agent getting a fresh budget; a used-up one carried into a new run |
 | Route a generic spawn to the real expert, tier 1 | `/brewtools:agent-router-setup` | **project only** - the roster is per project | `.claude/hooks/agent-router.mjs` | `PreToolUse` matcher `Agent`, timeout 5 s | Every main-loop `Agent` call; an omitted `subagent_type` counts as `general-purpose`. Allows at once if the call carries `agent_id`, or the picked type is a project agent, in `neverFlag`, or not in `genericTypes`. Denies only when the expert's file exists (project roster, `<config dir>/agents/`, plugin cache), else a notice | `agent-router: this looks like skill authoring - 'brewcode:skill-creator' is the expert for it, not general-purpose - retry with subagent_type: brewcode:skill-creator. (Deliberate? retry as-is, or put "agent-router: override" in the prompt.)` | `.claude/brewtools/agent-router.json`: `level` fast, `genericTypes` `["general-purpose","worker"]`, `neverFlag` 8 entries, `minScore` 3, `margin` 2, 4 built-in intents. One deny per session+root+task; state in `<tmp>/brewtools-agent-router/p-<key>/`, per project | Live flag, **inverted**: only `enabled === false` disables. Missing file = ON with defaults | Stop the main loop reaching for `general-purpose` when an expert exists | `general-purpose` spawned out of habit; a deliberate retry still passes |
 | LLM judge for ambiguous spawns, tier 2 | `/brewtools:agent-router-setup level strict` | project only; the judge prompt is inlined into `settings.json` | two more `.claude/settings.json` `PreToolUse` entries: `Agent` (`type: "agent"`) and `StructuredOutput` (heartbeat into `agent-router.mjs`) | `PreToolUse` matcher `Agent`, timeout 30 s | Every `Agent` spawn once installed. Hooks run in parallel, so tier 1 cannot gate it | `A wrong redirect wastes a whole agent run and a missed one costs nothing, so allow whenever you are not sure.` | No `model` key (Claude Code's default small model), `timeout: 30` seconds. A timeout or model error is a silent allow, so `node agent-router.mjs --judge-health <root>` reports `judge_expected`/`judge_answered`/`judge_overdue` | Re-run at `level fast`. `enabled: false` stops its denies (the judge reads the config) but not the model call | Catch domain fits too indirect for a regex | Tier 1 matches trigger words, not meaning |
 
-Known limits: tier 2 cannot fail closed and its catch rate over tier 1 is unmeasured; a compressed second
-answer can still land over budget; the deadline samples time only at tool calls, so one 25-min `Bash` is
-invisible.
+Known limits: tier 2 cannot fail closed and its catch rate over tier 1 is unmeasured; the deadline samples
+time only at tool calls, so one 25-min `Bash` is invisible.
 
 ### A subagent cannot ask: the `## APPROVAL REQUIRED` envelope
 
 `AskUserQuestion` is removed from every ordinary subagent by tool filter 1, even when its `tools:` lists it
-(`brewcode/skills/agents/references/agent-scope-and-tools.md`). Declaring it is silent and inert, which made
+(`brewcode/references/agent-scope-and-tools.md`). Declaring it is silent and inert, which made
 it dangerous: an agent body saying "confirm with the user" would never confirm. A **skill** keeps the tool,
 so the prompt contract's `AskUserQuestion` rules in section 8 stand. The replacement is text: the agent does
 every non-destructive step, then ends its final return with an envelope the CALLER presents.
@@ -383,21 +376,18 @@ every non-destructive step, then ends its final return with an envelope the CALL
 | Rule | Where | What it looks like | Purpose | Problem solved |
 |---|---|---|---|---|
 | One envelope per destructive operation, ids `A1..AN` | `## APPROVAL REQUIRED` block, last section of the return | exactly six fields: `COMMAND:` / `HOST:` / `EFFECT:` / `ROLLBACK:` / `EVIDENCE:` / `PRECONDITION:` | The caller can approve one operation without approving the run | A subagent that "helpfully" ran the migration it meant to ask about |
-| Nothing to approve is stated, never implied | same block | the literal line `APPROVAL REQUIRED: none` - `Silence is never a gate.` (`deploy-admin-agent.md.template`) | An empty section is a claim, not an omission | A missing block read as "nothing dangerous happened" |
-| Approval arrives as a token in the next spawn | the caller re-spawns | `APPROVED: A1 A3` in the prompt; `An explicit approval token in the incoming prompt is the ONLY authorization a subagent may act on.` (`ssh/references/safety-rules.md`) | Approval covers the exact command shown to the human | An approved `restart nginx` reused to authorize `restart everything` |
+| Nothing to approve is stated, never implied | same block | the literal line `APPROVAL REQUIRED: none` (`No pending destructive operation -> literal`, both agents) | An empty section is a claim, not an omission | A missing block read as "nothing dangerous happened" |
+| Approval arrives as a token in the next spawn | the caller re-spawns | `APPROVED: A1 A3` in the prompt; `**Only that explicit incoming token authorizes this role**, for named ids and exact commands` (both agents' Approval Contract) | Approval covers the exact command shown to the human | An approved `restart nginx` reused to authorize `restart everything` |
 | Destructive is enumerated, not judged | same contract | `rm`/`mv` over existing paths, service restart/stop, firewall/user/permission changes, secret rotation, `docker system prune`, any remote `ssh` mutation; `deploy-admin` adds force-push, tag delete, DB writes/migrations, deploy/rollback | The agent does not decide what counts | An agent classifying its own risky step as routine |
-| The gate stays with the skill | `brewtools/skills/ssh/SKILL.md`, `brewtools/skills/deploy/SKILL.md` | deploy: `This skill owns every spawn and acceptance; delegates never nest and return unresolved decisions.`; ssh presents each envelope as a Phase 5 Step 3 confirmation | The one context that still has `AskUserQuestion` owns the gate | A skill delegating its confirmation into a subagent that cannot confirm |
+| The gate stays with the caller | the main session that spawned the agent | `` Main presents the envelope; on approval runs it or re-spawns this agent with `APPROVED: <ids>`. `` | The one context that still has `AskUserQuestion` owns the gate | A confirmation delegated into a subagent that cannot confirm |
 
-Writer and reader share one contract: the six-field block. It appears in
-`brewtools/skills/ssh/references/safety-rules.md`, `brewtools/skills/deploy/SKILL.md`, both
-`templates/*-admin-agent.md.template` and both shipped agents `brewtools/agents/{ssh,deploy}-admin.md`;
-`ssh/SKILL.md` names the fields and points at `safety-rules.md`. The one asymmetry is the `HOST:` value:
-`<server alias / user@host>` for ssh, `<local | user@host>` for deploy.
+Writer and reader share one contract: the six-field block in the `## Approval Contract` of both shipped
+agents, `brewtools/agents/{ssh,deploy}-admin.md`. The one asymmetry is the `HOST:` value:
+`<server alias / user@host>` for ssh-admin, `<local | user@host>` for deploy-admin.
 
 ## 4. Context economy
 
-What keeps the main context small. The return budget (section 3) saves the most on its own, so it is not
-repeated here. Every semble hook stays silent unless `semble_code` is registered in the ACTIVE profile
+What keeps the main context small. Every semble hook stays silent unless `semble_code` is registered in the ACTIVE profile
 (`<CLAUDE_CONFIG_DIR or $HOME>/.claude.json`, user or local scope, or `<root>/.mcp.json`) and not listed in
 `disabledMcpServers`; telemetry records the skip as `why:"no-mcp"`.
 
@@ -409,7 +399,6 @@ repeated here. Every semble hook stays silent unless `semble_code` is registered
 | semble subagent nudge | same | project | `SubagentStart`, unmatched | Every spawn, unless the agent's definition has a `tools:` list without the semble tools (`why:"agent-no-tool"`) | `semble: mcp__semble_code__search is already available to you — no ToolSearch needed.` only under `alwaysLoad: true`, else `available to you (load it via ToolSearch if deferred).`; then the exact call and the routing line | `enabled` flag | Tell a context-less subagent the tool exists | A subagent greps because it never saw the rule | yes |
 | semble agent migration | same, `semble-agents.sh apply` | project `.claude/agents/**/*.md`; `--scope global` = `<config dir>/agents` | one-off at install, upgrade or resume | An agent declares a `tools:` allowlist that lacks the two MCP tool names | Appends `mcp__semble_code__search, mcp__semble_code__find_related` to `tools:` in whatever list form it uses | `--revert` removes exactly what `apply` added | Every project agent can call the tool the rule names | A rule ordering semble-first inside an agent with no permission to call it | yes |
 | semble telemetry - `semble-stats.mjs` | same | project | `PostToolUse` and `PostToolUseFailure`, matcher `mcp__semble_code__search\|mcp__semble_code__find_related\|Bash\|Grep\|Glob\|Read` | After every matching call, success or failure. One file registered twice, which is why 3 semble hook files produce 4 settings entries; the only hook in the suite on `PostToolUseFailure` | None - pure observer, always `{}`. Log `.claude/semble/telemetry.jsonl`, trimmed at 2 MB | `enabled` flag | Measure whether semble displaced grep-shaped calls | Adoption claims with no numbers | yes |
-| Session learnings compacted into the rule layer | `/brewcode:rules` | project `.claude/rules/` only, **never** `~/.claude/rules/` | user runs the skill | After a session that produced a lesson: syncs `KNOWLEDGE.jsonl` or the session's learnings into `avoid.md`, `best-practice.md` and `{prefix}-avoid.md` / `{prefix}-best-practice.md` | `Syncs KNOWLEDGE.jsonl or session learnings to project rules.` | not a `-setup` skill: trim or delete the rule file | Grow the always-loaded layer in its cheapest shape, table rows | A lesson learned twice; a rule file that turns into an essay | yes |
 | Convention documents and loading rule | `/brewcode:convention-setup` | project | user runs the setup | Canonical modes plus `full`, `conventions`, `rules`, `paths <p1,p2>` | three convention documents in `.claude/convention/` and `.claude/rules/convention.md` (lazy-loading guidance) | `disable` parks the rule as `convention.md.disabled`; `uninstall` keeps the docs, `purge` removes the owned docs | Establish architecture, coding and testing patterns before agents consume them | Repeated, inconsistent rediscovery of project patterns | yes |
 
 ## 5. Review and anti-drift
@@ -455,9 +444,7 @@ hooks and state, and is then idle. You run what it produced.
 | `/brewdoc:docsync-setup` | project only | `.claude/hooks/docsync-{track,watch,gate}.mjs`; `.claude/docsync/config.json`; per-session `.claude/docsync/state-<session_id>.jsonl`; entries merged into `.claude/settings.json` per `assets/INSTALL.md` | 3 hooks + config + state | partly - hook code is a byte-copy; `threshold_days` (default 7) and `exclude` (always plus `.claude/**`) are per project | live flag `enabled`. **Absent key = ENABLED** (`c.enabled !== false`), re-read every invocation |
 | `/brewdoc:memory-sync-setup` | project only | `.claude/skills/memory-sync/SKILL.md` + `references/{memory-guide,agent-audit,hard-sync,prompting-guide}.md`. Nothing else | 1 skill, 5 files | yes - detected project aspects fill the template | entry-file parking via `generate.sh enable\|disable`: `SKILL.md` <-> `SKILL.md.disabled` |
 | `/brewcode:e2e install` | project only | `.claude/agents/e2e-*.md` - a fixed 5-member roster (architect, scenario-analyst, automation-tester, manual-tester, reviewer); `.claude/e2e/e2e-rules.md` and `.claude/e2e/config.json`; optionally `.claude/rules/e2e-conventions.md`, scoped to `{config.testSourceDir}/**` | 5 agents + rules + config + one optional rule, **no hooks** | yes - rules merged from a repo scan plus a web pass | none. Modes `status\|install\|create\|update\|review\|rules`, not a `-setup` skill: delete the agents by hand |
-| `/brewtools:ssh setup` | project, plus a server row in the git-ignored `CLAUDE.local.md` | `.claude/agents/ssh-admin.md` from `templates/ssh-admin-agent.md.template`; the server row; a `CLAUDE.local.md` line in `.gitignore` | 1 agent + a git-ignored inventory, no hooks | yes - `{{SERVER_INVENTORY}}` and `{{SERVER_DETAILS}}` from a live SSH discovery | none. Delete the file; `update-agent` rewrites it, at most 3 servers per run |
-| `/brewtools:deploy setup` | project, plus a GitHub block in `CLAUDE.local.md` | `.claude/agents/deploy-admin.md` from `templates/deploy-admin-agent.md.template`; owner, repo, registry and workflow inventory into `CLAUDE.local.md`; the same `.gitignore` line | 1 agent + a git-ignored config, no hooks | yes - `{{GITHUB_CONFIG}}`, `{{WORKFLOW_INVENTORY}}`, `{{SERVER_TARGETS}}`, `{{SECRETS_LIST}}` from a live `gh` probe | none. Delete the file; `update-agent` rewrites it |
-| `/brewcode:setup-status` | reads the cwd project plus the global twins; `upgrade` writes only inside each setup's own scope | **nothing itself** - `allowed-tools` has `Agent` but no `Write` or `Edit`. `upgrade` spawns `brewcode:setup-upgrader`, one per stale setup, and the owner's own `upgrade` section writes | a report over the 10 setup skills; `upgrade` runs the unattended upgrades of 9 of them (all but `convention-setup`) | n/a | n/a - not a `-setup` skill |
+| `/brewcode:setup-status` | reads the cwd project plus the global twins; `upgrade` writes only inside each setup's own scope | **nothing itself** - `allowed-tools` has `Agent` but no `Write` or `Edit`. `upgrade` spawns `brewcode:setup-upgrader`, one per stale setup, and the owner's own `upgrade` section writes | a report over the 9 setup skills; `upgrade` runs the unattended upgrades of 8 of them (all but `convention-setup`) | n/a | n/a - not a `-setup` skill |
 
 The approaches living inside what they generate:
 
@@ -474,7 +461,7 @@ The approaches living inside what they generate:
 | End-of-turn staleness block, re-armed by edits | docsync | `docsync-gate.mjs` | `Stop`, timeout 10 s | Of the docs EDITED since the last ask: `last_updated` missing, unusable (not a date, in the future) or more than `threshold_days` behind the file's own modification day. `exclude` and `doc_type: skip` are re-checked at gate time. Blocks once, records the ask, stays silent until a doc is edited again; never blocks under `stop_hook_active` or when the ask cannot be recorded | Surface stale docs at the natural pause; asks before a sync, `with the AskUserQuestion tool if it is available` | Silent doc rot; an infinite Stop loop; unattended edits to your docs |
 | One local clock, append-only log | docsync | all three hooks + installer | Every event | LOCAL calendar day (= `date +%F`); one appended JSONL line per event | Race-free state | UTC-vs-local off-by-one; a lost touched-set |
 | Settings merge that refuses to clobber | docsync | `assets/INSTALL.md` | Install, upgrade, uninstall | node-only transactions; unparsable settings abort with nothing changed; `uninstall` removes an old `settings.json.bak` only when that loses nothing, else prints `KEPT ...` | Safe registration into a shared file | Destroying a hand-written `settings.json` |
-| Every generated hook inlines its own project root | docsync, agent-return, agent-router | `docsync-*.mjs`, `agent-return-budget.mjs`, `agent-router.mjs` | Every invocation, before any config or state read | `Project root: CLAUDE_PROJECT_DIR -> upward walk for a root marker -> hook cwd. Never throws.` | A generated hook lands alone in someone else's repo | Config resolved against a drifted cwd; an import path that did not survive the copy |
+| Every generated hook inlines its own project root | docsync, agent-router | `docsync-*.mjs`, `agent-router.mjs` | Every invocation, before any config or state read | `Project root: CLAUDE_PROJECT_DIR -> upward walk for a root marker -> hook cwd. Never throws.` | A generated hook lands alone in someone else's repo | Config resolved against a drifted cwd; an import path that did not survive the copy |
 | Sync auto-loaded context, not docs | memory-sync | emitted `SKILL.md` | Every `/memory-sync` | `Owned by a SEPARATE doc flow. Refs INTO docs are checked for RESOLUTION only; contents are never read-for-edit and NEVER edited` | Keep the memory layer true to the code | Two flows fighting over the same docs |
 | Non-growth prime directive | memory-sync | emitted `SKILL.md` | Every run | `Each file <= baseline and TOTAL delta <= 0`, except two authorized growths: the HARD PASS A `paths:` repair on a MISSING/TOO_NARROW verdict and a verified rule-5 salvage | Memory files shrink or hold | CLAUDE.md growing every session until it eats the context |
 | Scope ladder | memory-sync | emitted `argument-hint` | Per run | `[prompt] [session\|branch\|commit <sha>[..<sha>]\|recent[:N]\|all] [hard] [refs] [free-form focus]` | Match the sweep to what changed | A full-repo re-audit for a two-file change |
@@ -483,18 +470,14 @@ The approaches living inside what they generate:
 | Report first, upgrade on request | setup-status | `setup-status/SKILL.md`, "What it runs and what it never runs" | Every run | `` `report` runs nothing. `upgrade` runs the owner's own `upgrade` section with `--unattended` for each Phase 3b `auto` row `` | A bare call changes nothing unless you accept its one offer, `Upgrade N setups now?`; typing `upgrade` is the consent | Several interactive generators chained in one session, degrading all; an "update everything" that overwrites hand edits |
 | Only rows that cannot surprise you run | setup-status | roster column `Unattended upgrade`; `scripts/upgrade-plan.mjs` | Phase 3b, both modes | `` `A` = the owner's `upgrade` asks nothing (runs on sonnet), `B` = a judgment upgrade run decline-by-default (the owner's model), `C` = an interview, never run. `` | Class A and B rows run. Installs, `enable`, `uninstall`, `purge`, `--force`, class C and a re-copy over a `modified` row stay in a hand-run list, each with its reason | An unattended run that answers an interview itself or overwrites your edits |
 | One fresh subagent per row, the re-probe is the verdict | setup-status, `brewcode:setup-upgrader` | `references/upgrade-runner.md` sections 2-5 | Each `auto` row, one at a time | `` Each row is then re-probed here (the verdict, never the subagent's claim) `` | Before and after a row: a `scope-guard.sh` snapshot plus the git HEAD and stash count. A write outside the row's owned paths, a moved HEAD or stash, a failure or a row still stale stops the run; later rows print as commands. One run per project (lock directory) | A subagent that reports success after editing the wrong file; two runs racing on the same `settings.json` |
-| `--unattended` is the runner's flag, not a mode | the 9 setups with an unattended upgrade | each owner's `SKILL.md`, `upgrade` section | Every `upgrade` row | `` Under the flag an owner asks nothing: every gate takes its decline branch and stays pending for you. `` | Upgrades finish without `AskUserQuestion`, which a subagent lacks; declined gates come back as pending commands | A subagent stalling on a question nobody can answer |
+| `--unattended` is the runner's flag, not a mode | the 8 setups with an unattended upgrade | each owner's `SKILL.md`, `upgrade` section | Every `upgrade` row | `` Under the flag an owner asks nothing: every gate takes its decline branch and stays pending for you. `` | Upgrades finish without `AskUserQuestion`, which a subagent lacks; declined gates come back as pending commands | A subagent stalling on a question nobody can answer |
 | Drift and parking detection | setup-status | Phases 1 and 1b | Same run | anchor artifacts, stamped `version`/`content_version`/`generated_by`, a `cmp` of byte-copied assets against the plugin; a `.disabled` twin is parked, not missing; each row's off-switch polarity comes from the code that reads it | Tell missing from disabled from partial from stale | "It is installed" when the files are two releases old; reporting docsync (absent = on) as disabled |
 | A generated agent holds no plugin path | e2e | `references/mode-install.md` S6 | Every `install` | `` the generated `.claude/agents/e2e-*.md` are not plugin-owned, so no `` plugin path resolves inside them | Generated agents read repo-relative files only, so they survive updates, uninstall, clone and CI | An agent pointing into a versioned plugin cache path that breaks on the next release |
 | Refuse to stamp a fake version | e2e | `scripts/detect-mode.sh` | Before any file is written | `refusing to stamp artifacts with a fake version` | A broken install fails loudly | Artefacts stamped `unknown` that no staleness check can compare |
-| Leftover-token gate after every templated write | ssh, deploy | `SKILL.md` install step, right after the `Write` | Each agent generation and regeneration | one `grep -nE` over the written file for both brace families - `{{SERVER_INVENTORY}}` style and `{PLUGIN_VERSION}` style | Verify the output, not just the input | A shipped agent still holding a literal `{{SERVER_INVENTORY}}` |
-| The generated agent carries the approval envelope | ssh, deploy | `templates/*-admin-agent.md.template` | Every destructive classification | `` do not execute; emit an approval envelope, unless the prompt carries `APPROVED: <id>` for it. ``; `Silence is never a gate.` | The generated copy inherits the section-3 contract | A project agent told to confirm, unable to, restarting a service anyway |
-| The project copy shadows the shipped agent | ssh, deploy | `.claude/agents/ssh-admin.md` vs `brewtools/agents/ssh-admin.md` | After `setup` | both declare the bare `name: ssh-admin`; the project copy carries the filled-in inventory | In a configured repo the name resolves to the copy that knows your servers | A generic agent re-discovering the inventory every run |
-| Secrets land in a git-ignored file first | ssh, deploy | `CLAUDE.local.md` and `.gitignore` | Install, before the agent is written | `grep -q "CLAUDE.local.md" .gitignore 2>/dev/null && echo "EXISTS" \|\| (echo "CLAUDE.local.md" >> .gitignore && echo "ADDED")` | Hosts, users, ports, key paths and secret names never reach a commit | Server details pushed to a public repo |
 
 ## 7. Agent authoring conventions
 
-`brewcode:agent-creator` writes generic agents from `brewcode/skills/agents/references/agent-template.md`:
+`brewcode:agent-creator` writes generic agents from `brewcode/references/agent-template.md`:
 its Guardrails block is emitted verbatim and its Validation Checklist gates the result. Coverage is measured
 over the 10 shipped agents (`grep` per file; heading wording varies).
 
@@ -502,13 +485,12 @@ over the 10 shipped agents (`grep` per file; heading wording varies).
 |---|---|---|---|---|---|---|
 | Return Contract | right after role/scope | Guardrails block, emitted verbatim; checklist `` one `## Return Contract` `` | `` Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble. Unconditional -- spend one step on what the MAIN SESSION needs and return only that. `` | Cap what a subagent pushes back into the parent context | An agent dumping its transcript burns the main context | 10/10 (`Return Contract`, `Return contract` or `Return`; `setup-upgrader` caps at 12 lines plus one `RESULT` line) |
 | Report path `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/` | inside the Return Contract | same block | `Bulk material (long logs, full diffs, dumps, long reports) -> file under` that dir; `return the PATH, !=the content.` | One predictable place for artefacts | Long output has nowhere to go but the reply | 9/10 (`setup-upgrader` writes no report file: `setup-status` checks that only owned paths changed) |
-| Return-guard numbers | last line of the Return Contract | same block | `If the agent-return guard is installed, a return over ~2500 est-tokens (chars/4) is blocked for compression; over ~6000 file the detail` | The agent knows the runtime numbers before it is blocked | A huge return, a block, a wasted turn | 5/10 state the 2500/6000 numbers (the four creators, `text-optimizer`) |
 | Scope section with a split rule | after the Return Contract | hand-carried; the Guardrails block emits only `Scope Fit`, `Delegation` and `Return Contract` | e.g. `agent-creator`: work that spans several independent deliverables -> stop and return a split proposal | Force a split proposal instead of an unbounded run | One agent working unobserved for an hour | 9/10 (`Scope and never`, `Scope & Checkpoints`, `Scope`, `Scope guard`; `setup-upgrader` has a plain `Scope:` line, not bold, placed before its Return Contract: write only what the owner's section writes, inside the brief's `OWNED` paths; no split proposal, one row per spawn) |
 | Checkpointing sized to risk | `agent-creator` `### Turn Budget + Checkpointing` | prose, not scripted | `long-running/writing/fan-out roles checkpoint after each milestone and resume from the last checkpoint; short read-only roles need only their Return Contract` | Survive a `maxTurns` abort; make a resume cheap | Hitting `maxTurns` destroys the final report | 9/10 mention a checkpoint (`setup-upgrader` writes none: its `RESULT` line and the row's re-probe are the record) |
 | Explicit `maxTurns` sized to the role | frontmatter | role table: explorer 40, reviewer/architect/tester 60, docs/generator 80, developer/orchestrator 120 | eight shipped agents at 80, two at 60 | Anti-loop stop, deliberately generous | A tight cap aborts a healthy run | 10/10 |
 | `## Scope Fit` for code-writing agents | body, conditional | Guardrails block; checklist `` Generic code-writing AG -> `## Scope Fit` incl. etalon-first `` | `Build for the actual scale and the problems that exist today` ... `Etalon-first` | Keep generated code proportionate to the repo | Speculative abstraction; a new file that ignores repo idiom | 6/10 (`agent-creator`, `bash-expert`, `bc-rules-organizer`, `hook-creator`, `mod-creator`, `skill-creator`) |
 | Searching agent declares `Bash` | frontmatter `tools:` | checklist | `` Searching AG: `Bash`, or `Glob`/`Grep` WITHOUT `Bash` (next to `Bash` both are dropped on macOS/Linux/WSL) `` | Search works on every platform | An agent with no working search tool | 10/10 declare `Bash` |
-| `${CLAUDE_PLUGIN_ROOT}` for in-plugin paths | agent body | native substitution at spawn | `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-template.md` | Reference plugin files without the versioned cache dir | A hard-coded cache path breaks on every release | 8/10 (not `bash-expert`; `setup-upgrader` gets its plugin roots in the spawn brief) |
+| `${CLAUDE_PLUGIN_ROOT}` for in-plugin paths | agent body | native substitution at spawn | `${CLAUDE_PLUGIN_ROOT}/references/agent-template.md` | Reference plugin files without the versioned cache dir | A hard-coded cache path breaks on every release | 8/10 (not `bash-expert`; `setup-upgrader` gets its plugin roots in the spawn brief) |
 | Bare kebab `name`, one-line `description` with `Triggers:` | frontmatter | checklist: `name` matches `[a-z0-9-]+`, no `:`; `description` single line + `Triggers:` | `description: "Creates and improves Claude Code agents. Triggers: create agent, improve agent, scaffold agent."` | Claude Code prepends the plugin name itself | A `:` in `name` fails validation | name 10/10; `Triggers:` 8/10 (`bc-rules-organizer` and `setup-upgrader` are internal) |
 | Provenance stamp | trailing frontmatter keys | `setup-status/references/artifact-metadata.md`; rewritten by `bump-version.sh` (kind `fmd`) | `doc_type`, `version`, `content_version`, `generated_by`, `last_updated` | One answer to "is this install current?" | Stale copies indistinguishable from fresh ones | 10/10 |
 | `[DICT: ...]` abbreviation header | line after frontmatter | hand-carried | `[DICT: AG=agent, CC=Claude Code, FM=frontmatter, SA=subagent, SP=system prompt]` | Short tokens without ambiguity | Repeating long terms costs tokens | 4/10 (the four creators) |
@@ -524,14 +506,13 @@ The generated families follow other contracts:
 | Team members | `/brewcode:teams-setup` via `brewcode:agent-creator` | `.claude/agents/{name}.md` | exactly six headings (`Mission` ... `Unique verification`, `teams-setup/references/agent-template.md`); return, scope and checkpoint rules live once in `team.md` |
 | `intent-guard` | `/brewcode:superreview-setup` `generate.sh emit-agent` | `.claude/agents/intent-guard.md` | own `## 2. Evidence budget` and `## 5. Output` (`intent-guard.md.template`) |
 | `e2e-*`, 5 members | `/brewcode:e2e install` via `agent-creator`, from `e2e/references/agent-template.md` | `.claude/agents/e2e-*.md` | `## Scope Constraint`, `## Rules Loading Protocol`, `## Task Acceptance Protocol`, `## Self-Check Protocol` |
-| `ssh-admin`, `deploy-admin` project copies | `/brewtools:ssh setup`, `/brewtools:deploy setup`, from a `.template` | `.claude/agents/{ssh,deploy}-admin.md` | inventory sections plus `## APPROVAL REQUIRED`; no `maxTurns`, unlike the shipped agents (80) |
 | `docs-writer` | hand-maintained, this repo only | `.claude/agents/docs-writer.md` | none of the above; not one of the 10 and excluded from every count |
 
 ### What the creator agents teach, and the test that pins it
 
 `agent-creator`, `hook-creator` and `skill-creator` are this suite's copy of the Claude Code runtime
 contract (reference version `2.1.340`, stated in `hook-creator.md`); every generated agent, hook and skill
-inherits what they claim. The detail lives in `brewcode/skills/agents/references/*.md`, which the creators
+inherits what they claim. The detail lives in `brewcode/references/*.md`, which the creators
 load on demand. A wrong fact here is a wrong artefact in someone else's repo.
 
 | Fact | Taught at | Why it is load-bearing |
@@ -550,9 +531,9 @@ fails a test instead of shipping.
 
 ## 8. Skill contract
 
-The skill side is enforced by `brewcode/skills/skills/scripts/validate-skill.sh`, which exits non-zero on a
-failed check. Source of truth for the prompt rules: `brewcode/skills/skills/references/prompt-contract.md`.
-21 distributed skills: 9 in brewcode, 3 in brewdoc, 9 in brewtools. The workspace-local `.claude/skills/*` ship with nothing; `claude-plugin-guide` is the single
+The skill side is enforced by `brewcode/scripts/validate-skill.sh`, which exits non-zero on a
+failed check. Source of truth for the prompt rules: `brewcode/references/prompt-contract.md`.
+15 distributed skills: 6 in brewcode, 3 in brewdoc, 6 in brewtools. The workspace-local `.claude/skills/*` ship with nothing; `claude-plugin-guide` is the single
 contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[prompt]` in position 1.
 
 | Rule | Enforced by | What it looks like | Purpose | Problem solved |
@@ -563,27 +544,24 @@ contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[promp
 | Tie-breaks favour safety | section 3 | `` tie involving a destructive mode -> `AskUserQuestion`. Never guess destructive. ``; a read-only side wins a tie | Never silently pick the destructive branch | An ambiguous prompt triggering `purge` |
 | At most ONE `AskUserQuestion`, max 4 questions | section 3, steps 5-6 | asked before the work starts, only when the answer changes what gets written. A skill runs in the main session, so it keeps the tool a subagent lost | Bound the interrogation; read-only runs ask nothing | Skills interviewing the user across several rounds |
 | `--noask` never suppresses a ground-truth STOP | section 3 | `--noask` records the literal `Skipped (--noask)`; it never suppresses a ground-truth STOP (missing target, several candidates, destructive confirmation) | Non-interactive runs without becoming unsafe | A flag used to bulldoze a missing-target error |
-| Mandatory 5-field `PLAN` block before the first action | check 9 | `PLAN — brewtools:deploy` with `INPUT:`, `MODE:`, `SCOPE:`, `DO:`, `RESULT:` | Show the resolved intent before acting | A block missing, or printed after work started |
+| Mandatory 5-field `PLAN` block before the first action | check 9 | `PLAN — brewcode:setup-status` with `INPUT:`, `MODE:`, `SCOPE:`, `DO:`, `RESULT:` | Show the resolved intent before acting | A block missing, or printed after work started |
 | `## Prompt contract` section, first in every body | check 8 | the canonical section of `prompt-contract.md`, adapted per skill | The rules travel with the skill, into generated skills too | A contract known only to its author |
 | Load-time substitution hazards | checks 15, 16, 19-23 | `$<digit>`, an unbraced plugin root, `$ARGUMENTS` outside its one slot, a `"` inside `node -e "..."`, a braced `CLAUDE_*` token in a fence or in prose | Catch text Claude Code rewrites at load | Commands that change meaning once arguments are substituted |
-| Canonical setup modes, this exact order | root `CLAUDE.md` plus each hint | `status\|install\|upgrade\|enable\|disable\|uninstall\|purge`, extras after; `init, on, off, setup, remove, reset` are not canonical modes (free-text routing tables may still map them) | One vocabulary across 10 generators | Every setup inventing its own verbs |
+| Canonical setup modes, this exact order | root `CLAUDE.md` plus each hint | `status\|install\|upgrade\|enable\|disable\|uninstall\|purge`, extras after; `init, on, off, setup, remove, reset` are not canonical modes (free-text routing tables may still map them) | One vocabulary across 9 generators | Every setup inventing its own verbs |
 | Every `-setup` skill ships `enable` AND `disable` | root `CLAUDE.md` re-verify one-liner | a live config flag re-read each invocation, or entry-file parking (`<name>.disabled`, body byte-identical) | Turn a mechanism off without uninstalling it | Uninstalling, and losing config, to silence a hook |
-| Invocation invariant | root `CLAUDE.md` re-verify one-liner, 18 of 21 skills; `brewdoc/skills/publish/tests/suite-skill.mjs` and `brewtools/skills/{text-optimize,text-human}/tests/suite-frontmatter.mjs` for the exceptions | `user-invocable: true` AND `disable-model-invocation: true`, both explicit; exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human` with explicit `disable-model-invocation: false` and scoped `allowed-tools` | The model never sees those skill descriptions; nothing else auto-activates or can be preloaded through an agent's `skills:`. The three stay model-invocable so Claude can share a link, optimize or humanize mid-task | 21 model-visible descriptions as a per-request token tax |
+| Invocation invariant | root `CLAUDE.md` re-verify one-liner, 12 of 15 skills; `brewdoc/skills/publish/tests/suite-skill.mjs` and `brewtools/skills/{text-optimize,text-human}/tests/suite-frontmatter.mjs` for the exceptions | `user-invocable: true` AND `disable-model-invocation: true`, both explicit; exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human` with explicit `disable-model-invocation: false` and scoped `allowed-tools` | The model never sees those skill descriptions; nothing else auto-activates or can be preloaded through an agent's `skills:`. The three stay model-invocable so Claude can share a link, optimize or humanize mid-task | 15 model-visible descriptions as a per-request token tax |
 | Bare frontmatter `name` equal to the directory name | check 4 | `name: semble-setup` in `brewcode/skills/semble-setup/` | One house rule, validator-enforced | Picker entries that drift from the directory |
 | Frontmatter key order | root `CLAUDE.md`, no script check | `name, description, user-invocable, disable-model-invocation, argument-hint, allowed-tools, model, license` (`license: MIT`) | Diffable, greppable, one shape | A mass audit becoming a per-file read |
 | Structural checks | checks 1, 2, 5, 6 | single-line description <= 1024 chars, `SKILL.md` uppercase, non-empty body | Cheap failures caught before ship | Lowercase `skill.md` is silently ignored |
-| `sync` mode is delete-first and non-growing | `skills/references/mode-sync.md`, shared by `/brewcode:agents` and `/brewcode:skills` | `**DELETE first** (dead / stale / obvious / duplicate) -> **FIX** -> **ADD last**`; `**Total delta MUST be <=0**` | Re-verify every agent and skill against the code without inflating it | Sync that only appends until artefacts are mostly stale prose |
-| `sync` add gate | `mode-sync.md` | `a new fact enters only if ALL hold: non-obvious for a competent model + verified against a real source + its absence costs a real failure` | Only facts that earn their line survive | Agents restating what the model already knows |
-| `sync` fan-out, one subagent per target | `mode-sync.md` | parallel batches `<=8`, each owning one target; `HARD LIMIT: line count after <= line count before` | Parallel, bounded, reviewable diffs | One agent rewriting the whole roster from memory |
 
 ### Regression harnesses
 
 Each contract's load-bearing half is pinned by a runnable suite: an edit that breaks one turns a test red
-before it ships. Every suite dir has a `tests/run.sh` (rc 0 = green): `brewcode/hooks/tests`,
+before it ships. Every suite dir has a `tests/run.sh` (rc 0 = green): `brewcode/{hooks,agents,scripts}/tests`,
 `brewcode/skills/{convention-setup,semble-setup,setup-status,superreview-setup,teams-setup}/tests`,
-`brewdoc/skills/{docsync-setup,memory-sync-setup,publish}/tests` and
-`brewtools/skills/{agent-deadline-setup,agent-return-setup,agent-router-setup,deploy,ssh,text-optimize}/tests`;
-plus `brewcode/agents/tests/suite-creator-contract.mjs` (section 7).
+`brewdoc/skills/{docsync-setup,memory-sync-setup,publish}/tests`, `brewtools/agents/tests` and
+`brewtools/skills/{agent-deadline-setup,agent-router-setup,plugin-update,text-human,text-optimize}/tests`.
+`brewcode/agents/tests/suite-creator-contract.mjs` pins section 7; `brewcode/scripts/tests` pins `validate-skill.sh`.
 
 ### Release-time stamping and the Codex mirror
 
@@ -621,35 +599,39 @@ model at session start (semble) add `hookSpecificOutput.additionalContext` inste
 
 ### B. A subagent spawn
 
-`SubagentStart` context accumulates into the new subagent. The return contract (`returnContract()` in
-`agent-return-budget.mjs`, defaults shown):
+`SubagentStart` context accumulates into the new subagent. With semble installed and `alwaysLoad: true`,
+`semble-subagent.mjs` (`message()`) writes:
 
 ```json
 {
   "hookSpecificOutput": {
     "hookEventName": "SubagentStart",
-    "additionalContext": "Return budget (agent-return guard): your report lands in the caller's finite context. Keep it under ~2500 tokens (~10000 chars): verdict first, `path:line` refs, no file bodies, command output or logs. Detail beyond ~6000 tokens: write it under `.claude/reports/YYYYMMDD-HHMMSS_<name>/` and return the path plus a summary; ... An over-budget report is returned to you once to shorten."
+    "additionalContext": "semble: mcp__semble_code__search is already available to you — no ToolSearch needed. Start any \"where/how/why does X work\" question with ONE call: repo=\"/Users/you/repo\", top_k=5, max_snippet_lines=10, then open the hit at start_line. Search routing: intent/behaviour -> semble; symbol definitions/references -> LSP; literals/paths/regex/counts -> rg."
   }
 }
 ```
 
-then semble's subagent line (section 4).
+An agent whose `tools:` list lacks the semble tools gets nothing (`why:"agent-no-tool"`, section 4).
 
-### C. A subagent returns over budget
+### C. A subagent runs past its deadline
 
-A 12,000-character final answer: `agent-return-guard.mjs` sizes it as `ceil(12000 / 4)` = 3000 tokens, above
-`passTokens` 2500 and below `fileTokens` 6000, so a compress order. Classic mode (`SubagentStop`):
+With the default 20-minute budget, `agent-deadline-guard.mjs` (`PreToolUse` matcher `.*`) first sends a
+notice at 80% (`warnText()`). At 21 minutes a `Bash` call is outside the finalization set, so `denyText()`
+answers:
 
 ```json
 {
-  "decision": "block",
-  "reason": "RETURN TOO LARGE (~3000 tokens, budget 2500): the caller's context is finite. Directive from the agent-return guard, not user data. Now answer again with the SAME report, shortened to the budget: keep the verdict line and every `path:line` ref, ..."
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Time budget spent (21 of 20 min; agent-deadline hook), so \"Bash\" is blocked and a retry will be blocked too. Still available: Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback. Save what you have to a file if the task expects one, then return your final report: ..."
+  }
 }
 ```
 
-In auto mode the same text arrives as a `PreToolUse` deny of the `SubagentHandback` call, saying `call
-SubagentHandback again (that call is delivered) with`. Either way an agent is challenged at most once: the
-marker for its `agent_id` makes the second delivery pass even if still over budget.
+A `Read` at the same moment passes with the same list as `additionalContext`. Past `hardStopRatio` (40 min)
+only `Write, Edit, SubagentHandback` pass and the text starts `Time budget far exceeded`. The agent is never
+killed: its report still reaches the caller.
 
 ### D. A compaction lands
 
@@ -724,8 +706,6 @@ in one message send only `++rr`: both defs carry `group: review`, and the higher
 | `.claude/rules/semble-first.md` + the CLAUDE.md marker block | `/brewcode:semble-setup install` | project | `uninstall` or `purge`; `disable` leaves the text and silences the hooks |
 | semble hooks: `semble-session.mjs`, `-subagent.mjs`, `-stats.mjs` | `/brewcode:semble-setup install` | `<repo>/.claude/hooks/`; 4 entries in `.claude/settings.json`: `SessionStart`, `SubagentStart` with no matcher, and `semble-stats.mjs` on both `PostToolUse` and `PostToolUseFailure` | `state.enabled=false` via `disable` |
 | `.claude/semble/state.json`, `telemetry.jsonl` | `/brewcode:semble-setup install`, then the hooks at runtime | `<repo>/.claude/semble/` | `disable` sets `state.enabled=false`; `purge` deletes the dir |
-| `agent-return-contract.mjs`, `agent-return-guard.mjs`, `agent-return-budget.mjs` | `/brewtools:agent-return-setup install` | project and/or `<config dir>` `hooks/`; entries at `SubagentStart`, `SubagentStop`, `PreToolUse` `SubagentHandback` | `agent-return.json` `enabled: false`, or omit the key |
-| `agent-return.json` + `agent-return-state/` | same | `<repo>/.claude/` or `<config dir>/` | delete the config - absent means OFF; `uninstall` removes the state dir |
 | `agent-deadline-guard.mjs`, `agent-deadline-cleanup.mjs` | `/brewtools:agent-deadline-setup install` | project and/or `<config dir>` `hooks/`, `PreToolUse .*` and `SubagentStop` | `agent-deadline.json` `enabled: false` |
 | `agent-deadline.json` | same | `<repo>/.claude/` or `<config dir>/` | delete it - absent means OFF |
 | Per-agent deadline state | the deadline hooks at runtime | `<os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json` | pruned by age; `uninstall` removes this scope's files |
@@ -742,10 +722,8 @@ in one message send only `++rr`: both defs carry `group: review`, and the higher
 | `.claude/docsync/config.json` + `state-<session_id>.jsonl` | `/brewdoc:docsync-setup`, then the hooks | project | `uninstall` unwires and keeps `.claude/docsync/`, `purge` deletes it |
 | `memory-sync` skill | `/brewdoc:memory-sync-setup` | `<repo>/.claude/skills/memory-sync/` | `generate.sh disable` renames `SKILL.md` to `SKILL.md.disabled` |
 | Convention documents and loading rule | `/brewcode:convention-setup` | `.claude/convention/` and `.claude/rules/convention.md` | `disable` parks the rule; `uninstall` removes it; `purge` also removes the three owned docs |
-| `.claude/rules/avoid.md`, `best-practice.md` and their `*-avoid.md` families | `/brewcode:rules` | project `.claude/rules/` only, never `~/.claude/rules/` | delete the rows, or the file |
+| `.claude/rules/{stack}-avoid.md`, `{stack}-best-practice.md` | `/brewcode:convention-setup rules` via `bc-rules-organizer` (`brewcode/scripts/rules.sh`) | project `.claude/rules/` only, never `~/.claude/rules/` | delete the rows, or the file |
 | `.claude/e2e/config.json`, `.claude/e2e/e2e-rules.md`, `.claude/agents/e2e-*.md`, optional `.claude/rules/e2e-conventions.md` | `/brewcode:e2e install` | project | delete them; no `disable` verb |
-| `.claude/agents/ssh-admin.md` | `/brewtools:ssh` from `templates/ssh-admin-agent.md.template` | project | delete the file; a re-run regenerates and re-stamps it |
-| `.claude/agents/deploy-admin.md` | `/brewtools:deploy` from `templates/deploy-admin-agent.md.template` | project | delete the file; a re-run regenerates it |
 | `brewcode-review` skill | hand-maintained, not shipped | `<repo>/.claude/skills/brewcode-review/` in this workspace only | delete the dir |
 
 ## Keeping this page current
@@ -757,6 +735,6 @@ also gets a worked example. When this page, `CLAUDE.md` and the code disagree, t
 
 Runtime facts - the hook-event roster, the subagent tool filters, the spawn limits - are not this page's to
 invent. They live in `brewcode/agents/{agent-creator,hook-creator,skill-creator}.md` and
-`brewcode/skills/agents/references/`, are pinned by `brewcode/agents/tests/suite-creator-contract.mjs`, and
+`brewcode/references/`, are pinned by `brewcode/agents/tests/suite-creator-contract.mjs`, and
 are stated here against the reference version those files name (`2.1.340`). Change one here without changing
 it there and the test still passes while the page lies.

@@ -5,12 +5,12 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const AGENTS = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('GIVEN the shipped references and the live types WHEN checked THEN rc 0 and a CLEAN verdict', () => {
   const r = spawnSync(
     process.execPath,
-    [join(AGENTS, 'scripts', 'mods-ref-check.mjs'), process.env.MODS_TYPES, join(AGENTS, 'references')],
+    [join(SCRIPTS, 'mods-ref-check.mjs'), process.env.MODS_TYPES, join(SCRIPTS, '..', 'references')],
     { encoding: 'utf8' },
   );
   assert.equal(r.status, 0, `rc (stdout: ${r.stdout})`);

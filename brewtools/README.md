@@ -1,11 +1,11 @@
 # Brewtools
 
-> Claude Code utilities -- text optimization and humanization, SSH and GitHub Actions deploy, subagent deadline/return-size/routing guards, task board, and plugin updates.
+> Claude Code utilities -- text optimization and humanization, subagent deadline and routing guards, task board, plugin updates, and SSH and GitHub Actions deploy agents.
 
 | Field | Value |
 |-------|-------|
 | Version | 6.14.0 |
-| Skills | 9 |
+| Skills | 6 |
 | Agents | 3 |
 | Hooks | 0 |
 
@@ -57,7 +57,7 @@ Dev mode, no install: `claude --plugin-dir ./brewtools`.
 
 ## Overview
 
-Utilities for text, ops and subagent control: token-efficient text optimization, AI-artifact removal, SSH management, GitHub Actions deployment with safety gates, plugin updates, and four opt-in `-setup` skills that install a mechanism into a project or profile. The utility skills work without setup.
+Utilities for text, ops and subagent control: token-efficient text optimization, AI-artifact removal, plugin updates, and three opt-in `-setup` skills that install a mechanism into a project or profile. The utility skills work without setup. SSH server work and GitHub Actions deploys go through the `ssh-admin` and `deploy-admin` agents.
 
 ## Quick Start
 
@@ -66,15 +66,14 @@ Utilities for text, ops and subagent control: token-efficient text optimization,
 /brewtools:text-optimize -x CLAUDE.md           # max mode, 2 verification rounds
 /brewtools:text-human 3be67487                  # clean all files from a commit
 /brewtools:text-human "humanize this blog post: <text>"
-/brewtools:plugin-update                        # update every installed plugin and mod, one offer for the missing ones
-/brewtools:plugin-update check                  # status table only
+/brewtools:plugin-update                        # update every installed plugin and mod, no questions; what changed, what else to install
 ```
 
 `-setup` skills share one verb set:
 
 ```bash
 /brewtools:agent-deadline-setup install project 20   # 20-minute subagent budget
-/brewtools:agent-return-setup install global 800 2000  # size budget on subagent returns
+/brewtools:agent-router-setup install                  # route generic spawns to project experts
 /brewtools:task-board-setup install ~/repos/api      # Kanban into another repo
 /brewcode:setup-status                          # what is installed / stale / missing
 /brewcode:setup-status upgrade                  # bring stale setups current, one subagent per setup
@@ -82,17 +81,14 @@ Utilities for text, ops and subagent control: token-efficient text optimization,
 
 ## Skills
 
-A `-setup` suffix marks a skill that installs a mechanism; recurring tools keep bare names. Setup skills share `status | install | upgrade | enable | disable | uninstall | purge`; agent-deadline, agent-return and agent-router default to read-only `status`, task-board to `status` when deployed and `install` when absent. Run `upgrade` in projects with an existing setup: a plugin update does not reach copied files. `text-optimize` and `text-human` are model-invocable; the rest run only when typed ([FAQ](https://doc-claude.brewcode.app/faq/#auto-invoke)).
+A `-setup` suffix marks a skill that installs a mechanism; recurring tools keep bare names. Setup skills share `status | install | upgrade | enable | disable | uninstall | purge`; agent-deadline and agent-router default to read-only `status`, task-board to `status` when deployed and `install` when absent. Run `upgrade` in projects with an existing setup: a plugin update does not reach copied files. `text-optimize` and `text-human` are model-invocable; the rest run only when typed ([FAQ](https://doc-claude.brewcode.app/faq/#auto-invoke)).
 
 | Skill | Purpose | Model |
 |-------|---------|-------|
 | [`text-optimize`](skills/text-optimize/README.md) | Optimize text for LLM token efficiency (`-l\|-s\|-d\|-x\|--max`) | sonnet |
 | [`text-human`](skills/text-human/README.md) | Strip AI artifacts, fix unicode, fit register | sonnet |
-| [`ssh`](skills/ssh/README.md) | SSH server management and configuration | opus |
-| [`deploy`](skills/deploy/README.md) | GitHub Actions deployment with safety gates | opus |
-| [`plugin-update`](skills/plugin-update/README.md) | Update every installed brewcode plugin and mod in one run, with one offer for the missing ones; prints versions before and after, what changed and the next steps (`update\|check\|all`) | sonnet |
+| [`plugin-update`](skills/plugin-update/README.md) | Update every installed plugin and mod of the marketplace in one run without questions; prints versions before and after, sums up what changed in your language and lists what else you can install | sonnet |
 | [`agent-deadline-setup`](skills/agent-deadline-setup/README.md) | Soft wall-clock budget for subagents: warns at 80%, blocks non-finalizing tools at 100% | sonnet |
-| [`agent-return-setup`](skills/agent-return-setup/README.md) | Size budget on every subagent return (`passTokens` 2500, `fileTokens` 6000, `chars/4`); blocks at most once | sonnet |
 | [`agent-router-setup`](skills/agent-router-setup/README.md) | EXPERIMENTAL. PreToolUse hook that denies a generic subagent spawn in favor of the real expert (`level fast\|strict`) | sonnet |
 | [`task-board-setup`](skills/task-board-setup/README.md) | File-based Kanban with methodology, task graph and session anti-drift timers | opus |
 
@@ -113,7 +109,7 @@ Each agent stops and proposes a split when a task exceeds one bounded unit (one 
 ```
 brewtools/
 +-- .claude-plugin/plugin.json
-+-- skills/       # 9 skills, one directory each
++-- skills/       # 6 skills, one directory each
 +-- agents/       # text-optimizer, ssh-admin, deploy-admin
 ```
 

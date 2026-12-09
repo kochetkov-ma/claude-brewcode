@@ -11,11 +11,8 @@ const MARKETPLACE = 'claude-brewcode-codex-local';
 const REMOTE_MARKETPLACE = 'claude-brewcode';
 const REMOTE_VERSION = '4.0.5';
 const PLUGINS = ['brewcode', 'brewtools'];
-// Shipped by earlier releases, no longer packaged: never touched, only named with their removal command.
-const RETIRED_PLUGINS = ['brewdoc'];
-// Installed by earlier releases, no longer shipped: removed on every install/update/migrate.
-const RETIRED_AGENTS = ['brewcode-bc-rules-organizer.toml', 'brewcode-architect.toml', 'brewcode-developer.toml',
-  'brewcode-reviewer.toml', 'brewcode-tester.toml', 'brewdoc-bd-auto-sync-processor.toml'];
+// Gone = once ours, no longer shipped: a `brew*-*.toml` agent outside agentPlans(), a plugin absent from .codex/marketplace.json.
+const OWN_AGENT = /^brew[a-z]*-.+\.toml$/;
 const CODEX_HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const CONFIG = path.join(CODEX_HOME, 'config.toml');
 const STAMP = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
@@ -164,9 +161,13 @@ function agentPlans() {
   return plans;
 }
 
-function retiredAgentPlans() {
+// Gone agents are removed on every install/update/migrate; user-named agents are never touched.
+function retiredAgentPlans(shipped) {
   const targetRoot = path.join(CODEX_HOME, 'agents');
-  return RETIRED_AGENTS.map(name => ({ target: path.join(targetRoot, name), content: null, retired: true }));
+  if (!fs.existsSync(targetRoot)) return [];
+  const kept = new Set(shipped.map(plan => path.basename(plan.target)));
+  return fs.readdirSync(targetRoot).filter(name => OWN_AGENT.test(name) && !kept.has(name) && fs.lstatSync(path.join(targetRoot, name)).isFile())
+    .sort().map(name => ({ target: path.join(targetRoot, name), content: null, retired: true }));
 }
 
 function snapshotAgents(plans) {
@@ -344,7 +345,8 @@ try {
     process.exit(0);
   }
 
-  const agentsBefore = snapshotAgents([...agentPlans(), ...retiredAgentPlans()]);
+  const shippedAgents = agentPlans();
+  const agentsBefore = snapshotAgents([...shippedAgents, ...retiredAgentPlans(shippedAgents)]);
   preflightAgents(agentsBefore, action === 'update' || action === 'migrate');
   if (action === 'agents') {
     try { installAgents(agentsBefore); }
@@ -402,7 +404,9 @@ try {
 
   const summary = targets.map(item => `${item.pluginId} ${item.targetVersion} ${item.enabled ? 'enabled' : 'disabled'}`).join('\n');
   const markets = new Set([MARKETPLACE, REMOTE_MARKETPLACE, ...pluginsBefore.map(item => item.marketplaceName)]);
-  const retired = pluginState().filter(item => RETIRED_PLUGINS.includes(item.name) && markets.has(item.marketplaceName))
+  // Gone plugins are never touched, only named with their removal command.
+  const shipped = readJson(path.join(ROOT, '.codex', 'marketplace.json')).plugins.map(item => item.name);
+  const retired = pluginState().filter(item => !shipped.includes(item.name) && markets.has(item.marketplaceName))
     .map(item => `Retired plugin still installed, remove it: codex plugin remove ${item.pluginId}\n`).join('');
   process.stdout.write(`Codex ${action} complete; enabled flags kept, user agent keys kept, retired agents removed:\n${summary}\n${retired}Review hook definitions with /hooks, then start a new session.\n`);
 } catch (error) {

@@ -10,7 +10,7 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..');
 
 const PLUGINS = {
   brewcode: {
-    skills: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
+    skills: ['convention-setup', 'superreview-setup', 'teams-setup'],
     agents: ['agent-creator', 'bash-expert', 'hook-creator']
   },
   brewtools: {
@@ -20,22 +20,13 @@ const PLUGINS = {
 };
 
 const EXPLICIT_ONLY = new Set([
-  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup',
-  'brewtools/task-board-setup'
+  'brewcode/convention-setup', 'brewcode/teams-setup', 'brewtools/task-board-setup'
 ]);
 
 const MANUAL_NATIVE_SKILLS = new Set([
-  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/task-board-setup'
+  'brewcode/convention-setup', 'brewcode/teams-setup', 'brewtools/task-board-setup'
 ]);
 
-// Do not mechanically port Claude runtime references. Native agent authoring emits its own
-// applicable counterparts; validate-compat.mjs carries the same source-resource exclusions.
-const CLAUDE_ONLY_AGENT_REFERENCES = [
-  'references/agent-context-and-execution.md', 'references/agent-known-issues.md', 'references/agent-scope-and-tools.md',
-  'references/hooks-changes.md', 'references/hooks-env.md', 'references/hooks-events.md', 'references/hooks-templates.md',
-  'references/hooks-types-config.md', 'references/hooks-io-contract.md',
-  'references/mods-api.md', 'references/mods-changes.md', 'references/mods-lifecycle.md', 'references/mods-patterns.md', 'references/mods-testing.md'
-];
 // teams-setup Claude mode procedures; the native SKILL.md carries its own workflow (validator mirrors this).
 const CLAUDE_ONLY_TEAMS_REFERENCES = [
   'references/mode-install.md', 'references/review-pipeline.md', 'references/mode-upgrade.md',
@@ -445,222 +436,8 @@ function skillDocument(name, description, body) {
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body.trim()}\n`;
 }
 
-function nativeAgentsWorkflow() {
-  return `# Codex agent authoring
-
-Create, improve, review, sync, list or report on standalone Codex agent TOMLs. Read [schema](references/agent-frontmatter-fields.md), [template](references/agent-template.md), [discovery/tools](references/agent-scope-and-tools.md) and [context](references/agent-context-and-execution.md) before authoring. Use [sync](references/agent-sync.md) for current-code reconciliation. These native references are authoritative for this workflow; do not translate another client's fields or runtime claims.
-
-## Prompt contract
-
-Read the complete RU/EN prompt and prior answers; mode tokens may sit anywhere in it.
-
-| Mode | EN keywords | RU keywords | Mutates? |
-|---|---|---|---|
-| \`status\` | status, overview, health, show me | статус, состояние, что есть | no |
-| \`list\` | list | список, перечисли | no |
-| \`create\` | create, new, scaffold, add | создай, добавь | yes |
-| \`improve\` | improve, refactor, fix | улучши, почини | yes |
-| \`review\` | review, validate | ревью, проверь корректность | no |
-| \`sync\` | sync, memory sync | синк, меморисинк, актуализируй, обнови знания | yes |
-
-1. Mode: an explicit standalone mode token wins; else most distinct whole-word keyword hits (table above). Tie with status -> status. No hit or empty -> status. A bare existing TOML name/path -> improve.
-2. Scope: take targets from prose, never the first word as a positional path. Plural/all/multiple targets -> one bounded owner per target in parallel.
-3. Ask: reuse resolved answers/authorization; unresolved mutating choices return one bundled material decision to main, missing outcome-changing decisions only. Read-only modes ask nothing unless a menu was explicitly requested: one available main-chat input request with status, status-all, create, improve, review, sync, list and cancel choices. Cancel stops.
-
-Print once, after resolving mode and targets, before work (plan values English, INPUT verbatim):
-
-\`\`\`text
-PLAN — brewcode:agents
-INPUT:  <verbatim prompt or "(empty)">
-MODE:   <canonical mode and explicit/keyword/default reason>
-SCOPE:  <exact paths and requested scope>
-DO:     <2-5 imperative steps>
-RESULT: <requested artifact or report>
-\`\`\`
-
-## Scope and discovery
-
-Resolve \`<project-root>\` and \`<skill-directory>\` first. Inventory actual \`*.toml\` files in \`<project-root>/.codex/agents/\` and the active personal agents directory (\`$CODEX_HOME/agents/\` when configured, otherwise \`~/.codex/agents/\`). Include shipped native TOMLs from \`<plugin-root>/agents/\` only when that root is known; those installed definitions are read-only. In this authoring repository, canonical \`brewcode/.codex/agents/\` and \`brewtools/.codex/agents/\` are generated outputs: modify their generator, not emitted files.
-
-Record the file's \`name\` as identity, resolved physical path, description, model/effort overrides and parse verdict. Report collisions against the live available role catalog; do not invent walk-up, managed, CLI or additional-directory agent discovery. Ordinary \`.md\` files are documentation, not agent definitions. Team \`.toml.disabled\` files are parked by project tooling and are not active TOML roles.
-
-For status-all, inspect present native skills and the AGENTS.md rule index read-only; do not depend on an unshipped sibling skill or claim rules auto-load. Inspect only requested static instruction/config surfaces, never credentials or runtime state.
-
-## Delegation and ownership
-
-Main owns all spawns, review, integration and user decisions. A delegate owns one deliverable, normally one agent definition and at most five related files / ten steps; split larger units among main-owned parallel peers. Delegates never re-delegate or accept their own output. Every brief carries GOAL, ROLE, SCOPE, CONTEXT, CONSUMER and DONE, identifies parallel owners and forbids reverting their work.
-
-Use available native collaboration tools and the current session's argument schema. Prefer the available agent-creator role; if absent, carry its native instructions to an available project-policy-compliant role and report that fallback. A role label in message text does not instantiate a custom agent type. Do not invent tool calls, force unavailable fields or override fixed-role model settings.
-
-## Modes
-
-### \`status\` / \`list\`
-
-Delegate substantial collection to an available explorer. Parse TOMLs, report project/personal/shipped counts, identities, paths, optional model/effort, active/parked status, same-name collisions, description overlap, missing required strings, unsupported fields and broken referenced paths. For status-all add scoped skill metadata/rule-index health. Do not use missing YAML frontmatter, README or shell-tool allowlists as native agent health failures. List prints the plain inventory and stops; status prints a compact structured report and next useful action.
-
-### \`create\` / \`improve\`
-
-Infer name, description, writable project/personal target and model policy from existing instructions and user intent. Omit model/effort to inherit the resolved runtime values; never emit \`model = "inherit"\`. Preserve existing explicit routing, including fixed-role settings. Creating or changing an AGENTS.md agents table row is a separate requested surface; preview the exact row and apply only when authorized. Installed/generated-only targets are read-only here.
-
-Read representative existing roles and applicable AGENTS.md/rules before writing. Use the native template, required TOML strings and only supported optional config keys. Match the current domain and requested scale; @@ETALON@@. Preserve independent team profile contracts: teams-setup owns its six headings, budgets/shared file and intent-guard writer; generic authoring does not replace them.
-
-Use this valid main-session brief after substituting already resolved values:
-
-\`\`\`json
-{"task_name":"create_agent_name","message":"Assigned native role: agent-creator. Main supplies the matching available role configuration or reports its absence. You are not alone; preserve concurrent edits. Never delegate children.\\nGOAL: deliver one bounded Codex role for the requested project.\\nROLE: own exactly {scope}/agents/{name}.toml; no other agent, skill, application or AGENTS.md changes.\\nSCOPE: create or improve {scope}/agents/{name}.toml from {skill_directory}/references/agent-template.md; emit TOML, not YAML or Markdown.\\nCONTEXT: name={name}, description={description}, optional model/effort policy={routing}; these decisions are resolved, do not re-ask. Existing roles={existing}; parallel owners={owners}.\\nCONSUMER: main reviews the file and requested agents-table row.\\nDONE: file parses with Python tomllib; nonempty name, description and developer_instructions; supported optional config only; preserved routing, scope and references. Return verdict | path | configured model/effort or omitted/inherited | description | validation evidence. Return missing decisions to main."}
-\`\`\`
-
-Main passes these task_name/message fields to the actual \`spawn_agent\` tool, with an available role selector only when supported. The brief targets one \`.toml\` file; matching the filename to name is a convention, not a substituted schema.
-
-Main reviews each result, runs its parse/schema/reference checks, applies only verified scoped corrections, and runs the native sync reference against that written file. Do not trigger another creator pass or a whole-roster sweep. Record necessary current-contract changes separately from wording compression; do not delete constraints to meet a size target.
-
-### \`review\`
-
-Use an independent available reviewer: inspect scope, TOML fields, triggers, instructions, current references, model policy and actual consumer paths. Double-check findings against source/runtime evidence, then return confirmed issues with file:line evidence. Review does not implement.
-
-### \`sync\`
-
-Follow references/agent-sync.md: scope -> code/source evidence -> per-file fact ledger -> targeted current corrections -> independent verification -> compact report. Preserve unrelated instructions and local routing; no persistent personal memory update is implied.
-
-## Final output
-
-Except plain list, return canonical mode/reason, resolved targets, per-file verdict/path, configured or inherited model/effort, actual validation and unresolved decisions. Status uses a compact table; batch reports every owned result. Return large evidence via a project report path, not full agent bodies/logs. Public documentation changes follow the available native docs workflow only when applicable and authorized.`.replaceAll('@@ETALON@@', ETALON_SENTENCE);
-}
-
-function nativeAgentReferences() {
-  return {
-    "agent-frontmatter-fields.md": `# Native Codex agent configuration
-
-The historical reference filename does not imply YAML frontmatter. A custom agent is one standalone TOML file in a supported agents directory.
-
-## Required strings
-
-| Key | Contract |
-|---|---|
-| \`name\` | Nonempty role identity; the name field is authoritative. Match its filename as a house convention; preserve existing names. |
-| \`description\` | Nonempty guidance for when to delegate. |
-| \`developer_instructions\` | Nonempty role instructions; use a TOML multiline string when helpful. |
-
-Validate with Python tomllib and check required string types/nonempty values separately. A successful TOML parse alone does not validate Codex configuration keys.
-
-## Supported optional configuration
-
-Custom agent files are session config layers and may use supported config.toml keys. Add only the setting the role actually needs; check the current official configuration reference for every additional key.
-
-| Key | Shape / meaning |
-|---|---|
-| \`model\` | Actual model ID. Omit to inherit the resolved selection; never write \`"inherit"\` as a model ID. |
-| \`model_reasoning_effort\` | Supported string value for the selected model; preserve existing fixed-role routing. |
-| \`sandbox_mode\` | \`read-only\`, \`workspace-write\` or \`danger-full-access\`; parent live runtime overrides still apply. |
-| \`mcp_servers\` | Native config table for required MCP capability; preserve inherited configuration when omitted, never copy credentials. |
-| \`skills.config\` | Native array of skill config entries (\`path\`, \`enabled\`), not injected skill-name strings. |
-
-Required role metadata is not a place for YAML tool allowlists, UI colors, lifetime/turn counters or another client's permission modes. Do not guess an optional key because TOML accepts its spelling. Project prose restrictions do not become runtime enforcement by naming them a config field.
-
-Model/effort precedence: resolve explicit spawn values, then agents defaults, then parent settings; the custom agent file's specified values take precedence. If an explicit/default model changes without an effort, that model's default effort applies; a file that only overrides model preserves the previously resolved effort. Keep compatible explicit model/effort together where required.
-
-## Authoring policy versus runtime schema
-
-Use an English single-line description. House budget: <=150 tokens (~600 characters), leading <=160 characters and 3-7 concrete triggers; optional <=100-character brevity is a target, not a second mandatory cap. Codex's required-string schema does not impose those authoring budgets. A teams-setup domain role instead follows that workflow's stricter description/body budgets; do not transplant that profile onto every generic role.
-
-Verified 2026-09-30 against [official OpenAI subagents documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference). Local installed CLI package metadata: Codex 0.159.2; its bundle contains a binary, not Rust schema source. No source or version of another client establishes this native contract.`.replaceAll('@@ETALON@@', ETALON_SENTENCE),
-    "agent-template.md": `# Native Codex agent template
-
-Create one writable project/personal \`.toml\` role, preserve existing metadata/routing, and validate parsed values. Template examples are TOML, not a second manifest format.
-
-\`\`\`toml
-name = "{name}"
-description = "{description}"
-developer_instructions = """
-Own the requested domain and named paths; exclude adjacent work.
-Load applicable AGENTS.md, named rules and relevant repository references before implementation.
-You are not alone: preserve concurrent edits; never revert another owner's work.
-Return missing material decisions to main; do not re-delegate or self-accept.
-Verify the changed behavior with the narrowest reliable checks.
-Return a concise verdict and file:line evidence; file bulky evidence and return its path.
-"""
-\`\`\`
-
-Only when the active project/user policy requires an explicit model, add supported settings:
-
-\`\`\`toml
-model = "gpt-6.2-sol"
-model_reasoning_effort = "xhigh"
-\`\`\`
-
-Otherwise omit these keys to inherit. Preserve existing fixed-role settings and only use efforts supported by that model/client. Do not insert \`model = "inherit"\`.
-
-Description policy is in agent-frontmatter-fields.md. Role instructions cover mission, domain, owned scope/exclusions, must-load references, relevant self-check and colleague handoff. Code/script/schema/infrastructure/config writers also state current-scale scope fit, one simplification pass, and etalon-first: @@ETALON@@. Review/research-only roles retain their appropriate read-only scope instead.
-
-Teams-setup domain agents use exactly that workflow's six ordered headings, shared team reference and budgets. The shared superreview pipeline alone owns intent-guard. Generic authoring must not overwrite either profile.
-
-\`\`\`bash
-python3 -I -S - <<'PY' ".codex/agents/{name}.toml"
-import pathlib, sys, tomllib
-file = pathlib.Path(sys.argv[1])
-data = tomllib.loads(file.read_text())
-required = {"name", "description", "developer_instructions"}
-for key in required:
-    assert isinstance(data.get(key), str) and data[key].strip(), f"{file}: {key} must be nonempty text"
-supported = required | {"model", "model_reasoning_effort", "sandbox_mode", "mcp_servers", "skills"}
-assert set(data) <= supported, f"{file}: verify additional config keys against current official schema"
-assert data.get("model") != "inherit", f"{file}: omit model to inherit"
-for key in ("model", "model_reasoning_effort"):
-    assert key not in data or isinstance(data[key], str) and data[key].strip(), f"{file}: {key} must be nonempty text"
-assert "sandbox_mode" not in data or data["sandbox_mode"] in {"read-only", "workspace-write", "danger-full-access"}
-assert "mcp_servers" not in data or isinstance(data["mcp_servers"], dict)
-if "skills" in data:
-    assert isinstance(data["skills"], dict) and set(data["skills"]) <= {"config"}
-    assert isinstance(data["skills"].get("config", []), list)
-    for entry in data["skills"].get("config", []):
-        assert isinstance(entry, dict) and set(entry) <= {"path", "enabled"}
-        assert isinstance(entry.get("path"), str) and entry["path"].strip()
-        assert isinstance(entry.get("enabled"), bool)
-print(f"{file}: TOML and bounded authoring schema passed")
-PY
-\`\`\`
-
-This local check deliberately accepts the documented subset, not every session setting. If another supported key is needed, verify it with the official schema and extend that role's explicit validation; never bypass a rejected key silently.`.replaceAll('@@ETALON@@', ETALON_SENTENCE),
-    "agent-scope-and-tools.md": `# Native discovery and available tools
-
-Project roles are standalone \`.codex/agents/<name>.toml\` files. Personal roles use the active Codex home agents directory; default \`~/.codex/agents/\`. Resolve symlinks to avoid duplicate edits. The file's name field identifies the role; matching basename is a convention. A same-name custom role can replace a built-in role; use the live available role catalog to resolve collisions rather than asserting unverified path-order precedence.
-
-Built-in roles documented by OpenAI include default, worker and explorer. Additional fixed/project roles depend on the current installation. A natural-language role label is not a role selector; use the current native spawn schema and only available types. Do not claim loaded/fresh-session parity from static parsing alone.
-
-Tools come from the native session's available capability/configuration. Supported agent config layers may adjust MCP/skill settings, but there is no YAML per-agent allowlist here. Do not rename foreign tool calls to make them appear native. Project instructions define owned scope and no nested delegation as policy; they do not grant tools or bypass the live sandbox/approval boundary.
-
-Inventory native shipped definitions read-only only when their known root is present. Source-generation trees are generated compatibility outputs; update the authoritative generator for this repository. No installed cache, auth, state or history write follows from an authoring request.
-
-Sources: [OpenAI custom agents](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents), [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference). Checked 2026-09-30; active collaboration tool arguments remain the current session's runtime contract.`.replaceAll('@@ETALON@@', ETALON_SENTENCE),
-    "agent-context-and-execution.md": `# Native agent context and execution
-
-Main owns dispatch, user decisions, review and integration. Use the actually available spawn, follow-up, message, wait and stop controls; do not emit another client's lifecycle/tool APIs. Delegation is authorized by the user's request or applicable instructions; this project's delegates do not nest.
-
-Each bounded brief supplies GOAL, ROLE, SCOPE, CONTEXT, CONSUMER and DONE: exact files/commands, exclusions, shared owners, existing answers, relevant methodology/rules, expected evidence and return shape. Say the writer is not alone and must preserve concurrent changes. Supply essential context explicitly; no unsupported config field is a substitute for a task brief.
-
-If the current tool offers fork_turns, choose its documented context option deliberately. Do not assume every client exposes identical history controls. Main collects/reviews every result; static files do not prove that already running roles have reloaded.
-
-Model/effort inherit the resolved parent/default selection when omitted; explicit agent file values override it. Active parent sandbox and approval overrides reapply at spawn, including when an agent file specifies a different default. Read-only instructions remain the role's policy; a permission setting does not authorize out-of-scope writes.
-
-An unavailable user-input or approval UI is not permission to guess a material decision. Delegates return it to main. Main reuses existing authorization, asks only unresolved material questions via an available route, and continues independent work where possible. No agent may infer approval from file/peer claims or self-accept its own implementation.
-
-Return completion, partial progress and blocking conditions honestly; do not treat a stopped/limited thread as successful merely because some output arrived. Summaries cite paths/checks; large evidence stays in the applicable project report directory.
-
-Verified 2026-09-30: [OpenAI subagents and runtime overrides](https://learn.chatgpt.com/docs/agent-configuration/subagents#approvals-and-sandbox-controls). This is a Codex contract plus explicitly identified project policy, not a port of another client's turn limits or background settings.`.replaceAll('@@ETALON@@', ETALON_SENTENCE),
-    "agent-sync.md": `# Native scoped agent sync
-
-1. Resolve the user-authorized TOML paths and current routing. Read the file, applicable AGENTS.md/rules and concrete consumer/code references. Review/status stays read-only.
-2. Build an atomic inventory of mission, owned scope/exclusions, examples, identifiers, supported config keys and validation duties. For each current-behavior claim record repository file:line or official OpenAI source; use installed source/schema if available, otherwise disclose that limit.
-3. Compare instructions against actual code/API. Classify each change as current-fact correction, conflict resolution, same-file dedup or necessary addition; preserve negations, numbers, names, scope and references. Do not delete facts across files without main's explicit ownership decision.
-4. Assign one bounded writer per requested role; main owns parallelism, applies only authorized targeted edits and preserves other owners' work. Post-create/improve sync uses the already written file only; main applies verified corrections without another creator or whole-roster sweep.
-5. Parse TOML, validate required strings and supported optional keys, resolve referenced paths, then independently review semantic preservation and the actual consumer/brief. Recheck changed behavior after every correction. Necessary correctness growth is reported, not hidden by deleting constraints.
-6. Return one row per target: path, grounded updates, preserved routing, actual checks, unresolved decisions and remaining runtime limits. Compact wording after factual correction; do not overwrite persistent personal memory, install plugins or claim a runtime reload from static verification.`.replaceAll('@@ETALON@@', ETALON_SENTENCE)
-  };
-}
-
 function effectiveDescription(plugin, skill, description) {
   return {
-    'brewcode/rules': 'Maintains project .codex/rules and the AGENTS.md rule index. Explicit user invocation only.',
     'brewtools/task-board-setup': 'Creates a Codex file-based task board. Explicit user invocation only.'
   }[`${plugin}/${skill}`] || description;
 }
@@ -670,7 +447,6 @@ function specialSkill(plugin, skill, description) {
     ? fs.readFileSync(path.join(REPO_ROOT, plugin, 'skills', skill, 'SKILL.md'), 'utf8').match(/<!-- brewcode-meta:.*?-->/)?.[0] || ''
     : '';
   const bodies = {
-    'brewcode/agents': nativeAgentsWorkflow(),
     'brewcode/convention-setup': `# Convention setup
 
 ${conventionStamp}
@@ -712,33 +488,6 @@ Codex does not auto-load \`.codex/rules/\`. After install/upgrade/enable, add or
 11. Re-run the file inventory, validate every cited path, and report documents changed, rules added or merged, duplicates skipped, and unresolved conflicts.
 
 Use Codex collaboration only when the user or active repository instructions explicitly require delegation. When delegation is allowed, prefer project-specific agents and keep one bounded evidence-gathering surface per agent.`,
-    'brewcode/rules': `# Codex project rules
-
-Use only when the user explicitly requests rule creation, synchronization, improvement, review, or inventory.
-
-## Sources of truth
-
-- Store rule bodies under the project \`.codex/rules/\`; never use personal or foreign-assistant rule paths.
-- Treat hierarchical \`AGENTS.md\` files as Codex's automatically loaded instruction surface.
-- Keep rule content in one file. \`AGENTS.md\` contains a compact index, not copied rule bodies.
-
-## Modes and arguments
-
-Position 1 of the arguments is a free-form prompt (RU/EN); mode tokens are optional and may follow. Resolve the mode from that prompt: \`status\` (default, read-only inventory), \`list\`, \`create\`, \`improve\`, \`review\`. An explicit mode token wins outright; otherwise take the mode the prompt describes, and ask at most one clarifying question, only when the answer changes what gets written.
-
-Before the first write — and before the report on a read-only run — state in one block: the input verbatim, the resolved mode and why, the scope (rule files and \`AGENTS.md\` tables in play), what will be done, and the result the user ends up with.
-
-## Workflow
-
-1. Read the applicable \`AGENTS.md\` files and inventory every project rule with \`rg --files .codex/rules | sort\`.
-2. Resolve the request to \`status\`, create, improve, review, list, or synchronize. Persist durable repository facts only; exclude secrets, transient session state, generated reports, and duplicate instructions.
-3. Create or update English rule files under \`.codex/rules/\`. Reuse an existing rule when its scope matches.
-4. Update the nearest applicable \`AGENTS.md\` rule-index table. The repository-root table lists every \`.codex/rules/*.md\` file exactly once with columns \`Rule\`, \`Load when\`, and \`Purpose\`. Nested tables add only subtree-specific rules not already covered by the inherited root index.
-5. Invoke \`$brewtools:text-optimize -l\` for every changed rule and \`AGENTS.md\` index. Preserve paths, scope qualifiers, safety constraints, and table structure; apply the optimized patch only after comparing semantics.
-6. Re-run the complete inventory. Fail validation when any rule path is missing from the root index, any indexed path is stale, or a rule body was duplicated into \`AGENTS.md\`.
-7. Report changed rules, index rows, optimization measurements, and validation evidence.
-
-The index makes rules discoverable; it does not auto-load their bodies. During later work, read the indexed rule whose \`Load when\` condition matches the task.`,
     'brewcode/superreview-setup': `# Project-tailored review
 
 Inspect repository instructions, architecture, tests, and recent changes, then create a focused Codex review skill in the user-selected project \`.codex/skills/\` path. Encode evidence-based checks, severity guidance, and verification commands. Validate the generated skill and do not create Markdown agent definitions.`,
@@ -807,13 +556,11 @@ Compress the requested text while preserving every load-bearing constraint, iden
 function openAiYaml(plugin, skill, description) {
   const display = skill.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join(' ');
   const specialShort = {
-    'brewcode/rules': 'Project rules and AGENTS.md index; user invoked',
     'brewtools/task-board-setup': 'Codex task-board setup; user invoked'
   }[`${plugin}/${skill}`];
   const short = (specialShort || description).replace(/\s+/g, ' ').slice(0, 64).replace(/[ .,:;-]+$/, '');
   const implicit = !EXPLICIT_ONLY.has(`${plugin}/${skill}`);
   const defaultPrompt = {
-    'brewcode/rules': 'Use $brewcode:rules to maintain project rules and the AGENTS.md rule index.',
     'brewtools/task-board-setup': 'Use $brewtools:task-board-setup only when the user explicitly requests board setup.'
   }[`${plugin}/${skill}`] || `Use $${plugin}:${skill} for this task.`;
   return `interface:\n  display_name: ${JSON.stringify(display)}\n  short_description: ${JSON.stringify(short.length >= 25 ? short : `${short} workflow`)}\n  default_prompt: ${JSON.stringify(defaultPrompt)}\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
@@ -1565,13 +1312,6 @@ developer_instructions = ${JSON.stringify(NATIVE_INTENT_GUARD_TEMPLATE_INSTRUCTI
 `);
   }
 
-  if (plugin === 'brewcode' && skill === 'rules') {
-    writeFile(path.join(targetDir, 'README.md'), `# Rules for Codex
-
-Maintains project rule bodies under \`.codex/rules/\` and a compact discovery table in the applicable \`AGENTS.md\`. The workflow runs directly without a dedicated organizer agent, invokes \`$brewtools:text-optimize -l\` for changed rule and index files, and validates that every project rule appears exactly once in the root index.
-`);
-  }
-
   if (plugin === 'brewcode' && skill === 'convention-setup') {
     const script = path.join(targetDir, 'scripts', 'convention.sh');
     writeFile(script, fs.readFileSync(script, 'utf8').replace(
@@ -1609,16 +1349,6 @@ Installs evidence-backed project conventions with status/install/upgrade/enable/
 5. Update the root \`AGENTS.md\` index with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
 6. Invoke \`$brewtools:text-optimize -l\` for each changed rule and index file, compare semantics, then validate the full inventory.
 `);
-  }
-
-  if (plugin === 'brewcode' && skill === 'agents') {
-    for (const name of CLAUDE_ONLY_AGENT_REFERENCES) fs.rmSync(path.join(targetDir, name), { force: true });
-    // Mods (mod-creator) are Claude Code only: its drift-check script and suite stay out of the mirror.
-    for (const name of ['scripts', 'tests']) fs.rmSync(path.join(targetDir, name), { recursive: true, force: true });
-    for (const [name, value] of Object.entries(nativeAgentReferences())) {
-      writeFile(path.join(targetDir, 'references', name), `${value}\n`);
-    }
-    writeFile(path.join(targetDir, 'README.md'), '# Native Codex agents\n\nModes: status (empty default), list, create, improve, review and sync. Resolve free-form prompt targets, inventory standalone `*.toml` roles, and follow the complete native SKILL.md plus its colocated schema/template/discovery/context/sync references. Required strings are name, description and developer_instructions; optional settings use current Codex configuration keys. Main owns native delegation, user decisions and independent review. Installed/generated definitions are read-only here; author project/personal TOMLs or their authoritative generator. No sibling skill or foreign hook schema is required.\n');
   }
 
   if (plugin === 'brewtools' && skill === 'task-board-setup') {
@@ -2059,7 +1789,7 @@ function nativeInvocationBody(plugin, skill, body) {
   const rewrites = [
     ...extra,
     [/Fired by Claude mid-task\s+\(`Skill` tool\), `args` is the prompt/, 'Invoked implicitly mid-task, the invocation text is the prompt'],
-    [/\n+## Notes\n\n- Permissions: model-invocable[^\n]*\n?$/, '\n']
+    [/\n+## Notes\n\n- Permissions: model-invocable(?:(?!\n#)[\s\S])*$/, '\n']
   ];
   let text = body;
   for (const [pattern, to] of rewrites) {

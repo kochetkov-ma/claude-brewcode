@@ -58,7 +58,7 @@ case "$CV" in
 esac
 
 # BEGIN CLIENT AGENT VALIDATION
-# Agent metadata gate = `brewcode/skills/rules/scripts/rules.sh:140-146` dialect; rc 0 ok | 1 malformed | 2 none.
+# Agent metadata gate = `brewcode/scripts/rules.sh` validate dialect; rc 0 ok | 1 malformed | 2 none.
 check_agent_meta() {
   _f="$1"
   _fm=$(awk 'NR == 1 && $0 == "---" { f = 1; next } f && $0 == "---" { exit } f { print }' "$_f")
@@ -512,7 +512,7 @@ if [ -f "$TEAM_DIR/team.md" ]; then
       'Issue low/medium/high/critical' 'insight pattern/architecture/performance/security/convention/debt.' \
       '`$SID`: 8 chars; if unset choose any 8-char marker.' \
       'Marker chars `[A-Za-z0-9._-]`.' \
-      'Return with or without agent-return:' 'verdict/path/check' '`path:line`' \
+      'verdict/path/check' '`path:line`' \
       'Return changed path/check only.' '!=bodies/output/log/preamble' \
       '!=content' 'Approx chars/4:' '>1000' '>2500' '<=3 lines.' \
       'Actual scale;' '!=imagined' 'load/speculative' '10-user' '!=lock-contention' \

@@ -10,7 +10,7 @@ import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../compon
 
 Agents (brewers) are specialized roles defined in markdown files with their own model, toolset and system prompt. Brewcode ships 7 (5 public + 2 internal helpers). The five public agents are specialists only: skills, agents, hooks, mods and shell scripts.
 
-Generic roles (developer, tester, reviewer, architect) are not shipped. Every project generates its own into `.claude/agents/` with [/brewcode:teams-setup](/brewcode/skills/teams-setup/) or [/brewcode:agents](/brewcode/skills/agents/); skills that need a reviewer or implementer pick the project's agent, falling back to `general-purpose`. Brewcode skills spawn the relevant agent automatically via the `Agent` tool.
+Generic roles (developer, tester, reviewer, architect) are not shipped. Every project generates its own into `.claude/agents/` with [/brewcode:teams-setup](/brewcode/skills/teams-setup/) or by asking the [agent-creator](/brewcode/agents/agent-creator/) agent; skills that need a reviewer or implementer pick the project's agent, falling back to `general-purpose`. Brewcode skills spawn the relevant agent automatically via the `Agent` tool.
 
 ## Summary table
 
@@ -21,8 +21,8 @@ Generic roles (developer, tester, reviewer, architect) are not shipped. Every pr
 | [hook-creator](/brewcode/agents/hook-creator/) | inherit | Read, Write, Edit, Bash | Creates and debugs Claude Code hooks. Triggers: create hook, PreToolUse hook, debug hook. |
 | [bash-expert](/brewcode/agents/bash-expert/) | inherit | Read, Write, Edit, Bash | Creates sh/bash scripts for Mac/Linux. Triggers: create script, bash script, shell script. |
 | [mod-creator](/brewcode/agents/mod-creator/) | inherit | Read, Write, Edit, Bash, Skill | Creates, tests and ships Claude Code mods (hooks-module plugins). Triggers: create mod, hooks module, mod API. |
-| [bc-rules-organizer](/brewcode/agents/bc-rules-organizer/) | haiku | Read, Write, Edit, Bash | Internal. Spawned only by /brewcode:rules and /brewcode:convention-setup. No direct/auto use. |
-| [setup-upgrader](/brewcode/agents/setup-upgrader/) | inherit | Read, Write, Edit, Bash, Agent | Internal. Spawned only by /brewcode:setup-status upgrade. No direct/auto use. |
+| [bc-rules-organizer](/brewcode/agents/bc-rules-organizer/) | haiku | Read, Write, Edit, Bash | Internal. Spawned only by /brewcode:convention-setup. No direct/auto use. |
+| [setup-upgrader](/brewcode/agents/setup-upgrader/) | inherit | Read, Write, Edit, Bash, Agent | Internal. Spawned only by /brewcode:setup-status upgrade, one stale setup per spawn: runs that owner's upgrade section unattended, ends with one RESULT line. No direct/auto use. |
 
 `inherit` runs on the session's model unless the spawn sets one, so you control the tier. Only the internal `bc-rules-organizer` is pinned to haiku (cheap file reorganization). The description string is what Claude matches against when auto-selecting an agent.
 
@@ -51,7 +51,7 @@ Agents deliver for the CONSUMER, not the literal wording: the result must be usa
 
 </Spoiler>
 
-`bc-rules-organizer` is internal: spawned only by [`/brewcode:rules`](/brewcode/skills/rules/) and [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/). Agents [text-optimizer](/brewtools/agents/text-optimizer/), [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) live in [Brewtools](/brewtools/agents/).
+`bc-rules-organizer` is internal: spawned only by [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/). Agents [text-optimizer](/brewtools/agents/text-optimizer/), [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) live in [Brewtools](/brewtools/agents/).
 
 ## Related
 

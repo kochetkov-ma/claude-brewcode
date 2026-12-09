@@ -5,20 +5,19 @@
     "email": "apmatypa88@gmail.com"
   },
   "metadata": {
-    "description": "Claude Code plugin suite: brewcode for skill/agent/rule authoring and project setups, brewdoc for documentation tools, brewtools for text, ops and subagent-guard utilities, brewmod-placeholders, brewmod-plan-effort and brewmod-reminders mods (Claude Code 2.1.301+)",
+    "description": "Claude Code plugin suite: brewcode for skill, agent, hook and mod authoring and project setups, brewdoc for documentation tools, brewtools for text, ops and subagent-guard utilities, brewmod-placeholders, brewmod-plan-effort and brewmod-reminders mods (Claude Code 2.1.301+)",
     "version": "6.14.0"
   },
   "plugins": [
     {
       "name": "brewcode",
-      "description": "Brewcode - Claude Code authoring toolkit: skill, agent and rule creation and sync, semantic code search (semble), project conventions, E2E tests, generated review and domain-team skills, setup dashboard, post-compact plan re-anchor",
+      "description": "Brewcode - Claude Code authoring toolkit: skill, agent, hook and mod creator agents, semantic code search (semble), project conventions, E2E tests, generated review and domain-team skills, setup dashboard, post-compact plan re-anchor",
       "version": "6.14.0",
       "category": "productivity",
       "keywords": [
         "brewcode",
         "skills",
         "agents",
-        "rules",
         "semantic-search",
         "code-review",
         "e2e",
@@ -29,8 +28,7 @@
         "skill-authoring",
         "multi-agent",
         "semantic-search",
-        "code-review",
-        "rules-management"
+        "code-review"
       ],
       "author": {
         "name": "Maksim Kochetkov",
@@ -71,7 +69,7 @@
     },
     {
       "name": "brewtools",
-      "description": "Brewtools - Claude Code utilities: text optimization and humanization, SSH and GitHub Actions deploy, subagent deadline/return-size/routing guards, task board, plugin updates",
+      "description": "Brewtools - Claude Code utilities: text optimization and humanization, subagent deadline and routing guards, task board, plugin updates, SSH and GitHub Actions deploy agents",
       "version": "6.14.0",
       "category": "productivity",
       "keywords": [

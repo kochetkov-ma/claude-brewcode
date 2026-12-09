@@ -90,7 +90,6 @@ Delegate only large, independent, parallelizable work; finish anything doable in
 ## Return Contract
 Verdict first, <=30 lines, `path:line`. !=bodies/output/log/preamble. Unconditional -- spend one step on what the MAIN SESSION needs and return only that.
 Bulk material (long logs, full diffs, dumps, long reports) -> file under `.claude/reports/<YYYYMMDD-HHMMSS>_<name>/`; return the PATH, !=the content. AGs that dump everything burn the main session's context.
-If the agent-return guard is installed, a return over ~2500 est-tokens (chars/4) is blocked for compression; over ~6000 file the detail and answer with path + verdict + <=3 lines.
 ```
 
 ## LLM Text Rules

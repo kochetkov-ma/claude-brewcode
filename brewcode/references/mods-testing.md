@@ -91,7 +91,7 @@ CI runs smoke only (`validate.yml`: `validate --strict` plus contract checks and
 | plain-Node tests | bundled command hooks are `.mjs`, `plugin test` skips them: `node brewmod-placeholders/tests/check-defaults.mjs`, `node brewmod-placeholders/tests/inject-parity.mjs` (golden vectors, layer fixtures, state file, fail open, differential vs the TS lib) and `node --test brewmod-plan-effort/tests/mode.test.mjs` run in the same full local suite | C41; C43; `test-full.sh` |
 | CC pin | `CLAUDE_CODE_VERSION: 2.1.340` in `.github/workflows/validate.yml` only (read 2026-12-09): has `plugin test` and `modules` (D13, S.4); pin = reference `verified_on`, so smoke runs the build the types came from; `test-full.sh` warns when local `claude --version` differs; a pin >= 2.1.323 also type-checks modules and tests in `validate --strict` (`mods-changes.md` 2.1.323); a hook name newer than the pin turns validate and test red (W); tests that compare engine-stamped fields (`part`) normalise them (L13) | D13; S.4; W |
 | failed load | a mod that fails to load exits 0 in `claude -p` (grep stderr/debug for `hooks module did not load`) but non-zero in `validate --strict` and `plugin test` | X; probed on 2.1.296 |
-| type check, drift | `npx -y -p typescript@7.0.2 tsc -p <tsconfig outside the mod>` (`mods-lifecycle.md`); `node brewcode/skills/agents/scripts/mods-ref-check.mjs <types> brewcode/skills/agents/references` rc 0: run by hand per build | X; D16 |
+| type check, drift | `npx -y -p typescript@7.0.2 tsc -p <tsconfig outside the mod>` (`mods-lifecycle.md`); `node brewcode/scripts/mods-ref-check.mjs <types> brewcode/references` rc 0: run by hand per build | X; D16 |
 
 ## Live Headless
 

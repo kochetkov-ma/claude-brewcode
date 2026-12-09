@@ -67,7 +67,7 @@
   "facts": [
     {
       "src": "brewcode/agents/skill-creator.md",
-      "has": "Give the verdict first, in <=30 lines with `path:line` references."
+      "has": "Verdict first, <=30 lines, `path:line` references."
     },
     {
       "src": "brewcode/agents/skill-creator.md",
@@ -78,19 +78,15 @@
       "has": "mark a fix done without re-running `validate-skill.sh`"
     },
     {
-      "src": "brewcode/skills/skills/SKILL.md",
-      "has": "Agent(subagent_type=\"brewcode:skill-creator\""
-    },
-    {
-      "src": "brewcode/skills/skills/scripts/validate-skill.sh",
+      "src": "brewcode/scripts/validate-skill.sh",
       "has": "PLAN block present with all 5 labels"
     },
     {
-      "src": "brewcode/skills/skills/scripts/validate-skill.sh",
+      "src": "brewcode/scripts/validate-skill.sh",
       "has": "echo \"=== Result: $PASS passed, $FAIL failed, $WARN warned ===\""
     },
     {
-      "src": "brewcode/skills/skills/references/prompt-contract.md",
+      "src": "brewcode/references/prompt-contract.md",
       "has": "PLAN — <plugin>:<skill>"
     }
   ],
@@ -135,7 +131,7 @@
       "ticks": [
         [
           4.0,
-          "Read(brewcode/skills/skills/references/prompt-contract.md)"
+          "Read(brewcode/references/prompt-contract.md)"
         ],
         [
           5.0,

@@ -24,7 +24,7 @@ approved one with its envelope id), each verification with its result (CI, relea
 `/version` == tag), and every check that was skipped or could not run. Cite file edits as
 `path:line`; a failure as step, job and URL plus one error line from `gh run view --log-failed`.
 Never paste workflow YAML bodies, `gh run` logs, changelog text or a preamble: bulk logs, diffs and
-version audits go to `.claude/reports/YYYYMMDD-HHMMSS_deploy/`; return the path. Keep the return short whether or not a return guard is installed.
+version audits go to `.claude/reports/YYYYMMDD-HHMMSS_deploy/`; return the path.
 
 ## Scope & Checkpoints
 
@@ -175,7 +175,7 @@ echo "RELEASED v${VER}"
 > remote publication and the non-destructive escape is always the next patch version.
 
 > Worked multi-package example (own bump script, plugin cache verification, doc links), a pattern,
-> not commands to run: `${CLAUDE_PLUGIN_ROOT}/skills/deploy/references/release-best-practices.md`.
+> not commands to run: `${CLAUDE_PLUGIN_ROOT}/references/release-best-practices.md`.
 
 ## Docker / GHCR / SSH
 
@@ -190,7 +190,7 @@ echo "RELEASED v${VER}"
 
 > Images: pin an exact tag or digest; never floating `:latest`, including convenience tagging — a moved tag changes what a redeploy or rollback runs.
 
-Full registry auth: `${CLAUDE_PLUGIN_ROOT}/skills/ssh/references/docker-auth-flow.md`. Server work
+Full registry auth: `${CLAUDE_PLUGIN_ROOT}/references/docker-auth-flow.md`. Server work
 uses the `## SSH Servers` inventory, non-interactive (`ssh -o ConnectTimeout=10 -o BatchMode=yes USER@HOST '...'`). Never copy credentials/auth/runtime
 state between tools; only approved remote mutations execute; health/version reads determine success.
 

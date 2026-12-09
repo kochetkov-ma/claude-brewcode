@@ -8,8 +8,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCRIPT = join(HERE, '..', 'scripts', 'mods-ref-check.mjs');
-const REFS = join(HERE, '..', 'references');
+const SCRIPT = join(HERE, '..', 'mods-ref-check.mjs');
+const REFS = join(HERE, '..', '..', 'references');
 const MODS = ['api', 'changes', 'lifecycle', 'patterns', 'testing'].map((n) => `mods-${n}.md`);
 const WORK = mkdtempSync(join(tmpdir(), 'mods-ref-check-'));
 after(() => rmSync(WORK, { recursive: true, force: true }));

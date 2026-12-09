@@ -9,16 +9,16 @@ import { brokenLinks, rebaseLinks, resolveLink } from './markdown-links.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = '4.0.6';
-const EXPECTED = { brewcode: [5, 3], brewtools: [3, 1] };
+const EXPECTED = { brewcode: [3, 3], brewtools: [3, 1] };
 const EXPECTED_SKILLS = {
-  brewcode: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
+  brewcode: ['convention-setup', 'superreview-setup', 'teams-setup'],
   brewtools: ['task-board-setup', 'text-human', 'text-optimize']
 };
 // Canonical setup-skill mode set, in the mandated order. A skill declares the subset it
 // supports in its source `argument-hint`; the Codex variant must document each one.
 const CANONICAL_MODES = ['status', 'install', 'upgrade', 'enable', 'disable', 'uninstall', 'purge'];
 const MANUAL_NATIVE_SKILLS = new Set([
-  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/task-board-setup'
+  'brewcode/convention-setup', 'brewcode/teams-setup', 'brewtools/task-board-setup'
 ]);
 const errors = [];
 let retainedResources = 0;
@@ -66,73 +66,6 @@ function nativeTeamContractErrors(source) {
   }
   if (source.length > 12500) found.push(`native teams workflow exceeds compact ceiling: ${source.length} chars > 12500`);
   return found;
-}
-
-const NATIVE_AGENT_REFERENCES = [
-  'agent-context-and-execution.md', 'agent-frontmatter-fields.md', 'agent-scope-and-tools.md',
-  'agent-sync.md', 'agent-template.md'
-];
-
-function nativeAgentAuthoringErrors(skillRoot) {
-  const found = [];
-  const skillFile = path.join(skillRoot, 'SKILL.md');
-  if (!fs.existsSync(skillFile)) return ['native agent SKILL.md missing'];
-  const source = fs.readFileSync(skillFile, 'utf8');
-  for (const mode of ['status', 'list', 'create', 'improve', 'review', 'sync']) {
-    if (!source.includes('`' + mode + '`')) found.push(`native agent mode missing ${mode}`);
-  }
-  if (!source.includes('`*.toml`')) found.push('native agent discovery must enumerate TOML');
-  if (source.includes('../skills/references/mode-sync.md')) found.push('native agent sync has an unshipped sibling dependency');
-  const briefBlock = source.match(/```json\n([\s\S]*?)\n```/);
-  let brief;
-  try { brief = JSON.parse(briefBlock?.[1] || ''); }
-  catch { found.push('native agent main brief must be valid JSON'); }
-  if (brief) {
-    if (Object.keys(brief).sort().join(',') !== 'message,task_name') found.push('native agent main brief uses unsupported native fields');
-    if (typeof brief.message !== 'string') found.push('native agent main brief message must be text');
-    else {
-      for (const label of ['GOAL', 'ROLE', 'SCOPE', 'CONTEXT', 'CONSUMER', 'DONE']) {
-        if (!new RegExp('^' + label + ':', 'm').test(brief.message)) found.push(`native agent main brief lacks ${label}`);
-      }
-      if (!/^SCOPE:.*\/agents\/\{name\}\.toml\b/m.test(brief.message)) found.push('native agent main brief target must be TOML');
-      if (/\/agents\/\{name\}\.md\b|valid frontmatter/.test(brief.message)) found.push('native agent main brief still creates a foreign artifact');
-    }
-  }
-  const references = path.join(skillRoot, 'references');
-  if (!fs.existsSync(references)) return [...found, 'native agent references missing'];
-  const names = fs.readdirSync(references).filter(name => name.endsWith('.md')).sort();
-  if (names.join(',') !== NATIVE_AGENT_REFERENCES.join(',')) found.push('native agent reference inventory must match dedicated schema/template/discovery/context/sync');
-  for (const name of NATIVE_AGENT_REFERENCES) {
-    if (!fs.existsSync(path.join(references, name))) found.push(`native agent reference missing ${name}`);
-  }
-  const documents = [skillFile, path.join(skillRoot, 'README.md'), ...names.map(name => path.join(references, name))];
-  for (const file of documents) {
-    if (!fs.existsSync(file)) { found.push(`native agent document missing ${path.basename(file)}`); continue; }
-    const text = fs.readFileSync(file, 'utf8');
-    if (/code\.claude\.com|CC 2\.1|omitClaudeMd|cacheTtl|maxTurns|permissionMode|disallowedTools|mcpServers/.test(text)) found.push(`native agent document contains a foreign schema ${path.basename(file)}`);
-    for (const match of text.matchAll(/\]\(([^)]+)\)/g)) {
-      const link = match[1].split('#')[0];
-      if (!link || /^[a-z]+:\/\//i.test(link)) continue;
-      const target = path.resolve(path.dirname(file), link);
-      if (!fs.existsSync(target)) found.push(`native agent document has broken link ${link}`);
-    }
-  }
-  return found;
-}
-
-if (process.argv[2] === '--check-native-agent-authoring') {
-  const root = process.argv[3];
-  if (!root) {
-    process.stderr.write('usage: validate-compat.mjs --check-native-agent-authoring <skill-root>\n');
-    process.exit(2);
-  }
-  const found = nativeAgentAuthoringErrors(root);
-  if (found.length) {
-    process.stderr.write(found.map(error => '- ' + error).join('\n') + '\n');
-    process.exit(1);
-  }
-  process.stdout.write('Native agent authoring closure passed.\n');
-  process.exit(0);
 }
 
 if (process.argv[2] === '--check-native-teams') {
@@ -191,14 +124,6 @@ function checkHookCommand(plugin, distRoot, hook) {
   }
 }
 
-// Source runtime references are excluded from mechanical copying; applicable native agent
-// counterparts are generated independently and checked by nativeAgentAuthoringErrors.
-const CLAUDE_ONLY_AGENT_REFERENCES = [
-  'references/agent-context-and-execution.md', 'references/agent-known-issues.md', 'references/agent-scope-and-tools.md',
-  'references/hooks-changes.md', 'references/hooks-env.md', 'references/hooks-events.md', 'references/hooks-templates.md',
-  'references/hooks-types-config.md', 'references/hooks-io-contract.md',
-  'references/mods-api.md', 'references/mods-changes.md', 'references/mods-lifecycle.md', 'references/mods-patterns.md', 'references/mods-testing.md'
-];
 // teams-setup Claude mode procedures, dropped by the generator; the native SKILL.md is self-contained.
 const CLAUDE_ONLY_TEAMS_REFERENCES = [
   'references/mode-install.md', 'references/review-pipeline.md', 'references/mode-upgrade.md',
@@ -207,7 +132,6 @@ const CLAUDE_ONLY_TEAMS_REFERENCES = [
 
 function resourceTarget(plugin, skill, relative) {
   if (relative === 'SKILL.md' || relative.startsWith('.claude/') || relative.includes('/__pycache__/') || relative.endsWith('.pyc')) return null;
-  if (plugin === 'brewcode' && skill === 'agents' && (CLAUDE_ONLY_AGENT_REFERENCES.includes(relative) || relative.startsWith('scripts/') || relative.startsWith('tests/'))) return null;
   if (plugin === 'brewcode' && skill === 'teams-setup' && CLAUDE_ONLY_TEAMS_REFERENCES.includes(relative)) return null;
   // Claude-only invocation contract suites (DMI, allowed-tools); the generator drops them from the mirror.
   if (plugin === 'brewtools' && skill === 'text-optimize' && relative === 'tests/suite-frontmatter.mjs') return null;
@@ -297,9 +221,6 @@ for (const [plugin, [skillCount, agentCount]] of Object.entries(EXPECTED)) {
     if (plugin === 'brewcode' && entry.name === 'teams-setup') {
       for (const error of nativeTeamContractErrors(source)) fail(`brewcode/teams-setup: ${error}`);
     }
-    if (plugin === 'brewcode' && entry.name === 'agents') {
-      for (const error of nativeAgentAuthoringErrors(path.dirname(skillFile))) fail(`brewcode/agents: ${error}`);
-    }
     if (plugin === 'brewcode' && entry.name === 'convention-setup') {
       for (const requirement of ['Codex does not auto-load', 'AGENTS.md', 'disabled; do not load', '.codex/convention/', 'content_version', 'scripts/convention.sh status']) {
         if (!source.includes(requirement)) fail(`brewcode/convention-setup: missing native discovery/lifecycle contract ${requirement}`);
@@ -381,14 +302,6 @@ for (const skill of ['task-board-setup']) {
   const metadata = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', skill, 'agents', 'openai.yaml'), 'utf8');
   if (!/allow_implicit_invocation: false/.test(metadata)) fail(`${skill} must require explicit user invocation`);
 }
-
-const rulesRoot = path.join(ROOT, 'brewcode', '.codex', 'skills', 'rules');
-const rulesSkill = fs.readFileSync(path.join(rulesRoot, 'SKILL.md'), 'utf8');
-const rulesMetadata = fs.readFileSync(path.join(rulesRoot, 'agents', 'openai.yaml'), 'utf8');
-for (const literal of ['.codex/rules/', 'AGENTS.md', 'Rule', 'Load when', 'Purpose', '$brewtools:text-optimize -l']) {
-  if (!rulesSkill.includes(literal)) fail(`rules skill missing ${literal}`);
-}
-if (!/allow_implicit_invocation: false/.test(rulesMetadata)) fail('rules must require explicit user invocation');
 
 for (const skill of ['text-optimize', 'text-human']) {
   const metadata = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', skill, 'agents', 'openai.yaml'), 'utf8');

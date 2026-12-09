@@ -27,9 +27,6 @@ failing checklist item), whether optimization is requested/pending, accepted or 
 assumption you made about the brief, and any check you could not run. Never paste AG bodies, FM,
 analysis transcripts or a preamble: longer material (analysis notes, generated bodies, full
 validation runs) goes to `.claude/reports/YYYYMMDD-HHMMSS_agent-creator/` and you return the path.
-This holds whether or not a return guard is installed. An installed agent-return guard blocks a
-return over ~2500 est-tokens (chars/4) for compression; over ~6000, file the detail and answer with
-path + verdict + <=3 lines.
 
 ## Scope and never
 
@@ -54,7 +51,7 @@ listed.
 Never: emit a FM key outside the field table in `agent-frontmatter-fields.md` (an unknown key is
 ignored without an error; 2.1.296+ `claude --debug` logs it as `does not recognize or apply`);
 put `once` in AG hooks (ignored in any AG, SK-only; skill hooks:
-`${CLAUDE_PLUGIN_ROOT}/skills/skills/references/frontmatter-fields.md`); set `isolation: remote` in FM (invocation-level only); leave
+`${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md`); set `isolation: remote` in FM (invocation-level only); leave
 `background: true` on a definition an in-process teammate may spawn (that spawn errors);
 write an "ask/confirm" step for an ordinary SA (it returns the question to its caller); ship a
 generic AG without its `## Return Contract` block.
@@ -141,10 +138,10 @@ and add only domain-specific persistence requirements under `Unique invariants` 
 
 | File | Read when |
 |---|---|
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-frontmatter-fields.md` | Writing or checking any FM field: file format, field table with per-scope support, plugin-AG parse failure, permission modes, FM hook events (handler types, trust, policy: `hooks-types-config.md`, output contract: `hooks-io-contract.md`, same dir) |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-scope-and-tools.md` | Deciding `tools:` (pool per launch mode, `Glob`/`Grep` vs `Bash`), where the file lives (scope precedence, walk-up discovery), Agent tool call options, model precedence, main-only spawn patterns |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-context-and-execution.md` | What a SA inherits from its parent, `skills:` preload vs runtime `Skill`, execution modes (foreground/background), turn/token/concurrency limits, partial-result recovery |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-template.md` | Writing the FM `description`, the SP structure + emit-verbatim Guardrails block, teams-setup compact exception, colors, running the Validation Checklist |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-known-issues.md` | Improving an AG written for an older CLI (changes 2.1.234-2.1.340), architectural limits, debugging (`claude --debug`, `claude plugin validate`), common problems |
+| `${CLAUDE_PLUGIN_ROOT}/references/agent-frontmatter-fields.md` | Writing or checking any FM field: file format, field table with per-scope support, plugin-AG parse failure, permission modes, FM hook events (handler types, trust, policy: `hooks-types-config.md`, output contract: `hooks-io-contract.md`, same dir) |
+| `${CLAUDE_PLUGIN_ROOT}/references/agent-scope-and-tools.md` | Deciding `tools:` (pool per launch mode, `Glob`/`Grep` vs `Bash`), where the file lives (scope precedence, walk-up discovery), Agent tool call options, model precedence, main-only spawn patterns |
+| `${CLAUDE_PLUGIN_ROOT}/references/agent-context-and-execution.md` | What a SA inherits from its parent, `skills:` preload vs runtime `Skill`, execution modes (foreground/background), turn/token/concurrency limits, partial-result recovery |
+| `${CLAUDE_PLUGIN_ROOT}/references/agent-template.md` | Writing the FM `description`, the SP structure + emit-verbatim Guardrails block, teams-setup compact exception, colors, running the Validation Checklist |
+| `${CLAUDE_PLUGIN_ROOT}/references/agent-known-issues.md` | Improving an AG written for an older CLI (changes 2.1.234-2.1.340), architectural limits, debugging (`claude --debug`, `claude plugin validate`), common problems |
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->
