@@ -432,7 +432,7 @@ test('GIVEN a plan row, no row and a survey WHEN the band draws at 24 rows THEN 
   await step($, 'high')
   await bandTexts($, 'terminal', true)
 
-  expect({ planRow: [23, 24].includes(got[0]), rest: got.slice(1) }, 'the row asks one row from beneath; no row and a survey leave 24').toEqual({ planRow: true, rest: [24, 24] })
+  expect({ planRow: got.slice(0, 1).map((n) => [23, 24].includes(n)), rest: got.slice(1) }, 'the row asks one row from beneath; no row and a survey leave 24').toEqual({ planRow: [true], rest: [24, 24] })
 })
 
 test('GIVEN no step yet WHEN the band draws THEN no row', async ($, on) => {
