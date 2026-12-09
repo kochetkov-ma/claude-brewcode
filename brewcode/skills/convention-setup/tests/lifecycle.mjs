@@ -181,3 +181,50 @@ test('generated convention docs without their loading rule still read partial', 
     'CONV docs=4 owned=3 rule=absent names=design-system.md project-architecture.md reference-patterns.md testing-conventions.md',
   ], 'generated docs without the loading rule must stay partial');
 });
+
+const skillText = () => readFileSync(fileURLToPath(new URL('../SKILL.md', import.meta.url)), 'utf8');
+const cell = (line, i) => line.split('|')[i].trim();
+
+test('mode table phases match the lifecycle text for conventions, paths, rules and full', () => {
+  // GIVEN the shipped mode table. WHEN the Phases column of the contested rows is read.
+  const rows = Object.fromEntries(skillText().split('\n').filter((l) => /^\| `(conventions|paths|rules|full)` \|/.test(l)).map((l) => [cell(l, 1), cell(l, 3)]));
+  // THEN conventions and paths reach P8 (validate + loader), rules skips setup/scan, full aliases install.
+  assert.deepEqual(rows, {
+    '`full`': 'alias of `install`', '`conventions`': 'P0-P6, P8', '`rules`': 'P0 (validate + stack), P7, P7.5, P8', '`paths`': 'P0-P8 scoped',
+  }, 'mode table phases');
+});
+
+test('P2 agent table mirrors the script layer groups and the fast pipeline shape holds', () => {
+  // GIVEN SKILL.md and convention.sh.
+  const skill = skillText();
+  const sh = readFileSync(script, 'utf8');
+  const expand = (s) => s.split('+').flatMap((p) => { const m = p.match(/^([LT])(\d+)-[LT]?(\d+)$/); return m ? Array.from({ length: m[3] - m[2] + 1 }, (_, i) => `${m[1]}${+m[2] + i}`) : [p]; }).join(',');
+  const table = skill.split('\n').filter((l) => /^\| \d+ \| Explore \|/.test(l)).map((l) => `${cell(l, 1)}:${expand(cell(l, 3))}`).join(' ');
+  const groups = sh.match(/^AGENT_GROUPS="([^"]+)"/m)?.[1];
+  // WHEN the pipeline markers are read.
+  const shape = {
+    groups: table === groups, planAgent: /subagent_type="Plan"|1 `Plan` agent/.test(skill),
+    writersSonnet: /else `general-purpose` with `model: "sonnet"`/.test(skill), optimizeOptIn: /## P5: Text Optimization \(only with `--optimize`\)/.test(skill),
+    restampFirst: skill.includes('convention.sh" restamp'), oneScan: skill.includes('convention.sh" layers'),
+  };
+  // THEN the table equals the script groups, no Plan agent, sonnet writers, opt-in P5, restamp + one scan.
+  assert.deepEqual(shape, { groups: true, planAgent: false, writersSonnet: true, optimizeOptIn: true, restampFirst: true, oneScan: true }, `pipeline shape (table ${table} vs script ${groups})`);
+});
+
+test('bc-rules-organizer is a skill-local worker spawned as general-purpose haiku with one scaffold owner', () => {
+  // GIVEN the worker file and the rules guide.
+  const worker = readFileSync(fileURLToPath(new URL('../agents/bc-rules-organizer.md', import.meta.url)), 'utf8');
+  const guide = readFileSync(fileURLToPath(new URL('../references/rules-guide.md', import.meta.url)), 'utf8');
+  const fm = worker.match(/^---\n([\s\S]*?)\n---/)[1].split('\n').map((l) => l.split(':')[0]);
+  // WHEN its frontmatter, tokens and spawn call are read.
+  const facts = {
+    fm, tokens: worker.includes('${') || guide.includes('${'), registered: existsSync(resolve(pluginRoot, 'agents/bc-rules-organizer.md')),
+    spawn: /Agent\(subagent_type="general-purpose", model="haiku"/.test(guide), router: guide.includes('agent-router: skip'),
+    tools: guide.match(/^TOOLS: .*$/m)?.[0], workerScaffolds: worker.includes('You own scaffolding'), mainScaffolds: /Main prepares the scaffolds/.test(guide),
+  };
+  // THEN only stamp keys remain, no raw tokens, haiku general-purpose spawn, the worker alone scaffolds.
+  assert.deepEqual(facts, {
+    fm: ['doc_type', 'version', 'content_version', 'generated_by', 'last_updated'], tokens: false, registered: false, spawn: true, router: true,
+    tools: 'TOOLS: Read, Write, Edit, Bash only; no Agent, Skill or WebFetch.', workerScaffolds: true, mainScaffolds: false,
+  }, 'organizer worker contract');
+});

@@ -24,12 +24,12 @@ The [setup dashboard](/brewcode/skills/setup-status/) lists it in this position.
 | Default | `install` |
 | Lifecycle | `status · install · upgrade · enable · disable · uninstall · purge` |
 | Extraction | `full · conventions · rules · paths` |
-| Input | Free-text brief, optional mode, and optional scoped paths |
+| Input | Free-text brief, optional mode, optional scoped paths, `--optimize`, `--reextract` |
 
 ## When to use
 
 - Establish shared coding and testing patterns before generating project agents.
-- Refresh conventions after a major refactor with `upgrade`.
+- After a plugin update, `upgrade` refreshes the stamps in seconds; add `--reextract` after a major refactor.
 - Analyze selected modules with `paths`.
 - Pause convention loading while keeping the documents and accepted rules.
 
@@ -47,7 +47,7 @@ The skill inspects status, analyzes the code, and proposes conventions and rules
 |------|----------|
 | `status` | Report state and loading-rule path without writing |
 | `install` (default) | Extract conventions, validate documents, create or refresh loading guidance |
-| `upgrade` | Repeat extraction against current evidence; preserve local wording and disabled state |
+| `upgrade` | Refresh stamps in seconds when the templates are unchanged; otherwise re-analyze only changed layers and edit the documents in place; preserve local wording and disabled state |
 | `enable` | Restore the parked loading rule without changing its body |
 | `disable` | Rename the loading rule to `.claude/rules/convention.md.disabled` |
 | `uninstall` | Remove the owned loading rule; keep convention documents |
@@ -67,10 +67,10 @@ A bare invocation chooses `install`, even on an existing project; use `status` t
 
 | Mode | Behavior |
 |------|----------|
-| `full` | Full extraction, accepted rules, validation, and loading guidance |
-| `conventions` | Generate the three documents and refresh the loader; skip rule extraction |
+| `full` | Same as `install` |
+| `conventions` | Generate the three documents, validate them and refresh the loader; skip rule extraction |
 | `rules` | Extract rules from existing documents (they must exist) |
-| `paths src/payments,src/billing` | Refresh scoped evidence, keep other layers |
+| `paths src/payments,src/billing` | Refresh scoped evidence, keep other layers, validate and refresh the loader |
 
 **Artifacts**
 
@@ -87,10 +87,10 @@ All four carry provenance metadata that `setup-status` reads. Extra project rule
 
 <Steps>
   <li><div><strong>Resolve intent and report status</strong><p>The skill prints its PLAN block and probes the installation. Read-only status asks no questions; ownership or live/disabled collisions stop the operation.</p></div></li>
-  <li><div><strong>Analyze active layers</strong><p>Detect the stack, then analyze the applicable code and test layers with bounded agents.</p></div></li>
-  <li><div><strong>Select reference implementations</strong><p>An architecture-capable agent or Plan agent resolves overlapping candidates. The chosen references anchor the three documents.</p></div></li>
-  <li><div><strong>Generate, compact, and review</strong><p>Three document owners work independently. With brewtools installed, text optimization compacts the output; otherwise that step is skipped and reported.</p></div></li>
-  <li><div><strong>Organize accepted rules</strong><p>Full extraction proposes avoid and best-practice rules, checks duplicates, and asks for acceptance. CLAUDE.md references are added only on request.</p></div></li>
+  <li><div><strong>Scan once</strong><p>One script pass detects the stack and writes a file list per layer agent. Layers the stack does not use, or with no matching files, start no agent.</p></div></li>
+  <li><div><strong>Analyze active layers</strong><p>Up to ten read-only agents start together, each from its own file list, and score candidate reference implementations.</p></div></li>
+  <li><div><strong>Generate and review</strong><p>Three writers on Sonnet start together and each picks its own references from the scored tables. Text optimization runs only with <code>--optimize</code> (it needs brewtools).</p></div></li>
+  <li><div><strong>Organize accepted rules</strong><p>The skill proposes avoid and best-practice rules for you to accept. One internal organizer worker per rule-file pair creates the files, removes duplicates and validates them. CLAUDE.md references are added only on request.</p></div></li>
   <li><div><strong>Validate and install the loader</strong><p>Validate the documents, then install or refresh the loading rule. Existing wording is kept; a disabled loader stays disabled.</p></div></li>
 </Steps>
 
@@ -99,7 +99,8 @@ The skill delegates one bounded layer or document per agent; the shared brief fo
 
 `scripts/convention.sh` handles lifecycle checks, document validation, loader install, reversible
 parking, and owned removal. It compares the loader and all three documents with the skill's
-current content version. A parked loader reports `disabled` even if documents need refresh;
+current content version. That version changes only when the emitted output changes (document
+templates or loader body), and `restamp` refreshes the stamps when it has not. A parked loader reports `disabled` even if documents need refresh;
 incomplete artifacts report `partial`. It refuses to modify an unowned loader or purge unowned
 documents, and reports a collision when both live and disabled loaders exist.
 
@@ -113,7 +114,6 @@ Upgrade refreshes owned loader metadata without changing the loader body or enab
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Project analysis, conventions, agents, and review tools.</Card>
   <Card title="Full Setup" icon="settings" href="/full-setup/">The dependency order from search and conventions through documentation sync.</Card>
   <Card title="Setup Status" icon="eye" href="/brewcode/skills/setup-status/">Inspect conventions alongside every other setup.</Card>
-  <Card title="Rules Organizer" icon="clipboard" href="/brewcode/agents/bc-rules-organizer/">Internal agent this skill spawns to write accepted rules.</Card>
   <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/convention-setup">Skill instructions, lifecycle helper, layer definitions, and templates.</Card>
 </CardGrid>
 

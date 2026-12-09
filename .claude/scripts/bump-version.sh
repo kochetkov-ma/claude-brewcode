@@ -32,7 +32,7 @@ brewtools/agents/deploy-admin.md|fmd|brewtools
 brewtools/agents/text-optimizer.md|fmd|brewtools
 brewcode/agents/agent-creator.md|fmd|brewcode
 brewcode/agents/bash-expert.md|fmd|brewcode
-brewcode/agents/bc-rules-organizer.md|fmd|brewcode
+brewcode/skills/convention-setup/agents/bc-rules-organizer.md|fmd|brewcode
 brewcode/agents/hook-creator.md|fmd|brewcode
 brewcode/agents/mod-creator.md|fmd|brewcode
 brewcode/agents/skill-creator.md|fmd|brewcode
@@ -201,9 +201,24 @@ strip_meta_for_diff() {
         END { if (held) print hold }'
 }
 
-# Meta-stripped references/ + templates/ of a marker SKILL.md's skill dir (files it emits); $1 = tag or "" for worktree.
+# A marker SKILL.md's content_version tracks only what it EMITS into user projects. Declared skill: one line per
+# emitted unit `<SKILL.md>|<skill-relative path>|<heredoc opener or empty>`; an opener keeps opener..next `EOF` line.
+EMITTED_SETS='brewcode/skills/convention-setup/SKILL.md|references/conventions-guide.md|
+brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF'
+
+# Meta-stripped emitted units of a marker SKILL.md: declared set, else references/ + templates/; $1 = tag or "" for worktree.
 skill_refs_snapshot() {
     _rev="$1"; _dir=$(dirname "$2")
+    _decl=$(printf '%s\n' "${EMITTED_SETS:-}" | awk -F'|' -v f="$2" '$1 == f')
+    if [ -n "$_decl" ]; then
+        printf '%s\n' "$_decl" | while IFS='|' read -r _s _rel _open; do
+            printf '== %s\n' "$_dir/$_rel"
+            if [ -n "$_rev" ]; then git show "$_rev:$_dir/$_rel" 2>/dev/null || true; else cat "$_dir/$_rel" 2>/dev/null || true; fi |
+                awk -v o="$_open" 'o == "" { print; next } !on && index($0, o) { on = 1 } on { print } on && $0 == "EOF" { exit }' |
+                strip_meta_for_diff marker
+        done
+        return 0
+    fi
     if [ -n "$_rev" ]; then
         _list=$(git ls-tree -r --name-only "$_rev" -- "$_dir/references" "$_dir/templates" 2>/dev/null || true)
     else
@@ -216,7 +231,7 @@ skill_refs_snapshot() {
     done
 }
 
-# Body (plus, for a marker SKILL.md, its references/templates) identical to tag v<old> -> keep old; no old value/tag/copy or any diff -> $NEW.
+# Body (marker SKILL.md: plus references/templates; declared: emitted units only) identical to tag v<old> -> keep old; else $NEW.
 content_version_for() {
     _f="$1"; _kind="$2"
     _old_cv=""
@@ -231,6 +246,9 @@ content_version_for() {
         _hist=$(git show "v$_old_cv:$_f" 2>/dev/null | strip_meta_for_diff "$_kind")
         _cur=$(strip_meta_for_diff "$_kind" < "$_f")
         if [ "$_kind" = "marker" ] && [ "$(basename "$_f")" = "SKILL.md" ]; then
+            if printf '%s\n' "${EMITTED_SETS:-}" | awk -F'|' -v f="$_f" '$1 == f { d = 1 } END { exit !d }'; then
+                _hist=""; _cur=""
+            fi
             _hist="$_hist$(skill_refs_snapshot "v$_old_cv" "$_f")"
             _cur="$_cur$(skill_refs_snapshot "" "$_f")"
         fi

@@ -29,7 +29,7 @@ DIRS.push(ROOT);
 // Fixtures never see the real HOME or global/system git config (a gpgSign or hooksPath there breaks or hangs them).
 const SANDBOX_ENV = { PATH: process.env.PATH, HOME: ROOT, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const HARNESS = join(ROOT, 'harness.sh');
-writeFileSync(HARNESS, `set -eu\nNEW="$CV_TEST_NEW"\n${extractShFn('strip_meta_for_diff')}\n${extractShFn('skill_refs_snapshot')}\n${extractShFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
+writeFileSync(HARNESS, `set -eu\nNEW="$CV_TEST_NEW"\nEMITTED_SETS="\${CV_TEST_EMITS:-}"\n${extractShFn('strip_meta_for_diff')}\n${extractShFn('skill_refs_snapshot')}\n${extractShFn('content_version_for')}\ncontent_version_for "$1" "$2"\n`);
 
 function git(cwd, ...args) {
     const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: SANDBOX_ENV });
@@ -37,7 +37,7 @@ function git(cwd, ...args) {
 }
 
 // files: { path: [kind, bodyAtV1, bodyNow] } -> { path: content_version } per shell, NEW = 2.0.0; kind null = fixture only, v1 null = added later.
-function contentVersions(name, files) {
+function contentVersions(name, files, emits = '') {
     const repo = join(ROOT, name);
     mkdirSync(repo);
     git(repo, 'init', '-q');
@@ -52,7 +52,7 @@ function contentVersions(name, files) {
     const out = {};
     for (const shell of ['sh', 'bash']) {
         out[shell] = Object.fromEntries(Object.entries(files).filter(([, [kind]]) => kind !== null).map(([p, [kind]]) => {
-            const r = spawnSync(shell, [HARNESS, p, kind], { cwd: repo, encoding: 'utf8', env: { ...SANDBOX_ENV, CV_TEST_NEW: '2.0.0' } });
+            const r = spawnSync(shell, [HARNESS, p, kind], { cwd: repo, encoding: 'utf8', env: { ...SANDBOX_ENV, CV_TEST_NEW: '2.0.0', CV_TEST_EMITS: emits } });
             assert.equal(r.status, 0, `${shell} content_version_for ${p} failed: ${r.stderr}`);
             return [p, r.stdout.trim()];
         }));
@@ -106,6 +106,28 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
     });
     const moved = Object.fromEntries(['code-edit.mjs', 'fm-edit.md', 'no-prior-cv.mjs', 'untagged-cv.mjs', 'agent.md', 'apache.mjs', 'loose.mjs', 'body.md', 'prose.md', 'ref-edit/SKILL.md', 'tpl-add/SKILL.md'].map(p => [p, '2.0.0']));
     assert.deepEqual(bump, { sh: moved, bash: moved }, 'any body or emitted reference/template change, near-miss marker, absent content_version or untagged one must move to the new release');
+}
+
+// GIVEN skills that DECLARE their emitted units (whole file, or a heredoc region of a script)
+// WHEN only non-emitted bytes change (SKILL.md body, read-only reference, script code outside the heredoc) THEN content_version stays;
+// WHEN an emitted unit changes (template file, heredoc body, emitted file absent at the tag) THEN it moves to 2.0.0
+{
+    const script = (code, line) => `#!/bin/sh\n${code}\ninstall() {\n    cat >"$RULE" <<EOF\n---\nversion: "$_pv"\n---\n# Rule\n${line}\nEOF\n}\n`;
+    const emits = ['keep', 'tpl', 'here', 'new'].flatMap(d => [`${d}/SKILL.md|references/guide.md|`, `${d}/SKILL.md|scripts/run.sh|cat >"$RULE" <<EOF`]).join('\n');
+    const skillSet = (d, { body = '# S', guide = 'Template A.\n', layers = 'Layer v1.\n', code = 'old_code', line = 'Read docs.' } = {}, v1 = {}) => ({
+        [`${d}/SKILL.md`]: ['marker', skill('1.0.0', '', v1.body ?? '# S'), skill('1.0.1', '', body)],
+        [`${d}/references/guide.md`]: [null, v1.guide === undefined ? 'Template A.\n' : v1.guide, guide],
+        [`${d}/references/layers.md`]: [null, 'Layer v1.\n', layers],
+        [`${d}/scripts/run.sh`]: [null, script('old_code', 'Read docs.'), script(code, line)],
+    });
+    const declared = contentVersions('declared', {
+        ...skillSet('keep', { body: '# S rewritten, P3 dropped', layers: 'Layer v2.\n', code: 'new_code; return 0' }),
+        ...skillSet('tpl', { guide: 'Template B.\n' }),
+        ...skillSet('here', { line: 'Read docs first.' }),
+        ...skillSet('new', {}, { guide: null }),
+    }, emits);
+    const want = { 'keep/SKILL.md': '1.0.0', 'tpl/SKILL.md': '2.0.0', 'here/SKILL.md': '2.0.0', 'new/SKILL.md': '2.0.0' };
+    assert.deepEqual(declared, { sh: want, bash: want }, 'a declared skill moves content_version only when an emitted unit changes');
 }
 
 console.log('suite-bump-content-version: all assertions passed');
