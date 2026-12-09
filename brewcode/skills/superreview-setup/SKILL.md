@@ -4,7 +4,7 @@ description: "Generates a project-tailored deep-review skill: domain-expert rout
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge] [scope] [--unattended]"
-allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion]
+allowed-tools: [Read, Write, Edit, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
@@ -28,7 +28,7 @@ Three things make or break the emitted skill:
 
 The emitted skill has two orthogonal axes. `{MODE}` selects scope (`FULL_PROJECT` / `EXPLICIT` / `UNCOMMITTED` /
 `LAST_COMMITS`). `{DEPTH}` selects effort: `QUICK` (default — mechanical gates + the intent pass, one spawn, no
-domain experts) or `EXTENDED` (the full fan-out + validation + scope gate, plus the intent pass). Depth is inferred
+domain experts) or `EXTENDED` (experts + one scope pass + validation, plus the intent pass). Depth is inferred
 semantically from the user's prompt: there is no `--fast`, no flag and no CLI token, and you must not add one.
 
 **Arguments:** the prompt — `<fine-tune-prompt>` (free text woven into the emitted Focus ordering, Phase 1.5) plus
@@ -48,8 +48,9 @@ optional `[scope]` hint.
    twin exists, else `install`.
 2. Scope: prose that names no verb is the fine-tune prompt, not an error — it is woven into the
    emitted skill's Focus ordering (Phase 1.5), never treated as the verb by its first word.
-3. Ask: at most ONE `AskUserQuestion` (max 4 questions) to resolve mode and scope, before any work, only when the answer
-   changes what gets written. `status` asks nothing.
+3. Ask: each verb asks at most ONCE (max 4 questions), only when the answer changes what gets written: `install`
+   after `scan` (Phase 1.5: unresolvable params + creating missing experts, one call), `uninstall`/`purge` to
+   confirm, a `purge` tie to pick the verb. `status` asks nothing.
 
 Print once, before the resolved verb runs (labels literal, values in the conversation language):
 
@@ -70,9 +71,8 @@ RESULT: <what the user ends up holding>
 
 The prompt may start with one of the seven canonical verbs, in this order:
 `status | install | upgrade | enable | disable | uninstall | purge`. Strip the verb; the rest — or everything,
-when no verb is named — is the fine-tune prompt. Removed aliases, never accepted as a verb token or printed:
-`init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`, `cleanup` — recognize them in free text and
-echo the canonical verb back.
+when no verb is named — is the fine-tune prompt. Other words reach a verb only as keywords in the table below;
+print the canonical verb.
 
 | Verb | EN keywords | RU keywords | What runs | Mutates? |
 |------|-------------|-------------|-----------|----------|
@@ -119,7 +119,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" validate && echo "✅ validate" |
 
 **`intent-guard.md` is touched by none of the four** — each prints it as `KEPT`. It is shared with `/brewcode:teams-setup`, which may have put it there, so deleting or parking it would silently break an unrelated team install.
 
-**Confirm before deleting.** `uninstall` and `purge` each `AskUserQuestion` exactly once, listing the real paths (`find .claude/skills/superreview -type f | sort`) and, for `purge`, the number of review reports being destroyed, with `uninstall` offered as the keep-the-reports alternative. A declined confirmation ends the run cleanly — delete nothing.
+**Confirm before deleting.** `uninstall` and `purge` each `AskUserQuestion` exactly once, listing the real paths (`find .claude/skills/superreview -type f | sort`) and, for `purge`, the number of review reports being destroyed, with `uninstall` offered as the keep-the-reports alternative. A tie question (Prompt contract rule 1) that already listed those paths IS this confirmation — never ask twice. A declined confirmation ends the run cleanly — delete nothing.
 
 **EXECUTE** using Bash tool (the chosen verb, after confirmation where required):
 ```bash
@@ -128,30 +128,15 @@ bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" MODE_HERE && echo "✅ MODE_HERE"
 
 Then report the script's `MOVED:` / `REMOVED:` / `KEPT:` lines verbatim (nothing installed: Error Handling).
 
-### Delegation (applies to every Agent this generator spawns AND to the fan-out it emits)
+### Phase 0 — Target
 
-One subagent owns one bounded file-group review: one deliverable, ~<=5 files, ~<=10 steps.
-Split larger groups into N disjoint tasks, all spawned in one message, so progress stays observable.
-
-Every spawn brief carries six labeled fields, since a subagent starts with an empty context: GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
-
-A bare one-line task is never enough. In Phase 3, split an oversized `{FILE_GROUP_MAP}` group into two rows
-rather than emit one agent that owns half the repo.
-
-### Phase 0 — Pre-analysis (read THIS skill's emit material)
-
-1. Read the emit templates this generator ships (relative to `${CLAUDE_SKILL_DIR}/`):
-   - `references/SKILL.md.template` — the emitted SKILL.md (with `{PLACEHOLDER}` slots)
-   - `references/agent-prompt.md` — runtime expert selection + domain-owner prompt contract (emitted, substituted)
-   - `references/scope.md.template` — scope-discipline reference (emitted as the target's `references/scope.md`)
-   - `references/intent-guard.md.template` — the anti-drift agent (emitted as `<target>/.claude/agents/intent-guard.md`); you fill three BLOCKs in it in Phase 3. Its header comment documents every placeholder; `generate.sh` strips that header on emit
-   - `references/report-template.md` — emitted report layout
-   - `references/{python,java-kotlin,typescript-react,go}.md` — per-stack reference docs (one is emitted)
-2. Confirm the TARGET project (the repo to be reviewed) is the current working directory; emitted paths are relative to its root.
+Confirm the TARGET project (the repo to be reviewed) is the current working directory; emitted paths are relative
+to its root. Never Read the emit templates whole: `emit` substitutes them by script, and Phase 3 locates each block
+placeholder with `rg` (below).
 
 ### Phase 1 — Analyze the TARGET project
 
-Gather the emitted skill's inputs with Bash `rg`/`find`, or native `Grep`/`Glob` where the session has them.
+Gather the emitted skill's inputs with Bash `rg`/`find`.
 
 **EXECUTE** using Bash tool (project scan):
 ```bash
@@ -166,9 +151,11 @@ Details: `${CLAUDE_SKILL_DIR}/references/generator/phase1-aspects.md` — Read i
 **Multi-stack repos:** pick the dominant stack for the emitted `STACK_REF` and note the secondary stack(s) in
 `DOMAIN_AGENTS_TABLE` / `FILE_GROUP_MAP`. One stack reference doc is emitted; the rule pointers cover the rest.
 
-### Phase 1.5 — Clarify genuinely ambiguous params (AskUserQuestion)
+### Phase 1.5 — ONE question after the scan (AskUserQuestion)
 
-Ask only for params you cannot reliably infer; never auto-guess a non-obvious choice:
+Run the Phase 1.6 gap check first, then ask ONCE (max 4 questions), merging "create the missing domain experts"
+(recommended, when a gap exists) with the params you cannot reliably infer; never auto-guess a non-obvious
+choice. Nothing to ask -> no question:
 
 - **Scope baseline** — which tracker sanctions work (file board / GitHub issues / Jira / none), and the branch -> issue convention. Without it the emitted skill caps every scope finding at P2, so ask when unsure.
 - **Always-shared surfaces** — the list whose edit widens blast radius across the whole team.
@@ -178,8 +165,8 @@ Ask only for params you cannot reliably infer; never auto-guess a non-obvious ch
 - **Mechanical gate commands** — when several plausible ones exist (CI is the tie-break: use what CI runs).
 
 > Weave the `<fine-tune-prompt>` into the order and emphasis of the emitted `FOCUS_TABLE` (e.g. push security to
-> P0-always) and record it in `FOCUS_EMPHASIS`. Scope discipline stays inside rank 1 whatever the emphasis —
-> it may be raised, never dropped.
+> P0-always) and record it in `FOCUS_EMPHASIS`. Scope discipline is not a focus rank: the emitted scope pass runs
+> on every `EXTENDED` run whatever the emphasis.
 
 ### Phase 1.6 — DOMAIN EXPERTS (mandatory — the review is only as good as these)
 
@@ -187,13 +174,13 @@ Before emitting, prove that every source group in `FILE_GROUP_MAP` has a real ow
 
 1. **Classify the live roster** from the Phase 1 scan: does each `.claude/agents/**/*.md` `description` claim a concrete path/responsibility in this repo? READ-ONLY recon agents inspect live external systems, never source files, so they never own a review group.
 2. **Find the gaps** — every group with no confident owner. A gap makes the emitted skill fall back to `Explore` for that surface: a permanently DEGRADED axis.
-3. **Fill the gaps (default action).** AskUserQuestion listing the uncovered groups, recommending "create the missing domain experts". On approval, spawn `brewcode:agent-creator` — one agent per missing domain, all in one message — each with the group's paths, the project rules that bind it, and the responsibility it owns. Then re-run the roster scan so the new agents enter `DOMAIN_AGENTS_TABLE` / `FILE_GROUP_MAP`.
+3. **Fill the gaps (default action).** The Phase 1.5 question lists the uncovered groups, recommending "create the missing domain experts". On approval, spawn `brewcode:agent-creator` — one per missing domain, all in one message, each brief with GOAL, ROLE, SCOPE (the group's paths), CONTEXT (the project rules that bind it), CONSUMER and DONE. Then re-run the roster scan so the new agents enter `DOMAIN_AGENTS_TABLE` / `FILE_GROUP_MAP`.
 4. **If the user declines**, emit anyway, mark each uncovered group DEGRADED in `DOMAIN_AGENTS_TABLE` and say so in the Phase 5 summary. `generate.sh validate` fails when no project expert is wired at all; `SUPERREVIEW_ALLOW_NO_EXPERTS=1` accepts that consciously.
 5. **Never invent an agent name.** Every emitted `subagent_type` must resolve to a real file in `.claude/agents/` or a built-in (`Explore`/`Plan`/`general-purpose`) — `validate` enforces it.
 
-> Scope passes need owners too: `SCOPE_AGENT_A` = the agent that owns the task board / tracker read path (e.g. a
-> `task-tracker` agent from `/brewtools:task-board-setup`), else `Explore`. `SCOPE_AGENT_B` = a read-only searcher —
-> `Explore` by default, since pass B's job is proving an absence across the corpus.
+> The scope pass needs an owner too: `SCOPE_AGENT_A` = the agent that owns the task board / tracker read path (e.g. a
+> `task-tracker` agent from `/brewtools:task-board-setup`), else `Explore` (a read-only searcher fits its
+> proof-of-absence job).
 
 #### 1.6b — `intent-guard` (create-or-reuse; ONE writer, no gate)
 
@@ -222,7 +209,6 @@ export PATHSPEC_GLOBS="<'*.py' 'requirements*.txt' 'pyproject.toml' 'Dockerfile*
 export ARBITER_AGENT="<project architect agent | general-purpose>"
 export VALIDATOR_AGENT="<project arbiter agent | general-purpose>"
 export SCOPE_AGENT_A="<task-board/tracker agent | Explore>"
-export SCOPE_AGENT_B="<read-only searcher | Explore>"
 export TRACKER_LABEL="<e.g. '.claude/features board + GitHub issues (read-only)' | 'GitHub issues only' | 'none'>"
 # intent-guard tier sources — `none` is a legitimate value; an absent source is REPORTED, never invented
 export SPEC_LOCATION="<e.g. '.claude/specs/**' | 'docs/adr/*.md' | 'none'>"
@@ -241,7 +227,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit && echo "✅ emit" || echo "
 > writable.
 
 `emit` writes `<target>/.claude/skills/superreview/SKILL.md`, copies `agent-prompt.md`, `report-template.md`,
-`scope.md` and the chosen `${STACK_REF}` into the emitted `references/` (all scalar-substituted), saves the
+`scope.md`, `validator.md` and the chosen `${STACK_REF}` into the emitted `references/` (all scalar-substituted), saves the
 pristine templates to `.claude/skills/superreview/.template-baseline/` (what `upgrade` later diffs against) and
 creates-or-reuses `<target>/.claude/agents/intent-guard.md` (template header stripped, provenance stamp kept).
 Every emitted artifact carries the standard metadata in its frontmatter — `doc_type: llm`, `version`,
@@ -286,6 +272,7 @@ Here `<id>` = `brewcode:superreview-setup`, `cv` = the emitted `SKILL.md`'s `con
 - Run the `status` block first: `not_installed` or `installed: DISABLED` -> `skipped` (note `not installed` /
   `parked`) before the snapshot; never `install` or `enable` on the user's behalf.
 - `DIFFERS` -> port it with Edit as below; a conflicting section (Error Handling) is declined, one pending each.
+- `MISSING -> restored (no setup-time placeholder ...)` -> nothing to do, not pending.
 - `MISSING -> restored RAW`, `NO BASELINE` and `UPGRADE_STACK=none` -> one pending each: no Phase 3 placeholder
   guessing, no hand review of the staged copy, no guessed `STACK_REF`.
 - A Phase 4 `validate` ❌ that no pending item explains is one more pending item, its first ❌ line named in the
@@ -318,6 +305,7 @@ carries Phase 3 tailoring and Phase 4b self-sync edits that no template knows. O
 |------|---------|-------------|
 | `IDENTICAL (template unchanged since install — live file untouched)` | no template delta | nothing — the file is still restamped, see below |
 | `DIFFERS (<n> template line(s))` | the template really changed | run the printed `diff <baseline> <new template>`, then port only those changes into the live file with targeted **Edit** calls, keeping every tailored + self-synced line |
+| `MISSING -> restored (no setup-time placeholder in its body — no Phase 3 needed)` | a missing asset with no body placeholder (e.g. `references/validator.md` on an install that predates it) was restored; its metadata is restamped below | nothing |
 | `MISSING -> restored RAW (NEEDS PHASE 3: scalar AND block placeholders)` | a deleted asset was restored from the raw template | run Phase 3 on that file before Phase 4 and fill both kinds of placeholder — the scalars too (`{PROJECT_NAME}`, `{STACK_LABEL}`, `{SOURCE_GLOB}`, `{ARBITER_AGENT}`, …): `upgrade` runs with a bare environment and does not re-guess them, since a re-default would bake `this project` / `general-purpose` into a live file that `validate` then passes. `validate` lists every one by name |
 | `NO BASELINE - full diff, tailoring included` | the install predates `.template-baseline/` | the count is a live-vs-template diff that includes Phase 3 tailoring, not a template delta; review the staged copy by hand, port only genuine template changes, then promote `.upgrade-staging/.template` to the baseline (command below) |
 
@@ -326,7 +314,7 @@ bare environment, so it reads the Phase 1 `STACK_REF` decision back from whichev
 `typescript-react.md` / `go.md` / `java-kotlin.md` is present in `references/` or in
 `.template-baseline/references/` instead of defaulting — a wrong name leaves the real reference unrestamped, so
 `/brewcode:setup-status` would report `stale` after every upgrade. More than one present = a multi-stack install, all restamped. None determinable prints
-`UPGRADE_STACK=none — ❌ NO per-stack reference found` and skips the stack doc only; the other four artifacts are
+`UPGRADE_STACK=none — ❌ NO per-stack reference found` and skips the stack doc only; the other artifacts are
 still restamped. `STACK_REF=<name>.md` in the environment overrides the derivation.
 
 **Restamp.** After the delta report `upgrade` refreshes `version` / `content_version` / `generated_by` /
@@ -355,7 +343,12 @@ directories carry a `.gitignore` of `*`, so they never enter the user's commits.
 ### Phase 3 — Adapt the BLOCK placeholders (AI Edit)
 
 Multi-row tables and multi-line bash cannot go through sed (newlines): with **Edit**, replace each block
-placeholder in the EMITTED files with content built from Phase 1.
+placeholder in the EMITTED files with content built from Phase 1. Locate them without reading whole files, then
+Read only a few lines around each hit:
+
+```bash
+rg -n '\{(DOMAIN_AGENTS_TABLE|GENERAL_AGENTS_TABLE|RULE_POINTER_TABLE|RULE_PREFLIGHT_LIST|FILE_GROUP_MAP|GATE_COMMANDS|FOCUS_TABLE|FOCUS_EMPHASIS|SIMPLIFY_AGENTS|TEAM_NOTE|BASELINE_RESOLUTION_BASH|SANCTION_PRECEDENCE_TABLE|OWNERSHIP_SIGNALS_BASH|SHARED_SURFACES_TABLE)\}' .claude/skills/superreview/ && rg -n 'SEEDED-DEFAULT' .claude/agents/intent-guard.md
+```
 
 **In `<target>/.claude/skills/superreview/SKILL.md`:**
 
@@ -366,8 +359,8 @@ placeholder in the EMITTED files with content built from Phase 1.
 | `{RULE_POINTER_TABLE}` | one row per real `.claude/rules/*.md` + `.claude/convention/*.md`: `\| <file> \| <one-line gist> \|` — REFERENCE, never restate |
 | `{RULE_PREFLIGHT_LIST}` | the bash `for f in ...; do [ -f "$f" ] || echo "WARN missing rule: $f"; done` listing the SAME real rule files |
 | `{FILE_GROUP_MAP}` | one row per source group: `\| <group> \| <path pattern> \| <subagent_type> \|`; tests group -> the test agent (with test-bloat audit); build group -> the CI/build agent |
-| `{GATE_COMMANDS}` | the REAL gate block: captured exit codes, a subshell for any `cd`, a guard that SKIPS the gates when the toolchain/deps are missing, and one `GATE <name> OK\|FAIL (exit N)` line per gate. Never a bare `cmd \| tail && echo OK` (that reports `tail`'s status) |
-| `{FOCUS_TABLE}` | the ranked focus ordering (default: 1 correctness, 2 architecture/boundary, 3 reuse, 4 version pins, 5 business-reqs), REORDERED per the `<fine-tune-prompt>` |
+| `{GATE_COMMANDS}` | the REAL gate block: captured exit codes, a subshell for any `cd`, a guard that SKIPS the gates when the toolchain/deps are missing, and one `GATE <name> OK\|FAIL (exit N)` line per gate. Never a bare `cmd \| tail && echo OK` (that reports `tail`'s status). It runs as one background Bash call in parallel with the agents |
+| `{FOCUS_TABLE}` | the ONE focus order, `\| Rank \| Focus \|` rows (default: 1 correctness, 2 architecture/boundary, 3 reuse, 4 version pins, 5 business-reqs), REORDERED per the `<fine-tune-prompt>`; nothing else in the emitted files ranks them |
 | `{FOCUS_EMPHASIS}` | one-line note capturing the fine-tune-prompt emphasis (or "default ordering" if none) |
 | `{SIMPLIFY_AGENTS}` | comma list of the domain-expert agents the fix-session should delegate to |
 
@@ -376,7 +369,7 @@ placeholder in the EMITTED files with content built from Phase 1.
 | Block placeholder | Replace with |
 |-------------------|--------------|
 | `{TEAM_NOTE}` | one line on why blast radius matters HERE — e.g. "N people work this repo in parallel" (from `git shortlog -sn --since=3.months`), or "the shared surfaces below are consumed by other services" for a solo repo |
-| `{BASELINE_RESOLUTION_BASH}` | the REAL resolution block: derive the issue id from the branch with an ANCHORED pattern (`^[a-z]+/([0-9]+)(-.*)?$`, never a bare digit run), read the task file / board, read the issue + its declared neighbours READ-ONLY, read the PR, read the decisions log, and read commit intent from `$RANGE` (report "not read" when unset). ALSO parse the matched task file's `## Scope` table when it has one (`id \| block \| in/out \| status`, ids `S1..Sn`, status `not-started\|in-progress\|done`) into the baseline — that is pass B's delivery checklist. The parse must be a SILENT no-op when the section, the task file or the whole board is absent: no `WARN`, no cap, no output line. Degrade to `UNKNOWN` instead of inventing |
+| `{BASELINE_RESOLUTION_BASH}` | the REAL resolution block: derive the issue id from the branch with an ANCHORED pattern (`^[a-z]+/([0-9]+)(-.*)?$`, never a bare digit run), read the task file / board, read the issue + its declared neighbours READ-ONLY, read the PR, read the decisions log, and read commit intent from `$RANGE` (report "not read" when unset). ALSO parse the matched task file's `## Scope` table when it has one (`id \| block \| in/out \| status`, ids `S1..Sn`, status `not-started\|in-progress\|done`) into the baseline — that is the scope pass's delivery checklist. The parse must be a SILENT no-op when the section, the task file or the whole board is absent: no `WARN`, no cap, no output line. Degrade to `UNKNOWN` instead of inventing |
 | `{SANCTION_PRECEDENCE_TABLE}` | the precedence table for THIS project: user directive (1) > recorded decision / issue comment (2) > issue body + task acceptance (3) > docs decision log (4) > PR body / commit message (5, sanctions NOTHING — it is the artefact under review) |
 | `{OWNERSHIP_SIGNALS_BASH}` | the runtime ownership probe: recent authors (`git log -5 --format='%an' -- "$f"`) + any other task claiming the file, with a declared truncation bound |
 | `{SHARED_SURFACES_TABLE}` | the concrete always-shared surfaces of THIS repo (public API/contract dirs, migrations, schema/registry files, CI workflows, dependency manifests, design tokens) |
@@ -431,7 +424,7 @@ General agents: {reviewer?}, {ARBITER_AGENT} (arbiter + validator)
 Intent guard:   {CREATED from template | REUSED (already existed — left untouched)}
                 tiers: T1={TRACKER_LABEL} / T2={SPEC_LOCATION} / T3={PLAN_LOCATION} / T4={POLICY_LOCATION}
 Depth axis:     QUICK (default — intent + gates, 1 spawn) | EXTENDED (full fan-out), inferred from the prompt
-Scope baseline: {TRACKER_LABEL}; passes A={SCOPE_AGENT_A} / B={SCOPE_AGENT_B}
+Scope baseline: {TRACKER_LABEL}; scope pass={SCOPE_AGENT_A}
 Shared surfaces: {N} listed in references/scope.md
 Mechanical gates: {list of commands}
 Rule pointers:  {N} files referenced (not restated)
@@ -443,6 +436,7 @@ Files written:
 - .claude/skills/superreview/references/agent-prompt.md
 - .claude/skills/superreview/references/scope.md
 - .claude/skills/superreview/references/report-template.md
+- .claude/skills/superreview/references/validator.md
 - .claude/skills/superreview/references/{STACK_REF}
 - .claude/skills/superreview/.template-baseline/  (pristine templates for `upgrade`; git-ignored)
 - .claude/agents/intent-guard.md          {created | REUSED, not written}
@@ -453,10 +447,6 @@ Run it:  /superreview "<focus>" [scope]              -> QUICK: intent + gates, 1
 
 > Name the depth axis in the summary: a plain `/superreview` is the cheap intent run and a depth word escalates
 > it.
-
-## How the emitted skill behaves (what you are generating)
-
-Details: `${CLAUDE_SKILL_DIR}/references/generator/emitted-skill.md` — phase-by-phase recap (full text in `references/SKILL.md.template`).
 
 ## Configuration
 
