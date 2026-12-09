@@ -81,21 +81,16 @@ Tier 1 decision order — it allows as early as it can:
 
 <instructions>
 
-## BT_ROOT Resolver (use in EVERY bash block)
+## Assets
 
-> `CLAUDE_SKILL_DIR` and `CLAUDE_PLUGIN_ROOT` are text substitutions Claude Code applies to this file before the model reads it, in the dollar-brace form only; they are not Bash-tool env vars, and an unbraced or `:-fallback` spelling reaches the shell unsubstituted.
-
-```bash
-BT_ROOT="${CLAUDE_PLUGIN_ROOT}"
-test -d "$BT_ROOT/skills/agent-router-setup/assets" || { echo "❌ FAILED — BT_ROOT invalid: $BT_ROOT"; exit 1; }
-```
+> `CLAUDE_SKILL_DIR` and `CLAUDE_PLUGIN_ROOT` are text substitutions Claude Code applies to this file before the model reads it, in the dollar-brace form only; they are not Bash-tool env vars, and an unbraced or `:-fallback` spelling reaches the shell unsubstituted. Every block below sets `BT_ROOT` from the latter and checks it.
 
 Assets, all under `$BT_ROOT/skills/agent-router-setup/assets/`:
 - `INSTALL.md` — the runbook: install, level, config shape, disable/enable, uninstall, purge, verify. Single source of truth: follow its commands, never re-derive them here.
-- `agent-router.mjs` — the hook (tier 1 and the heartbeat), the only file copied into the project. The plugin's copy is also the installer CLI (`--probe <settings.json>`, `--judge-health <root>`, `--purge-state <root>`); `--probe` works only there, beside `judge-prompt.md`.
+- `agent-router.mjs` — the hook (tier 1 and the heartbeat), the only file copied into the project. The plugin's copy is also the installer CLI (`--probe <settings.json>`, `--roster <root>`, `--judge-health <root>`, `--purge-state <root>`); `--probe` works only there, beside `judge-prompt.md`.
 - `judge-prompt.md` — the tier-2 judge prompt, inlined into settings.json, never copied
 
-> Never write to `~/.claude/*`: a protected path, blocked in all modes, and a global roster does not exist.
+> Never write to `~/.claude/*`: no global roster exists (project scope only).
 
 ---
 
@@ -265,8 +260,6 @@ Use the PLAN printed before Step 1; do not print it twice. Resolve MODE/SCOPE, e
 
 One mode is one bounded unit (1 asset file + one settings.json + one config): one `hook-creator` spawn per mode.
 
-Every spawn brief carries six labeled fields, since a subagent starts with an empty context: GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
-
 Spawn: substitute `MODE`, `LEVEL`, `RUNBOOK`, `ASSETS_DIR`, `PROJECT_ROOT`, `PLUGIN_VERSION`, `LAST_UPDATED` from Steps 1-4 and the Config-metadata block into both the CONTEXT block and the literal `export` line. The runbook reads `LEVEL`/`RUNBOOK` from `process.env`, which prose cannot set; an empty `LEVEL` aborts config and merge (no silent `fast` fallback). `PROJECT_ROOT` = Step 1 `project_root`: the runbook's root block takes `CLAUDE_PROJECT_DIR` first and the Bash tool does not have it; with `root_resolved=no`, drop it from the export line. Afterwards check the reported config for the chosen level.
 
 ```
@@ -281,8 +274,8 @@ Do NOT edit hook logic, do NOT touch judge-prompt.md, do NOT touch unrelated hoo
 settings keys, do NOT touch ~/.claude (this skill is project-scope only), do NOT register
 anything in the plugin's own hooks.json.
 SCOPE: in — the assets under ASSETS_DIR, <repo>/.claude/hooks/, <repo>/.claude/settings.json,
-<repo>/.claude/brewtools/agent-router.json. Out — everything else. Project paths: Write/Edit
-are fine, but use the runbook's node blocks for settings.json and the config, never a hand Edit.
+<repo>/.claude/brewtools/agent-router.json. Out — everything else. Project .claude/ is a
+protected path: the runbook's node/Bash blocks only, never a hand Write/Edit.
 CONTEXT:
   Status was already collected and every path below resolved; nothing has been written yet.
   MODE = MODE (install|upgrade|enable|disable|uninstall|purge|level)
@@ -292,14 +285,14 @@ CONTEXT:
   ASSETS_DIR = ASSETS_DIR (absolute path to the assets source dir — copy agent-router.mjs FROM here)
   MANDATORY FIRST BASH COMMAND — the runbook's node blocks read these from the ENVIRONMENT,
   not from this prompt. Run this VERBATIM as the first line of EVERY Bash call that executes
-  a runbook block (a new Bash call does NOT inherit exports from the previous one).
-  MODE=upgrade runs the 'UPGRADE' section, which is the INSTALL blocks replayed with the
-  level read back from the existing config — never a level the user did not pick:
+  a runbook block (a new Bash call does NOT inherit exports from the previous one):
     export RUNBOOK='RUNBOOK' LEVEL='LEVEL' PLUGIN_VERSION='PLUGIN_VERSION' LAST_UPDATED='LAST_UPDATED' CLAUDE_PROJECT_DIR='PROJECT_ROOT'
   Then verify before writing anything:
     echo \"LEVEL=\$LEVEL RUNBOOK=\$RUNBOOK PV=\$PLUGIN_VERSION LU=\$LAST_UPDATED PD=\$CLAUDE_PROJECT_DIR\"
   If LEVEL prints empty, STOP and report — the config and merge blocks ABORT on an empty
   LEVEL by design; re-export it rather than hardcoding a value.
+  MODE=upgrade runs the 'UPGRADE' section, which is the INSTALL blocks replayed with the
+  level read back from the existing config — never a level the user did not pick.
   Follow the runbook at RUNBOOK exactly and use ITS commands — it self-locates its source via
   SRC=\$(dirname \"\$RUNBOOK\"). Sections map 1:1 to MODE: 'INSTALL', 'UPGRADE', 'LEVEL', 'DISABLE /
   ENABLE', 'UNINSTALL', 'PURGE'. Merge = strip owned handlers individually while preserving foreign
@@ -311,16 +304,8 @@ CONTEXT:
   Uninstall = strip owned handlers (tier-1 and heartbeat by basename, tier-2 by statusMessage), drop
   only empty entries/event arrays, delete agent-router.mjs, KEEP the config. Purge = uninstall +
   delete the config + the runbook's --purge-state call, which removes this project's tmp state only.
-  METADATA: every mode that WRITES the config (install, upgrade, enable, disable, level) must
-  leave these four keys in agent-router.json:
-  version=\$PLUGIN_VERSION, content_version=<read by the runbook block from the brewcode-meta
-  header of agent-router.mjs beside \$RUNBOOK — never passed in, never hardcoded>, generated_by=\"brewtools:agent-router-setup\",
-  last_updated=\$LAST_UPDATED. No doc_type — it is a .md-frontmatter field and never belongs
-  in a JSON carrier. Set them INSIDE the runbook's node block that re-serializes the
-  object with JSON.stringify — never by appending text to the file. An unparseable config
-  silently disables the whole feature, so a hand-edited append is a defect, not a shortcut.
-  Do NOT touch enabled or level while doing it: enabled is off only when exactly false, and
-  level is a record of what is wired.
+  METADATA: the runbook's config blocks stamp the four provenance keys; never append text to
+  the JSON (an unparseable config silently disables the whole feature).
 CONSUMER: Step 6 reports your result to the user; Claude Code watches settings.json and
   applies your write to the running session, so a malformed merge breaks hooks there instead
   of failing here — report the exact paths you touched so they can be checked.
@@ -384,8 +369,6 @@ Re-install is idempotent, not inert: the merge converges to the same entries, bu
 
 | Condition | Response |
 |-----------|----------|
-| `$BT_ROOT/skills/agent-router-setup/assets` missing | ERROR: `agent-router: assets not found under $BT_ROOT — plugin cache incomplete.` STOP. |
-| `BT_ROOT` empty or without `.claude-plugin/plugin.json` | ERROR: `agent-router: cannot locate plugin root — install/update brewtools first.` STOP. |
 | `stale=yes` (hook `content_version` != template, or config != contract) | Report it together with "installed": the project runs an old hook body. Recommend `upgrade` (re-copies the file, re-stamps the config). |
 | User asks for a global install | Refuse and explain: the roster is per-project, `~/.claude/*` is protected, and a global hook would route every repo against one repo's agents. Offer the project install. |
 | User wants to add or change an intent route | Warn first: a config `intents` array replaces the built-in four wholesale (no merge, no warning when three routes vanish), so copy `DEFAULT_INTENTS` out of `agent-router.mjs` and append. An entry needs `label` + `expert` + `match` (STRONG, may deny) and may carry `weakMatch` (nudge only) and `domain` (noun-only regex deciding which project agent covers the intent; falls back to `match`\|`weakMatch`). An entry whose `match` does not compile is skipped entirely, weak side included. Install never writes the key. |

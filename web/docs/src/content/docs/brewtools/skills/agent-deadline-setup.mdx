@@ -82,7 +82,7 @@ The finalization set is `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate,
 
 `<config dir>` is `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`. State lives in the OS temp dir under `brewtools-agent-deadline/<session_id>/`, never under the config dir.
 
-The guard reads the nearest valid project config first (a JSON object in `.claude/agent-deadline.json`, walking up from the subagent's working directory, at most 16 levels), then the global one; a malformed project config is skipped. Global writes go through Bash only, because the config dir is a protected path for `Write`/`Edit`.
+The guard reads the nearest valid project config first (a JSON object in `.claude/agent-deadline.json`, walking up from the subagent's working directory, at most 16 levels), then the global one; a malformed project config is skipped. Every write goes through the runbook's Bash blocks, because both the project `.claude/` and the config dir are protected paths for `Write`/`Edit`.
 
 </Spoiler>
 

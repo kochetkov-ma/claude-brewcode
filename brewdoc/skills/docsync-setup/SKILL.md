@@ -48,7 +48,7 @@ Resolve the mode, print the PLAN block, execute, print the summary (Output Forma
 that mode's checks (Verification). Verification is mandatory: report pass/fail per check, never
 unverified success. Run in the main conversation (uses `AskUserQuestion`); no `context: fork`.
 
-> **Project root.** Each **EXECUTE** block resolves it: `CLAUDE_PROJECT_DIR` ->
+> **Project root.** Each **EXECUTE** block resolves it with `scripts/root.sh`: `CLAUDE_PROJECT_DIR` ->
 > `git rev-parse --show-toplevel` -> upward walk for `.git`/`.claude` (a profile `.claude` at HOME is skipped). Keep the token
 > bare-braced (`${VAR:-fallback}` is never substituted). The hooks skip the `git rev-parse`
 > rung and are the authority for config/state placement under a nested `.claude`.
@@ -72,18 +72,15 @@ Skill-specific extras come after them: `sync [--all]`, `reread`, `frontmatter`.
 | `frontmatter` | frontmatter, add frontmatter | проставь frontmatter, ретро-разметка | yes |
 
 > Removed aliases `init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`,
-> `cleanup`: map each to its canonical verb (`on` -> `enable`, `off` -> `disable`), say so
-> in the output, and never print one back to the user as a command. Never treat the first
+> `cleanup`: map each to its canonical verb (`on` -> `enable`, `off` -> `disable`;
+> `remove`/`reset`/`cleanup` -> ask `uninstall` vs `purge`), say so in the output, and never print one back to the user as a command. Never treat the first
 > word of a prose prompt as a positional id.
 
 ### First-run detection
 
 **EXECUTE** using Bash tool:
 ```bash
-ROOT="${CLAUDE_PROJECT_DIR}"
-[ -n "$ROOT" ] && [ -d "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-is_profile_parent() { _pp=$(cd "${1}" 2>/dev/null && pwd -P) || return 1; { [ -n "${HOME:-}" ] && [ "$_pp" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ]; } || { [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$_pp/.claude" = "$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P)" ]; }; }
-[ -n "$ROOT" ] || { d=$PWD; until [ -d "$d/.git" ] || { [ -d "$d/.claude" ] && ! is_profile_parent "$d"; } || [ "$d" = / ]; do d=$(dirname "$d"); done; [ "$d" = / ] && ROOT=$PWD || ROOT=$d; }
+ROOT=$(sh "${CLAUDE_SKILL_DIR}/scripts/root.sh" "${CLAUDE_PROJECT_DIR}")
 if [ -f "$ROOT/.claude/hooks/docsync-gate.mjs" ] && grep -q 'docsync-gate.mjs' "$ROOT/.claude/settings.json" 2>/dev/null; then
   # `"enabled": false` means installed-but-inert, NOT missing. Absent key = enabled.
   if grep -q '"enabled"[[:space:]]*:[[:space:]]*false' "$ROOT/.claude/docsync/config.json" 2>/dev/null; then
@@ -165,10 +162,7 @@ sync_procedure: "what to check / where to look when syncing"   # optional, prose
 `doc_type: skip` docs yourself). Native `Glob`/`Grep` also serve when the tool list has
 them (else this block and `rg`); never infer that from the operating system.
 ```bash
-ROOT="${CLAUDE_PROJECT_DIR}"
-[ -n "$ROOT" ] && [ -d "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-is_profile_parent() { _pp=$(cd "${1}" 2>/dev/null && pwd -P) || return 1; { [ -n "${HOME:-}" ] && [ "$_pp" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ]; } || { [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$_pp/.claude" = "$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P)" ]; }; }
-[ -n "$ROOT" ] || { d=$PWD; until [ -d "$d/.git" ] || { [ -d "$d/.claude" ] && ! is_profile_parent "$d"; } || [ "$d" = / ]; do d=$(dirname "$d"); done; [ "$d" = / ] && ROOT=$PWD || ROOT=$d; }
+ROOT=$(sh "${CLAUDE_SKILL_DIR}/scripts/root.sh" "${CLAUDE_PROJECT_DIR}")
 cd "$ROOT" && find . -type f -name '*.md' -not -path './.git/*' -not -name CLAUDE.md -not -name CLAUDE.local.md -not -name AGENTS.md | sed 's#^\./##' | sort
 ```
 
@@ -284,10 +278,7 @@ hooks is `uninstall`. The hooks read `enabled` on every invocation (`loadConfig`
    `generated_by` == `brewdoc:docsync-setup`, `last_updated`); else it rewrites the config.
 3. **EXECUTE** using Bash tool (`WANT` = `true` for enable, `false` for disable):
    ```bash
-   ROOT="${CLAUDE_PROJECT_DIR}"
-   [ -n "$ROOT" ] && [ -d "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-   is_profile_parent() { _pp=$(cd "${1}" 2>/dev/null && pwd -P) || return 1; { [ -n "${HOME:-}" ] && [ "$_pp" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ]; } || { [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$_pp/.claude" = "$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P)" ]; }; }
-   [ -n "$ROOT" ] || { d=$PWD; until [ -d "$d/.git" ] || { [ -d "$d/.claude" ] && ! is_profile_parent "$d"; } || [ "$d" = / ]; do d=$(dirname "$d"); done; [ "$d" = / ] && ROOT=$PWD || ROOT=$d; }
+   ROOT=$(sh "${CLAUDE_SKILL_DIR}/scripts/root.sh" "${CLAUDE_PROJECT_DIR}")
    C="$ROOT/.claude/docsync/config.json"
    PJ="${CLAUDE_SKILL_DIR}/../../.claude-plugin/plugin.json"
    SKILL_MD="${CLAUDE_SKILL_DIR}/SKILL.md"
@@ -388,7 +379,7 @@ Opt-in retro-add of docsync frontmatter to in-scope docs; never automatic at ins
 
 | Mode | Checks |
 |------|--------|
-| install | the block below ends `VERIFY OK`: 3 hook files in `.claude/hooks` pass `node --check`; `config.json` provenance matches the plugin; `.claude/settings.json` names all 3 hooks |
+| install | the block below ends `VERIFY OK`: 3 hook files in `.claude/hooks` pass `node --check`; `config.json` provenance matches the plugin and this SKILL.md's `content_version`; `.claude/settings.json` names all 3 hooks |
 | upgrade | `install` checks; `threshold_days` + `enabled` unchanged; `exclude` unchanged apart from the one-time `.claude/**` seed |
 | enable | `config.json` valid JSON with `enabled: true`; hooks still in `settings.json` and on disk; `threshold_days` + `exclude` unchanged; four provenance keys current |
 | disable | as `enable` with `enabled: false`; session logs still present |
@@ -401,10 +392,7 @@ Opt-in retro-add of docsync frontmatter to in-scope docs; never automatic at ins
 
 **EXECUTE** (install/upgrade verification) using Bash tool:
 ```bash
-ROOT="${CLAUDE_PROJECT_DIR}"
-[ -n "$ROOT" ] && [ -d "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-is_profile_parent() { _pp=$(cd "${1}" 2>/dev/null && pwd -P) || return 1; { [ -n "${HOME:-}" ] && [ "$_pp" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ]; } || { [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$_pp/.claude" = "$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P)" ]; }; }
-[ -n "$ROOT" ] || { d=$PWD; until [ -d "$d/.git" ] || { [ -d "$d/.claude" ] && ! is_profile_parent "$d"; } || [ "$d" = / ]; do d=$(dirname "$d"); done; [ "$d" = / ] && ROOT=$PWD || ROOT=$d; }
+ROOT=$(sh "${CLAUDE_SKILL_DIR}/scripts/root.sh" "${CLAUDE_PROJECT_DIR}")
 DST="$ROOT/.claude/hooks"; D="$ROOT/.claude/docsync"; S="$ROOT/.claude/settings.json"; ok=1
 for f in docsync-track docsync-watch docsync-gate; do
   node --check "$DST/$f.mjs" && echo "✅ $f parses" || { echo "❌ $f parse FAILED"; ok=0; }
@@ -414,12 +402,14 @@ node -e "
   const fs=require('fs');
   const cfg=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));
   const v=JSON.parse(fs.readFileSync(process.argv[2],'utf8')).version;
+  const cv=(/brewcode-meta:[^\n]*content_version=([0-9.]+)/.exec(fs.readFileSync(process.argv[3],'utf8'))||[])[1];
   if(cfg.version!==v) throw new Error('config version '+cfg.version+' != plugin '+v);
+  if(!cv||cfg.content_version!==cv) throw new Error('config content_version '+cfg.content_version+' != SKILL.md '+cv);
   if(cfg.generated_by!=='brewdoc:docsync-setup') throw new Error('generated_by is '+cfg.generated_by);
   if(!/^\d{4}-\d{2}-\d{2}\$/.test(cfg.last_updated||'')) throw new Error('last_updated not YYYY-MM-DD: '+cfg.last_updated);
   if(!Number.isInteger(cfg.threshold_days)) throw new Error('threshold_days not an integer');
-" "$D/config.json" "$PJ" && echo "✅ config.json valid + provenance matches plugin" || { echo "❌ config.json"; ok=0; }
-node -e "const s=JSON.stringify(JSON.parse(require('fs').readFileSync('$S','utf8')));['docsync-track','docsync-watch','docsync-gate'].forEach(n=>{if(!s.includes(n))throw new Error('missing '+n)});" \
+" "$D/config.json" "$PJ" "${CLAUDE_SKILL_DIR}/SKILL.md" && echo "✅ config.json valid + provenance matches plugin" || { echo "❌ config.json"; ok=0; }
+node -e "const s=JSON.stringify(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')));['docsync-track','docsync-watch','docsync-gate'].forEach(n=>{if(!s.includes(n))throw new Error('missing '+n)});" "$S" \
   && echo "✅ settings.json wired" || { echo "❌ settings.json missing entries"; ok=0; }
 [ "$ok" = 1 ] && echo "✅ VERIFY OK" || echo "❌ VERIFY FAILED"
 ```
@@ -428,15 +418,6 @@ node -e "const s=JSON.stringify(JSON.parse(require('fs').readFileSync('$S','utf8
 
 ```markdown
 # docsync-setup [MODE]
-
-## Detection
-| Field | Value |
-|-------|-------|
-| Arguments | `<the prompt verbatim>` |
-| Mode | `[mode]` (reason) |
-
-## Plan
-- [what will happen]
 
 ## Actions
 - [action 1]

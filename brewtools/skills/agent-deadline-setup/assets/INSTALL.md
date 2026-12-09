@@ -577,9 +577,9 @@ console.log("OK merged "+f);
 > was left EXACTLY as it was: `model`, `env`, `permissions.deny` and every foreign
 > hook are intact. Fix the JSON by hand, then re-run.
 
-> Bash file writes to `~/.claude/*` are currently allowed; only the
-> Write/Edit TOOLS are blocked. Re-check this if a future CC release
-> tightens it — the copy block's `test -f` is what catches the regression.
+> The config dir is a protected path like project `.claude/` (PROJECT target): `Write`/`Edit`
+> and a Bash `>`/`tee` into it prompt in `default`/`acceptEdits` and are denied headless and in
+> `dontAsk`. Run these blocks as written; the copy block's `test -f` catches a denied write.
 
 ---
 

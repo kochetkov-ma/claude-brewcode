@@ -102,3 +102,5 @@ The single source the script parses: the only `json` fence in this file.
 | `next.setupUpgrade` | brewcode installed and the cwd has `.claude/`: `version` = highest installed brewcode, `others` = other existing `project`/`local` brewcode paths; else `null` |
 | `autoUpdate` | the marketplace entry's `autoUpdate === true`; no clone -> `null` |
 | `error` | first that applies: `no-inventory` (before unreadable; everything empty), `after-unreadable`, `no-catalog` |
+
+Both commands: §3 fence missing or unparseable -> the whole output is `{"error":"no-data"}`, exit 1, parse error on stderr (plugin cache corrupt: reinstall brewtools).

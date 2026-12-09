@@ -76,20 +76,15 @@ State: `<os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json` = `
 
 <instructions>
 
-## BT_ROOT Resolver (use in EVERY bash block)
+## Assets
 
-> `CLAUDE_SKILL_DIR` and `CLAUDE_PLUGIN_ROOT` are text substitutions Claude Code applies to this file before the model reads it, in the dollar-brace form only; they are not Bash-tool env vars, and an unbraced or `:-fallback` spelling reaches the shell unsubstituted.
-
-```bash
-BT_ROOT="${CLAUDE_PLUGIN_ROOT}"
-test -d "$BT_ROOT/skills/agent-deadline-setup/assets" || { echo "❌ FAILED — BT_ROOT invalid: $BT_ROOT"; exit 1; }
-```
+> `CLAUDE_SKILL_DIR` and `CLAUDE_PLUGIN_ROOT` are text substitutions Claude Code applies to this file before the model reads it, in the dollar-brace form only; they are not Bash-tool env vars, and an unbraced or `:-fallback` spelling reaches the shell unsubstituted. Every block below sets `BT_ROOT` from the latter and checks it.
 
 Asset paths (all under `$BT_ROOT/skills/agent-deadline-setup/assets/`):
 - `INSTALL.md` — the runbook, sole source of commands (install project/global, config shape, upgrade, disable/enable, uninstall, state removal, purge, verify): follow it, never re-derive them.
 - `agent-deadline-guard.mjs`, `agent-deadline-cleanup.mjs` — the two hook files that travel together
 
-> Global scope = the config dir in use, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. `Write`/`Edit` there hits a sensitive-path prompt and fails headless, so global operations use Bash only (`cp`/`node`/`rm`), per the runbook.
+> Global scope = the config dir in use, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. It and project `.claude/` are both protected paths (a `Write`/`Edit` prompts in `default`, is denied headless and in `dontAsk`), so every scope is written only by the runbook's Bash blocks (`cp`/`node`/`rm`).
 
 > Opt-in: brewtools registers no hooks of its own, so the plugin alone does nothing until this skill runs.
 
@@ -337,8 +332,6 @@ Resolve MODE/SCOPE, exact paths, `defaultMinutes` and the settings.json entries 
 
 One mode × one scope (2 asset files + one settings.json + one config) = one `hook-creator` spawn; both scopes = two spawns in one message.
 
-Every spawn brief carries six labeled fields, since a subagent starts with an empty context: GOAL (task + why), ROLE (owns, must not touch), SCOPE (paths/commands in and out), CONTEXT (done, by whom, in parallel), CONSUMER (who uses the result + its shape), DONE (acceptance + return: verdict first, evidence, bounded; long output to a file, path returned).
-
 Spawn, substituting `MODE`, `SCOPE`, `MINUTES`, `OVERRIDES`, `HARD_STOP_RATIO`, `RUNBOOK`, `ASSETS_DIR`, `PROJECT_ROOT`, `PLUGIN_VERSION`, `LAST_UPDATED` (Steps 1-4, Config-metadata block) into both the CONTEXT block and the literal `export` line: the runbook reads `MINUTES`/`OVERRIDES`/`RUNBOOK` from `process.env`, and a missing `MINUTES` aborts (no built-in `20` fallback). `PROJECT_ROOT` = Step 1 `project_root` (the runbook's root block takes `CLAUDE_PROJECT_DIR` first, which the Bash tool lacks); with `root_resolved=no`, drop it from the export line. Afterwards check that the reported config carries the chosen number:
 
 ```
@@ -351,9 +344,9 @@ ROLE: you own the file copy/removal, the settings.json merge/strip and the confi
 Do NOT edit hook logic, do NOT touch unrelated hooks or settings keys, do NOT act on the
 other scope, do NOT register anything in the plugin's own hooks.json.
 SCOPE: in — the 2 assets under ASSETS_DIR, the target .claude/ dir, its settings.json,
-its agent-deadline.json. Out — everything else. Project scope: Write/Edit are fine.
-Global scope (the config dir in use: ~/.claude unless CLAUDE_CONFIG_DIR is set): BASH ONLY
-(cp + node + rm), never Write/Edit — a sensitive path that prompts and fails headless.
+its agent-deadline.json. Out — everything else. Both scopes (project .claude/, and the config
+dir in use: ~/.claude unless CLAUDE_CONFIG_DIR is set) are protected paths: the runbook's Bash
+blocks only (cp + node + rm), never a hand Write/Edit — it prompts, and is denied headless.
 CONTEXT:
   Status was already collected and every path below resolved; nothing has been written yet.
   MODE = MODE (install|upgrade|enable|disable|uninstall|purge)
@@ -393,15 +386,8 @@ CONTEXT:
   uninstall (both steps) + delete this scope's config + 'STATE REMOVAL' again. State removal
   deletes only state files recorded for CFG (plus files untouched for 24 h); never remove the
   shared brewtools-agent-deadline tmp root by hand.
-  METADATA: every mode that WRITES the config (install, upgrade, enable, disable) must leave
-  these four keys in agent-deadline.json: version=\$PLUGIN_VERSION,
-  content_version=<read by the runbook from the agent-deadline-guard.mjs brewcode-meta header; never hardcoded>,
-  generated_by=\"brewtools:agent-deadline-setup\", last_updated=\$LAST_UPDATED. No doc_type —
-  it is a .md-frontmatter field and never belongs in a JSON carrier. Set them INSIDE
-  the runbook's node block that re-serializes the object with JSON.stringify — never by
-  appending text to the file. An invalid project config is SKIPPED and the global one silently
-  takes over, so a hand-edited append is a defect, not a shortcut. Do NOT touch enabled while
-  doing it: the hooks require it to be exactly true.
+  METADATA: the runbook's config blocks stamp the four provenance keys; never append text to
+  the JSON (an invalid project config is skipped and the global one silently takes over).
 CONSUMER: Step 6 reports your result to the user; Claude Code watches settings.json and
   applies your write to the running session, so a malformed merge breaks hooks there instead
   of failing here — report the exact paths you touched so they can be checked.

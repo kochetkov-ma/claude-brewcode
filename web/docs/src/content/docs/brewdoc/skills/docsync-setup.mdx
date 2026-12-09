@@ -74,7 +74,7 @@ Fits repos with hand-maintained prose docs (README, SKILL.md, design notes). Ski
 
 Under `--unattended`, `upgrade` skips with nothing written when docsync is not installed or wrapped by a launcher; see [how the flag works](/brewcode/skills/setup-status/#the-unattended-flag).
 
-Removed aliases: `init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`, `cleanup`.
+Removed aliases: `init`, `on`, `off`, `setup`, `remove`, `reset`, `create`, `update`, `cleanup`. `on`/`off` map to `enable`/`disable`; `remove`/`reset`/`cleanup` ask `uninstall` or `purge`.
 
 **Enable/disable polarity.** The flag is `"enabled"` in `config.json`, and an **absent key means ENABLED** (`enabled: c.enabled !== false`). The opposite of `brewtools:agent-deadline-setup`, where an absent key is inert.
 
