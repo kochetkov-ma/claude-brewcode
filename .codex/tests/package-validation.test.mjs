@@ -17,8 +17,8 @@ function fixture(t, overrides = {}) {
 }
 
 test('all generated compatibility packages pass the standalone repository contract', () => {
-  // GIVEN the three actual generated packages.
-  for (const name of ['brewcode', 'brewdoc', 'brewtools']) {
+  // GIVEN the two actual generated packages.
+  for (const name of ['brewcode', 'brewtools']) {
     const root = fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url));
     // WHEN their metadata, components, and resources are validated.
     const errors = validateNativePackage(root);

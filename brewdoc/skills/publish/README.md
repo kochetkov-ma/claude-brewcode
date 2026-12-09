@@ -48,5 +48,5 @@ The runner keeps owner tokens and management links in protected files. If you de
 ## Documentation
 
 - [Publish manual](https://doc-claude.brewcode.app/brewdoc/skills/publish/) for hosting modes and examples.
-- [Skill source](SKILL.md) and [MD to PDF](../md-to-pdf/README.md) for preparing a PDF to share.
+- [Skill source](SKILL.md).
 - Local validation from the repository root uses `bash brewdoc/skills/publish/tests/run.sh`.

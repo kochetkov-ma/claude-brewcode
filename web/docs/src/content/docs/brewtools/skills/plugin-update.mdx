@@ -9,7 +9,7 @@ import { Badge, Callout, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '..
 
 <Badge text="sonnet" /> <Badge text="3 modes" /> <Badge text="user-invoked" />
 
-Brings the brewcode suite up to date in one run: brewcode, brewdoc, brewtools, brewui and the mods `brewmod-placeholders`, `brewmod-plan-effort` and `brewmod-reminders`. The skill updates every installed plugin and mod at the scope it is installed in and never asks whether to update.
+Brings the brewcode suite up to date in one run: brewcode, brewdoc, brewtools and the mods `brewmod-placeholders`, `brewmod-plan-effort` and `brewmod-reminders`. The skill updates every installed plugin and mod at the scope it is installed in and never asks whether to update.
 
 The run ends with one report: versions before and after, what changed for you, and numbered next steps. The skill cannot reload plugins, so after every `update` or `all` run, `/reload-plugins` is the first next step.
 
@@ -40,7 +40,7 @@ A mode word can sit anywhere in a free-form prompt, for example `/brewtools:plug
 ```
 
 ```text
-## 🟢 brewcode updated: 6 of 7 components
+## 🟢 brewcode updated: 5 of 6 components
 
 | Component | Before | After | |
 |---|---|---|---|
@@ -50,7 +50,6 @@ A mode word can sit anywhere in a free-form prompt, for example `/brewtools:plug
 | **brewcode** | 6.9.5 | **6.9.6** | 🟢 updated |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.9.5 | **6.9.6** | 🟢 updated |
-| **brewui** | 6.9.5 | **6.9.6** | 🟢 updated |
 
 ### What changed for you (6.9.5 → 6.9.6)
 
@@ -73,7 +72,7 @@ A mode word can sit anywhere in a free-form prompt, for example `/brewtools:plug
   <br /><small>One run updates every plugin and mod, then <code>setup-status upgrade</code> brings the setups of the project current. Real Claude Code 2.1.302 screens, sped up where the title bar shows ⏩.</small>
 </p>
 
-Versions and bullet text are illustrative. `check` prints the same sections with `Installed` and `Latest` columns and the cell `🔵 update available`; its first next step is `/brewtools:plugin-update`, and `/brewdoc:my-claude refresh` follows when an installation guide is stale.
+Versions and bullet text are illustrative. `check` prints the same sections with `Installed` and `Latest` columns and the cell `🔵 update available`; its first next step is `/brewtools:plugin-update`.
 
 ## The one question
 
@@ -159,13 +158,12 @@ A scope other than `user` shows as `(scope: path)` after the name; a missing ver
 |------|--------------|
 | `/reload-plugins` | After every `update` or `all` run, no-op runs included |
 | `/brewcode:setup-status upgrade` | brewcode is installed and the project has `.claude/`; other `project` and `local` paths are listed for you to repeat it in |
-| `/brewdoc:my-claude refresh` | An installation guide is older than the installed brewdoc |
 
 A plugin update does not replace files a setup already copied into a project, so the upgrade step runs in each project; [Setup Status](/brewcode/skills/setup-status/) explains it.
 
 In `check` mode with updates available, the first step is `/brewtools:plugin-update`, which applies the N updates.
 
-**Below the table.** Each missing mod and plugin the run did not install is listed with its `claude plugin install` command. When a mod is missing and Claude Code is below 2.1.301 or unreadable, a line tells you to run `claude update` instead of listing a mod install command.
+**Below the table.** An install of the removed `brewui` placeholder is never updated: one line gives its `claude plugin uninstall brewui@claude-brewcode` command. Each missing mod and plugin the run did not install is listed with its `claude plugin install` command. When a mod is missing and Claude Code is below 2.1.301 or unreadable, a line tells you to run `claude update` instead of listing a mod install command.
 
 **Below the report.** The skill adds `🔴 <command>: <first error line>` for each failed marketplace refresh, update, install, prune or prune preview, and one line per orphan install with its removal command. A report flagged degraded (a latest version unknown, or the after list unreadable) is still complete and printed in full. Auto-update stays a user switch (`/plugin` → Marketplaces → claude-brewcode): the skill never edits `settings.json` or `known_marketplaces.json`.
 

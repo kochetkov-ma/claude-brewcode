@@ -77,7 +77,7 @@ test('GIVEN roster classes A and B WHEN reading each owner SKILL.md THEN the can
 });
 
 test('GIVEN every shipped SKILL.md WHEN looking for the Unattended block THEN only the 10 A/B owners carry it and convention-setup lacks it', () => {
-  const carriers = ['brewcode', 'brewdoc', 'brewtools', 'brewui'].flatMap(plugin =>
+  const carriers = ['brewcode', 'brewdoc', 'brewtools'].flatMap(plugin =>
     readdirSync(join(ROOT, plugin, 'skills')).map(name => `${plugin}/skills/${name}`))
     .filter(dir => existsSync(join(ROOT, dir, 'SKILL.md')) && read(`${dir}/SKILL.md`).includes(BOLD));
   const convention = read('brewcode/skills/convention-setup/SKILL.md');

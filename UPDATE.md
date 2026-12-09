@@ -25,7 +25,6 @@ claude plugin install brewmod-reminders@claude-brewcode
 claude plugin install brewcode@claude-brewcode
 claude plugin install brewdoc@claude-brewcode
 claude plugin install brewtools@claude-brewcode
-claude plugin install brewui@claude-brewcode
 ```
 
 3. Run `/reload-plugins`. The mods automatically find Node.js 14.13.1 or newer in `PATH` or supported version-manager and installation locations. If no compatible runtime is available, their command hooks silently skip; see [Node runtime discovery](https://doc-claude.brewcode.app/mods/overview/#node-runtime).
@@ -35,7 +34,7 @@ claude plugin install brewui@claude-brewcode
 
 1. Run `claude --version`. Below 2.1.301: run `claude update`, then stop and tell the user to restart Claude Code and paste the prompt again.
 2. brewtools in `claude plugin list`: `/brewtools:plugin-update` does steps 3-4 in one run. It updates every installed plugin and mod in every scope, asks once about the missing mods and plugins, and prints the versions before and after, what changed for the user and the next steps. Run it, or tell the user to type it and wait for the report; show the report, then go to step 5. Without brewtools, do steps 3-4.
-3. Without brewtools: run `claude plugin marketplace update claude-brewcode`, then `claude plugin update <name>@claude-brewcode` once per installed plugin, one name per call (a second name is silently ignored), `brewmod-placeholders` first. Names: `brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`, `brewcode`, `brewdoc`, `brewtools`, `brewui`.
+3. Without brewtools: run `claude plugin marketplace update claude-brewcode`, then `claude plugin update <name>@claude-brewcode` once per installed plugin, one name per call (a second name is silently ignored), `brewmod-placeholders` first. Names: `brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`, `brewcode`, `brewdoc`, `brewtools`. `brewui` was removed: if `claude plugin list` shows it, run `claude plugin uninstall brewui@claude-brewcode`.
 4. Without brewtools, a mod missing from `claude plugin list`: say in one line what it adds (`brewmod-placeholders`: `++r` and other prompt blocks; `brewmod-plan-effort`: effort `xhigh` in plan mode; `brewmod-reminders`: reminders that live in a file and show up in a later session), offer to install it, install on yes with `claude plugin install <name>@claude-brewcode`. Offer a missing plugin the same way.
 5. Run `/reload-plugins`.
 6. With brewcode installed, run `/brewcode:setup-status upgrade` in this project if it has `.claude/` setups (or tell the user to type it), and tell the user to repeat it in every other project. A plugin update does not touch the files a setup already generated in a project: the command brings every stale setup it may run current, one subagent per setup, and lists the commands left for the user (convention-setup, and hand-modified, custom or parked setups). Claude Code asks before each write into `.claude/` in `default` and `acceptEdits` mode (approve each) and denies it in `dontAsk` mode.

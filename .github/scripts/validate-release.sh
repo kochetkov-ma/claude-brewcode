@@ -24,12 +24,12 @@ NODE
 
 CLAUDE_CONFIG_DIR="$(mktemp -d)"
 export CLAUDE_CONFIG_DIR
-for target in . ./brewcode ./brewdoc ./brewtools ./brewui ./brewmod-*; do
+for target in . ./brewcode ./brewdoc ./brewtools ./brewmod-*; do
   claude plugin validate --strict "$target"
 done
 
 skill_log="$(mktemp)"
-for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewui/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
+for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
   [ -f "${skill}SKILL.md" ] || continue
   if ! sh brewcode/skills/skills/scripts/validate-skill.sh "${skill%/}" > "$skill_log" 2>&1; then
     cat "$skill_log"

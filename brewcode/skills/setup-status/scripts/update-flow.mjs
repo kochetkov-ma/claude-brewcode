@@ -3,7 +3,7 @@
 // Usage: update-flow.mjs latest | plan <dir> --mode update|check|all | report <dir>; exit 0 ok, 1 degraded, 2 usage.
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MARKET = 'claude-brewcode';
@@ -52,6 +52,9 @@ export function loadData(text = readFileSync(REF, 'utf8')) {
 }
 
 const names = data => [...data.mods, ...data.plugins].map(x => x.name);
+// Retired suite plugins (data `retired`) are never updated or diffed: the report only prints their uninstall line.
+const isRetired = (r, data) => ours(r) && (data.retired || []).includes(split(r.id)[0]);
+const live = (rows, data) => rows && rows.filter(r => !isRetired(r, data));
 
 // `claude plugin list --json` array or `discover-plugins.sh` object -> rows; anything else -> null (inventory unknown).
 function rowsOf(value) {
@@ -189,69 +192,6 @@ export function offers(rows, versions, ccText, data = loadData()) {
   };
 }
 
-// Port of the my-claude REFRESH scan fence (SKILL.md "Stale rule"); the golden test in tests/update-flow.mjs runs the fence on the same INDEX.
-const guideKey = r => {
-  const p = String(r.path || '');
-  if (r.mode === 'internal') return 'internal';
-  if (r.mode === 'external') return /_context-schema\.md$/.test(p) ? 'external/context-schema' : 'external';
-  const m = r.mode === 'research' && /_research-([^/]+)\.md$/.exec(p);
-  return m ? `research/${m[1]}` : '';
-};
-
-function guideFront(text) {
-  const out = {};
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  for (const l of m ? m[1].split(/\r?\n/) : []) {
-    const kv = /^([A-Za-z_]+):[ \t]*(.*)$/.exec(l);
-    if (kv) { const v = kv[2].trim(); out[kv[1]] = /^(["']).*\1$/.test(v) ? v.slice(1, -1) : v; }
-  }
-  return out;
-}
-
-const dotted = v => String(v).split('.').map(n => parseInt(n, 10) || 0);
-
-function olderThan(a, b) {
-  const x = dotted(a), y = dotted(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
-  return false;
-}
-
-/** Verdict per guide key as `/brewdoc:my-claude <prompt>` scans it against `version` (installed brewdoc), scan order: [{ verdict, key, path, doc }]. */
-export function guideVerdicts(root, version, { prompt = 'refresh', home = homedir() } = {}) {
-  const text = read(join(root, '.claude', 'brewdoc', 'INDEX.jsonl'));
-  if (text === null || !ver(version)) return [];
-  const newest = new Map();
-  for (const line of text.split('\n')) {
-    const row = json(line);
-    const key = row && guideKey(row);
-    if (key && !(newest.has(key) && String(newest.get(key).ts ?? '') > String(row.ts ?? ''))) newest.set(key, row);
-  }
-  const words = String(prompt || '').toLowerCase().split(/[\s,;]+/);
-  return [...newest].map(([key, row]) => {
-    const path = String(row.path);
-    const body = read(path.startsWith('~/') ? join(home, path.slice(2)) : resolve(root, path));
-    const fm = body === null ? {} : guideFront(body);
-    const v = fm.version;
-    const slug = key.startsWith('research/') ? key.slice(9).toLowerCase() : '';
-    const named = words.includes(slug) || words.includes(`research-${slug}`);
-    const verdict = slug && !named ? 'SKIP' : body === null ? 'MISSING' : fm.doc_type === 'skip' ? 'SKIP'
-      : !v || /[{}]/.test(v) || olderThan(v, version) ? 'STALE' : 'CURRENT';
-    return { verdict, key, path, doc: !v ? 'none' : /[{}]/.test(v) ? 'unsubstituted' : v };
-  });
-}
-
-/** Guides `/brewdoc:my-claude refresh` would regenerate (verdict STALE; MISSING and SKIP never count), sorted by path. */
-export function staleGuides(root, version, opts) {
-  return guideVerdicts(root, version, opts).filter(g => g.verdict === 'STALE').sort((a, b) => a.path.localeCompare(b.path));
-}
-
-// Lowest brewdoc version loadable in `cwd` (user/managed installs + this project's own): refresh compares guides with the loaded one.
-function loadedBrewdoc(snap, cwd) {
-  const here = real(cwd);
-  const local = r => ['project', 'local'].includes(r.scope);
-  return versionsIn(snap.filter(r => r.id === `brewdoc@${MARKET}` && (!local(r) || real(r.projectPath) === here)))[0] ?? null;
-}
-
 function updateSet(rows, versions, mode, data) {
   const order = names(data);
   const rank = id => { const [n, m] = split(id); return m === MARKET ? (order.includes(n) ? order.indexOf(n) : order.length) : order.length + 1; };
@@ -282,7 +222,7 @@ function notesFor(rows, inp, data) {
 const scopesOf = rows => [...new Map(rows.map(r => [keyOf(r), { scope: r.scope, projectPath: r.projectPath }])).values()].sort(byPlace);
 
 function plan(dir, mode, env, data) {
-  const rows = rowsOf(json(read(join(dir, 'before.json'))));
+  const rows = live(rowsOf(json(read(join(dir, 'before.json')))), data);
   const inp = inputs(dir, env);
   const { range, notes } = notesFor(rows, inp, data);
   const off = offers(rows || [], inp.versions, inp.cc, data);
@@ -351,7 +291,6 @@ function changes(range, notes) {
 function nextSteps(check, rows, snap, cwd, target = null) {
   const steps = [];
   const own = versionsOf(snap, 'brewcode').at(-1) ?? null;
-  const doc = loadedBrewdoc(snap, cwd);
   const code = target ?? own;
   if (check) {
     const n = rows.filter(r => r.status === 'behind').length;
@@ -366,20 +305,16 @@ function nextSteps(check, rows, snap, cwd, target = null) {
         + `repeat it in every project you use${others.length ? `: ${others.map(p => `\`${p}\``).join(', ')}` : ''}.`);
     }
   }
-  const guides = staleGuides(cwd, doc);
-  if (guides.length === 1) steps.push(`🔵 **\`/brewdoc:my-claude refresh\`**: your installation guide \`${guides[0].path}\` is older than brewdoc **${doc}**.`);
-  if (guides.length > 1) {
-    steps.push(`🔵 **\`/brewdoc:my-claude refresh\`**: ${guides.length} installation guides are older than brewdoc **${doc}**: ${guides.map(g => `\`${g.path}\``).join(', ')}.`);
-  }
   return steps.length ? ['### Next steps', '', ...steps.map((s, i) => `${i + 1}. ${s}`)] : [];
 }
 
 function report(dir, env, cwd, data) {
-  const before = rowsOf(json(read(join(dir, 'before.json'))));
+  const raw = rowsOf(json(read(join(dir, 'before.json'))));
+  const before = live(raw, data);
   if (!before) return { text: '🔴 The plugin list from before the update could not be read: run `claude plugin list` and compare by hand.\n', rc: 1 };
   const afterFile = join(dir, 'after.json');
   const afterText = read(afterFile);
-  const after = rowsOf(json(afterText));
+  const after = live(rowsOf(json(afterText)), data);
   const check = afterText === null && !existsSync(afterFile);
   const unreadable = !check && !after;
   const variant = check ? 'check' : unreadable ? 'unread' : 'update';
@@ -403,6 +338,9 @@ function report(dir, env, cwd, data) {
     blocks.push([`🔵 Mods need Claude Code **${data.ccMin}** or newer (you have **${off.cc ?? 'unknown'}**): run \`claude update\`, restart Claude Code, then run \`/brewtools:plugin-update\` again.`]);
   }
   for (const { migration: m } of fired(snap, inp.versions, data)) blocks.push([`🔵 **Moved:** ${m.message} ([docs](${m.docsUrl}))`]);
+  for (const n of [...new Set(raw.filter(r => isRetired(r, data)).map(r => split(r.id)[0]))]) {
+    blocks.push([`🔵 **${n}** was removed from the suite: \`claude plugin uninstall ${n}@${MARKET}\` (once per scope it is installed in).`]);
+  }
   for (const o of [...off.mods, ...off.plugins]) blocks.push([`🔵 **${o.name}** is not installed (${o.value}): \`claude plugin install ${o.name}@${MARKET}\``]);
   const { range, notes } = notesFor(before, inp, data);
   // The ❗ requirement is the mods' Claude Code floor: shown only below `ccMin` or with `cc` unreadable.

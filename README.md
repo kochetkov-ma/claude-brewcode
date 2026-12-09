@@ -9,7 +9,7 @@
 
 **Claude Code mods:** type `++r` and get a whole review block; read it before you send, add your own with `/placeholders`. Plan mode raises effort to `xhigh`. `/remind` keeps a reminder in a file until a later session shows it. [See the mods](#claude-code-mods)
 
-**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 4 plugins, 23 skills, 10 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
+**Claude Code plugin suite.** Keeps big tasks on track: bounded units, a six-field brief per spawn, the plan re-anchored after a compaction. 3 plugins, 21 skills, 10 agents. [**Full documentation**](https://doc-claude.brewcode.app/getting-started/) | [**Approaches**](APPROACHES.md) | [**Update**](UPDATE.md)
 
 > **Security.** Gitleaks scans Git history when a stable `vX.Y.Z` release tag is pushed or the workflow is started manually. CodeQL and Semgrep run on demand. No personal data is collected or transmitted. [Gitleaks](https://github.com/kochetkov-ma/claude-brewcode/actions/workflows/gitleaks.yml), [CodeQL](https://github.com/kochetkov-ma/claude-brewcode/actions/workflows/codeql.yml), [Semgrep](https://github.com/kochetkov-ma/claude-brewcode/actions/workflows/semgrep.yml).
 
@@ -23,7 +23,7 @@ Run in order, show full output; stop if `claude --version` < 2.1.301; end with `
 2. claude plugin install brewmod-placeholders@claude-brewcode
 3. claude plugin install brewmod-plan-effort@claude-brewcode && claude plugin install brewmod-reminders@claude-brewcode
 4. claude plugin install brewcode@claude-brewcode && claude plugin install brewdoc@claude-brewcode
-5. claude plugin install brewtools@claude-brewcode && claude plugin install brewui@claude-brewcode
+5. claude plugin install brewtools@claude-brewcode
 ```
 
 <details>
@@ -37,7 +37,7 @@ Run in order, show full output; stop if `claude --version` < 2.1.301; end with `
 2. claude plugin update brewmod-placeholders@claude-brewcode
 3. claude plugin update brewmod-plan-effort@claude-brewcode && claude plugin update brewmod-reminders@claude-brewcode
 4. claude plugin update brewcode@claude-brewcode && claude plugin update brewdoc@claude-brewcode
-5. claude plugin update brewtools@claude-brewcode && claude plugin update brewui@claude-brewcode
+5. claude plugin update brewtools@claude-brewcode
 ```
 
 </details>
@@ -146,7 +146,7 @@ Prefer a plain MCP server? Add `https://brewpage.app/mcp` to Claude Code, Cursor
 | [brewmod-reminders](https://doc-claude.brewcode.app/mods/reminders/) | Durable reminders and checks as files (`.claude/scheduled/` or `~/.claude/reminders/`) that outlive the session, unlike a cron or `/loop`; the band shows only fired reminders, `**` picks and runs one; kinds action, note, someday |
 | [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/), [`/brewtools:text-human`](https://doc-claude.brewcode.app/brewtools/skills/text-human/) | Cut tokens from prompts and docs in place (`-l`, `-s`, `-d`, `-x`); strip AI artifacts from code, docs and commits |
 
-Also shipped: `/brewtools:ssh`, `/brewtools:deploy`, `/brewcode:e2e`, `/brewdoc:md-to-pdf`. Full list: [Skills Reference](#skills-reference).
+Also shipped: `/brewtools:ssh`, `/brewtools:deploy`, `/brewcode:e2e`. Full list: [Skills Reference](#skills-reference).
 
 ## Recommended flow
 
@@ -173,16 +173,17 @@ flowchart TD
 | Plugin | Purpose | Skills |
 |--------|---------|--------|
 | [brewcode](brewcode/README.md) | Authoring toolkit: skill, agent and rule creation and sync, semantic search (semble), conventions, E2E tests, generated review and team skills | 9 |
-| [brewdoc](brewdoc/README.md) | Documentation tools: docsync, memory-sync generation, PDF conversion, publishing | 5 |
+| [brewdoc](brewdoc/README.md) | Documentation tools: docsync, memory-sync generation, publishing | 3 |
 | [brewtools](brewtools/README.md) | Text optimization, SSH and deploy, subagent guards, task board, plugin updates | 9 |
-| [brewui](brewui/README.md) | UI/visual/creative tools (placeholder, currently empty) | 0 |
+
+The empty `brewui` placeholder plugin was removed; if you installed it, run `claude plugin uninstall brewui@claude-brewcode`.
 
 ## Installation
 
 Install with the prompts above or run `claude plugin install <plugin>@claude-brewcode` per plugin. To update, open the update block under [Install in 30 seconds](#install-in-30-seconds) or follow [UPDATE.md](UPDATE.md). Run from source:
 
 ```bash
-claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools --plugin-dir ./brewui
+claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools
 ```
 
 | Component | Version | Purpose |
@@ -220,11 +221,11 @@ One subagent = one bounded unit (one deliverable, ~5 files, ~10 steps); bigger w
 
 ## Skills Reference
 
-23 skills: [brewcode](https://doc-claude.brewcode.app/brewcode/skills/) (9: authoring, semble search, conventions, E2E, review and team generators), [brewdoc](https://doc-claude.brewcode.app/brewdoc/skills/) (5: docsync, memory-sync, PDF, publish), [brewtools](https://doc-claude.brewcode.app/brewtools/skills/) (9: text, SSH, deploy, guards, task board), brewui (0).
+21 skills: [brewcode](https://doc-claude.brewcode.app/brewcode/skills/) (9: authoring, semble search, conventions, E2E, review and team generators), [brewdoc](https://doc-claude.brewcode.app/brewdoc/skills/) (3: docsync, memory-sync, publish), [brewtools](https://doc-claude.brewcode.app/brewtools/skills/) (9: text, SSH, deploy, guards, task board).
 
 > **`-setup` suffix:** 10 skills install a mechanism you use afterwards; all share the modes `status | install | upgrade | enable | disable | uninstall | purge`, and defaults are skill-specific (semble, agent-deadline, agent-return, agent-router default to `status`).
 >
-> **20 of 23 skills are user-invoked only** (`disable-model-invocation: true`): you type `/plugin:skill`. Exceptions Claude may run mid-task: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human`.
+> **18 of 21 skills are user-invoked only** (`disable-model-invocation: true`): you type `/plugin:skill`. Exceptions Claude may run mid-task: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human`.
 
 ### Portable skills (standalone)
 
@@ -257,7 +258,7 @@ Every public agent stops and returns a split proposal when a task exceeds one bo
 | Resource | Link |
 |----------|------|
 | Full documentation, quickstart | [doc-claude.brewcode.app](https://doc-claude.brewcode.app/getting-started/) / [Quickstart](https://doc-claude.brewcode.app/quickstart/) |
-| Plugin overviews | [Brewcode](https://doc-claude.brewcode.app/brewcode/overview/), [Brewdoc](https://doc-claude.brewcode.app/brewdoc/overview/), [Brewtools](https://doc-claude.brewcode.app/brewtools/overview/), [Brewui](https://doc-claude.brewcode.app/brewui/overview/) |
+| Plugin overviews | [Brewcode](https://doc-claude.brewcode.app/brewcode/overview/), [Brewdoc](https://doc-claude.brewcode.app/brewdoc/overview/), [Brewtools](https://doc-claude.brewcode.app/brewtools/overview/) |
 | Mods overview | [Mods](https://doc-claude.brewcode.app/mods/overview/) |
 | Release Notes | [RELEASE-NOTES.md](RELEASE-NOTES.md) |
 | Brewcode site | [brewcode.app](https://brewcode.app) |

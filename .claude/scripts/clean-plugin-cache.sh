@@ -245,7 +245,6 @@ clean_plugin_dir() {
 clean_plugin_dir "$CACHE_ROOT/brewcode"
 clean_plugin_dir "$CACHE_ROOT/brewdoc"
 clean_plugin_dir "$CACHE_ROOT/brewtools"
-clean_plugin_dir "$CACHE_ROOT/brewui"
 clean_plugin_dir "$CACHE_ROOT/brewmod-placeholders"
 clean_plugin_dir "$CACHE_ROOT/brewmod-plan-effort"
 clean_plugin_dir "$CACHE_ROOT/brewmod-reminders"

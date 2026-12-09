@@ -8,7 +8,7 @@ last_updated: "2026-12-08"
 
 # Artifact metadata and versioning
 
-Normative. Every artifact a brewcode/brewdoc/brewtools/brewui skill writes into a project
+Normative. Every artifact a brewcode/brewdoc/brewtools skill writes into a project
 draws its metadata from ONE vocabulary of five fields, spelled and resolved the same way. Which
 of the five an artifact carries is decided by its mechanism (section 3), not its file
 extension; `content_version` answers "is this install current?" (section 6).
@@ -120,7 +120,6 @@ last touched by `enable` never reports the version `install` left.
 | `.claude/agent-return.json` (and the global twin, Bash-only) | `brewtools/skills/agent-return-setup/assets/INSTALL.md`: same shape | install, upgrade, enable, disable |
 | `.claude/brewtools/agent-router.json` | `brewtools/skills/agent-router-setup/assets/INSTALL.md`: same shape | install, upgrade, `level` (re-runs the block), enable, disable |
 | `.claude/docsync/config.json` | `brewdoc/skills/docsync-setup/SKILL.md` | install, upgrade; `enable`/`disable` also BACKFILL a config whose value already matches but whose provenance is missing or stale |
-| `.claude/md-to-pdf.config.json` (under `git rev-parse --show-toplevel`, else the cwd) | `brewdoc/skills/md-to-pdf/SKILL.md`: the one Step 1 save block, which merges new keys into the existing config and hard-fails on an unresolvable version | engine choice and styles, both through that block |
 
 ### `.md` frontmatter
 
@@ -208,13 +207,13 @@ retired signal (section 8).
 
 ### NOT a carrier: `VERSIONED_DOCS`
 
-Seven shipped human-facing pages state the plugin version in a header line and are
+Six shipped human-facing pages state the plugin version in a header line and are
 **exempt from everything in this section**: nothing installs them into a project, nothing
 `cmp`s them, `setup-status` never reads them.
 
 | Files | Header form |
 |-------|-------------|
-| `brewcode/README.md`, `brewdoc/README.md`, `brewtools/README.md`, `brewui/README.md` | `\| Version \| X.Y.Z \|` (line 7) |
+| `brewcode/README.md`, `brewdoc/README.md`, `brewtools/README.md` | `\| Version \| X.Y.Z \|` (line 7) |
 | `brewcode/docs/file-tree.md` | `> Version: X.Y.Z`, plus `version X.Y.Z, skills/` and `claude-plugin-brewcode@X.Y.Z` in the tree |
 | `brewcode/docs/commands.md` | `**ver:** X.Y.Z` |
 | `brewdoc/docs/commands.md` | `**Version:** X.Y.Z` |
@@ -545,9 +544,9 @@ AND some reader compares its version.
 
 ### The `.codex/` mirror version is NOT the plugin version
 
-Nine manifests carry the compatibility mirror's own version, for each of brewcode, brewdoc
-and brewtools: `<plugin>/.codex/.codex-plugin/plugin.json`, `<plugin>/.codex/package/plugin.json`
-and `.codex/plugins/<plugin>/.codex-plugin/plugin.json` (brewui has no mirror).
+Six manifests carry the compatibility mirror's own version, for each of brewcode and
+brewtools: `<plugin>/.codex/.codex-plugin/plugin.json`, `<plugin>/.codex/package/plugin.json`
+and `.codex/plugins/<plugin>/.codex-plugin/plugin.json` (brewdoc has no mirror).
 `.codex/scripts/validate-compat.mjs` pins it as `const VERSION = '4.0.6'` and accepts only
 that value or `4.0.6+codex.<cachebuster>`, so `bump-version.sh` deliberately does not move it.
 `4.0.6` is the one literal in this document meant to be literal.

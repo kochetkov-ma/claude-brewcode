@@ -5,7 +5,7 @@
     "email": "apmatypa88@gmail.com"
   },
   "metadata": {
-    "description": "Claude Code plugin suite: brewcode for skill/agent/rule authoring and project setups, brewdoc for documentation tools, brewtools for text, ops and subagent-guard utilities, brewui placeholder for UI/visual/creative tools, brewmod-placeholders, brewmod-plan-effort and brewmod-reminders mods (Claude Code 2.1.301+)",
+    "description": "Claude Code plugin suite: brewcode for skill/agent/rule authoring and project setups, brewdoc for documentation tools, brewtools for text, ops and subagent-guard utilities, brewmod-placeholders, brewmod-plan-effort and brewmod-reminders mods (Claude Code 2.1.301+)",
     "version": "6.13.12"
   },
   "plugins": [
@@ -44,21 +44,19 @@
     },
     {
       "name": "brewdoc",
-      "description": "Brewdoc - Claude Code documentation tools: doc-staleness tracking, memory-sync generator, my-claude installation docs, Markdown to PDF, publishing to brewpage.app",
+      "description": "Brewdoc - Claude Code documentation tools: doc-staleness tracking, memory-sync generator, publishing to brewpage.app",
       "version": "6.13.12",
       "category": "productivity",
       "keywords": [
         "brewdoc",
         "documentation",
         "memory",
-        "pdf",
         "publishing",
         "claude-code"
       ],
       "tags": [
         "documentation",
         "memory-management",
-        "my-claude",
         "publishing"
       ],
       "author": {
@@ -100,34 +98,6 @@
       "homepage": "https://github.com/kochetkov-ma/claude-brewcode",
       "repository": "https://github.com/kochetkov-ma/claude-brewcode.git",
       "source": "./brewtools",
-      "strict": true
-    },
-    {
-      "name": "brewui",
-      "description": "Brewui -- placeholder for future UI/visual/creative tools",
-      "version": "6.13.12",
-      "category": "productivity",
-      "keywords": [
-        "brewui",
-        "ui",
-        "visual",
-        "creative",
-        "placeholder"
-      ],
-      "tags": [
-        "ui",
-        "visual",
-        "creative",
-        "placeholder"
-      ],
-      "author": {
-        "name": "Maksim Kochetkov",
-        "email": "apmatypa88@gmail.com"
-      },
-      "license": "MIT",
-      "homepage": "https://github.com/kochetkov-ma/claude-brewcode",
-      "repository": "https://github.com/kochetkov-ma/claude-brewcode.git",
-      "source": "./brewui",
       "strict": true
     },
     {

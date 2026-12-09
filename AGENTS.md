@@ -1,6 +1,6 @@
 # Codex workspace
 
-Four Claude Code plugins: `brewcode/` (skill/agent/rule authoring, semantic search, setup skills), `brewdoc/` (documentation), `brewtools/` (text and ops utilities, subagent-guard setups), `brewui/` (placeholder, no skills). Three mods use Claude Hooks Modules: `brewmod-placeholders/`, `brewmod-plan-effort/`, `brewmod-reminders/`; `brewmod-placeholders/codex/` is a native Codex hook/external editor adapter. Claude product files are a separate compatibility surface.
+Three Claude Code plugins: `brewcode/` (skill/agent/rule authoring, semantic search, setup skills), `brewdoc/` (documentation), `brewtools/` (text and ops utilities, subagent-guard setups). Three mods use Claude Hooks Modules: `brewmod-placeholders/`, `brewmod-plan-effort/`, `brewmod-reminders/`; `brewmod-placeholders/codex/` is a native Codex hook/external editor adapter. Claude product files are a separate compatibility surface.
 
 - Use `gpt-6.2-sol` with `xhigh` effort for this workspace. Keep Codex plugins and remote plugins disabled.
 - Native instructions: this file and `.codex/rules/`; skills: `.codex/skills/` with discovery aliases in `.agents/skills/`; agents: `.codex/agents/*.toml`. `.codex/plugins/` is a generated compatibility mirror, not an active plugin dependency.

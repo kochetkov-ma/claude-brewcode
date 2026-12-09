@@ -1,6 +1,6 @@
 # Release Best Practices
 
-> Sections without "EXAMPLE" in the title are general. Every "EXAMPLE" section is one repo's (`claude-brewcode`, a 4-plugin Claude Code marketplace): its script
+> Sections without "EXAMPLE" in the title are general. Every "EXAMPLE" section is one repo's (`claude-brewcode`, a 3-plugin, 3-mod Claude Code marketplace): its script
 > names, paths, URLs and headings are not yours. Read it for the shape (probe-then-run, every version
 > file in lockstep, verify the published artifact, gate on a version check) and translate each step.
 >
@@ -29,7 +29,6 @@
 | brewcode plugin.json | `brewcode/.claude-plugin/plugin.json` |
 | brewdoc plugin.json | `brewdoc/.claude-plugin/plugin.json` |
 | brewtools plugin.json | `brewtools/.claude-plugin/plugin.json` |
-| brewui plugin.json | `brewui/.claude-plugin/plugin.json` |
 | brewmod-placeholders plugin.json | `brewmod-placeholders/.claude-plugin/plugin.json` |
 | brewmod-plan-effort plugin.json | `brewmod-plan-effort/.claude-plugin/plugin.json` |
 | brewmod-reminders plugin.json | `brewmod-reminders/.claude-plugin/plugin.json` |
@@ -66,7 +65,7 @@
 |------|---------|
 | `> Docs:` line | MUST list doc pages for ALL affected skills/agents/hooks |
 | URL pattern | `https://doc-claude.brewcode.app/{plugin}/{skills\|agents}/{name}/` |
-| Group by plugin | Separate `### brewcode`, `### brewdoc`, `### brewtools`, `### brewui`, `### brewmod-placeholders`, `### brewmod-plan-effort`, `### brewmod-reminders` |
+| Group by plugin | Separate `### brewcode`, `### brewdoc`, `### brewtools`, `### brewmod-placeholders`, `### brewmod-plan-effort`, `### brewmod-reminders` |
 | Group by type | `#### Added`, `#### Changed`, `#### Fixed` under each plugin |
 | Category prefix | Bold: `**skill:**`, `**hook:**`, `**agent:**`, `**script:**` |
 
@@ -92,7 +91,6 @@ current repo from its top-level layout:
 | `brewcode/` | brewcode |
 | `brewdoc/` | brewdoc |
 | `brewtools/` | brewtools |
-| `brewui/` | brewui |
 | `brewmod-placeholders/` | brewmod-placeholders |
 | `brewmod-plan-effort/` | brewmod-plan-effort |
 | `brewmod-reminders/` | brewmod-reminders |

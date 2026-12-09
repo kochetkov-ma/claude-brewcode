@@ -13,10 +13,6 @@ const PLUGINS = {
     skills: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
     agents: ['agent-creator', 'bash-expert', 'hook-creator']
   },
-  brewdoc: {
-    skills: ['md-to-pdf'],
-    agents: []
-  },
   brewtools: {
     skills: ['task-board-setup', 'text-human', 'text-optimize'],
     agents: ['text-optimizer']
@@ -249,7 +245,7 @@ function codexAgentExtension(text) {
   text = text.replace(/^.*\.codex\/agents\b.*$/gm, line =>
     /(?:^|[\s|(])find\s/.test(line) ? line.replace(/(-i?name\s+["']?\*)\.md\b/g, '$1.toml') : line);
   // Stem-less `.md.disabled` is always an agent (parked skills keep the stem: `SKILL.md.disabled`); only on its line
-  // bare `.md` -> `.toml` too, so markdown talk (md-to-pdf inputs, text-optimize targets) stays.
+  // bare `.md` -> `.toml` too, so markdown talk (text-optimize targets) stays.
   text = text.replace(/^.*`\.md\.disabled`.*$/gm, line =>
     line.replace(/`\.md(\.disabled)?`/g, (_, suffix) => '`.toml' + (suffix || '') + '`'));
   // Teams verifier status phrase has no path/stem/backticks to anchor on: exact rewrite to the native filename.
@@ -750,9 +746,6 @@ Inspect repository instructions, architecture, tests, and recent changes, then c
     'brewcode/teams-setup': `# Codex team coordination
 
 Use collaboration agents only when the user or project instructions explicitly request a team. Split work into bounded independent tasks, keep one owner per file or surface, exchange evidence through collaboration messages, and synthesize results in the parent session. Do not invent unsupported agent parameters or create persistent team configuration unless requested.`,
-    'brewdoc/md-to-pdf': `# Markdown to PDF
-
-Convert a local Markdown file with \`scripts/md_to_pdf.py\`. Check dependencies with \`scripts/check_deps.sh\`, choose a bundled style from \`styles/\`, and write only to the requested output path. Store project preferences in \`.codex/md-to-pdf.config.json\` only after confirmation. Render and inspect the result before reporting completion.`,
     'brewtools/task-board-setup': `# Codex task-board initializer
 
 Create exactly one Codex-owned file board; never create or mirror it under another assistant namespace.
@@ -1560,19 +1553,6 @@ check(
 // END PROJECTED WORKFLOW CONTRACT`;
 }
 
-// Pip pins read from source check_deps.sh `pip_spec` arms, not retyped: no verbatim copy, as validate-compat.mjs
-// rejects its floating `brew install` and expanded `pip install "${specs[@]}"`.
-function sourcePipPins(sourceDir, required) {
-  const source = fs.readFileSync(path.join(sourceDir, 'scripts', 'check_deps.sh'), 'utf8');
-  const pins = {};
-  for (const [, name, version] of source.matchAll(/^\s*([a-z0-9_-]+)\)\s*echo\s+"[a-z0-9_.-]+==([0-9][^"]*)"/gm)) {
-    pins[name] = version;
-  }
-  const missing = required.filter(name => !pins[name]);
-  if (missing.length) throw new Error(`check_deps.sh pip_spec is missing pins for: ${missing.join(', ')}`);
-  return pins;
-}
-
 function generateSpecialResources(plugin, skill, sourceDir, targetDir) {
   // Claude-only invocation contract (DMI, allowed-tools); the native SKILL.md carries name/description only.
   if (plugin === 'brewtools' && skill === 'text-optimize') {
@@ -1630,91 +1610,6 @@ Installs evidence-backed project conventions with status/install/upgrade/enable/
 5. Update the root \`AGENTS.md\` index with columns \`Rule\`, \`Load when\`, and \`Purpose\`.
 6. Invoke \`$brewtools:text-optimize -l\` for each changed rule and index file, compare semantics, then validate the full inventory.
 `);
-  }
-
-  if (plugin === 'brewdoc' && skill === 'md-to-pdf') {
-    const pins = sourcePipPins(sourceDir, ['reportlab', 'weasyprint', 'markdown', 'pygments']);
-    writeFile(path.join(targetDir, 'scripts', 'check_deps.sh'), `#!/usr/bin/env bash
-set -euo pipefail
-
-REPORTLAB_VERSION=${pins.reportlab}
-WEASYPRINT_VERSION=${pins.weasyprint}
-MARKDOWN_VERSION=${pins.markdown}
-PYGMENTS_VERSION=${pins.pygments}
-# Homebrew ships only the current formula, so system libs are presence-checked, never version-pinned.
-SYSTEM_FORMULAS="pango cairo gdk-pixbuf libffi"
-
-usage() { echo "usage: check_deps.sh <check|install|status> [reportlab|weasyprint]"; }
-python_version() { python3 -I -S -c 'import sys; raise SystemExit(sys.version_info < (3, 8))'; }
-package_version() { python3 -c 'import sys; sys.path[:] = [p for p in sys.path if p]; from importlib.metadata import version; print(version("'"$1"'"))' 2>/dev/null; }
-check_package() { test "$(package_version "$1")" = "$2"; }
-check_formula() { brew list --versions "$1" >/dev/null 2>&1; }
-
-check_engine() {
-  local engine="$1"
-  command -v python3 >/dev/null && python_version || { echo "MISSING_PYTHON|requires Python >=3.8"; return 1; }
-  case "$engine" in
-    reportlab)
-      check_package reportlab "$REPORTLAB_VERSION" || { echo "MISSING_OR_WRONG_PIP|reportlab==$REPORTLAB_VERSION"; return 1; }
-      ;;
-    weasyprint)
-      check_package weasyprint "$WEASYPRINT_VERSION" || { echo "MISSING_OR_WRONG_PIP|weasyprint==$WEASYPRINT_VERSION"; return 1; }
-      check_package markdown "$MARKDOWN_VERSION" || { echo "MISSING_OR_WRONG_PIP|markdown==$MARKDOWN_VERSION"; return 1; }
-      check_package pygments "$PYGMENTS_VERSION" || { echo "MISSING_OR_WRONG_PIP|pygments==$PYGMENTS_VERSION"; return 1; }
-      if test "$(uname -s)" = Darwin; then
-        for formula in $SYSTEM_FORMULAS; do
-          check_formula "$formula" || { echo "MISSING_SYSTEM|$formula"; return 1; }
-        done
-      fi
-      ;;
-    *) usage >&2; return 2 ;;
-  esac
-  echo OK
-}
-
-install_engine() {
-  local engine="$1"
-  command -v python3 >/dev/null || { echo "Python >=3.8 is required" >&2; return 1; }
-  case "$engine" in
-    reportlab)
-      (cd / && python3 -m pip install "reportlab==$REPORTLAB_VERSION")
-      ;;
-    weasyprint)
-      if test "$(uname -s)" = Darwin; then
-        for formula in $SYSTEM_FORMULAS; do
-          check_formula "$formula" || { echo "Missing system dependency $formula: after approval, add the current Homebrew formulas ($SYSTEM_FORMULAS), then retry." >&2; return 1; }
-        done
-      fi
-      (cd / && python3 -m pip install "weasyprint==$WEASYPRINT_VERSION" "markdown==$MARKDOWN_VERSION" "pygments==$PYGMENTS_VERSION")
-      ;;
-    *) usage >&2; return 2 ;;
-  esac
-  check_engine "$engine"
-}
-
-command="\${1:-}"; engine="\${2:-}"
-case "$command" in
-  check) test -n "$engine" || { usage >&2; exit 2; }; check_engine "$engine" ;;
-  install) test -n "$engine" || { usage >&2; exit 2; }; install_engine "$engine" ;;
-  status) check_engine reportlab || true; check_engine weasyprint || true ;;
-  help|-h|--help) usage ;;
-  *) usage >&2; exit 2 ;;
-esac
-`, 0o755);
-    const pinnedReportlab = `(cd / && python3 -m pip install reportlab==${pins.reportlab})`;
-    const pinnedWeasyprint = `(cd / && python3 -m pip install weasyprint==${pins.weasyprint} markdown==${pins.markdown} pygments==${pins.pygments})`;
-    const replacements = new Map([
-      ['pip install reportlab', pinnedReportlab],
-      ['pip install weasyprint markdown pygments', pinnedWeasyprint],
-      ['pip3 install reportlab', pinnedReportlab],
-      ['pip3 install weasyprint markdown pygments', pinnedWeasyprint]
-    ]);
-    for (const relative of ['SKILL.md', 'README.md', 'scripts/md_to_pdf.py']) {
-      const file = path.join(targetDir, relative);
-      let value = fs.readFileSync(file, 'utf8');
-      for (const [from, to] of replacements) value = value.replaceAll(from, to);
-      fs.writeFileSync(file, value, 'utf8');
-    }
   }
 
   if (plugin === 'brewcode' && skill === 'agents') {

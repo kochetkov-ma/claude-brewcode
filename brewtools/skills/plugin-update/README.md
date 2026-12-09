@@ -1,6 +1,6 @@
 # Plugin Update
 
-Updates every installed brewcode plugin (brewcode, brewdoc, brewtools, brewui) and mod (`brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`) in one run, each at the scope it is installed in. It never asks whether to update. The one question offers the mods and plugins you do not have yet. The run ends with one report: versions before and after, what changed for you, and numbered next steps.
+Updates every installed brewcode plugin (brewcode, brewdoc, brewtools) and mod (`brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`) in one run, each at the scope it is installed in. It never asks whether to update. The one question offers the mods and plugins you do not have yet. The run ends with one report: versions before and after, what changed for you, and numbered next steps.
 
 ## Install
 
@@ -23,7 +23,7 @@ A mode word can sit anywhere in a free-form prompt. The prompt never narrows wha
 ## The report
 
 ```text
-## 🟢 brewcode updated: 6 of 7 components
+## 🟢 brewcode updated: 5 of 6 components
 
 | Component | Before | After | |
 |---|---|---|---|
@@ -33,7 +33,6 @@ A mode word can sit anywhere in a free-form prompt. The prompt never narrows wha
 | **brewcode** | 6.9.5 | **6.9.6** | 🟢 updated |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.9.5 | **6.9.6** | 🟢 updated |
-| **brewui** | 6.9.5 | **6.9.6** | 🟢 updated |
 
 ### What changed for you (6.9.5 → 6.9.6)
 
@@ -48,7 +47,7 @@ A mode word can sit anywhere in a free-form prompt. The prompt never narrows wha
 2. 🔵 **`/brewcode:setup-status upgrade`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
 ```
 
-Versions and bullet text are illustrative. A third step, `/brewdoc:my-claude refresh`, appears when an installation guide is older than the installed brewdoc.
+Versions and bullet text are illustrative. An install of the removed `brewui` plugin is never updated: the report prints its `claude plugin uninstall brewui@claude-brewcode` line instead.
 
 The report is printed exactly as the skill's script produces it, then the temporary working directory is removed. The titles and cells you meet most often:
 
@@ -69,16 +68,15 @@ After a release, run these in order:
 /brewtools:plugin-update
 /reload-plugins
 /brewcode:setup-status upgrade
-/brewdoc:my-claude refresh
 ```
 
-The skill runs only the first command and never the other three: they are yours to run. Run `my-claude refresh` only when the report lists it.
+The skill runs only the first command and never the other two: they are yours to run.
 
 Manual equivalent:
 
 ```bash
 claude plugin marketplace update claude-brewcode
-for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools brewui; do claude plugin update "$p@claude-brewcode"; done
+for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools; do claude plugin update "$p@claude-brewcode"; done
 ```
 
 - **One name per call.** `claude plugin update` updates only the first name and silently ignores the rest, so a list of names or the brace form `{a,b}@claude-brewcode` updates a single plugin.
@@ -91,5 +89,4 @@ for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode bre
 
 - [Full documentation](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/)
 - [Setup Status docs](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) and [README](../../../brewcode/skills/setup-status/README.md): the project-setup upgrade that follows an update
-- [My Claude docs](https://doc-claude.brewcode.app/brewdoc/skills/my-claude/): the installation guide that `refresh` regenerates
 - [Brewtools overview](../../README.md)

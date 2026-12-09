@@ -129,7 +129,6 @@ jobs:
               bash brewtools/skills/agent-router-setup/tests/run.sh
               bash brewtools/skills/agent-deadline-setup/tests/run.sh
               bash brewdoc/skills/publish/tests/run.sh
-              bash brewdoc/skills/my-claude/tests/run.sh
               bash brewcode/skills/superreview-setup/tests/run.sh
               bash brewcode/.codex/skills/superreview-setup/tests/run.sh
               bash brewdoc/skills/memory-sync-setup/tests/run.sh
@@ -141,8 +140,6 @@ jobs:
               bash brewtools/skills/text-optimize/tests/run.sh
               bash brewtools/.codex/skills/text-optimize/tests/run.sh
               bash brewtools/skills/text-human/tests/run.sh
-              bash brewdoc/skills/md-to-pdf/tests/run.sh
-              bash brewdoc/.codex/skills/md-to-pdf/tests/run.sh
               bash brewcode/skills/convention-setup/tests/run.sh
               bash brewcode/.codex/skills/convention-setup/tests/run.sh
               bash brewcode/hooks/tests/run.sh

@@ -91,7 +91,7 @@ Read-only dashboard over every setup skill in the suite (BC + BT + BD). Reports 
 | brewtools | `task-board-setup`, `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` |
 | brewdoc | `memory-sync-setup`, `docsync-setup` |
 
-Recurring tools (`agents`, `rules`, `e2e`, `text-optimize`, `md-to-pdf`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
+Recurring tools (`agents`, `rules`, `e2e`, `text-optimize`, `publish`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
 
 **Classification**, first match wins: `n/a` -> `disabled` -> `missing` -> `partial` -> `stale` -> `modified` -> `current` (`version unknown` when a plugin asset is missing). Anchor and secondaries are checked together: both absent = `missing`, anchor absent with secondaries = `partial`.
 

@@ -28,7 +28,7 @@ const FLAG_ROWS = ['2', '6', '7', '10', '11'];
 const PARK_ROWS = ['1', '3', '4', '9', '12'];
 
 test('GIVEN the plugin tree WHEN listing *-setup skill dirs THEN the roster names exactly those 10 commands', () => {
-  const onDisk = ['brewcode', 'brewdoc', 'brewtools', 'brewui'].flatMap(plugin =>
+  const onDisk = ['brewcode', 'brewdoc', 'brewtools'].flatMap(plugin =>
     readdirSync(join(ROOT, plugin, 'skills')).filter(dir => dir.endsWith('-setup')).map(dir => `/${plugin}:${dir}`));
   assert.deepEqual(Object.values(roster).map(row => row.command).sort(), onDisk.sort(),
     'roster commands must equal the shipped *-setup dirs (root CLAUDE.md "enable + disable on all 10")');

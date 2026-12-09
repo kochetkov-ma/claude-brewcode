@@ -39,7 +39,6 @@ Execute these commands in this Claude Code session, one by one, show full output
 5. claude plugin install brewcode@claude-brewcode
 6. claude plugin install brewdoc@claude-brewcode
 7. claude plugin install brewtools@claude-brewcode
-8. claude plugin install brewui@claude-brewcode
 
 After all commands succeed, run `/reload-plugins`. If `/reload-plugins` is unavailable, tell me to type `exit` and run `claude` again. Run the commands now.
 ```

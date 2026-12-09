@@ -1,6 +1,6 @@
 # Approaches
 
-This page lists every approach the brewcode suite (four plugins and three mods) applies and how they connect:
+This page lists every approach the brewcode suite (three plugins and three mods) applies and how they connect:
 which setup skill installs which hook, which skill writes which agent, which text is injected at which
 moment. It is for the maintainer who forgot where a file comes from, and for the user who wants to know
 what a plugin or mod does to a session. The [Mods](#mods) come first: they act on the prompt you type and
@@ -36,7 +36,7 @@ Two conventions across the suite:
 
 A mod is a Claude Code plugin with no skills and no agents. It changes the prompt box and the request loop
 through a TypeScript hooks module that the engine loads, plus a small bundled command hook. Three mods ship
-here. They install from the same marketplace as the four plugins and run without them.
+here. They install from the same marketplace as the three plugins and run without them.
 
 | Mod | What you get | Try |
 |---|---|---|
@@ -307,7 +307,6 @@ mods are in [Mods](#mods).
 | Node.js lookup for plugin hooks | `hooks/run-node.sh`, byte-identical in brewcode and the three mods | plugin-shipped | Starts every hook in their `hooks.json` | Every hook start; takes the first usable Node.js 14.13.1+, 1 s probe per candidate, no overall limit. With none: exit 0, empty stdout, hook skipped, one line per plugin per UTC day in `<config dir>/logs/brewmod-node.log` | `Node.js >=14.13.1 unavailable; command hook skipped.` | Run hooks when Claude Code's `PATH` has no version-manager Node | `Executable not found in $PATH: node` on every hook; the cost without Node is silence: no banner or re-anchor | no |
 | No hooks at all | `brewdoc/hooks/hooks.json` | plugin-shipped | none | Never. The file is `{"hooks":{}}` | - | brewdoc is a pure skill plugin, zero runtime cost | A hook process on every prompt for a plugin with nothing to inject | no |
 | No plugin-level hooks | `brewtools/` | plugin-shipped | none | Never. There is no `brewtools/hooks/`: the opt-in guard setups copy their hooks into a project or profile ([section 3](#3-subagent-control)) | - | Installing brewtools changes no session behaviour | A plugin hook firing before you chose any guard | no |
-| No hooks and no `hooks.json` | `brewui/` | plugin-shipped | none | Never. There is no `brewui/hooks/`, and `brewui/skills/` holds only `.gitkeep` | - | A registered placeholder that costs a session nothing | Assuming every plugin in the suite has a hook layer | no |
 | One stdin/stdout/logging helper per hook plugin | `brewcode/hooks/lib/utils.mjs` | plugin-shipped | none | Never on its own; imported by the entry hooks for `readStdin`, `output`, `log`, `projectRoot`. It also holds `capText`/`TEXT_CHANNEL_CAP`, the state helpers and the plans-dir resolver shared by brewcode's two hooks | `export function projectRoot(hookCwd)` ... `export function output(response)` | One place per plugin for the fail-open stdin/stdout shape | Each hook re-implementing stdin parsing and the empty-`{}` reply, each with its own bug | no |
 
 Notes for this section:
@@ -553,8 +552,7 @@ fails a test instead of shipping.
 
 The skill side is enforced by `brewcode/skills/skills/scripts/validate-skill.sh`, which exits non-zero on a
 failed check. Source of truth for the prompt rules: `brewcode/skills/skills/references/prompt-contract.md`.
-27 distributed skills: 9 in brewcode, 5 in brewdoc, 13 in brewtools, 0 in brewui (`brewui/skills/` holds only
-`.gitkeep`). The workspace-local `.claude/skills/*` ship with nothing; `claude-plugin-guide` is the single
+21 distributed skills: 9 in brewcode, 3 in brewdoc, 9 in brewtools. The workspace-local `.claude/skills/*` ship with nothing; `claude-plugin-guide` is the single
 contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[prompt]` in position 1.
 
 | Rule | Enforced by | What it looks like | Purpose | Problem solved |
@@ -570,7 +568,7 @@ contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[promp
 | Load-time substitution hazards | checks 15, 16, 19-23 | `$<digit>`, an unbraced plugin root, `$ARGUMENTS` outside its one slot, a `"` inside `node -e "..."`, a braced `CLAUDE_*` token in a fence or in prose | Catch text Claude Code rewrites at load | Commands that change meaning once arguments are substituted |
 | Canonical setup modes, this exact order | root `CLAUDE.md` plus each hint | `status\|install\|upgrade\|enable\|disable\|uninstall\|purge`, extras after; `init, on, off, setup, remove, reset` are not canonical modes (free-text routing tables may still map them) | One vocabulary across 10 generators | Every setup inventing its own verbs |
 | Every `-setup` skill ships `enable` AND `disable` | root `CLAUDE.md` re-verify one-liner | a live config flag re-read each invocation, or entry-file parking (`<name>.disabled`, body byte-identical) | Turn a mechanism off without uninstalling it | Uninstalling, and losing config, to silence a hook |
-| Invocation invariant | root `CLAUDE.md` re-verify one-liner, 20 of 23 skills; `brewdoc/skills/publish/tests/suite-skill.mjs` and `brewtools/skills/{text-optimize,text-human}/tests/suite-frontmatter.mjs` for the exceptions | `user-invocable: true` AND `disable-model-invocation: true`, both explicit; exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human` with explicit `disable-model-invocation: false` and scoped `allowed-tools` | The model never sees those skill descriptions; nothing else auto-activates or can be preloaded through an agent's `skills:`. The three stay model-invocable so Claude can share a link, optimize or humanize mid-task | 27 model-visible descriptions as a per-request token tax |
+| Invocation invariant | root `CLAUDE.md` re-verify one-liner, 18 of 21 skills; `brewdoc/skills/publish/tests/suite-skill.mjs` and `brewtools/skills/{text-optimize,text-human}/tests/suite-frontmatter.mjs` for the exceptions | `user-invocable: true` AND `disable-model-invocation: true`, both explicit; exceptions `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human` with explicit `disable-model-invocation: false` and scoped `allowed-tools` | The model never sees those skill descriptions; nothing else auto-activates or can be preloaded through an agent's `skills:`. The three stay model-invocable so Claude can share a link, optimize or humanize mid-task | 21 model-visible descriptions as a per-request token tax |
 | Bare frontmatter `name` equal to the directory name | check 4 | `name: semble-setup` in `brewcode/skills/semble-setup/` | One house rule, validator-enforced | Picker entries that drift from the directory |
 | Frontmatter key order | root `CLAUDE.md`, no script check | `name, description, user-invocable, disable-model-invocation, argument-hint, allowed-tools, model, license` (`license: MIT`) | Diffable, greppable, one shape | A mass audit becoming a per-file read |
 | Structural checks | checks 1, 2, 5, 6 | single-line description <= 1024 chars, `SKILL.md` uppercase, non-empty body | Cheap failures caught before ship | Lowercase `skill.md` is silently ignored |
@@ -583,7 +581,7 @@ contract exemption, hard-coded in `validate-skill.sh`, and still accepts `[promp
 Each contract's load-bearing half is pinned by a runnable suite: an edit that breaks one turns a test red
 before it ships. Every suite dir has a `tests/run.sh` (rc 0 = green): `brewcode/hooks/tests`,
 `brewcode/skills/{convention-setup,semble-setup,setup-status,superreview-setup,teams-setup}/tests`,
-`brewdoc/skills/{docsync-setup,md-to-pdf,memory-sync-setup,publish}/tests` and
+`brewdoc/skills/{docsync-setup,memory-sync-setup,publish}/tests` and
 `brewtools/skills/{agent-deadline-setup,agent-return-setup,agent-router-setup,deploy,ssh,text-optimize}/tests`;
 plus `brewcode/agents/tests/suite-creator-contract.mjs` (section 7).
 
@@ -745,8 +743,6 @@ in one message send only `++rr`: both defs carry `group: review`, and the higher
 | `memory-sync` skill | `/brewdoc:memory-sync-setup` | `<repo>/.claude/skills/memory-sync/` | `generate.sh disable` renames `SKILL.md` to `SKILL.md.disabled` |
 | Convention documents and loading rule | `/brewcode:convention-setup` | `.claude/convention/` and `.claude/rules/convention.md` | `disable` parks the rule; `uninstall` removes it; `purge` also removes the three owned docs |
 | `.claude/rules/avoid.md`, `best-practice.md` and their `*-avoid.md` families | `/brewcode:rules` | project `.claude/rules/` only, never `~/.claude/rules/` | delete the rows, or the file |
-| `.claude/brewdoc/INDEX.jsonl` | `/brewdoc:my-claude`; `refresh` edits the newest row of each regenerated guide in place and keeps the older file | project; a legacy `~/.claude/brewdoc/INDEX.jsonl` is merged in once, read-only | delete the file |
-| `.claude/md-to-pdf.config.json` | `/brewdoc:md-to-pdf` | project, or `~/.claude/md-to-pdf.config.json` | delete it - the skill asks for the engine again |
 | `.claude/e2e/config.json`, `.claude/e2e/e2e-rules.md`, `.claude/agents/e2e-*.md`, optional `.claude/rules/e2e-conventions.md` | `/brewcode:e2e install` | project | delete them; no `disable` verb |
 | `.claude/agents/ssh-admin.md` | `/brewtools:ssh` from `templates/ssh-admin-agent.md.template` | project | delete the file; a re-run regenerates and re-stamps it |
 | `.claude/agents/deploy-admin.md` | `/brewtools:deploy` from `templates/deploy-admin-agent.md.template` | project | delete the file; a re-run regenerates it |

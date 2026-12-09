@@ -24,31 +24,31 @@ printf '{"name":"%s","version":"9.9.9"}' "$name"
 `);
 chmodSync(join(bin, 'curl'), 0o755);
 
-// GIVEN the fetch script WHEN every raw plugin.json answers THEN the JSON carries the 4 suite plugins and both mods, keyed by name.
+// GIVEN the fetch script WHEN every raw plugin.json answers THEN the JSON carries the 3 suite plugins and the 3 mods, keyed by name.
 const r = spawnSync('/bin/bash', [join(ROOT, 'scripts', 'fetch-latest-versions.sh')], {
     encoding: 'utf8', timeout: 20000, env: { PATH: `${bin}:${process.env.PATH}` },
 });
 assert.equal(r.status, 0, 'THEN the fetch script exits 0');
 assert.deepEqual(JSON.parse(r.stdout), {
-    brewcode: '9.9.9', brewdoc: '9.9.9', brewtools: '9.9.9', brewui: '9.9.9',
+    brewcode: '9.9.9', brewdoc: '9.9.9', brewtools: '9.9.9',
     'brewmod-placeholders': '9.9.9', 'brewmod-plan-effort': '9.9.9', 'brewmod-reminders': '9.9.9',
 }, 'THEN the fetch output lists suite plugins and mods');
 
 // GIVEN SKILL.md WHEN it names the mod floor THEN the only rule is the 2.1.301 gate on offers.
 assert.deepEqual(where(/2\.1\.301/), [
     ['## Critical Rules', '- Mods need Claude Code 2.1.301 or newer: below that, `plan` offers no mod and the report prints'],
-    ['## Phase 6 — Report', 'for missing mods and plugins (the Claude Code 2.1.301 line, the codewords **Moved** line, install'],
+    ['## Phase 6 — Report', 'for removed and missing mods and plugins (the Claude Code 2.1.301 line, the codewords **Moved** line,'],
 ], 'THEN mods are offered only on Claude Code 2.1.301+');
 
-// GIVEN install-prompt.md THEN it installs the 3 mods and the 4 plugins, placeholders first.
+// GIVEN install-prompt.md THEN it installs the 3 mods and the 3 plugins, placeholders first.
 assert.deepEqual(REF('install-prompt.md').match(/claude plugin install \S+/g), [
     'claude plugin install brewmod-placeholders@claude-brewcode', 'claude plugin install brewmod-plan-effort@claude-brewcode', 'claude plugin install brewmod-reminders@claude-brewcode',
     'claude plugin install brewcode@claude-brewcode', 'claude plugin install brewdoc@claude-brewcode',
-    'claude plugin install brewtools@claude-brewcode', 'claude plugin install brewui@claude-brewcode',
-], 'THEN install-prompt.md lists the 7 installs in the documented order');
+    'claude plugin install brewtools@claude-brewcode',
+], 'THEN install-prompt.md lists the 6 installs in the documented order');
 
 // GIVEN update-commands.md THEN its manual loop updates one name per call, placeholders first.
 assert.deepEqual(REF('update-commands.md').split('\n').filter(l => l.startsWith('for p in ')), [
-    'for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools brewui; do claude plugin update "$p@claude-brewcode"; done',
+    'for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools; do claude plugin update "$p@claude-brewcode"; done',
 ], 'THEN the manual loop keeps the documented order');
 console.log('suite-mods: PASS');

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { diff, guideVerdicts, loadData, offers, releaseNotes, staleGuides } from '../scripts/update-flow.mjs';
+import { diff, loadData, offers, releaseNotes } from '../scripts/update-flow.mjs';
 
 const STATUS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(STATUS_DIR, '../../..');
@@ -15,10 +15,10 @@ const MD = readFileSync(join(STATUS_DIR, 'references/update-flow.md'), 'utf8');
 const DATA = loadData();
 const ID = name => `${name}@claude-brewcode`;
 const row = (name, version, scope = 'user', projectPath = null) => ({ id: name.includes('@') ? name : ID(name), version, scope, projectPath });
-const ALL = v => ({ 'brewmod-placeholders': v, 'brewmod-plan-effort': v, 'brewmod-reminders': v, brewcode: v, brewdoc: v, brewtools: v, brewui: v });
+const ALL = v => ({ 'brewmod-placeholders': v, 'brewmod-plan-effort': v, 'brewmod-reminders': v, brewcode: v, brewdoc: v, brewtools: v });
 const MOVED = 'the codewords `++m`, `++a`, `++r`, `++rr` and `+++` now come from **brewmod-placeholders**, not from brewtools.';
 const VALUES = { placeholders: '`++r` and other prompt blocks', planEffort: 'effort `xhigh` in plan mode', reminders: 'durable reminders that survive sessions',
-  brewdoc: 'doc-staleness tracking, installation guides, Markdown to PDF, publishing', brewui: 'placeholder for future UI tools, no skills yet' };
+  brewdoc: 'doc-staleness tracking, memory sync, publishing' };
 
 const NOTES = `# Release Notes
 
@@ -146,7 +146,7 @@ function run(args, { cwd = ROOT, env = {}, script = SCRIPT } = {}) {
   return { rc: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-// One report scenario: before/after snapshots (after undefined = no file, a string = raw file body, a function = rows built from the project dir), latest.json, cc.txt, a project cwd with a stale guide.
+// One report scenario: before/after snapshots (after undefined = no file, a string = raw file body, a function = rows built from the project dir), latest.json, cc.txt, a project cwd with `.claude/`.
 function scenario(t, { before, after, cc = '2.1.301 (Claude Code)\n', autoUpdate = false, notes = REPORT_NOTES, versions = ALL('6.9.6') }) {
   const base = tmp(t, 'update-flow-report-');
   const dir = join(base, 'run');
@@ -154,9 +154,7 @@ function scenario(t, { before, after, cc = '2.1.301 (Claude Code)\n', autoUpdate
   const files = { 'before.json': before, ...(after === undefined ? {} : { 'after.json': after }),
     'latest.json': { versions, autoUpdate, installLocation: base, notes: notesPath }, 'cc.txt': cc };
   Object.entries(files).forEach(([name, body]) => put(join(dir, name), typeof body === 'function' ? body(base) : body));
-  const guide = '.claude/brewdoc/my-claude/20261001_my-claude-internal.md';
-  put(join(base, guide), '---\ndoc_type: user\nversion: "6.9.5"\n---\n# guide\n');
-  put(join(base, '.claude/brewdoc/INDEX.jsonl'), `${JSON.stringify({ ts: '2026-10-01T10:00:00', mode: 'internal', path: guide, title: 'g', version: '1.0' })}\n`);
+  mkdirSync(join(base, '.claude'));
   return run(['report', dir], { cwd: base });
 }
 
@@ -169,8 +167,7 @@ const WHAT_CHANGED = `### What changed for you (6.7.1 → 6.9.6)
 - **v6.9.6:** n1 newest
 - **v6.9.6:** n2
 - **v6.8.0:** e1`;
-const REFRESH = '🔵 **`/brewdoc:my-claude refresh`**: your installation guide `.claude/brewdoc/my-claude/20261001_my-claude-internal.md` is older than brewdoc **6.9.6**.';
-const FULL = ['brewmod-placeholders', 'brewcode', 'brewdoc', 'brewtools', 'brewui'].map(n => row(n, '6.9.0'));
+const FULL = ['brewmod-placeholders', 'brewcode', 'brewdoc', 'brewtools'].map(n => row(n, '6.9.0'));
 const OFFLINE = ALL('unknown');
 const REMINDERS_OFFER = '🔵 **brewmod-reminders** is not installed (durable reminders that survive sessions): `claude plugin install brewmod-reminders@claude-brewcode`';
 const PLAN_EFFORT_OFFER = '🔵 **brewmod-plan-effort** is not installed (effort `xhigh` in plan mode): `claude plugin install brewmod-plan-effort@claude-brewcode`';
@@ -297,29 +294,27 @@ test('GIVEN the real RELEASE-NOTES.md WHEN linting every version from 6.7.0 up T
 
 test('GIVEN before/after snapshots across scopes and marketplaces WHEN diffing THEN each row gets its status, mods first', () => {
   const before = [row('brewcode', '6.7.1'), row('brewcode', '6.7.1', 'project', '/p'), row('brewtools', '6.7.1'), row('brewdoc', '6.9.6'),
-    row('brewui', '6.7.1'), row('other@mkt', '1.0.0'), row('local@inline', 'unknown')];
+    row('other@mkt', '1.0.0'), row('local@inline', 'unknown')];
   const after = [row('brewcode', '6.9.6'), row('brewcode', '6.9.6', 'project', '/p'), row('brewtools', '6.9.6'), row('brewdoc', '6.9.6'),
-    row('brewui', '6.7.1'), row('brewmod-placeholders', '6.9.6'), row('other@mkt', '1.1.0'), row('local@inline', 'unknown')];
+    row('brewmod-placeholders', '6.9.6'), row('other@mkt', '1.1.0'), row('local@inline', 'unknown')];
   const r = (name, scope, projectPath, b, a, status) => ({ name, id: ID(name), scope, projectPath, before: b, after: a, latest: '6.9.6', status });
   assert.deepEqual({ update: diff(before, after, ALL('6.9.6'), DATA), check: diff(before, null, ALL('6.9.6'), DATA) }, {
     update: [
       r('brewmod-placeholders', 'user', null, null, '6.9.6', 'installed'), r('brewmod-plan-effort', null, null, null, null, 'not-installed'), r('brewmod-reminders', null, null, null, null, 'not-installed'),
       r('brewcode', 'user', null, '6.7.1', '6.9.6', 'updated'), r('brewcode', 'project', '/p', '6.7.1', '6.9.6', 'updated'),
       r('brewdoc', 'user', null, '6.9.6', '6.9.6', 'current'), r('brewtools', 'user', null, '6.7.1', '6.9.6', 'updated'),
-      r('brewui', 'user', null, '6.7.1', '6.7.1', 'behind'),
       { name: 'other@mkt', id: 'other@mkt', scope: 'user', projectPath: null, before: '1.0.0', after: '1.1.0', latest: null, status: 'updated' },
     ],
     check: [
       r('brewmod-placeholders', null, null, null, null, 'not-installed'), r('brewmod-plan-effort', null, null, null, null, 'not-installed'), r('brewmod-reminders', null, null, null, null, 'not-installed'),
       r('brewcode', 'user', null, '6.7.1', null, 'behind'), r('brewcode', 'project', '/p', '6.7.1', null, 'behind'),
       r('brewdoc', 'user', null, '6.9.6', null, 'current'), r('brewtools', 'user', null, '6.7.1', null, 'behind'),
-      r('brewui', 'user', null, '6.7.1', null, 'behind'),
     ],
   }, 'a row still below latest after the update is a failure; non-marketplace rows never show');
 });
 
 test('GIVEN brewtools without placeholders WHEN offering on CC 2.1.301, 2.1.300 and garbage THEN mods are offered only on the floor, codewords marked', () => {
-  const rows = [row('brewtools', '6.7.1'), row('brewcode', '6.7.1'), row('brewui', '6.7.1')];
+  const rows = [row('brewtools', '6.7.1'), row('brewcode', '6.7.1')];
   const plugins = [{ name: 'brewdoc', value: VALUES.brewdoc }];
   const moved = { id: 'codewords-to-placeholders', crossed: true, message: MOVED, docsUrl: 'https://doc-claude.brewcode.app/mods/placeholders/' };
   assert.deepEqual({
@@ -347,7 +342,7 @@ test('GIVEN a fixture marketplace WHEN `latest` runs THEN versions come from the
   put(join(loc, 'RELEASE-NOTES.md'), NOTES);
   put(join(base, 'cfg/plugins/known_marketplaces.json'), { 'claude-brewcode': { installLocation: loc, autoUpdate: false }, other: { installLocation: base } });
   mkdirSync(join(base, 'empty'));
-  const expected = { versions: { ...ALL('6.9.6'), brewui: 'unknown' }, autoUpdate: false, installLocation: loc, notes: join(loc, 'RELEASE-NOTES.md') };
+  const expected = { versions: ALL('6.9.6'), autoUpdate: false, installLocation: loc, notes: join(loc, 'RELEASE-NOTES.md') };
   const parsed = env => { const r = run(['latest'], { cwd: base, env }); return { rc: r.rc, out: JSON.parse(r.stdout) }; };
   assert.deepEqual({
     profile: parsed({ CLAUDE_CONFIG_DIR: join(base, 'cfg') }),
@@ -357,83 +352,6 @@ test('GIVEN a fixture marketplace WHEN `latest` runs THEN versions come from the
   'latest reads the marketplace clone the CLI installs from, never the network');
 });
 
-test('GIVEN one golden INDEX WHEN staleGuides and the my-claude scan fence read it THEN every key gets the same verdict, and only STALE keys are listed', t => {
-  const base = tmp(t, 'update-flow-guides-');
-  const home = join(base, 'home');
-  const MC = '.claude/brewdoc/my-claude';
-  const LEGACY = '~/.claude/brewdoc/external/20260302_context-schema.md';
-  const skill = readFileSync(join(ROOT, 'brewdoc/skills/my-claude/SKILL.md'), 'utf8');
-  const fence = skill.slice(skill.indexOf('\n## REFRESH Mode\n')).match(/^```bash\n([\s\S]*?)^```$/m)[1];
-  const doc = (file, fm) => put(file, `---\n${fm}\n---\n# guide\n`);
-  doc(join(base, MC, '20260501_my-claude-internal.md'), 'doc_type: user\nversion: "6.9.6"');
-  doc(join(base, MC, '20260101_my-claude-internal.md'), 'doc_type: user\nversion: "6.10.0"');
-  doc(join(base, MC, '20260501_my-claude-external.md'), 'version: 6.10.0');
-  doc(join(base, MC, '20260502_my-claude-external.md'), "version: 'v6.10.0'");
-  doc(join(home, '.claude/brewdoc/external/20260302_context-schema.md'), 'version: "6.10.0"');
-  doc(join(base, MC, '20260501_research-alpha.md'), 'version: "6.10.0-rc.1"');
-  doc(join(base, MC, '20260501_research-beta.md'), 'version: "{PLUGIN_VERSION}"');
-  doc(join(base, MC, '20260501_research-gamma.md'), 'version: "6.7.1"');
-  doc(join(base, MC, '20260501_research-epsilon.md'), 'doc_type: skip\nversion: "6.7.1"');
-  doc(join(base, MC, '20260501_research-zeta.md'), 'doc_type: user');
-  doc(join(base, MC, '20260501_research-refresh.md'), 'version: "6.7.1"');
-  const line = (ts, mode, path) => JSON.stringify({ ts, mode, path, title: 't', version: '1.0' });
-  put(join(base, '.claude/brewdoc/INDEX.jsonl'), `${[
-    line('2026-05-01T00:00:00', 'internal', `${MC}/20260501_my-claude-internal.md`), line('2026-01-01T00:00:00', 'internal', `${MC}/20260101_my-claude-internal.md`),
-    line('2026-05-01T00:00:00', 'external', `${MC}/20260501_my-claude-external.md`), line('2026-05-01T00:00:00', 'external', `${MC}/20260502_my-claude-external.md`),
-    '{not json', line('2026-03-02T00:00:00', 'external', LEGACY),
-    ...['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'refresh'].map(n => line('2026-05-01T00:00:00', 'research', `${MC}/20260501_research-${n}.md`)),
-    line('2026-05-01T00:00:00', 'research', `${MC}/notes.md`), line('2026-05-01T00:00:00', 'pdf', '.claude/brewdoc/other.pdf')].join('\n')}\n`);
-  put(join(base, 'plugin/.claude-plugin/plugin.json'), { name: 'brewdoc', version: '6.10.0' });
-  const scan = (prompt, n) => {
-    const script = put(join(base, `scan-${n}.sh`), fence.replaceAll('$ARGUMENTS', prompt));
-    const r = spawnSync('/bin/bash', [script], { cwd: base, encoding: 'utf8', timeout: 15000,
-      env: { PATH: process.env.PATH, HOME: home, CLAUDE_PROJECT_DIR: base, CLAUDE_PLUGIN_ROOT: join(base, 'plugin') } });
-    const rows = r.stdout.split('\n').filter(l => /^(STALE|CURRENT|SKIP|MISSING) /.test(l)).map(l => l.split(' '));
-    return { rc: r.status, stderr: r.stderr, installed: [...new Set(rows.map(c => c[4]))],
-      rows: rows.map(([verdict, key, path, d]) => ({ verdict, key, path, doc: d.slice(4) })) };
-  };
-  const named = scan('refresh alpha, beta research-delta epsilon zeta', 0);
-  const plain = scan('refresh', 1);
-  const byPath = (a, b) => a.path.localeCompare(b.path);
-  const rowOf = (verdict, key, file, d) => ({ verdict, key, path: file, doc: d });
-  const GOLDEN = [
-    rowOf('STALE', 'internal', `${MC}/20260501_my-claude-internal.md`, '6.9.6'),
-    rowOf('STALE', 'external', `${MC}/20260502_my-claude-external.md`, 'v6.10.0'),
-    rowOf('CURRENT', 'external/context-schema', LEGACY, '6.10.0'),
-    rowOf('CURRENT', 'research/alpha', `${MC}/20260501_research-alpha.md`, '6.10.0-rc.1'),
-    rowOf('STALE', 'research/beta', `${MC}/20260501_research-beta.md`, 'unsubstituted'),
-    rowOf('SKIP', 'research/gamma', `${MC}/20260501_research-gamma.md`, '6.7.1'),
-    rowOf('MISSING', 'research/delta', `${MC}/20260501_research-delta.md`, 'none'),
-    rowOf('SKIP', 'research/epsilon', `${MC}/20260501_research-epsilon.md`, '6.7.1'),
-    rowOf('STALE', 'research/zeta', `${MC}/20260501_research-zeta.md`, 'none'),
-    rowOf('STALE', 'research/refresh', `${MC}/20260501_research-refresh.md`, '6.7.1'),
-  ];
-  const STALE_PLAIN = [GOLDEN[0], GOLDEN[9], GOLDEN[1]];
-  assert.deepEqual({
-    fence: named, core: { rc: 0, stderr: '', installed: ['installed=6.10.0'], rows: guideVerdicts(base, '6.10.0', { prompt: 'refresh alpha, beta research-delta epsilon zeta', home }) },
-    stale: { fence: plain.rows.filter(r => r.verdict === 'STALE').sort(byPath), core: staleGuides(base, '6.10.0', { home }) },
-    noIndex: staleGuides(join(base, 'nowhere'), '6.10.0', { home }), noVersion: staleGuides(base, 'garbage', { home }),
-  }, {
-    fence: { rc: 0, stderr: '', installed: ['installed=6.10.0'], rows: GOLDEN },
-    core: { rc: 0, stderr: '', installed: ['installed=6.10.0'], rows: GOLDEN },
-    stale: { fence: STALE_PLAIN, core: STALE_PLAIN }, noIndex: [], noVersion: [],
-  }, 'the newest ts row per key (equal ts: later line), ~/ legacy paths, rc/v-prefixed/unsubstituted/absent versions, unnamed research, a deleted file and doc_type skip give one verdict in both; MISSING and SKIP are never listed');
-});
-
-test('GIVEN brewdoc installed at several scopes WHEN the report picks the version guides are compared with THEN only installs loadable in this project count and the lowest wins', t => {
-  const refresh = r => r.stdout.split('\n').filter(l => l.includes('my-claude refresh'));
-  const guideAt = '6.9.5';
-  const cases = {
-    otherProjectOnly: scenario(t, { before: [row('brewdoc', guideAt), row('brewdoc', '6.9.6', 'project', '/elsewhere/proj')] }),
-    ownProjectLower: scenario(t, { before: base => [row('brewdoc', '6.9.6'), row('brewdoc', guideAt, 'project', base)] }),
-    userOnly: scenario(t, { before: [row('brewdoc', '6.9.6')] }),
-    notInstalled: scenario(t, { before: [row('brewcode', '6.9.6')] }),
-  };
-  assert.deepEqual(Object.fromEntries(Object.entries(cases).map(([k, r]) => [k, refresh(r)])), {
-    otherProjectOnly: [], ownProjectLower: [], userOnly: [`1. ${REFRESH}`], notInstalled: [],
-  }, "another project's install never raises the version; the lowest loadable one is what refresh compares with; no brewdoc here -> no suggestion");
-});
-
 test('GIVEN saved inputs WHEN `plan` runs per mode THEN the update set, offers and notes match; unreadable inputs degrade with rc 1', t => {
   const base = tmp(t, 'update-flow-plan-');
   const proj = join(base, 'proj');
@@ -441,18 +359,18 @@ test('GIVEN saved inputs WHEN `plan` runs per mode THEN the update set, offers a
   const notesPath = put(join(base, 'RELEASE-NOTES.md'), REPORT_NOTES);
   const before = [row('brewtools', '6.7.1'), row('brewcode', '6.7.1'), row('brewcode', '6.7.1', 'project', proj), row('brewcode', '6.7.1', 'local', join(base, 'gone')),
     row('brewdoc', '6.9.6'), row('brewui', '6.7.1'), row('other@mkt', '1.0.0'), row('x@inline', 'unknown')].map(r => ({ ...r, enabled: true }));
-  const latest = { versions: { ...ALL('6.9.6'), brewui: 'unknown' }, autoUpdate: false, installLocation: base, notes: notesPath };
+  const latest = { versions: ALL('6.9.6'), autoUpdate: false, installLocation: base, notes: notesPath };
   const dir = (name, files) => { const d = join(base, name); mkdirSync(d); for (const [f, b] of Object.entries(files)) put(join(d, f), b); return d; };
   const full = dir('full', { 'before.json': before, 'latest.json': latest, 'cc.txt': '2.1.301 (Claude Code)\n' });
   const plan = (d, mode) => { const r = run(['plan', d, '--mode', mode], { cwd: base }); return { rc: r.rc, out: JSON.parse(r.stdout) }; };
   const u = (projectPath, scope = 'user', l = '6.9.6', orphan = false) => ({ id: ID('brewcode'), scope, projectPath, before: '6.7.1', latest: l, orphan });
   const update = [u(null), u(proj, 'project'), u(join(base, 'gone'), 'local', '6.9.6', true),
-    { ...u(null), id: ID('brewtools') }, { ...u(null, 'user', null), id: ID('brewui') }];
+    { ...u(null), id: ID('brewtools') }];
   const check = plan(full, 'check');
   const scopes = [{ scope: 'user', projectPath: null }, { scope: 'project', projectPath: proj }, { scope: 'local', projectPath: join(base, 'gone') }];
   const noLatest = { rc: 1, out: { mode: 'update', range: { from: '6.7.1', to: null },
     update: [u(null, 'user', null), u(proj, 'project', null), u(join(base, 'gone'), 'local', null, true),
-      { ...u(null, 'user', null), id: ID('brewdoc'), before: '6.9.6' }, { ...u(null, 'user', null), id: ID('brewtools') }, { ...u(null, 'user', null), id: ID('brewui') }],
+      { ...u(null, 'user', null), id: ID('brewdoc'), before: '6.9.6' }, { ...u(null, 'user', null), id: ID('brewtools') }],
     scopes, offers: { ccOk: false, cc: null, ccMin: '2.1.301', plugins: [], mods: [] },
     notes: { source: null, requirement: null, migration: [], versions: [], hidden: 0, missing: false, link: DATA.notesUrl }, autoUpdate: null, error: 'no-latest' } };
   assert.deepEqual({
@@ -476,7 +394,7 @@ test('GIVEN saved inputs WHEN `plan` runs per mode THEN the update set, offers a
         versions: [{ version: '6.9.6', bullets: ['n1 newest', 'n2'], count: 2, fallback: false }, { version: '6.8.0', bullets: ['e1'], count: 1, fallback: false }],
         hidden: 0, missing: false, link: DATA.notesUrl },
       autoUpdate: false } },
-    all: [ID('brewcode'), ID('brewcode'), ID('brewcode'), ID('brewtools'), ID('brewui'), 'other@mkt'],
+    all: [ID('brewcode'), ID('brewcode'), ID('brewcode'), ID('brewtools'), 'other@mkt'],
     check: { rc: 0, mode: 'check', update },
     discover: [{ id: ID('brewcode'), scope: 'user', projectPath: null, before: '6.7.1', latest: '6.9.6', orphan: false }],
     noInventory: { rc: 1, out: { mode: 'update', range: { from: null, to: '6.9.6' }, update: [], scopes: [],
@@ -499,8 +417,7 @@ test('GIVEN update, failure, no-op, check, offline and unreadable-list runs WHEN
   const titles = runs.map(r => r.stdout.split('\n').find(l => l.startsWith('## ')));
   const templates = MD.slice(MD.indexOf('Titles (N, M, K')).match(/```text\n([\s\S]*?)\n```/)[1].split('\n');
   const offerLines = ['🔵 **brewmod-plan-effort** is not installed (effort `xhigh` in plan mode): `claude plugin install brewmod-plan-effort@claude-brewcode`',
-    REMINDERS_OFFER,
-    '🔵 **brewui** is not installed (placeholder for future UI tools, no skills yet): `claude plugin install brewui@claude-brewcode`'];
+    REMINDERS_OFFER];
   assert.deepEqual({
     rcs: runs.map(r => r.rc), titles,
     templates: titles.map(x => x.replace(/\d+ of \d+/, 'N of M').replace(/\d+ updated, \d+ failed/, 'N updated, K failed')),
@@ -520,7 +437,6 @@ test('GIVEN update, failure, no-op, check, offline and unreadable-list runs WHEN
 | **brewcode** | 6.7.1 | **6.9.6** | 🟢 updated |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.7.1 | **6.9.6** | 🟢 updated |
-| **brewui** | — | — | ⚪ not installed |
 
 ${offerLines.join('\n\n')}
 
@@ -530,7 +446,6 @@ ${WHAT_CHANGED}
 
 1. 🔵 **\`/reload-plugins\`**: activates the new versions in this session (or \`exit\`, then \`claude\`).
 2. 🔵 **\`/brewcode:setup-status upgrade\`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
-3. ${REFRESH}
 
 ${AUTO}
 `,
@@ -544,7 +459,6 @@ ${AUTO}
 | **brewcode** | 6.7.1 | **6.9.6** | 🔵 update available |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.7.1 | **6.9.6** | 🔵 update available |
-| **brewui** | — | 6.9.6 | ⚪ not installed |
 
 🔵 **Moved:** ${MOVED} ([docs](https://doc-claude.brewcode.app/mods/placeholders/))
 
@@ -557,7 +471,6 @@ ${WHAT_CHANGED}
 ### Next steps
 
 1. 🔵 **\`/brewtools:plugin-update\`**: applies the 2 updates.
-2. ${REFRESH}
 
 ${AUTO}
 `,
@@ -570,18 +483,18 @@ test('GIVEN no known latest version WHEN diffing THEN installed rows are unknown
   assert.deepEqual({
     check: status(diff(before, null, {}, DATA)),
     update: status(diff(before, [row('brewcode', '6.9.6')], OFFLINE, DATA)),
-    partial: status(diff([row('brewui', '6.7.1'), row('brewcode', '6.7.1')], null, { ...ALL('6.9.6'), brewui: 'unknown' }, DATA)).filter(([n]) => ['brewcode', 'brewui'].includes(n)),
+    partial: status(diff([row('brewdoc', '6.7.1'), row('brewcode', '6.7.1')], null, { ...ALL('6.9.6'), brewdoc: 'unknown' }, DATA)).filter(([n]) => ['brewcode', 'brewdoc'].includes(n)),
   }, {
-    check: [['brewmod-placeholders', 'not-installed'], ['brewmod-plan-effort', 'not-installed'], ['brewmod-reminders', 'not-installed'], ['brewcode', 'unknown'], ['brewdoc', 'unknown'], ['brewtools', 'not-installed'], ['brewui', 'not-installed']],
-    update: [['brewmod-placeholders', 'not-installed'], ['brewmod-plan-effort', 'not-installed'], ['brewmod-reminders', 'not-installed'], ['brewcode', 'unknown'], ['brewdoc', 'behind'], ['brewtools', 'not-installed'], ['brewui', 'not-installed']],
-    partial: [['brewcode', 'behind'], ['brewui', 'unknown']],
+    check: [['brewmod-placeholders', 'not-installed'], ['brewmod-plan-effort', 'not-installed'], ['brewmod-reminders', 'not-installed'], ['brewcode', 'unknown'], ['brewdoc', 'unknown'], ['brewtools', 'not-installed']],
+    update: [['brewmod-placeholders', 'not-installed'], ['brewmod-plan-effort', 'not-installed'], ['brewmod-reminders', 'not-installed'], ['brewcode', 'unknown'], ['brewdoc', 'behind'], ['brewtools', 'not-installed']],
+    partial: [['brewcode', 'behind'], ['brewdoc', 'unknown']],
   }, 'a null latest is never current, never counted as updated; a vanished install is still a failure');
 });
 
 test('GIVEN an offline fetch (every latest unknown) WHEN `report` renders THEN no run claims "current", the rows say "latest unknown" and rc is 1', t => {
   const offlineUpdate = scenario(t, { before: FULL, after: FULL, versions: OFFLINE });
   const offlineCheck = scenario(t, { before: FULL, versions: OFFLINE });
-  const rows = last => ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders', 'brewcode', 'brewdoc', 'brewtools', 'brewui'].map(n => (n.startsWith('brewmod-') && n !== 'brewmod-placeholders'
+  const rows = last => ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders', 'brewcode', 'brewdoc', 'brewtools'].map(n => (n.startsWith('brewmod-') && n !== 'brewmod-placeholders'
     ? `| **${n}** | — | — | ⚪ not installed |` : `| **${n}** | 6.9.0 | ${last} | ⚪ latest unknown |`));
   assert.deepEqual({ update: offlineUpdate, check: offlineCheck }, {
     update: { rc: 1, stderr: '', stdout: `## ⚪ brewcode: latest versions unknown (offline?)
@@ -625,7 +538,6 @@ test('GIVEN an after.json that exists but cannot be read WHEN `report` renders T
 | **brewcode** | 6.7.1 | — | 🔴 not verified, latest 6.9.6 |
 | **brewdoc** | 6.9.6 | — | ⚪ already current |
 | **brewtools** | 6.7.1 | — | 🔴 not verified, latest 6.9.6 |
-| **brewui** | — | — | ⚪ not installed |
 
 🔵 **Moved:** ${MOVED} ([docs](https://doc-claude.brewcode.app/mods/placeholders/))
 
@@ -635,15 +547,12 @@ ${PLAN_EFFORT_OFFER}
 
 ${REMINDERS_OFFER}
 
-🔵 **brewui** is not installed (placeholder for future UI tools, no skills yet): \`claude plugin install brewui@claude-brewcode\`
-
 ${WHAT_CHANGED}
 
 ### Next steps
 
 1. 🔵 **\`/reload-plugins\`**: activates the new versions in this session (or \`exit\`, then \`claude\`).
 2. 🔵 **\`/brewcode:setup-status upgrade\`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
-3. ${REFRESH}
 
 ${AUTO}
 ` };
@@ -655,14 +564,14 @@ ${AUTO}
   'only a missing after.json is a check run; a present but unusable one never prints the check report (superreview F2)');
 });
 
-test('GIVEN project rows whose directory is gone WHEN `report` renders THEN they show "orphan install", never failed or updatable, in update and check runs', t => {
+test('GIVEN project rows whose directory is gone and a retired brewui WHEN `report` renders THEN orphans show "orphan install", never failed or updatable, brewui only its uninstall line', t => {
   const gone = '/nonexistent/update-flow-orphan';
   const suite = (brewcode, orphan) => [row('brewmod-placeholders', '6.9.6'), row('brewmod-plan-effort', '6.9.6'), row('brewmod-reminders', '6.9.6'), row('brewcode', brewcode), row('brewcode', orphan, 'project', gone),
     row('brewdoc', '6.9.6'), row('brewtools', '6.9.6'), row('brewui', '6.9.6')];
   const update = scenario(t, { before: suite('6.7.1', '6.7.1'), after: suite('6.9.6', '6.7.1') });
   const check = scenario(t, { before: suite('6.7.1', '6.7.1') });
-  assert.deepEqual({ update, check: { rc: check.rc, text: check.stdout.split('\n').slice(0, 12).join('\n') } }, {
-    update: { rc: 0, stderr: '', stdout: `## 🟢 brewcode updated: 1 of 8 components
+  assert.deepEqual({ update, check: { rc: check.rc, text: check.stdout.split('\n').slice(0, 11).join('\n') } }, {
+    update: { rc: 0, stderr: '', stdout: `## 🟢 brewcode updated: 1 of 7 components
 
 | Component | Before | After | |
 |---|---|---|---|
@@ -673,7 +582,8 @@ test('GIVEN project rows whose directory is gone WHEN `report` renders THEN they
 | **brewcode** (project: \`${gone}\`) | 6.7.1 | 6.7.1 | ⚪ orphan install |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
 | **brewtools** | 6.9.6 | 6.9.6 | ⚪ already current |
-| **brewui** | 6.9.6 | 6.9.6 | ⚪ already current |
+
+🔵 **brewui** was removed from the suite: \`claude plugin uninstall brewui@claude-brewcode\` (once per scope it is installed in).
 
 ${WHAT_CHANGED}
 
@@ -681,11 +591,10 @@ ${WHAT_CHANGED}
 
 1. 🔵 **\`/reload-plugins\`**: activates the new versions in this session (or \`exit\`, then \`claude\`).
 2. 🔵 **\`/brewcode:setup-status upgrade\`**: brings this project's setups up to **6.9.6** in one run; repeat it in every project you use.
-3. ${REFRESH}
 
 ${AUTO}
 ` },
-    check: { rc: 0, text: `## 🔵 brewcode check: 1 of 8 components can be updated
+    check: { rc: 0, text: `## 🔵 brewcode check: 1 of 7 components can be updated
 
 | Component | Installed | Latest | |
 |---|---|---|---|
@@ -695,9 +604,8 @@ ${AUTO}
 | **brewcode** | 6.7.1 | **6.9.6** | 🔵 update available |
 | **brewcode** (project: \`${gone}\`) | 6.7.1 | 6.9.6 | ⚪ orphan install |
 | **brewdoc** | 6.9.6 | 6.9.6 | ⚪ already current |
-| **brewtools** | 6.9.6 | 6.9.6 | ⚪ already current |
-| **brewui** | 6.9.6 | 6.9.6 | ⚪ already current |` },
-  }, 'an orphan install is reported, not counted: it neither fails the run nor inflates "can be updated"');
+| **brewtools** | 6.9.6 | 6.9.6 | ⚪ already current |` },
+  }, 'an orphan install is reported, not counted: it neither fails the run nor inflates "can be updated"; a retired plugin is never a row');
 });
 
 test('GIVEN a two-digit minor WHEN comparing 6.9.6 with 6.10.0 THEN the row is behind (not lexicographic) and the notes list 6.10.0 first', () => {
@@ -724,7 +632,7 @@ test('GIVEN update-flow.md with CRLF line endings WHEN loading the data and runn
   put(join(dir, 'latest.json'), ALL('6.9.6'));
   const r = run(['plan', dir, '--mode', 'update'], { cwd: base, script });
   assert.deepEqual({ data: loadData(crlf), cli: { rc: r.rc, stderr: r.stderr, plugins: JSON.parse(r.stdout).offers.plugins.map(p => p.name) } }, {
-    data: DATA, cli: { rc: 0, stderr: '', plugins: ['brewcode', 'brewdoc', 'brewtools', 'brewui'] },
+    data: DATA, cli: { rc: 0, stderr: '', plugins: ['brewcode', 'brewdoc', 'brewtools'] },
   }, 'a Windows checkout (autocrlf) must not break the data block');
 });
 
@@ -741,8 +649,7 @@ test('GIVEN every report variant and the real release notes WHEN census-ing mark
   }, {
     foreign: [],
     requirementLines: [1, 1, 0, 0, 0],
-    low: ['🔵 Mods need Claude Code **2.1.301** or newer (you have **2.1.300**): run `claude update`, restart Claude Code, then run `/brewtools:plugin-update` again.',
-      '🔵 **brewui** is not installed (placeholder for future UI tools, no skills yet): `claude plugin install brewui@claude-brewcode`'],
+    low: ['🔵 Mods need Claude Code **2.1.301** or newer (you have **2.1.300**): run `claude update`, restart Claude Code, then run `/brewtools:plugin-update` again.'],
   }, 'report markers are the house set; below the Claude Code floor mods are never offered');
 });
 

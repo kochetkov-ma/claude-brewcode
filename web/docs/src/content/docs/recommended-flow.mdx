@@ -10,7 +10,7 @@ import { Card, CardGrid, Callout, Icon, Steps, UpdateNotice } from '../../compon
 
 Five steps from a fresh install to a reviewed, shared change: install once, set up each project once, then repeat steps 3 and 4 for every bigger task.
 
-This page is for anyone new to brewcode who wants one path instead of 23 skills. Every step names the exact command and links the page that explains it. Skip what you already have: `/brewcode:setup-status` shows what is installed.
+This page is for anyone new to brewcode who wants one path instead of 21 skills. Every step names the exact command and links the page that explains it. Skip what you already have: `/brewcode:setup-status` shows what is installed.
 
 ## The flow at a glance
 
@@ -76,10 +76,9 @@ claude plugin install brewmod-reminders@claude-brewcode
 claude plugin install brewcode@claude-brewcode
 claude plugin install brewdoc@claude-brewcode
 claude plugin install brewtools@claude-brewcode
-claude plugin install brewui@claude-brewcode
 ```
 
-The mods' command hooks need Node.js 14.13.1 or newer and find it automatically, including NVM installations outside `PATH`. If no compatible runtime is found, the hooks quietly skip; see [Node.js runtime discovery](/mods/overview/#node-runtime). To let Claude run the commands for you, paste the prompt from [Installation](/installation/): it checks the Claude Code version, then installs the three mods and the four plugins. More on each mod: [Prompt placeholders](/mods/placeholders/), [Plan-mode effort](/mods/plan-effort/), [Reminders](/mods/reminders/).
+The mods' command hooks need Node.js 14.13.1 or newer and find it automatically, including NVM installations outside `PATH`. If no compatible runtime is found, the hooks quietly skip; see [Node.js runtime discovery](/mods/overview/#node-runtime). To let Claude run the commands for you, paste the prompt from [Installation](/installation/): it checks the Claude Code version, then installs the three mods and the three plugins. More on each mod: [Prompt placeholders](/mods/placeholders/), [Plan-mode effort](/mods/plan-effort/), [Reminders](/mods/reminders/).
 
 ## Step 2: Set up each project once
 

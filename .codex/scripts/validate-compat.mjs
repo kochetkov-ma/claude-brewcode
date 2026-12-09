@@ -9,10 +9,9 @@ import { brokenLinks, rebaseLinks, resolveLink } from './markdown-links.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = '4.0.6';
-const EXPECTED = { brewcode: [5, 3], brewdoc: [1, 0], brewtools: [3, 1] };
+const EXPECTED = { brewcode: [5, 3], brewtools: [3, 1] };
 const EXPECTED_SKILLS = {
   brewcode: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
-  brewdoc: ['md-to-pdf'],
   brewtools: ['task-board-setup', 'text-human', 'text-optimize']
 };
 // Canonical setup-skill mode set, in the mandated order. A skill declares the subset it
@@ -426,9 +425,9 @@ for (const root of [
 }
 
 const marketplace = json(path.join(ROOT, '.codex', 'marketplace.json'));
-if (marketplace?.plugins?.map(value => value.name).join(',') !== 'brewcode,brewdoc,brewtools') fail('marketplace must expose exactly three plugins');
+if (marketplace?.plugins?.map(value => value.name).join(',') !== 'brewcode,brewtools') fail('marketplace must expose exactly two plugins');
 for (const plugin of marketplace?.plugins || []) {
-  if (!/^\.\/\.codex\/plugins\/(brewcode|brewdoc|brewtools)$/.test(plugin.source?.path || '')) fail(`marketplace path invalid for ${plugin.name}`);
+  if (!/^\.\/\.codex\/plugins\/(brewcode|brewtools)$/.test(plugin.source?.path || '')) fail(`marketplace path invalid for ${plugin.name}`);
   const source = path.resolve(ROOT, plugin.source?.path || 'missing');
   const expected = path.join(ROOT, '.codex', 'plugins', plugin.name);
   if (!fs.existsSync(source) || fs.realpathSync(source) !== fs.realpathSync(expected)) fail(`marketplace source does not resolve to dist root for ${plugin.name}`);

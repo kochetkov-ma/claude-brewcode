@@ -120,22 +120,10 @@ export const navigation: NavSection[] = [
         slug: 'brewdoc/skills',
         children: [
           { title: 'docsync-setup', slug: 'brewdoc/skills/docsync-setup' },
-          { title: 'my-claude', slug: 'brewdoc/skills/my-claude' },
           { title: 'memory-sync-setup', slug: 'brewdoc/skills/memory-sync-setup' },
-          { title: 'md-to-pdf', slug: 'brewdoc/skills/md-to-pdf' },
           { title: 'publish', slug: 'brewdoc/skills/publish' },
         ],
       },
-    ],
-  },
-  {
-    title: 'Brewui',
-    kind: 'plugin',
-    slug: 'brewui/overview',
-    collapsible: true,
-    items: [
-      { title: 'Skills', slug: 'brewui/skills', hidden: true },
-      { title: 'Agents', slug: 'brewui/agents', hidden: true },
     ],
   },
   {

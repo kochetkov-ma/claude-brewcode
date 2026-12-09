@@ -14,13 +14,12 @@ claude plugin update <id> --scope <scope>      # user/managed rows, one per upda
 `--scope`: older CLIs default it to `user`, newer ones auto-detect. `project`/`local` scope resolves
 from the cwd, so those rows run from their own `projectPath` (rows of other projects included),
 never the session cwd; a missing `projectPath` dir = orphan install, run nothing (SKILL Phase 4).
-Full-suite example, all four at `user` scope:
+Full-suite example, all three at `user` scope:
 
 ```
 claude plugin update brewcode@claude-brewcode --scope user
 claude plugin update brewdoc@claude-brewcode --scope user
 claude plugin update brewtools@claude-brewcode --scope user
-claude plugin update brewui@claude-brewcode --scope user
 ```
 
 Mods (`brewmod-placeholders`, `brewmod-plan-effort`, `brewmod-reminders`) take the same command and come first, placeholders first; a missing mod is installed only through the Phase 3 offer or `all`, on Claude Code 2.1.301+.
@@ -33,7 +32,7 @@ Manual equivalent at `user` scope, one name per call (a second name is silently 
 
 ```bash
 claude plugin marketplace update claude-brewcode
-for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools brewui; do claude plugin update "$p@claude-brewcode"; done
+for p in brewmod-placeholders brewmod-plan-effort brewmod-reminders brewcode brewdoc brewtools; do claude plugin update "$p@claude-brewcode"; done
 ```
 
 ## Valid CLI Subcommands

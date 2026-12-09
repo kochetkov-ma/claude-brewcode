@@ -123,7 +123,7 @@ lets the anchor decide.
 ### NOT setups — never appear in the report
 
 Recurring tools with no installed state: `brewcode:agents`, `skills`, `rules`;
-`brewtools:text-optimize`, `text-human`, `ssh`, `deploy`, `plugin-update`; `brewdoc:md-to-pdf`, `my-claude`, `publish`. `brewcode:e2e` writes
+`brewtools:text-optimize`, `text-human`, `ssh`, `deploy`, `plugin-update`; `brewdoc:publish`. `brewcode:e2e` writes
 `.claude/e2e/config.json` but is a recurring tool: its own `status` mode reports it.
 
 ---
@@ -176,7 +176,7 @@ Every fence that reads or writes the project opens with that `cd`.
 cd "${CLAUDE_PROJECT_DIR}" || exit 1
 BC="${CLAUDE_PLUGIN_ROOT}"
 PLUGINS_ROOT="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}"
-for p in brewcode brewdoc brewtools brewui; do
+for p in brewcode brewdoc brewtools; do
   if [ "$p" = brewcode ]; then r=${BC%/}
   else r=$({ find "$PLUGINS_ROOT/cache/claude-brewcode/$p" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true; } | sort -V | tail -1); fi
   if [ -n "$r" ] && [ -f "$r/.claude-plugin/plugin.json" ]; then

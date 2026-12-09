@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const LOCAL_MARKETPLACE = 'claude-brewcode-codex-local';
 const USER_MARKETPLACE = 'claude-brewcode-codex-user';
 const REMOTE_MARKETPLACE = 'claude-brewcode';
-const PLUGINS = ['brewcode', 'brewdoc', 'brewtools'];
+const PLUGINS = ['brewcode', 'brewtools'];
 const RETIRED_AGENTS = ['brewcode-bc-rules-organizer.toml', 'brewcode-architect.toml', 'brewcode-developer.toml',
   'brewcode-reviewer.toml', 'brewcode-tester.toml', 'brewdoc-bd-auto-sync-processor.toml'];
 const OLD_COPY_VERSION = '6.5.3+codex.local-20261013062944';
@@ -194,21 +194,21 @@ function snapshot(value) {
 const userCopy = () => fixture({
   marketplaces: [{ name: USER_MARKETPLACE, sourceType: 'local' }],
   plugins: PLUGINS.map(name => ({ pluginId: `${name}@${USER_MARKETPLACE}`, name, marketplaceName: USER_MARKETPLACE, version: OLD_COPY_VERSION })),
-  flags: [[`brewcode@${USER_MARKETPLACE}`, false], [`brewdoc@${USER_MARKETPLACE}`, true], [`brewtools@${USER_MARKETPLACE}`, true]],
+  flags: [[`brewcode@${USER_MARKETPLACE}`, false], [`brewtools@${USER_MARKETPLACE}`, true]],
   agents: true
 });
 
 const repoInstall = () => fixture({
   marketplaces: [{ name: LOCAL_MARKETPLACE, root: ROOT, sourceType: 'local' }],
   plugins: PLUGINS.map(name => ({ pluginId: `${name}@${LOCAL_MARKETPLACE}`, name, marketplaceName: LOCAL_MARKETPLACE, version: mirrorVersion(name) })),
-  flags: [[`brewcode@${LOCAL_MARKETPLACE}`, false], [`brewdoc@${LOCAL_MARKETPLACE}`, true], [`brewtools@${LOCAL_MARKETPLACE}`, true]],
+  flags: [[`brewcode@${LOCAL_MARKETPLACE}`, false], [`brewtools@${LOCAL_MARKETPLACE}`, true]],
   agents: true
 });
 
 const remoteInstall = (version = '4.0.5') => fixture({
   marketplaces: [{ name: REMOTE_MARKETPLACE, root: '/nonexistent-remote-snapshot', sourceType: 'git' }],
   plugins: PLUGINS.map(name => ({ pluginId: `${name}@${REMOTE_MARKETPLACE}`, name, marketplaceName: REMOTE_MARKETPLACE, version })),
-  flags: [[`brewcode@${REMOTE_MARKETPLACE}`, false], [`brewdoc@${REMOTE_MARKETPLACE}`, true], [`brewtools@${REMOTE_MARKETPLACE}`, true]],
+  flags: [[`brewcode@${REMOTE_MARKETPLACE}`, false], [`brewtools@${REMOTE_MARKETPLACE}`, true]],
   agents: true
 });
 
@@ -227,7 +227,7 @@ test('GIVEN user copy marketplace with brewcode disabled WHEN update THEN every 
   assert.equal(result.status, 0, result.stderr);
   const rows = pluginRows(value);
   assert.match(rows[0][1], STAMPED_VERSION, 'copy marketplace gets the repo release version, not the mirror 4.0.6');
-  assert.deepEqual(rows, [[`brewcode@${USER_MARKETPLACE}`, rows[0][1], false], [`brewdoc@${USER_MARKETPLACE}`, rows[0][1], true], [`brewtools@${USER_MARKETPLACE}`, rows[0][1], true]], 'same ids, new version, flags unchanged');
+  assert.deepEqual(rows, [[`brewcode@${USER_MARKETPLACE}`, rows[0][1], false], [`brewtools@${USER_MARKETPLACE}`, rows[0][1], true]], 'same ids, new version, flags unchanged');
   assert.equal(fs.readFileSync(path.join(value.codexHome, 'config.toml'), 'utf8'), before.config, 'config.toml byte-identical after update');
   const expectedCopy = Object.fromEntries(PLUGINS.flatMap(plugin => Object.entries(tree(mirrorRoot(plugin))).map(([name, content]) => [
     path.join('.codex', 'plugins', plugin, name),
@@ -343,12 +343,25 @@ test('GIVEN nothing installed WHEN update THEN it refuses without changes', () =
   cleanup(value);
 });
 
-test('GIVEN an empty Codex home WHEN install THEN all three repo plugins are installed enabled', () => {
+test('GIVEN an empty Codex home WHEN install THEN both repo plugins are installed enabled', () => {
   const value = fixture({ marketplaces: [], plugins: [], flags: null, agents: false });
   const result = invoke(value, 'install');
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(pluginRows(value), PLUGINS.map(name => [`${name}@${LOCAL_MARKETPLACE}`, mirrorVersion(name), true]), 'fresh install enables every plugin');
   assert.deepEqual(tree(value.agentRoot), Object.fromEntries(managedAgents().map(agent => [agent.name, agent.shipped]).sort()), 'shipped agents written verbatim');
+  cleanup(value);
+});
+
+test('GIVEN a leftover retired brewdoc install WHEN update THEN it stays untouched and the output names its removal command', () => {
+  const value = repoInstall();
+  const state = readJson(value.stateFile);
+  state.plugins.push({ pluginId: `brewdoc@${LOCAL_MARKETPLACE}`, name: 'brewdoc', marketplaceName: LOCAL_MARKETPLACE, version: '4.0.6' });
+  fs.writeFileSync(value.stateFile, JSON.stringify(state));
+  const result = invoke(value, 'update');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual({ brewdoc: pluginRows(value).find(row => row[0].startsWith('brewdoc@')), hints: result.stdout.split('\n').filter(line => line.startsWith('Retired plugin')) },
+    { brewdoc: [`brewdoc@${LOCAL_MARKETPLACE}`, '4.0.6', false], hints: [`Retired plugin still installed, remove it: codex plugin remove brewdoc@${LOCAL_MARKETPLACE}`] },
+    'retired plugin never updated or removed by the script, only named');
   cleanup(value);
 });
 
