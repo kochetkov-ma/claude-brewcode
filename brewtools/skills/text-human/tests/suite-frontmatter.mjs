@@ -31,6 +31,9 @@ check('frontmatter.invocation', FM.filter((l) => /^(name|user-invocable|disable-
   'model: sonnet',
   'license: MIT',
 ], 'GIVEN text-human frontmatter WHEN invocation keys are read THEN user- and model-invocable, no Bash/Write/Edit pre-approval, license line exactly MIT');
+check('frontmatter.description', FM.find((l) => l.startsWith('description: ')),
+  'description: "Rewrites AI-sounding, robotic or salesy text so it reads human, adding no facts: README/docs, commit/PR text, comments, articles, reddit/slack posts; RU/EN. Use when text sounds like ChatGPT/AI, marketing or unnatural. Triggers: humanize, sound natural, less marketing-y, очеловечь, как нейросеть."',
+  'GIVEN the description WHEN read THEN it is the trigger-evaluated text (tests/trigger-eval.sh); change both together');
 
 // GIVEN the Phase 0.5 gate WHEN its shell fences are read THEN it is one read-only git command, single-quoted path.
 const commands = [...SKILL.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].replace(/\n$/, ''))

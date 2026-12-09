@@ -9,7 +9,7 @@ import { Badge, Callout, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '..
 
 <Badge text="sonnet" /> <Badge text="model-invocable" />
 
-Give it a commit hash, a file, a folder or pasted text, in English or Russian. The skill picks the matching flow, strips validated AI tells, then restyles only what it changed. It rephrases and never adds facts.
+Give it a commit hash, a file, a folder or pasted text, in English or Russian. The skill picks the matching flow, strips validated AI tells, then restyles only what it changed. It rephrases and never adds facts. An unaided "make it sound human" rewrite tends to invent sections, examples and backstory, and the skill prevents that.
 
 <Callout type="caution">
 The skill cleans surface artifacts such as self-attribution comments and repetitive prose. Ticket IDs, Unicode and comments can carry real meaning, so appearance alone never justifies a behavior change. URLs, numbers with units, inline code, paths, quoted strings, versions and ticket IDs stay byte-identical. It does not detect authorship.
@@ -21,9 +21,10 @@ The skill cleans surface artifacts such as self-attribution comments and repetit
 |-------|-------|
 | Command | `/brewtools:text-human` |
 | Arguments | `[prompt] [path\|commit\|folder\|text] [custom instructions]` |
-| Model | sonnet (haiku for config/data blocks in mixed flow; prose stays on sonnet) |
-| Invocation | Model-invocable (`disable-model-invocation: false`): type the command or ask Claude ("humanize this README", "strip AI artifacts from this commit message") |
-| Output | In-place edits plus a short report; inline text, commit-hash messages and `preview` runs print only |
+| Model | sonnet when you type the command; when Claude starts it, the session model stays (haiku for config/data blocks in mixed flow; prose on sonnet) |
+| Invocation | Model-invocable (`disable-model-invocation: false`): ask in plain words ("this README sounds like ChatGPT", "make this reddit post sound natural", "less marketing-y", "очеловечь", "чтобы не звучало как нейросеть") or type the command, the sure path |
+| Output | In-place edits plus a 1-3 line report; inline text, commit-hash messages and `preview` runs print the rewritten text only |
+| Speed | Pasted text and one short prose file (under ~150 lines) take a fast path: rules built into the skill, no reference reads, no post-write grep |
 
 ## When to use
 
@@ -52,11 +53,11 @@ Mixed flow routes each changed file to its domain, then prints a Humanization Re
 
 <Steps>
   <li><div><strong>Parse the scope</strong><p>Any token that is an existing path is scope; a hex token counts as a commit only if `git rev-parse` verifies it. The rest is a custom prompt with top priority.</p></div></li>
-  <li><div><strong>Detect the flow and read its rules</strong><p>Intent keywords (RU+EN), then path/extension, then content sniff. The skill reads that flow's rule files (plus the Russian rules for Cyrillic text) and the project's CLAUDE.md, AGENTS.md or commitlint config, then prints the PLAN block.</p></div></li>
+  <li><div><strong>Detect the flow and read its rules</strong><p>Intent keywords (RU+EN), then path/extension, then content sniff. Pasted text, commit messages and one short prose file use the rule card built into the skill. Code, folders, commits and longer files read the flow's rule files (plus the Russian rules for Cyrillic text) and AGENTS.md or the commitlint config. The PLAN block (mode, scope, steps) opens the final reply, in your language.</p></div></li>
   <li><div><strong>Check the tree</strong><p>No backup exists, so `git status --porcelain` runs over the targets. Dirty paths trigger one question: proceed, clean only, or abort. Inline text skips this.</p></div></li>
   <li><div><strong>Strip</strong><p>Chat scaffolding, self-attribution, prompt residue and unicode in prose act on single hits; density signals act on clusters.</p></div></li>
   <li><div><strong>Inject (gated)</strong><p>Domain-tuned style on the passages Strip changed only. Off for code and API docs; never typos, new facts or invented references.</p></div></li>
-  <li><div><strong>Self-check and report</strong><p>Protected spans are compared old against new, and rewritten sentences are re-checked for tells, so a second run makes no edits. Nothing to fix prints "No humanization required" and writes nothing. Files are edited in place; review the diff.</p></div></li>
+  <li><div><strong>Self-check and report</strong><p>Protected spans are compared old against new, and rewritten sentences are re-checked for tells, so a second run makes no edits. Nothing to fix prints "No humanization required" and writes nothing. The reply is the PLAN block, the rewritten text when printed, and 1-3 report lines: what changed, anything surfaced and the `git diff` to review. Files are edited in place.</p></div></li>
 </Steps>
 
 ## Good to know
