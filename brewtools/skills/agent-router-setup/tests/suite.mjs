@@ -442,7 +442,7 @@ const INTENT_BASH = 'Fix the deploy.sh shell script quoting';
     'skill-author',
     'Project skill owner. Triggers: skill, SKILL.md, slash command, skill activation',
   );
-  const text = 'Update the SKILL.md activation block for brewtools:manager-setup';
+  const text = 'Update the SKILL.md activation block for brewtools:task-board-setup';
   const r = run(payload({ cwd: proj, description: text }), env);
   check(
     '16-project-outranks-plugin',

@@ -13,8 +13,8 @@ skipped, never renumbered, and a stage with no rows in scope prints no header:
 | 2 **Search foundation** | 2 semble-setup | every later stage fans out subagents that read this repo, faster and more accurately with the index built |
 | 3 **Convention foundation** | 12 convention-setup | extracts architecture, coding and testing patterns before agents and review consume them; no teams prerequisite |
 | 4 **Agent root** | 1 teams-setup | creates the project's own agents plus the shared `intent-guard`; stage 5 references them by name and installs into a vacuum without it |
-| 5 **Agent consumers** | 7 agent-router, 8 manager, 6 agent-deadline, 3 superreview | router dispatches `Agent` calls to real agent names; deadline's `byAgentType` needs those names; manager's delegate-to-specialist model assumes agents exist; superreview reuses `intent-guard` instead of re-emitting it |
-| 6 **Process layer** | 4 task-board-setup | its board and `task-tracker` agent are what `manager-setup`'s hard wall and the TSK-graph instructions point at |
+| 5 **Agent consumers** | 7 agent-router, 6 agent-deadline, 3 superreview | router dispatches `Agent` calls to real agent names; deadline's `byAgentType` needs those names; superreview reuses `intent-guard` instead of re-emitting it |
+| 6 **Process layer** | 4 task-board-setup | its board and `task-tracker` agent are what the TSK-graph instructions point at |
 | 7 **Final docs sync** | 9 memory-sync, then 10 docsync | memory-sync snapshots the FINISHED config (in stage 1 it would freeze an empty project as the baseline); docsync then tracks drift against docs that already exist |
 
 Within a stage: `partial` (broken install) before `stale` and `modified` before `missing`.

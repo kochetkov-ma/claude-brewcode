@@ -91,6 +91,20 @@ else
     FRONTMATTER=""
 fi
 
+# 3b. FM size: CC 2.1.340 fails FM over 65536 UTF-16 units (JS length, trailing \n incl.; probed).
+# Locale-free UTF-8 -> UTF-16: bytes minus continuation bytes, plus 1 per 4-byte lead.
+FM_UNITS=0
+if [ -n "${FM_CLOSE:-}" ] && [ "$FM_CLOSE" -gt 2 ] 2>/dev/null; then
+    _cp=$(sed -n "2,$((FM_CLOSE - 1))p" "$SKILL_FILE" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')
+    _astral=$(sed -n "2,$((FM_CLOSE - 1))p" "$SKILL_FILE" | LC_ALL=C tr -cd '\360-\367' | LC_ALL=C wc -c | tr -d ' ')
+    FM_UNITS=$((_cp + _astral))
+fi
+if [ "$FM_UNITS" -gt 65536 ]; then
+    check fail "frontmatter $FM_UNITS chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)"
+else
+    check ok "Frontmatter $FM_UNITS chars (max 65536)"
+fi
+
 # 4. name: bare kebab-case (spec: no leading/trailing/double hyphen), <=64 chars, == dir name. House
 # rule: one spelling, no `plugin:` prefix (Claude Code adds it; 2.1.216-2.1.245 doubled a baked one).
 NAME=$(echo "$FRONTMATTER" | grep -E '^name:' | head -1 | sed 's/^name:[[:space:]]*//' | tr -d '"' | tr -d "'" || true)
@@ -108,6 +122,10 @@ elif [ "$NAME" != "$DIR_NAME" ]; then
 else
     check ok "name: '$NAME' (${#NAME} chars)"
 fi
+# Reserved names warn, not fail: `computer-use` is reserved only on Macs with computer use on (2.1.332).
+case "$NAME" in
+    synced|anthropic-skills|computer-use) warn "name '$NAME' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" ;;
+esac
 
 # 5. description field: present, max 1024 chars, not multiline (no | after description:)
 DESC_LINE=$(echo "$FRONTMATTER" | grep -E '^description:' | head -1 || true)

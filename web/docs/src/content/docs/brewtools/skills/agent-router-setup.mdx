@@ -14,7 +14,7 @@ import { Badge, Callout, Card, CardGrid, Spoiler, SourceLink, Steps, UpdateNotic
 `/brewtools:agent-router-setup` installs one PreToolUse hook, matcher `Agent`. When a project agent from `.claude/agents/` or a brewcode specialist clearly owns the task and the main loop reached for a generic type, the hook **denies** the spawn and names the real expert. When several agents look equally plausible, it only appends a nudge. Everything else stays silent.
 
 <Callout type="warning">
-**EXPERIMENTAL.** Opt-in, installed per project only, and not registered in `brewtools/hooks/hooks.json`: installing the brewtools plugin does nothing until this skill runs.
+**EXPERIMENTAL.** Opt-in, installed per project only, and brewtools registers no hooks of its own: installing the brewtools plugin does nothing until this skill runs.
 </Callout>
 
 ## Quick reference

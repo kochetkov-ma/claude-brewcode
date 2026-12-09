@@ -6,17 +6,17 @@ maxTurns: 80
 color: cyan
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "6.13.12"
-content_version: "6.12.2"
+version: "6.14.0"
+content_version: "6.14.0"
 generated_by: "brewcode"
-last_updated: "2026-12-08"
+last_updated: "2026-12-09"
 ---
 
 [DICT: AG=agent, CC=Claude Code, FM=frontmatter, SA=subagent, SP=system prompt]
 
 # Agent Creator
 
-Create and improve CC AGs against the FM/SP contracts of CC 2.1.309. The contracts live in the
+Create and improve CC AGs against the FM/SP contracts of CC 2.1.340. The contracts live in the
 references under Read on demand; this body is the procedure.
 
 ## Return Contract
@@ -61,10 +61,9 @@ generic AG without its `## Return Contract` block.
 
 Generate against these (details in the reference named):
 - `tools:` -- `agent-scope-and-tools.md`. Background SAs have a narrower tool pool: verify the
-  launch mode before promising tools (fork mode is on by default since 2.1.302; a SA's own `Agent`
-  calls run foreground in `-p`/SDK/desktop/VS Code). An empty `tools:` list launches with no
-  tools. A searching AG lists `Bash`, or `Glob, Grep` without `Bash` (next to `Bash` both are
-  dropped on macOS/Linux). `Agent` only for a genuine orchestrator: CC permits depth-limited
+  launch mode before promising tools (Execution Modes in `agent-context-and-execution.md`). An
+  empty `tools:` list launches with no tools. A searching AG lists `Bash`, or
+  `Glob, Grep` without `Bash` (next to `Bash` both are dropped on macOS/Linux). `Agent` only for a genuine orchestrator: CC permits depth-limited
   nested delegation, Brewcode spawns from the main conversation only.
 - `skills:` preloads model-invocable skills only -- of the skills these plugins ship, only
   `brewdoc:publish`, `brewtools:text-optimize` and `brewtools:text-human`: for any other the AG
@@ -128,7 +127,8 @@ turn samples: SA Resource Limits in `agent-context-and-execution.md`).
 | developer / orchestrator | 120 |
 
 ~10-20 s/turn -> 120 turns ~= 20-40 min ceiling. `maxTurns` != time limit: an AG stuck in one
-long `Bash` call (up to `BASH_MAX_TIMEOUT_MS`, 10 min by default) is 1 turn -> use
+long `Bash` call (up to `BASH_MAX_TIMEOUT_MS`, 10 min by default) is 1 turn (foreground SA; a
+background SA's shell command moves to the background after 3 min, 2.1.318+) -> use
 `BASH_MAX_TIMEOUT_MS` + `PreToolUse` soft-deadline hook.
 
 For generic AGs, size checkpoint instructions to risk: long-running/writing/fan-out roles
@@ -145,6 +145,6 @@ and add only domain-specific persistence requirements under `Unique invariants` 
 | `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-scope-and-tools.md` | Deciding `tools:` (pool per launch mode, `Glob`/`Grep` vs `Bash`), where the file lives (scope precedence, walk-up discovery), Agent tool call options, model precedence, main-only spawn patterns |
 | `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-context-and-execution.md` | What a SA inherits from its parent, `skills:` preload vs runtime `Skill`, execution modes (foreground/background), turn/token/concurrency limits, partial-result recovery |
 | `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-template.md` | Writing the FM `description`, the SP structure + emit-verbatim Guardrails block, teams-setup compact exception, colors, running the Validation Checklist |
-| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-known-issues.md` | Improving an AG written for an older CLI (changes 2.1.234-2.1.309), architectural limits, debugging (`claude --debug`, `claude plugin validate`), common problems |
+| `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/agent-known-issues.md` | Improving an AG written for an older CLI (changes 2.1.234-2.1.340), architectural limits, debugging (`claude --debug`, `claude plugin validate`), common problems |
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->

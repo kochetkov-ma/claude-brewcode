@@ -20,10 +20,10 @@ const rows = Object.fromEntries(section.split('\n').filter(line => /^\| \d+ /.te
 
 const EXPECTED = {
   1: 'refused', 2: 'keeps', 3: 'refused', 4: 'refused', 6: 'keeps', 7: 'keeps',
-  8: 'keeps', 9: 'refused', 10: 'keeps', 11: 'keeps', 12: 'keeps',
+  9: 'refused', 10: 'keeps', 11: 'keeps', 12: 'keeps',
 };
 
-test('GIVEN the row notes WHEN reading the disabled-drift table THEN all 11 roster rows say whether upgrade keeps the off-switch', () => {
+test('GIVEN the row notes WHEN reading the disabled-drift table THEN all 10 roster rows say whether upgrade keeps the off-switch', () => {
   const actual = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, row.upgrade]));
   assert.deepEqual({ ids: Object.keys(rows), upgrade: actual }, { ids: rosterIds, upgrade: EXPECTED },
     'one shared rule for every setup: a disabled row with drifted assets needs its owner\'s upgrade-while-disabled answer (sweep-finagra loud row 2)');

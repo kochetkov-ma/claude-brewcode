@@ -1,6 +1,6 @@
 ---
 title: "Skills"
-description: "All 5 Brewdoc skills: commands, arguments, models, and the -setup naming rule"
+description: "All 3 Brewdoc skills: commands, arguments, models, and the -setup naming rule"
 order: 22
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, Callout, UpdateNotice } from '../../../components/mdx';
 
 # Skills
 
-Skills (recipes) are slash commands defined in `SKILL.md` files. Brewdoc ships 5: doc-staleness tracking, Claude Code installation docs, memory-sync generation, Markdown → PDF conversion and content publishing. Each works on its own.
+Skills (recipes) are slash commands defined in `SKILL.md` files. Brewdoc ships 3: doc-staleness tracking, memory-sync generation and content publishing. Each works on its own.
 
 <Callout type="note" title="The -setup naming rule">
   A `-setup` suffix marks a skill that **installs a mechanism you afterwards use instead of the skill** (project-local hooks, a generated `/memory-sync`).
@@ -21,13 +21,11 @@ Both setup skills implement `status | install | upgrade | enable | disable | uni
 | # | Skill | Command | Model | Purpose | Arguments |
 |---|-------|---------|-------|---------|-----------|
 | 1 | docsync-setup | [/brewdoc:docsync-setup](/brewdoc/skills/docsync-setup/) | sonnet | Track and fix stale project docs via hooks | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
-| 2 | my-claude | [/brewdoc:my-claude](/brewdoc/skills/my-claude/) | opus | Generate documentation about Claude Code installation; `refresh` regenerates guides older than the installed brewdoc | `[ext [context]] \| [r <query>] \| [refresh]` — no args = internal installation docs |
-| 3 | memory-sync-setup | [/brewdoc:memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | opus | Generator: emits a project-tailored `/memory-sync` skill into the target repo — it never syncs memory itself | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
-| 4 | md-to-pdf | [/brewdoc:md-to-pdf](/brewdoc/skills/md-to-pdf/) | sonnet | Convert Markdown to PDF (reportlab / weasyprint) | `<file.md> [--engine name] ["prompt"] \| styles \| test` — no args = help |
-| 5 | publish | [/brewdoc:publish](/brewdoc/skills/publish/) | haiku | Draft locally, publish supplied content, create and publish, or update a specific BrewPage publication. Prefers a compatible host MCP tool and can use authorized REST. | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain] [--state JSON] [--domain hostname]` |
+| 2 | memory-sync-setup | [/brewdoc:memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | opus | Generator: emits a project-tailored `/memory-sync` skill into the target repo — it never syncs memory itself | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
+| 3 | publish | [/brewdoc:publish](/brewdoc/skills/publish/) | haiku | Draft locally, publish supplied content, create and publish, or update a specific BrewPage publication. Prefers a compatible host MCP tool and can use authorized REST. | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain] [--state JSON] [--domain hostname]` |
 
 <Callout type="tip" title="Standalone">
-  All five skills work without the other plugins in the suite. The [brewcode mods](/mods/overview/) add prompt placeholders and plan-mode effort.
+  All three skills work without the other plugins in the suite. The [brewcode mods](/mods/overview/) add prompt placeholders and plan-mode effort.
 </Callout>
 
 <CardGrid>

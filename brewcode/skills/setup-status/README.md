@@ -1,6 +1,6 @@
 # Setup Status
 
-Shows, for each of the eleven setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `brewcode:setup-upgrader` subagent per setup, re-checked after each.
+Shows, for each of the ten setups in brewcode, brewtools and brewdoc, whether it is installed in this project (or your user config), which version it came from compared with the plugin in use, and the exact command to run next. `upgrade` then brings every stale setup it may run current, one fresh `brewcode:setup-upgrader` subagent per setup, re-checked after each.
 
 ## Install
 
@@ -35,14 +35,14 @@ The reload guard compares the release this session loaded with the release insta
 
 | Runs for you | Setups |
 |--------------|--------|
-| Quick, on sonnet | semble, agent-deadline, agent-router, manager, docsync, agent-return |
+| Quick, on sonnet | semble, agent-deadline, agent-router, docsync, agent-return |
 | Long, on the owner's model | teams (scripts and header only, tuning stays interactive), superreview, task-board, memory-sync |
 
 The report offers the upgrade with the question `Upgrade N setups now?`: `Upgrade all N`, `Only the quick ones (K)` (shown only when some, but not all, of the setups are quick) or `No, just the report`. Setups that apply to every project of your profile are marked in the question.
 
 Before the first setup runs, a run line gives the counts, for example `Rows to run: 4: 3 class A on sonnet, 1 class B on the owner's model; 🌐 agent-return-setup: every project of this profile`. Class A is the quick group, class B the long one. Each setup being upgraded in your user config gets a `🌐` part, because its upgrade reaches every project of the profile; a part that counts 0 drops out of the line.
 
-The upgrade passes `--unattended` to each setup's own `upgrade` (ten of the eleven setups accept it; `convention-setup` does not). Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending, a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads.
+The upgrade passes `--unattended` to each setup's own `upgrade` (nine of the ten setups accept it; `convention-setup` does not). Under the flag a setup asks nothing: a gate that would ask is declined and reported as pending, a precondition it would ask about makes it skip with nothing written, and it ends with one `RESULT` line that the runner reads.
 
 Setups run one at a time, in the run-list order, and each upgrader is awaited before the next step: in the foreground where Claude Code's Agent tool supports it, otherwise the run waits for that upgrader's completion notification. The plan has one row per team that is not current (teams-setup) and one per installed scope that is not current (agent-deadline-setup and agent-return-setup: project and global), so a setup can appear more than once.
 

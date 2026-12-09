@@ -32,7 +32,6 @@ const ANCHORS = {
   'brewtools/skills/task-board-setup': { heading: '## PU: Upgrade mode  (retrofit onto a deployed board)' },
   'brewtools/skills/agent-deadline-setup': ASKS_NOTHING,
   'brewtools/skills/agent-router-setup': ASKS_NOTHING,
-  'brewtools/skills/manager-setup': { heading: '### upgrade  (re-emit the guard from the current plugin version — arm state kept, provenance restamped)' },
   'brewdoc/skills/memory-sync-setup': { heading: '### Mode: upgrade' },
   'brewdoc/skills/docsync-setup': { heading: '## Mode: upgrade' },
   'brewtools/skills/agent-return-setup': ASKS_NOTHING,
@@ -78,7 +77,7 @@ test('GIVEN roster classes A and B WHEN reading each owner SKILL.md THEN the can
 });
 
 test('GIVEN every shipped SKILL.md WHEN looking for the Unattended block THEN only the 10 A/B owners carry it and convention-setup lacks it', () => {
-  const carriers = ['brewcode', 'brewdoc', 'brewtools', 'brewui'].flatMap(plugin =>
+  const carriers = ['brewcode', 'brewdoc', 'brewtools'].flatMap(plugin =>
     readdirSync(join(ROOT, plugin, 'skills')).map(name => `${plugin}/skills/${name}`))
     .filter(dir => existsSync(join(ROOT, dir, 'SKILL.md')) && read(`${dir}/SKILL.md`).includes(BOLD));
   const convention = read('brewcode/skills/convention-setup/SKILL.md');

@@ -37,7 +37,7 @@ Pattern from the official Anthropic skill-creator plugin.
 | Native agents `.claude/agents/` | "Agents" in SK `agents/` |
 |---|---|
 | Auto-discovered, visible in `/agents` | Reached via Read by path only |
-| Definition controls model/tools/memory; a PLG AG's own FM `hooks`/`mcpServers`/`permissionMode`/`initialPrompt` are ignored (docs verified 2.1.309; plugin `hooks/hooks.json` hooks still apply) | Prompt file alone sets no runtime config; caller selects the spawned AG's definition |
+| Definition controls model/tools/memory; a PLG AG's own FM `hooks`/`mcpServers`/`permissionMode`/`initialPrompt` are ignored (docs verified 2.1.340; plugin `hooks/hooks.json` hooks still apply) | Prompt file alone sets no runtime config; caller selects the spawned AG's definition |
 | YAML frontmatter + Markdown | Plain Markdown (prompt) |
 | Public API | SK implementation detail |
 

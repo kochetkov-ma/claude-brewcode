@@ -1,6 +1,6 @@
 ---
 interface Props {
-  plugin?: 'brewcode' | 'brewdoc' | 'brewtools' | 'brewui' | 'brewmod-placeholders' | 'brewmod-plan-effort' | 'brewmod-reminders' | 'mods' | 'all';
+  plugin?: 'brewcode' | 'brewdoc' | 'brewtools' | 'brewmod-placeholders' | 'brewmod-plan-effort' | 'brewmod-reminders' | 'mods' | 'all';
   mode?: 'install' | 'update';
   compact?: boolean;
   collapsed?: boolean;
@@ -8,7 +8,7 @@ interface Props {
 
 const { plugin = 'all', mode = 'install', compact = true, collapsed = false } = Astro.props;
 
-const allPlugins = ['brewcode', 'brewdoc', 'brewtools', 'brewui'] as const;
+const allPlugins = ['brewcode', 'brewdoc', 'brewtools'] as const;
 const allMods = ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders'] as const;
 
 const EXECUTE = 'Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:';
@@ -25,7 +25,7 @@ function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'i
     ? 'claude plugin marketplace update claude-brewcode'
     : 'claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode';
 
-  // Mods first, then the four plugins (README order); one name per call
+  // Mods first, then the three plugins (README order); one name per call
   const names: string[] =
     plugin === 'all' ? [...allMods, ...allPlugins]
     : plugin === 'mods' ? [...allMods]
@@ -33,7 +33,7 @@ function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'i
   const needsVersionCheck = plugin === 'all' || plugin === 'mods' || plugin.startsWith('brewmod-');
   const commands = [marketplaceCmd, ...names.map((name) => `claude plugin ${verb} ${name}@claude-brewcode`)];
   const skipNote = isUpdate && names.length > 1 ? [NOT_INSTALLED, ''] : [];
-  // Only suite plugins ship setups; mods and brewui have nothing to upgrade
+  // Only suite plugins ship setups; mods have nothing to upgrade
   const hasSetups = plugin === 'all' || plugin === 'brewcode' || plugin === 'brewdoc' || plugin === 'brewtools';
   const closing = [RELOAD, ...(isUpdate && hasSetups ? [UPGRADE_SETUPS] : []), RUN_NOW].join(' ');
 

@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Cheap release contracts plus the fast launcher suite; integration, tokenizer, mod and build tests remain in manual Tests.
+# validate-release.sh [all|plugins|scripts] - CI smoke: plugins = versions, validate --strict, skills, license; scripts = the rest.
+# Full suites run locally only: .claude/scripts/test-full.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 shopt -s nullglob
+SECTION="${1:-all}"
+case "$SECTION" in
+  all|plugins|scripts) ;;
+  *) echo "Usage: validate-release.sh [all|plugins|scripts]" >&2; exit 2 ;;
+esac
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
+if [ "$SECTION" != scripts ]; then
 node --input-type=module <<'NODE'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,14 +31,15 @@ if (process.env.GITHUB_REF_TYPE === 'tag') {
 console.log(`Release versions match: ${version}`);
 NODE
 
-CLAUDE_CONFIG_DIR="$(mktemp -d)"
+CLAUDE_CONFIG_DIR="$TMP_ROOT/config"
+mkdir "$CLAUDE_CONFIG_DIR"
 export CLAUDE_CONFIG_DIR
-for target in . ./brewcode ./brewdoc ./brewtools ./brewui ./brewmod-*; do
+for target in . ./brewcode ./brewdoc ./brewtools ./brewmod-*; do
   claude plugin validate --strict "$target"
 done
 
-skill_log="$(mktemp)"
-for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewui/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
+skill_log="$TMP_ROOT/skill.log"
+for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
   [ -f "${skill}SKILL.md" ] || continue
   if ! sh brewcode/skills/skills/scripts/validate-skill.sh "${skill%/}" > "$skill_log" 2>&1; then
     cat "$skill_log"
@@ -48,15 +58,22 @@ for file in brew*/agents/*.md; do
     *) echo "::error file=$file::Missing SPDX license footer"; exit 1 ;;
   esac
 done
-for file in brew*/hooks/*.mjs brewmod-*/hooks/*.ts brew*/skills/*/assets/*.mjs brewtools/hooks/lib/manager-state.mjs; do
+for file in brew*/hooks/*.mjs brewmod-*/hooks/*.ts brew*/skills/*/assets/*.mjs; do
   grep -qxF '// SPDX-License-Identifier: MIT' "$file"
   grep -qxF '// Copyright (c) 2025-2026 Maksim Kochetkov' "$file"
 done
+fi
+[ "$SECTION" != plugins ] || exit 0
 
 node .github/scripts/check-hook-targets.mjs
 node --test .github/scripts/tests/brewmod-launchers.test.mjs
-bash .github/scripts/check-shards.sh .github/workflows/tests.yml
+bash .github/scripts/check-shards.sh .claude/scripts/test-full.sh
 node .claude/scripts/check-install-blocks.mjs
 bash .claude/skills/docs/scripts/check-links.sh
 node .codex/scripts/validate-compat.mjs
 node .codex/scripts/validate-setup.mjs
+# Pin allowlist: remote `uses:` ends @vX.Y.Z or a 40-hex SHA, docker:// needs a digest or X.Y.Z tag, ./ is local.
+pins=$(grep -HnE '^[[:space:]-]*uses:' /dev/null .github/workflows/*.yml .github/workflows/*.yaml |
+  sed -E "s/[[:space:]]+#.*$//; s/[\"']//g; s/[[:space:]]+$//" |
+  grep -vE 'uses:[[:space:]]*(\./|docker://[^[:space:]]+(@sha256:[0-9a-f]{64}|:v?[0-9]+\.[0-9]+\.[0-9]+)$|[^[:space:]]+@(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$)') && rc=0 || rc=$?
+[ "$rc" -eq 1 ] || { echo "::error::unpinned Action refs (rc=$rc):"; echo "$pins"; exit 1; }

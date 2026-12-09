@@ -24,17 +24,17 @@ const mechanismRows = name => lines.find(line => line.startsWith(`| **${name}** 
   .split('|').at(-2).split(',').map(id => id.trim());
 const read = rel => readFileSync(join(ROOT, rel), 'utf8');
 
-const FLAG_ROWS = ['2', '6', '7', '8', '10', '11'];
+const FLAG_ROWS = ['2', '6', '7', '10', '11'];
 const PARK_ROWS = ['1', '3', '4', '9', '12'];
 
-test('GIVEN the plugin tree WHEN listing *-setup skill dirs THEN the roster names exactly those 11 commands', () => {
-  const onDisk = ['brewcode', 'brewdoc', 'brewtools', 'brewui'].flatMap(plugin =>
+test('GIVEN the plugin tree WHEN listing *-setup skill dirs THEN the roster names exactly those 10 commands', () => {
+  const onDisk = ['brewcode', 'brewdoc', 'brewtools'].flatMap(plugin =>
     readdirSync(join(ROOT, plugin, 'skills')).filter(dir => dir.endsWith('-setup')).map(dir => `/${plugin}:${dir}`));
   assert.deepEqual(Object.values(roster).map(row => row.command).sort(), onDisk.sort(),
-    'roster commands must equal the shipped *-setup dirs (root CLAUDE.md "enable + disable on all 11")');
+    'roster commands must equal the shipped *-setup dirs (root CLAUDE.md "enable + disable on all 10")');
 });
 
-test('GIVEN the roster WHEN reading each off-switch THEN Phase 1b maps flag and parking rows disjointly over all 11', () => {
+test('GIVEN the roster WHEN reading each off-switch THEN Phase 1b maps flag and parking rows disjointly over all 10', () => {
   const expected = Object.fromEntries([...FLAG_ROWS.map(id => [id, 'flag']), ...PARK_ROWS.map(id => [id, 'parking'])]);
   const actual = { flag: mechanismRows('live config flag'), parking: mechanismRows('entry-file parking'),
     offSwitch: Object.fromEntries(Object.entries(roster).map(([id, row]) => [id, row.offSwitch])) };
@@ -49,7 +49,7 @@ test('GIVEN the roster WHEN reading its last column THEN Unattended upgrade hold
   };
   assert.deepEqual(actual, {
     lastHeader: 'Unattended upgrade',
-    classes: { 1: 'B', 2: 'A', 3: 'B', 4: 'B', 6: 'A', 7: 'A', 8: 'A', 9: 'B', 10: 'A', 11: 'A', 12: 'C' },
+    classes: { 1: 'B', 2: 'A', 3: 'B', 4: 'B', 6: 'A', 7: 'A', 9: 'B', 10: 'A', 11: 'A', 12: 'C' },
   }, 'new columns go last; A = asks nothing (sonnet), B = judgment run decline-by-default, C = interview, never run');
 });
 
@@ -69,10 +69,9 @@ test('GIVEN the shipped hooks WHEN reading the enabled gate THEN absent-key pola
     7: ['brewtools/skills/agent-router-setup/assets/agent-router.mjs', 'raw.enabled === false'],
     10: ['brewdoc/skills/docsync-setup/assets/docsync-track.mjs', 'c.enabled !== false'],
     2: ['brewcode/skills/semble-setup/assets/semble-session.mjs', 'state.enabled === false'],
-    8: ['brewtools/hooks/hardmode-guard.mjs', 'state.hard !== true'],
   };
   const found = Object.fromEntries(Object.entries(gates).map(([id, [file, gate]]) => [id, read(file).includes(gate)]));
-  assert.deepEqual(found, { 2: true, 6: true, 7: true, 8: true, 10: true, 11: true },
+  assert.deepEqual(found, { 2: true, 6: true, 7: true, 10: true, 11: true },
     'each flag row\'s source gate must still read the polarity Phase 1b documents');
   assert.match(source, /\| 6, 11 \(opt-in\)[^\n]*\| live \| `disabled` \| `disabled`/, 'rows 6/11: no-key = disabled');
   assert.match(source, /\| 7, 10 \(opt-out\) \| live \| `disabled` \| live/, 'rows 7/10: no-key = live');
@@ -93,7 +92,7 @@ test('GIVEN mixed flag configs WHEN running the shipped flag probe THEN every co
   const files = {
     '.claude/agent-deadline.json': '{}\n', '.claude/agent-return.json': '{ "enabled": true }\n',
     '.claude/docsync/config.json': '{"enabled": false}\n',
-    '.claude/semble/state.json': '{"enabled": false, "phase": "disabled"}\n', '.claude/brewtools/manager/state.json': '{"hard": true}\n',
+    '.claude/semble/state.json': '{"enabled": false, "phase": "disabled"}\n',
   };
   for (const [rel, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
@@ -110,7 +109,7 @@ test('GIVEN mixed flag configs WHEN running the shipped flag probe THEN every co
     `agent-deadline.json CLIMB-START ${root}`, `agent-deadline.json GOVERNING ${p}/agent-deadline.json`,
     `agent-return.json CLIMB-START ${root}`, `agent-return.json GOVERNING ${p}/agent-return.json`,
     'agent-router ABSENT .claude/brewtools/agent-router.json', 'docsync .claude/docsync/config.json: "enabled":false',
-    '.claude/semble/state.json: "enabled":false "phase":"disabled" ', '.claude/brewtools/manager/state.json: "hard":true ',
+    '.claude/semble/state.json: "enabled":false "phase":"disabled" ',
     'OK', '',
   ] }, `flag probe output (stderr: ${result.stderr})`);
 });

@@ -2,7 +2,7 @@
 
 Every env var a hook child process sees, path-token substitution per form, protected-path writes, and the project-root resolution recipe (JS + sh).
 
-Verified against Claude Code 2.1.309: [official hook environment](https://code.claude.com/docs/en/hooks#common-input-fields), [path variables](https://code.claude.com/docs/en/hooks#reference-scripts-by-path), [env vars](https://code.claude.com/docs/en/env-vars).
+Verified against Claude Code 2.1.340: [official hook environment](https://code.claude.com/docs/en/hooks#common-input-fields), [path variables](https://code.claude.com/docs/en/hooks#reference-scripts-by-path), [env vars](https://code.claude.com/docs/en/env-vars).
 ## Environment Variables
 
 Set by Claude Code in the hook process:
@@ -30,7 +30,7 @@ Set by you (controls):
 | Variable | Effect | Scope |
 |----------|--------|-------|
 | `$CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | SessionEnd budget in ms (DEF 1.5 s, v2.1.74+; auto-raised to the highest per-hook `timeout` in settings files, <=60 s; plugin hook timeouts never raise it); also the timeout of each hook lacking its own `timeout` only on v2.1.268+ | SessionEnd hooks |
-| `$CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | max consecutive Stop/SubagentStop blocks before CC force-ends the turn regardless (DEF 8, `0` disables the cap) | Stop, SubagentStop |
+| `$CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | max consecutive Stop/SubagentStop blocks before CC force-ends the turn regardless (DEF 8, `0` disables the cap); also caps consecutive `asyncRewake` exit-2 wakes (8, 2.1.333) | Stop, SubagentStop, asyncRewake |
 | `$CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | `1` = strip credentials (matched by name or value; GitHub tokens + proxy settings kept) from Bash, hooks, stdio MCP (v2.1.83+) | all hooks |
 | `CLAUDE_CODE_SHELL_PREFIX` | wraps shell-form hook commands (and Bash, status line, stdio MCP startup); PowerShell and exec-form hooks run without it | shell-form hooks |
 | `CLAUDE_CODE_GIT_BASH_PATH` | Windows: Git Bash `bash.exe` path; without Git Bash shell-form hooks run in PowerShell | Windows |

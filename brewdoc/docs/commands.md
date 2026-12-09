@@ -4,19 +4,17 @@ description: Detailed description of all brewdoc plugin commands
 
 # Brewdoc Plugin Commands
 
-> **Version:** 6.13.12 | **Author:** Maksim Kochetkov | **License:** MIT
+> **Version:** 6.14.0 | **Author:** Maksim Kochetkov | **License:** MIT
 
 ## Quick Reference
 
-All 5 brewdoc skills are documented below, one section each.
+All 3 brewdoc skills are documented below, one section each.
 
 | # | Command | Purpose | Model | Args |
 |---|---------|---------|-------|------|
-| 1 | `/brewdoc:my-claude` | Generate docs about Claude Code installation and environment; `refresh` regenerates stale guides | opus | `[prompt] [ext [context]] \| [r <query>] \| [refresh]` |
-| 2 | `/brewdoc:memory-sync-setup` | Generate a project-tailored `/memory-sync` skill into the target repo | opus | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
-| 3 | `/brewdoc:docsync-setup` | Install project-local doc-staleness tracking hooks; report/force sync | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
-| 4 | `/brewdoc:md-to-pdf` | Convert Markdown to PDF via reportlab or weasyprint | sonnet | `[prompt] <file.md> [--engine name] ["prompt"] \| styles \| test` |
-| 5 | `/brewdoc:publish` | Publish text/markdown/file/site to brewpage.app, returns URL | haiku | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain]` |
+| 1 | `/brewdoc:memory-sync-setup` | Generate a project-tailored `/memory-sync` skill into the target repo | opus | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
+| 2 | `/brewdoc:docsync-setup` | Install project-local doc-staleness tracking hooks; report/force sync | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
+| 3 | `/brewdoc:publish` | Publish text/markdown/file/site to brewpage.app, returns URL | haiku | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain]` |
 
 ### Naming and modes
 
@@ -28,41 +26,7 @@ Every brewdoc skill except `/brewdoc:publish` carries `disable-model-invocation:
 
 ---
 
-## 1. `/brewdoc:my-claude`
-
-**Purpose:** Documents your Claude Code installation. Output goes to `.claude/brewdoc/my-claude/` in the current project, tracked in `.claude/brewdoc/INDEX.jsonl`. An existing entry for the same mode triggers an update offer (version bump); `refresh` takes the "update" answer itself and asks nothing.
-
-| Parameter | Value |
-|-----------|-------|
-| **Arguments** | `[prompt] [ext [context]] \| [r <query>] \| [refresh]` |
-| **Model** | `opus` |
-| **Allowed tools** | `Read`, `Glob`, `Grep`, `Bash`, `Agent`, `WebFetch`, `WebSearch`, `AskUserQuestion` |
-
-| Arguments | Mode | Output file |
-|-----------|------|-------------|
-| *(empty)* | INTERNAL: local setup inventory (active config dir `CLAUDE_CONFIG_DIR`, default `~/.claude`; project `CLAUDE.md`, rules, memory; installed plugins and mods) | `.claude/brewdoc/my-claude/YYYYMMDD_my-claude-internal.md` |
-| `ext` or `external` | EXTERNAL: hook/context/agent architecture from official sources | `.claude/brewdoc/my-claude/YYYYMMDD_my-claude-external.md` |
-| `ext context` | EXTERNAL context-schema (`additionalContext`, `updatedInput`) | `.claude/brewdoc/my-claude/external/YYYYMMDD_context-schema.md` |
-| `r <query>` or `research <query>` | RESEARCH: query split into 2-5 source groups | `.claude/brewdoc/my-claude/YYYYMMDD_research-{slug}.md` |
-| `refresh` (keywords `update`, `regenerate`; other words name research slugs to include) | REFRESH: regenerates every guide whose `version` is below the installed brewdoc; no question asked | a new dated file per stale guide, same names as above |
-
-**Workflow:** load the mode reference (`references/internal-mode.md` or `external-mode.md`), gather in parallel (INTERNAL: 3 `Explore` agents for global config, project config, memory; EXTERNAL and RESEARCH: `general-purpose` agents per source group, RESEARCH keeps a source URL per fact), write the document, then an independent read-only agent re-checks it (paths exist, counts match, sources hold), its fixes are applied and the INDEX entry is added.
-
-**Plugins and mods:** the INTERNAL guide adds a `## Plugins and mods` table from `claude plugin list --json` (mods first, `brewmod-placeholders` first) and ends with `## Keeping this current`, the four update commands. Details: [my-claude README](../skills/my-claude/README.md#output).
-
-**Refresh:** `refresh` regenerates each guide whose provenance `version` is below the installed brewdoc into a new dated file, leaves current guides alone and asks nothing. Scan results and report format: [my-claude README](../skills/my-claude/README.md#refresh).
-
-```
-/brewdoc:my-claude
-/brewdoc:my-claude ext context
-/brewdoc:my-claude r "how do PreToolUse hooks modify agent prompts"
-/brewdoc:my-claude refresh
-/brewdoc:my-claude refresh hooks   # also refreshes research/hooks
-```
-
----
-
-## 2. `/brewdoc:memory-sync-setup`
+## 1. `/brewdoc:memory-sync-setup`
 
 **Purpose:** GENERATOR. Analyzes the target project and writes a self-contained `.claude/skills/memory-sync/` into that repo; it never syncs memory itself. The emitted skill keeps everything AUTO-LOADED into context truthful against the code; documentation is out of scope.
 
@@ -95,7 +59,7 @@ Then, inside that project: `/memory-sync`, `/memory-sync branch`, `/memory-sync 
 
 ---
 
-## 3. `/brewdoc:docsync-setup`
+## 2. `/brewdoc:docsync-setup`
 
 **Purpose:** Installs three project-local hooks that log which `.md` docs are edited and read, then block once per ask when an edited doc is stale by date. Source of truth is each doc's own `last_updated` frontmatter (date only, local time). Runs in the main conversation (`AskUserQuestion`), no `context: fork`.
 
@@ -138,33 +102,7 @@ sync_procedure: "what to check when syncing"   # optional prose, no hook reads i
 
 ---
 
-## 4. `/brewdoc:md-to-pdf`
-
-**Purpose:** Converts Markdown to PDF with reportlab or weasyprint. Detects missing dependencies and offers to install them; saves engine and style as project or global config.
-
-| Parameter | Value |
-|-----------|-------|
-| **Arguments** | `[prompt] <file.md> [--engine name] ["prompt"] \| styles \| test \| (no args = help)` |
-| **Model** | `sonnet` |
-| **Allowed tools** | `Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `AskUserQuestion` |
-
-| Mode | Trigger | Does |
-|------|---------|------|
-| HELP | empty or `help` | Prints usage |
-| STYLES | `styles` or `config` | Asks page size, colours, code theme, footer; saves `.claude/md-to-pdf.config.json` |
-| TEST | `test` | Converts the bundled `test/test-all-elements.md` |
-| CONVERT | `<file.md>` | Converts with the saved or flagged engine |
-| CONVERT+PROMPT | `<file.md> "prompt"` | Applies LLM edits to a temp copy, converts, deletes the copy |
-
-reportlab: pip only, good quality, no CSS. weasyprint: pip + brew, excellent quality, CSS and Pygments code highlight.
-
-```
-/brewdoc:md-to-pdf report.md --engine weasyprint
-```
-
----
-
-## 5. `/brewdoc:publish`
+## 3. `/brewdoc:publish`
 
 **Purpose:** Publishes text, Markdown, a file, a directory or a ZIP to brewpage.app and returns the shareable URL and a private management link. Asks for a namespace and optional local password-file path; saves the owner token and returned owner metadata to project-root `.claude/brewpage-history.md`.
 
@@ -212,8 +150,5 @@ Password access, owner operations and hosting changes: [publish README](../skill
 | `upgrade` but nothing installed | memory-sync-setup, docsync-setup | Stop; point at `install` |
 | `settings.json` invalid JSON | docsync-setup | Abort before any write; report |
 | No `.html`/`.htm` in SITE bundle | publish | Fail loudly, never guess an entry |
-| Dependency install or conversion fails | md-to-pdf | `INSTALL_FAILED` and stop, or one fix + retry, else report |
-| INDEX row points to a file that is gone | my-claude `refresh` | Reported as missing, never regenerated; run the guide's own mode for a new one |
-| `claude plugin list --json` fails | my-claude (INTERNAL) | `## Plugins and mods` becomes one `Plugin inventory unavailable` line with the reason; the rest of the guide is written |
 
 brewdoc has no hooks; skills resolve their own files via `${CLAUDE_SKILL_DIR}`. Brewcode mods: [overview](https://doc-claude.brewcode.app/mods/overview/).

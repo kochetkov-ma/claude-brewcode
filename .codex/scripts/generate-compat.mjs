@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readModDefault } from './mod-default.mjs';
 import { rebaseLinks } from './markdown-links.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -14,23 +13,19 @@ const PLUGINS = {
     skills: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
     agents: ['agent-creator', 'bash-expert', 'hook-creator']
   },
-  brewdoc: {
-    skills: ['md-to-pdf'],
-    agents: []
-  },
   brewtools: {
-    skills: ['manager-setup', 'task-board-setup', 'text-human', 'text-optimize'],
+    skills: ['task-board-setup', 'text-human', 'text-optimize'],
     agents: ['text-optimizer']
   }
 };
 
 const EXPLICIT_ONLY = new Set([
   'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup',
-  'brewtools/manager-setup', 'brewtools/task-board-setup'
+  'brewtools/task-board-setup'
 ]);
 
 const MANUAL_NATIVE_SKILLS = new Set([
-  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/manager-setup', 'brewtools/task-board-setup'
+  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/task-board-setup'
 ]);
 
 // Do not mechanically port Claude runtime references. Native agent authoring emits its own
@@ -51,8 +46,6 @@ const CLAUDE_ONLY_TEAMS_REFERENCES = [
 // and brewmod-placeholders/placeholders/a.md. Edit here only, never at the call sites.
 const ETALON_ADDITIVE = 'in addition to conventions, rules, and documentation, never instead of them';
 const ETALON_SENTENCE = `before writing a class, module, or test, find the closest well-built existing one in this repository and take its principles, ${ETALON_ADDITIVE}`;
-const ETALON_BRIEF = `find the closest well-built counterpart in the repository and follow its principles, ${ETALON_ADDITIVE}`;
-const ETALON_ARCHITECT = 'Find the closest well-built existing counterpart in the repository, take its principles, and reuse its patterns; add a new pattern only when nothing fits. This is additive to conventions, rules, and documentation, never a replacement.';
 const TEAM_AGENT_HEADINGS = [
   'Mission',
   'Owned surfaces',
@@ -252,7 +245,7 @@ function codexAgentExtension(text) {
   text = text.replace(/^.*\.codex\/agents\b.*$/gm, line =>
     /(?:^|[\s|(])find\s/.test(line) ? line.replace(/(-i?name\s+["']?\*)\.md\b/g, '$1.toml') : line);
   // Stem-less `.md.disabled` is always an agent (parked skills keep the stem: `SKILL.md.disabled`); only on its line
-  // bare `.md` -> `.toml` too, so markdown talk (md-to-pdf inputs, text-optimize targets) stays.
+  // bare `.md` -> `.toml` too, so markdown talk (text-optimize targets) stays.
   text = text.replace(/^.*`\.md\.disabled`.*$/gm, line =>
     line.replace(/`\.md(\.disabled)?`/g, (_, suffix) => '`.toml' + (suffix || '') + '`'));
   // Teams verifier status phrase has no path/stem/backticks to anchor on: exact rewrite to the native filename.
@@ -269,12 +262,11 @@ function nativeWorkflowText(value, options = {}) {
   const shell = options.shell === true;
   return codexAgentExtension(transformText(value, options)
     .replaceAll('$code:', '$brewcode:')
-    .replaceAll('$doc:', '$brewdoc:')
     .replaceAll('$tools:', '$brewtools:')
     .replace(/\.codex\/agents\/([^\s'"`]+)\.md\b/g, '.codex/agents/$1.toml')
     .replace(/~\/\.codex\/agents\/([^\s'"`]+)\.md\b/g, '~/.codex/agents/$1.toml'))
-    .replace(/\b(?:BC|BD|BT)_PLUGIN_ROOT\b/g, '<plugin-root>')
-    .replace(/\b(?:BC|BD|BT)_ROOT\b/g, '<plugin-root>')
+    .replace(/\b(?:BC|BT)_PLUGIN_ROOT\b/g, '<plugin-root>')
+    .replace(/\b(?:BC|BT)_ROOT\b/g, '<plugin-root>')
     .replaceAll('CLAUDE_MD', 'AGENTS_FILE')
     .replaceAll('claude_md', 'agents_md')
     // Mirrors copyTransformedTree's `claude-md` -> `agents-md` filename rename (`input-claude-md.md` cited by old name).
@@ -669,7 +661,6 @@ Verified 2026-09-30: [OpenAI subagents and runtime overrides](https://learn.chat
 function effectiveDescription(plugin, skill, description) {
   return {
     'brewcode/rules': 'Maintains project .codex/rules and the AGENTS.md rule index. Explicit user invocation only.',
-    'brewtools/manager-setup': 'Configures Manager and review prompt modes. Explicit user invocation only.',
     'brewtools/task-board-setup': 'Creates a Codex file-based task board. Explicit user invocation only.'
   }[`${plugin}/${skill}`] || description;
 }
@@ -754,41 +745,6 @@ Inspect repository instructions, architecture, tests, and recent changes, then c
     'brewcode/teams-setup': `# Codex team coordination
 
 Use collaboration agents only when the user or project instructions explicitly request a team. Split work into bounded independent tasks, keep one owner per file or surface, exchange evidence through collaboration messages, and synthesize results in the parent session. Do not invent unsupported agent parameters or create persistent team configuration unless requested.`,
-    'brewdoc/md-to-pdf': `# Markdown to PDF
-
-Convert a local Markdown file with \`scripts/md_to_pdf.py\`. Check dependencies with \`scripts/check_deps.sh\`, choose a bundled style from \`styles/\`, and write only to the requested output path. Store project preferences in \`.codex/md-to-pdf.config.json\` only after confirmation. Render and inspect the result before reporting completion.`,
-    'brewtools/manager-setup': `# Ambient manager prompt mode
-
-This skill configures ambient prompt guidance only. It does not create, claim, or enforce a hard security wall.
-
-## Intent and scope
-
-Resolve exactly one canonical mode -- \`status\`, \`install\`, \`upgrade\`, \`enable\`, \`disable\`, \`uninstall\`, \`purge\` -- plus the extras \`level\` and \`edit\`, then choose project state at \`.codex/brewtools/manager/state.json\` or personal prompt overrides under \`~/.codex/manager/\`. Obtain confirmation before global writes. With no mode given, resolve \`status\` when state already exists and \`install\` otherwise. \`on\`, \`off\`, \`setup\`, \`remove\`, \`reset\`, \`create\`, \`update\` and \`cleanup\` are not modes: read them as the canonical verb, echo the canonical name back, and never print a retired alias as a command.
-
-## Modes
-
-| Mode | Effect |
-|------|--------|
-| \`status\` | Show hook registration, state source, level, override paths, and the no-security-wall limitation. Writes nothing, asks nothing. |
-| \`install\` | Register the \`SessionStart\` and \`UserPromptSubmit\` handlers for this project and arm ambient prompt state. Idempotent: a second run leaves exactly one entry per event. |
-| \`upgrade\` | Re-register the handlers from the current plugin version and restamp the version recorded in state, keeping the armed flag, the level and every override verbatim. It asks nothing, and it is the only thing that clears a stale version report. |
-| \`enable\` | Arm ambient prompt state only. With nothing registered there is no handler to arm, so report not-installed and route the user to \`install\`. |
-| \`disable\` | Disarm ambient prompt state only. Never touches registration: the handlers stay registered and no-op while disarmed. |
-| \`uninstall\` | Deregister the handlers. State and prompt overrides are KEPT, so a later \`install\` returns to the same level and the same customized text. |
-| \`purge\` | \`uninstall\` plus deletion of \`.codex/brewtools/manager/\` and, in personal scope, the personal prompt override. The only destructive mode: state exactly what will be deleted before running it. |
-| \`level\` | Set balanced or strict prompt wording. State only; it does not change sandbox or authorization. |
-| \`edit\` | Update or remove prompt overrides after showing the diff. Changes injected text only, never registration or arm state. |
-
-## Behavior
-
-- \`++m\`: manager guidance, using the plan-aware reference in plan mode.
-- \`++a\`: architecture-first guidance.
-- \`++rr\`: anti-regression review guidance.
-- \`++r\`: two-pass review guidance.
-
-The codewords are hook-driven: they fire on every prompt regardless of the mode state above. \`status\` explains them and \`edit\` customizes their text; no mode turns them off.
-
-The plugin uses \`SessionStart\` and \`UserPromptSubmit\` hooks. Preserve unrelated hook entries and review changed definitions with \`/hooks\`.`,
     'brewtools/task-board-setup': `# Codex task-board initializer
 
 Create exactly one Codex-owned file board; never create or mirror it under another assistant namespace.
@@ -852,14 +808,12 @@ function openAiYaml(plugin, skill, description) {
   const display = skill.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join(' ');
   const specialShort = {
     'brewcode/rules': 'Project rules and AGENTS.md index; user invoked',
-    'brewtools/manager-setup': 'Manager prompt modes; user invoked',
     'brewtools/task-board-setup': 'Codex task-board setup; user invoked'
   }[`${plugin}/${skill}`];
   const short = (specialShort || description).replace(/\s+/g, ' ').slice(0, 64).replace(/[ .,:;-]+$/, '');
   const implicit = !EXPLICIT_ONLY.has(`${plugin}/${skill}`);
   const defaultPrompt = {
     'brewcode/rules': 'Use $brewcode:rules to maintain project rules and the AGENTS.md rule index.',
-    'brewtools/manager-setup': 'Use $brewtools:manager-setup only when the user explicitly requests Manager configuration.',
     'brewtools/task-board-setup': 'Use $brewtools:task-board-setup only when the user explicitly requests board setup.'
   }[`${plugin}/${skill}`] || `Use $${plugin}:${skill} for this task.`;
   return `interface:\n  display_name: ${JSON.stringify(display)}\n  short_description: ${JSON.stringify(short.length >= 25 ? short : `${short} workflow`)}\n  default_prompt: ${JSON.stringify(defaultPrompt)}\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
@@ -1598,19 +1552,6 @@ check(
 // END PROJECTED WORKFLOW CONTRACT`;
 }
 
-// Pip pins read from source check_deps.sh `pip_spec` arms, not retyped: no verbatim copy, as validate-compat.mjs
-// rejects its floating `brew install` and expanded `pip install "${specs[@]}"`.
-function sourcePipPins(sourceDir, required) {
-  const source = fs.readFileSync(path.join(sourceDir, 'scripts', 'check_deps.sh'), 'utf8');
-  const pins = {};
-  for (const [, name, version] of source.matchAll(/^\s*([a-z0-9_-]+)\)\s*echo\s+"[a-z0-9_.-]+==([0-9][^"]*)"/gm)) {
-    pins[name] = version;
-  }
-  const missing = required.filter(name => !pins[name]);
-  if (missing.length) throw new Error(`check_deps.sh pip_spec is missing pins for: ${missing.join(', ')}`);
-  return pins;
-}
-
 function generateSpecialResources(plugin, skill, sourceDir, targetDir) {
   // Claude-only invocation contract (DMI, allowed-tools); the native SKILL.md carries name/description only.
   if (plugin === 'brewtools' && skill === 'text-optimize') {
@@ -1670,91 +1611,6 @@ Installs evidence-backed project conventions with status/install/upgrade/enable/
 `);
   }
 
-  if (plugin === 'brewdoc' && skill === 'md-to-pdf') {
-    const pins = sourcePipPins(sourceDir, ['reportlab', 'weasyprint', 'markdown', 'pygments']);
-    writeFile(path.join(targetDir, 'scripts', 'check_deps.sh'), `#!/usr/bin/env bash
-set -euo pipefail
-
-REPORTLAB_VERSION=${pins.reportlab}
-WEASYPRINT_VERSION=${pins.weasyprint}
-MARKDOWN_VERSION=${pins.markdown}
-PYGMENTS_VERSION=${pins.pygments}
-# Homebrew ships only the current formula, so system libs are presence-checked, never version-pinned.
-SYSTEM_FORMULAS="pango cairo gdk-pixbuf libffi"
-
-usage() { echo "usage: check_deps.sh <check|install|status> [reportlab|weasyprint]"; }
-python_version() { python3 -I -S -c 'import sys; raise SystemExit(sys.version_info < (3, 8))'; }
-package_version() { python3 -c 'import sys; sys.path[:] = [p for p in sys.path if p]; from importlib.metadata import version; print(version("'"$1"'"))' 2>/dev/null; }
-check_package() { test "$(package_version "$1")" = "$2"; }
-check_formula() { brew list --versions "$1" >/dev/null 2>&1; }
-
-check_engine() {
-  local engine="$1"
-  command -v python3 >/dev/null && python_version || { echo "MISSING_PYTHON|requires Python >=3.8"; return 1; }
-  case "$engine" in
-    reportlab)
-      check_package reportlab "$REPORTLAB_VERSION" || { echo "MISSING_OR_WRONG_PIP|reportlab==$REPORTLAB_VERSION"; return 1; }
-      ;;
-    weasyprint)
-      check_package weasyprint "$WEASYPRINT_VERSION" || { echo "MISSING_OR_WRONG_PIP|weasyprint==$WEASYPRINT_VERSION"; return 1; }
-      check_package markdown "$MARKDOWN_VERSION" || { echo "MISSING_OR_WRONG_PIP|markdown==$MARKDOWN_VERSION"; return 1; }
-      check_package pygments "$PYGMENTS_VERSION" || { echo "MISSING_OR_WRONG_PIP|pygments==$PYGMENTS_VERSION"; return 1; }
-      if test "$(uname -s)" = Darwin; then
-        for formula in $SYSTEM_FORMULAS; do
-          check_formula "$formula" || { echo "MISSING_SYSTEM|$formula"; return 1; }
-        done
-      fi
-      ;;
-    *) usage >&2; return 2 ;;
-  esac
-  echo OK
-}
-
-install_engine() {
-  local engine="$1"
-  command -v python3 >/dev/null || { echo "Python >=3.8 is required" >&2; return 1; }
-  case "$engine" in
-    reportlab)
-      (cd / && python3 -m pip install "reportlab==$REPORTLAB_VERSION")
-      ;;
-    weasyprint)
-      if test "$(uname -s)" = Darwin; then
-        for formula in $SYSTEM_FORMULAS; do
-          check_formula "$formula" || { echo "Missing system dependency $formula: after approval, add the current Homebrew formulas ($SYSTEM_FORMULAS), then retry." >&2; return 1; }
-        done
-      fi
-      (cd / && python3 -m pip install "weasyprint==$WEASYPRINT_VERSION" "markdown==$MARKDOWN_VERSION" "pygments==$PYGMENTS_VERSION")
-      ;;
-    *) usage >&2; return 2 ;;
-  esac
-  check_engine "$engine"
-}
-
-command="\${1:-}"; engine="\${2:-}"
-case "$command" in
-  check) test -n "$engine" || { usage >&2; exit 2; }; check_engine "$engine" ;;
-  install) test -n "$engine" || { usage >&2; exit 2; }; install_engine "$engine" ;;
-  status) check_engine reportlab || true; check_engine weasyprint || true ;;
-  help|-h|--help) usage ;;
-  *) usage >&2; exit 2 ;;
-esac
-`, 0o755);
-    const pinnedReportlab = `(cd / && python3 -m pip install reportlab==${pins.reportlab})`;
-    const pinnedWeasyprint = `(cd / && python3 -m pip install weasyprint==${pins.weasyprint} markdown==${pins.markdown} pygments==${pins.pygments})`;
-    const replacements = new Map([
-      ['pip install reportlab', pinnedReportlab],
-      ['pip install weasyprint markdown pygments', pinnedWeasyprint],
-      ['pip3 install reportlab', pinnedReportlab],
-      ['pip3 install weasyprint markdown pygments', pinnedWeasyprint]
-    ]);
-    for (const relative of ['SKILL.md', 'README.md', 'scripts/md_to_pdf.py']) {
-      const file = path.join(targetDir, relative);
-      let value = fs.readFileSync(file, 'utf8');
-      for (const [from, to] of replacements) value = value.replaceAll(from, to);
-      fs.writeFileSync(file, value, 'utf8');
-    }
-  }
-
   if (plugin === 'brewcode' && skill === 'agents') {
     for (const name of CLAUDE_ONLY_AGENT_REFERENCES) fs.rmSync(path.join(targetDir, name), { force: true });
     // Mods (mod-creator) are Claude Code only: its drift-check script and suite stay out of the mirror.
@@ -1763,50 +1619,6 @@ esac
       writeFile(path.join(targetDir, 'references', name), `${value}\n`);
     }
     writeFile(path.join(targetDir, 'README.md'), '# Native Codex agents\n\nModes: status (empty default), list, create, improve, review and sync. Resolve free-form prompt targets, inventory standalone `*.toml` roles, and follow the complete native SKILL.md plus its colocated schema/template/discovery/context/sync references. Required strings are name, description and developer_instructions; optional settings use current Codex configuration keys. Main owns native delegation, user decisions and independent review. Installed/generated definitions are read-only here; author project/personal TOMLs or their authoritative generator. No sibling skill or foreign hook schema is required.\n');
-  }
-
-  if (plugin === 'brewtools' && skill === 'manager-setup') {
-    fs.rmSync(path.join(targetDir, 'references', 'hard.md'), { force: true });
-    fs.rmSync(path.join(targetDir, 'references', 'intent-routing.md'), { force: true });
-    // Claude-only: HARD-wall guard docs, settings.local.json status/install steps, and the lifecycle script that edits them.
-    for (const name of ['guard-enforcement.md', 'install-steps.md', 'status-shape.md']) fs.rmSync(path.join(targetDir, 'references', name), { force: true });
-    fs.rmSync(path.join(targetDir, 'scripts'), { recursive: true, force: true });
-    // Source suite drives the Claude-only HARD-wall guard (hooks/hardmode-guard.mjs), absent from this variant.
-    fs.rmSync(path.join(targetDir, 'tests'), { recursive: true, force: true });
-    writeFile(path.join(targetDir, 'README.md'), '# Manager for Codex\n\nAmbient manager, architecture, and review prompt guidance. This variant provides no hard security wall and no parent-only enforcement.\n');
-    const managerFull = `# [ROLE: MANAGER]
-
-The user's ++M codeword authorizes foreground delegation for this task. Orchestrate the work to a verified outcome while preserving repository instructions, user scope, unrelated changes, and external safety gates.
-
-1. Inspect the applicable AGENTS.md files, current task state, and the minimum repository evidence needed to understand the request.
-2. Use update_plan for the session execution plan. If the project requires a durable board, synchronize it through its task-tracker workflow before implementation and again at completion.
-3. Map dependencies and split only independent, bounded workstreams. One agent = one bounded unit (one deliverable, ~5 files, ~10 steps); anything larger is split into N tasks and fanned out. A big task handed to one agent is an agent gone for an hour: you cannot observe it, cannot correct it, and it usually drifts off-target. Parallelize useful read-only or non-overlapping work; keep dependent work sequential. Widest fan-out: a dependency must be a REAL data handoff, else parallel. Size a unit to ~<=20 min of agent work; longer -> split again.
-4. When delegation is useful, select the matching project expert from .codex/agents before built-in or global agents. If the collaboration surface cannot select a custom type, name the expert explicitly and include its developer instructions in the brief without claiming the type was instantiated.
-5. Use spawn_agent, send_message, followup_task, and wait_agent for foreground collaboration. Give each agent the goal it serves, concrete scope with explicit out-of-bounds, the context it needs (what is already done and what runs in parallel, trimmed to that agent), who consumes its result and in what shape, expected evidence, allowed mutation surface, and validation duties. Every code or test brief must make the agent ${ETALON_BRIEF}.
-6. Review every delegated result before using it. Reconcile conflicts against authoritative project files and run validation proportional to risk.
-7. Once ALL code is written (not per-piece), file one recommended final task: simplify the whole written code and strip over-engineering. Delegate it like any other task.
-8. Lead the final handoff with the outcome, changed surfaces, exact validation, and any genuine remaining risk.`;
-    const managerPlan = `${managerFull}
-
-# [ADDON: PLAN MODE]
-
-Stay read-only. Explore enough to remove implementation ambiguity, but do not edit files, install packages, change configuration, or trigger external side effects.
-
-Produce a complete English implementation plan covering scope, non-goals, current behavior, target behavior, affected files, ordered steps, agent ownership, tests, validation, rollout or migration, rollback where relevant, and explicit unresolved decisions. Ask only questions whose answers materially change the plan.
-
-The future implementation prompt must begin with Step 0: re-assume [ROLE: MANAGER], re-read applicable AGENTS.md files, synchronize the required task board, instantiate the plan with update_plan, and route bounded work to project experts before implementation.`;
-    const prompts = {
-      'full.md': managerFull,
-      'planmode.md': managerPlan,
-      'cron.md': readModDefault('+'),
-      'cron-plan.md': `${readModDefault('+')}\n\n${readModDefault('+.plan')}`,
-      'architect.md': `Start from system boundaries, data flow, ownership, failure modes, and compatibility constraints before choosing an implementation. ${ETALON_ARCHITECT}`,
-      'review-regression.md': 'Before the review proper, pass the code for simplification: over-engineered? simpler? Then review for behavioral regressions first. Compare old and new contracts, exercise negative paths, and require evidence for compatibility claims.',
-      'review-double.md': 'Before the review proper, pass the code for simplification: over-engineered? simpler? Then perform two passes: first correctness and safety, then maintainability, clarity, and missing validation. Keep findings evidence-based.'
-    };
-    for (const [name, content] of Object.entries(prompts)) {
-      writeFile(path.join(targetDir, 'references', name), `${content}\n`);
-    }
   }
 
   if (plugin === 'brewtools' && skill === 'task-board-setup') {
@@ -2345,6 +2157,7 @@ function buildDistribution() {
     fs.cpSync(path.join(canonical, 'skills'), path.join(dist, 'skills'), { recursive: true });
     // Agents ship too: skill assets resolve the roster as `$SKILL_DIR/../../agents`; without it they abort installed.
     fs.cpSync(path.join(canonical, 'agents'), path.join(dist, 'agents'), { recursive: true });
+    if (!fs.existsSync(path.join(canonical, 'hooks'))) continue;
     fs.cpSync(path.join(canonical, 'hooks'), path.join(dist, 'hooks'), { recursive: true });
     const hooksFile = path.join(dist, 'hooks', 'hooks.json');
     const hooks = fs.readFileSync(hooksFile, 'utf8').replaceAll('${PLUGIN_ROOT}/.codex/hooks/', '${PLUGIN_ROOT}/hooks/');

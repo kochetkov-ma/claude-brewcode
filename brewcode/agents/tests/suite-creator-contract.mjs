@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pins the Claude Code 2.1.309 facts the three creator agents teach. A fact that lives in a reference
+// Pins the Claude Code 2.1.340 facts the three creator agents teach. A fact that lives in a reference
 // is TWO asserts: the reference states it, the body cites that reference. Run: node <this file>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,12 +33,13 @@ const ALL_KEYS = [...FILES, ...REFS];
 
 // ---------------------------------------------------------------- fixtures
 
-/** The 33 hook events, verbatim from `hooks-events.md` "## All 33 Hook Events". */
-const EVENTS_33 = [
+/** The 35 hook events, verbatim from `hooks-events.md` "## All 35 Hook Events". */
+const EVENTS_35 = [
   'ConfigChange', 'CwdChanged', 'DirectoryAdded', 'Elicitation', 'ElicitationResult',
-  'FileChanged', 'InstructionsLoaded', 'MessageDisplay', 'Notification', 'PermissionDenied',
-  'PermissionRequest', 'PostCompact', 'PostModelSwitch', 'PostToolBatch', 'PostToolUse',
-  'PostToolUseFailure', 'PreCompact', 'PreModelSwitch', 'PreToolUse', 'SessionEnd',
+  'FileChanged', 'InstructionsLoaded', 'Interrupt', 'MessageDisplay', 'Notification',
+  'PermissionDenied', 'PermissionRequest', 'PostCompact', 'PostModelSwitch', 'PostToolBatch',
+  'PostToolUse', 'PostToolUseFailure', 'PreCompact', 'PreModelSwitch', 'PreSkillShellCommand',
+  'PreToolUse', 'SessionEnd',
   'SessionStart', 'Setup', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop',
   'TaskCompleted', 'TaskCreated', 'TeammateIdle', 'UserPromptExpansion', 'UserPromptSubmit',
   'WorktreeCreate', 'WorktreeRemove',
@@ -61,15 +62,15 @@ const STOPFAILURE_TYPES = [
   'overloaded', 'rate_limit', 'server_error', 'unknown',
 ];
 
-/** 13 values -- 2.1.234 added the 3 `quota_auto_resume_*` values (was 9); docs list `plugin_notification` too. */
+/** 14 values -- 2.1.234 added 3 `quota_auto_resume_*` (was 9); `plugin_notification`; `auth_storage_failure` 2.1.288. */
 const NOTIFICATION_TYPES = [
-  'agent_completed', 'agent_needs_input', 'auth_success', 'elicitation_complete',
+  'agent_completed', 'agent_needs_input', 'auth_storage_failure', 'auth_success', 'elicitation_complete',
   'elicitation_dialog', 'elicitation_response', 'elicitation_url_dialog', 'idle_prompt',
   'permission_prompt', 'plugin_notification', 'quota_auto_resume_disabled',
   'quota_auto_resume_fired', 'quota_auto_resume_stale',
 ];
 
-const REF_VER = '2.1.309';
+const REF_VER = '2.1.340';
 
 /** Claims that were true once and are now wrong; a hit, in any casing, is a regression. */
 const BANNED = [
@@ -258,16 +259,20 @@ function runHookTemplate(source, stdin) {
 // ---------------------------------------------------------------- 1. roster
 
 {
-  const rows = section('hooks-events.md', '## All 33 Hook Events', '### Common input')
+  const rows = section('hooks-events.md', '## All 35 Hook Events', '### Common input')
     .filter((l) => /^\| \d+ \|/.test(l))
     .map((l) => l.split('|')[2].trim());
   const expanded = rows.map((e) => ABBREV[e] || e).sort();
-  check('roster.count', rows.length, 33,
+  check('roster.count', rows.length, 35,
     'hooks-events.md must list every hook event exactly once');
-  check('roster.set', expanded, EVENTS_33,
-    'hooks-events.md event names must equal the 33 current events');
-  check('roster.heading', hits('hooks-events.md', /^## All 33 Hook Events$/).length, 1,
+  check('roster.set', expanded, EVENTS_35,
+    'hooks-events.md event names must equal the 35 current events');
+  check('roster.heading', hits('hooks-events.md', /^## All 35 Hook Events$/).length, 1,
     'hooks-events.md heading must state the same count it lists');
+  const creatorCounts = [...text['hook-creator.md'].matchAll(/\b(\d+)(?: hook)? events\b|\b(\d+)-event\b/g)]
+    .map((m) => Number(m[1] || m[2]));
+  check('roster.creatorCount', creatorCounts, [rows.length, rows.length, rows.length],
+    'hook-creator.md header, step 2 and reference table must state the hooks-events.md roster count');
 }
 
 // ------------------------------------------------------------ 2. handler types
@@ -309,10 +314,10 @@ function runHookTemplate(source, stdin) {
     'hooks-events.md StopFailure must carry all 12 error types (N2)');
   check('matcher.Notification.types',
     tokens(row(/^\| Notification \|/)), NOTIFICATION_TYPES,
-    'hooks-events.md Notification must carry all 13 notification types (N3, 2.1.234)');
+    'hooks-events.md Notification must carry all 14 notification types (N3, 2.1.234, 2.1.288)');
 
   // N2/N1 second location: the events-table row for StopFailure/SessionStart, same file.
-  const eventsSec = section('hooks-events.md', '## All 33 Hook Events', '### Common input');
+  const eventsSec = section('hooks-events.md', '## All 35 Hook Events', '### Common input');
   const sec2Row = eventsSec.find((l) => /^\| 22 \| StopFailure \|/.test(l)) || '';
   check('matcher.StopFailure.types.sec2',
     tokens(sec2Row.split('|')[4] || ''), STOPFAILURE_TYPES,
@@ -601,15 +606,21 @@ function runHookTemplate(source, stdin) {
       'hook-creator.md', /`SubagentHandback`/],
     ['hook.syntheticPrompts', 'hooks-events.md', /`<task-notification>` or `<agent-message from=`/,
       'hook-creator.md', /matching user text on UserPromptSubmit \(subagent deliveries fire it/],
-    ['hook.onFailure', 'hooks-types-config.md', /`onFailure` \(`command` \+ `http` only, v2\.1\.295\+\)/,
+    ['hook.onFailure', 'hooks-types-config.md', /`onFailure` \(`command` \+ `http`, v2\.1\.295\+; `mcp_tool` v2\.1\.328\+\)/,
       'hook-creator.md', /hard gate set `onFailure: "block"` \(2\.1\.295\+/],
     ['hook.ifOneTool', 'hooks-types-config.md', /\| one rule = one tool \|/,
       'hook-creator.md', /`if` = one rule, one tool, tool events only/],
+    ['hook.ifEvents', 'hooks-types-config.md',
+      /\| events \| evaluated ONLY on PTU, POT, PostToolUseFailure, PR, PermissionDenied, PreSkillShellCommand \(2\.1\.332\);/,
+      'hook-creator.md', /`if` = one rule, one tool, tool events only \+ PreSkillShellCommand/],
   ];
   for (const [name, ref, refRe, body, bodyRe] of FACTS) {
     check(`${name}.reference`, refRe.test(text[ref]), true, `${ref} must state the fact ${body} points at`);
     check(`${name}.body`, bodyRe.test(text[body]), true, `${body} must carry its one-line pointer to ${ref}`);
   }
+  check('hook.llmCap',
+    /at most 24 at a time per session \(subagents incl\.\) plus 12 overdue.*\(2\.1\.312\+/.test(text['hooks-types-config.md']),
+    true, 'hooks-types-config.md must state the 2.1.312 prompt/agent cap: 24 per session + 12 overdue, not 12 per event');
 }
 
 // ------------------------------- 13. shipped next steps name no repo-private /docs skill
@@ -623,7 +634,7 @@ function runHookTemplate(source, stdin) {
   }
 }
 
-// ------------------------------- 14. mod-creator (own block: FILES refver pins are hook-creator's CC 2.1.309 baseline)
+// ------------------------------- 14. mod-creator (own block: FILES refver pins are hook-creator's CC 2.1.340 baseline)
 
 {
   // GIVEN the mod-creator body WHEN read apart from FILES THEN its contract pieces are all present.

@@ -9,17 +9,16 @@ import { brokenLinks, rebaseLinks, resolveLink } from './markdown-links.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const VERSION = '4.0.6';
-const EXPECTED = { brewcode: [5, 3], brewdoc: [1, 0], brewtools: [4, 1] };
+const EXPECTED = { brewcode: [5, 3], brewtools: [3, 1] };
 const EXPECTED_SKILLS = {
   brewcode: ['agents', 'convention-setup', 'rules', 'superreview-setup', 'teams-setup'],
-  brewdoc: ['md-to-pdf'],
-  brewtools: ['manager-setup', 'task-board-setup', 'text-human', 'text-optimize']
+  brewtools: ['task-board-setup', 'text-human', 'text-optimize']
 };
 // Canonical setup-skill mode set, in the mandated order. A skill declares the subset it
 // supports in its source `argument-hint`; the Codex variant must document each one.
 const CANONICAL_MODES = ['status', 'install', 'upgrade', 'enable', 'disable', 'uninstall', 'purge'];
 const MANUAL_NATIVE_SKILLS = new Set([
-  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/manager-setup', 'brewtools/task-board-setup'
+  'brewcode/agents', 'brewcode/convention-setup', 'brewcode/rules', 'brewcode/teams-setup', 'brewtools/task-board-setup'
 ]);
 const errors = [];
 let retainedResources = 0;
@@ -208,7 +207,6 @@ const CLAUDE_ONLY_TEAMS_REFERENCES = [
 
 function resourceTarget(plugin, skill, relative) {
   if (relative === 'SKILL.md' || relative.startsWith('.claude/') || relative.includes('/__pycache__/') || relative.endsWith('.pyc')) return null;
-  if (plugin === 'brewtools' && skill === 'manager-setup' && (['references/hard.md', 'references/intent-routing.md', 'references/guard-enforcement.md', 'references/install-steps.md', 'references/status-shape.md'].includes(relative) || relative.startsWith('tests/') || relative.startsWith('scripts/'))) return null;
   if (plugin === 'brewcode' && skill === 'agents' && (CLAUDE_ONLY_AGENT_REFERENCES.includes(relative) || relative.startsWith('scripts/') || relative.startsWith('tests/'))) return null;
   if (plugin === 'brewcode' && skill === 'teams-setup' && CLAUDE_ONLY_TEAMS_REFERENCES.includes(relative)) return null;
   // Claude-only invocation contract suites (DMI, allowed-tools); the generator drops them from the mirror.
@@ -259,6 +257,9 @@ for (const [plugin, [skillCount, agentCount]] of Object.entries(EXPECTED)) {
   }
   if (JSON.stringify(canonicalManifest) !== JSON.stringify(manifest)) fail(`${plugin}: dist manifest differs from canonical .codex/package/plugin.json`);
   if (fs.existsSync(path.join(pluginRoot, '.codex-plugin'))) fail(`${plugin}: source-root .codex-plugin shim must not exist`);
+  // In-place shim (brewcode only: its canonical skill scripts self-locate it) must mirror the canonical manifest.
+  const inPlaceManifest = path.join(pluginRoot, '.codex', '.codex-plugin', 'plugin.json');
+  if (fs.existsSync(inPlaceManifest) && JSON.stringify(json(inPlaceManifest)) !== JSON.stringify(canonicalManifest)) fail(`${plugin}: .codex/.codex-plugin/plugin.json differs from canonical .codex/package/plugin.json`);
   if (!fs.lstatSync(distRoot).isDirectory() || fs.lstatSync(distRoot).isSymbolicLink()) fail(`${plugin}: dist root must be a real directory`);
   const distLicense = path.join(distRoot, 'LICENSE');
   if (!fs.existsSync(distLicense) || !fs.readFileSync(distLicense).equals(fs.readFileSync(path.join(ROOT, 'LICENSE')))) fail(`${plugin}: dist LICENSE missing or differs from the repo root LICENSE`);
@@ -345,7 +346,8 @@ for (const [plugin, [skillCount, agentCount]] of Object.entries(EXPECTED)) {
     if (result.status !== 0) fail(`${plugin}: invalid agent TOML ${result.stdout || result.stderr}`);
   }
 
-  const hooks = json(path.join(distRoot, 'hooks', 'hooks.json'));
+  const hooksFile = path.join(distRoot, 'hooks', 'hooks.json');
+  const hooks = fs.existsSync(hooksFile) ? json(hooksFile) : null;
   for (const [event, groups] of Object.entries(hooks?.hooks || {})) {
     if (!['SessionStart', 'UserPromptSubmit'].includes(event)) fail(`${plugin}: unsupported registered event ${event}`);
     for (const group of groups) {
@@ -374,10 +376,6 @@ for (const [plugin, [skillCount, agentCount]] of Object.entries(EXPECTED)) {
 
   for (const error of validateNativePackage(distRoot)) fail(`${plugin}: native package validation failed: ${error}`);
 }
-
-const managerRoot = path.join(ROOT, 'brewtools', '.codex', 'skills', 'manager-setup');
-const managerMetadata = `${fs.readFileSync(path.join(managerRoot, 'SKILL.md'), 'utf8')}\n${fs.readFileSync(path.join(managerRoot, 'agents', 'openai.yaml'), 'utf8')}`;
-if (!/allow_implicit_invocation: false/.test(managerMetadata)) fail('manager must require explicit user invocation');
 
 for (const skill of ['task-board-setup']) {
   const metadata = fs.readFileSync(path.join(ROOT, 'brewtools', '.codex', 'skills', skill, 'agents', 'openai.yaml'), 'utf8');
@@ -430,9 +428,9 @@ for (const root of [
 }
 
 const marketplace = json(path.join(ROOT, '.codex', 'marketplace.json'));
-if (marketplace?.plugins?.map(value => value.name).join(',') !== 'brewcode,brewdoc,brewtools') fail('marketplace must expose exactly three plugins');
+if (marketplace?.plugins?.map(value => value.name).join(',') !== 'brewcode,brewtools') fail('marketplace must expose exactly two plugins');
 for (const plugin of marketplace?.plugins || []) {
-  if (!/^\.\/\.codex\/plugins\/(brewcode|brewdoc|brewtools)$/.test(plugin.source?.path || '')) fail(`marketplace path invalid for ${plugin.name}`);
+  if (!/^\.\/\.codex\/plugins\/(brewcode|brewtools)$/.test(plugin.source?.path || '')) fail(`marketplace path invalid for ${plugin.name}`);
   const source = path.resolve(ROOT, plugin.source?.path || 'missing');
   const expected = path.join(ROOT, '.codex', 'plugins', plugin.name);
   if (!fs.existsSync(source) || fs.realpathSync(source) !== fs.realpathSync(expected)) fail(`marketplace source does not resolve to dist root for ${plugin.name}`);

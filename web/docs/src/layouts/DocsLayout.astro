@@ -16,7 +16,7 @@ const { title, description, headings = [], currentSlug = '' } = Astro.props;
 
 const [first = '', second = ''] = currentSlug.split('/');
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
-const kind = first === 'mods' ? 'mod' : ['brewcode', 'brewtools', 'brewdoc', 'brewui'].includes(first) ? 'plugin' : 'guide';
+const kind = first === 'mods' ? 'mod' : ['brewcode', 'brewtools', 'brewdoc'].includes(first) ? 'plugin' : 'guide';
 const eyebrowLabel = kind === 'mod' ? 'MOD' : kind === 'plugin' ? 'PLUGIN' : 'GUIDE';
 const trail = kind === 'mod' ? ['brewcode mods'] : kind === 'plugin' ? [first, ...(['skills', 'agents'].includes(second) ? [cap(second)] : [])] : [];
 ---

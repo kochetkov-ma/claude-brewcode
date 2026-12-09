@@ -68,6 +68,7 @@ brewmod-*/.state/
 !/.claude/rules/astro-best-practice.md
 !/.claude/rules/brewpage-skill-distribution.md
 !/.claude/rules/web-accessibility.md
+!/.claude/rules/lessons.md
 !/.claude/rules/docker-avoid.md
 !/.claude/scripts/
 /.claude/scripts/*
@@ -77,6 +78,8 @@ brewmod-*/.state/
 !/.claude/scripts/bump-version.sh
 !/.claude/scripts/update-*.sh
 !/.claude/scripts/clean-plugin-cache.sh
+!/.claude/scripts/test-full.sh
+!/.claude/scripts/requirements-test.txt
 !/.claude/scripts/tests/
 !/.claude/scripts/live-placeholders/
 !/.claude/scripts/live-update-flow/

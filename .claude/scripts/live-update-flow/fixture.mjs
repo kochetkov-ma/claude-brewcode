@@ -17,7 +17,7 @@ const tail = (scope) => ` -- unattended fixture build: do not ask any question, 
 // Old semble-setup registers its MCP at user scope only: "never global" made the model skip it (1 build of 3).
 const USER_OK = "the user scope of this session is a throwaway fixture profile, so register at user scope where the skill requires it; nothing outside this project and that profile"
 
-// Run-list stage order; manager last (an armed wall walls the next sessions), then disarmed by its exempt CLI.
+// Run-list stage order.
 export const ROWS = [
   { row: 11, cls: 'A', skill: 'brewtools:agent-return-setup', args: 'install project', anchor: '.claude/hooks/agent-return-guard.mjs', min: 15 },
   { row: 2, cls: 'A', skill: 'brewcode:semble-setup', args: 'install', then: 'resume', ready: ['.claude/semble/state.json', 'phase', 'ready'], anchor: '.claude/rules/semble-first.md', min: 25, needs: 'uv', scope: USER_OK },
@@ -28,7 +28,6 @@ export const ROWS = [
   { row: 4, cls: 'B', skill: 'brewtools:task-board-setup', args: 'install', anchor: '.claude/features/board.md', min: 45 },
   { row: 9, cls: 'B', skill: 'brewdoc:memory-sync-setup', args: 'install', anchor: '.claude/skills/memory-sync/SKILL.md', min: 45 },
   { row: 10, cls: 'A', skill: 'brewdoc:docsync-setup', args: 'install', anchor: '.claude/docsync/config.json', min: 15 },
-  { row: 8, cls: 'A', skill: 'brewtools:manager-setup', args: 'install level balanced', anchor: '.claude/brewtools/manager/state.json', min: 15, disarm: true },
 ].map((r) => {
   const t = tail(r.scope ?? 'project scope only, never global')
   return { ...r, prompt: `/${r.skill} ${r.args}${t}`, ...(r.then ? { thenPrompt: `/${r.skill} ${r.then}${t}` } : {}) }
@@ -45,7 +44,6 @@ export const OWNED = {
   4: ['.claude/features/', '.claude/agents/task-tracker.md', '.claude/skills/task-board/', '.claude/skills/task-spec/', '.claude/rules/tasks.md'],
   6: ['.claude/hooks/agent-deadline-', '.claude/agent-deadline.json'],
   7: ['.claude/hooks/agent-router.mjs', '.claude/brewtools/agent-router.json'],
-  8: ['.claude/brewtools/manager/'],
   9: ['.claude/skills/memory-sync/'],
   10: ['.claude/docsync/', '.claude/hooks/docsync-'],
   11: ['.claude/hooks/agent-return-', '.claude/agent-return.json', '.claude/agent-return-state/'],
@@ -57,7 +55,7 @@ export const COMMON = ['.claude/settings.json', '.claude/settings.local.json', '
   '.claude/hooks/agent-deadline-', '.claude/agent-deadline.json']
 
 // Setup command name (as in the report tables) -> roster row.
-export const SETUP_ROW = { 'teams-setup': 1, 'semble-setup': 2, 'superreview-setup': 3, 'task-board-setup': 4, 'agent-deadline-setup': 6, 'agent-router-setup': 7, 'manager-setup': 8, 'memory-sync-setup': 9, 'docsync-setup': 10, 'agent-return-setup': 11, 'convention-setup': 12 }
+export const SETUP_ROW = { 'teams-setup': 1, 'semble-setup': 2, 'superreview-setup': 3, 'task-board-setup': 4, 'agent-deadline-setup': 6, 'agent-router-setup': 7, 'memory-sync-setup': 9, 'docsync-setup': 10, 'agent-return-setup': 11, 'convention-setup': 12 }
 
 // AskUserQuestion policy: question regex -> labels to pick ('*' = every option but Skip/free text).
 export const ANSWERS = [

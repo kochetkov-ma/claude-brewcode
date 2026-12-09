@@ -16,7 +16,7 @@ const SKIPPED = `brewmod-placeholders's ui.render hook was skipped: ${ERROR}`
 const POLICY = [ERROR, "in brewmod-placeholders's ui.render hook", 'the engine reported:', SKIPPED].join('\n')
 const COMPLETION = `Error: ${DONE}`
 // The band hook fails open itself, so no era reports a skipped hook
-const EXPECTED = { '2.1.310': { status: 0, pass: 454, fail: 0 }, '2.1.327': { status: 0, pass: 454, fail: 0 } }
+const EXPECTED = { '2.1.310': { status: 0, pass: 454, fail: 0 }, '2.1.327': { status: 0, pass: 454, fail: 0 }, '2.1.340': { status: 0, pass: 454, fail: 0 } }
 const fail = (message) => { throw new Error(`UI compatibility gate: ${message}`) }
 const requireThat = (condition, message) => { if (!condition) fail(message) }
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -77,6 +77,7 @@ function selfTest() {
   const pinned = fixture(454, 0)
   assert.deepEqual(validate('2.1.310', pinned, proof).native, { status: 0, pass: 454, fail: 0 }, 'old native era accepts only the complete passing suite')
   assert.deepEqual(validate('2.1.327', pinned, proof).native, { status: 0, pass: 454, fail: 0 }, 'new native era accepts only the complete passing suite too')
+  assert.deepEqual(validate('2.1.340', pinned, proof).native, { status: 0, pass: 454, fail: 0 }, 'CI-pinned era accepts only the complete passing suite too')
   const cases = [
     ['body assertion failure', '2.1.327', { ...full, output: full.output.replace(POLICY, `${BODY_ERROR} AssertionError`) }, proof],
     ['another test failure', '2.1.327', { ...full, output: full.output.replace(CASE, 'another test') }, proof],
@@ -95,7 +96,7 @@ function selfTest() {
     ['duplicated pinned qualified pass', '2.1.310', { ...pinned, output: pinned.output.replace('(pass) ordinary 0 ', `(pass) ${CASE} `) }, proof],
   ]
   for (const [name, version, raw, completed] of cases) assert.throws(() => validate(version, raw, completed), /UI compatibility gate:/, name)
-  return { accepted: 2, rejected: cases.length }
+  return { accepted: 3, rejected: cases.length }
 }
 
 function sourceFiles(directory, root = directory) {
@@ -137,7 +138,7 @@ function main() {
     mkdirSync(config)
     const env = { PATH: process.env.PATH, LANG: 'C.UTF-8', CLAUDE_CONFIG_DIR: config, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
     const versionRun = spawnSync(cli, ['--version'], { env, encoding: 'utf8', timeout: 30_000 })
-    const version = versionRun.stdout?.match(/^2\.1\.(310|327) \(Claude Code\)\r?\n$/)?.[0].split(' ')[0]
+    const version = versionRun.stdout?.match(/^2\.1\.(310|327|340) \(Claude Code\)\r?\n$/)?.[0].split(' ')[0]
     requireThat(versionRun.status === 0 && EXPECTED[version] !== undefined, 'binary version is not exactly qualified')
     const before = sourceFiles(MOD)
     const run = (path, label) => {

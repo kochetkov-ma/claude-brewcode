@@ -1,6 +1,22 @@
 # Hook Changes Reference
 
-Version index through Claude Code 2.1.309: each row is something a hook author still acts on, each stated by the official reference or changelog, or marked as having no floor. The current contract sits in the reference named in the row; a floor already printed beside its fact there (event `Ver` column, `(vX+)` tags) is not repeated here.
+Version index through Claude Code 2.1.340: selected changes a hook author still acts on, each stated by the official reference or changelog, or marked as having no floor. Not exhaustive: bug fixes and host-only items (self-hosted runner, IDE, Cowork, Agent SDK callbacks) are left out; check the CHANGELOG for a release not covered here. The current contract sits in the reference named in the row; a floor already printed beside its fact there (event `Ver` column, `(vX+)` tags) is not repeated here.
+
+## Changes 2.1.310 -> 2.1.340
+
+Source: [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md), read at 2.1.340. No 2.1.313/315/320/324/338 entries.
+
+| Version | Change | What to do differently |
+|---------|--------|-------------------------|
+| 2.1.311 | `SubagentStop` fired ~2x/min per running SA; now once at its finish | on an older CLI, guard SubagentStop against repeats |
+| 2.1.323 | permission check erroring on input a PR hook rewrote -> asked again, or refused where nobody can answer | rewrite to input the tool accepts; headless, a bad rewrite = refusal |
+| 2.1.325 | scheduled tasks and `/loop` ask before running a skill that declares `allowed-tools` or hooks | unattended: add `Skill(name)` to `permissions.allow` |
+| 2.1.326 | `decision:"block"` holds in more cases | audit hooks that always print `block` |
+| 2.1.328 | Code Mode no longer runs UserPromptSubmit hooks (managed incl.) on scripts' output | redact script output with POT `updatedToolOutput` |
+| 2.1.331 | PermissionDenied `retry:true` now tells Claude to repeat the refused call only if the user asked for it | do not count on `retry` to re-run calls Claude chose itself |
+| 2.1.335 | cloud sessions load plugins from a repo's `.claude/skills`: a hook reaching out of its plugin folder with `../` fails there and can block shell commands; Read's PDF page images are readable only while the call and its POT hooks run | keep hook paths inside the plugin root; read page images in POT, never later |
+| 2.1.336 | managed settings from an Enterprise Admin Console org now carry hooks (incl. ones saved in the console); managed hooks get no `ANTHROPIC_BASE_URL` that org sets | expect console hooks as a managed source; a managed hook calling the API sets its own base URL |
+| 2.1.339 | Windows: temp paths use long names where `%TEMP%` is an 8.3 short name | hooks and `if` rules naming the short path: name the long one too |
 
 ## Changes 2.1.297 -> 2.1.309
 
@@ -17,7 +33,6 @@ Source: [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELO
 | 2.1.300 | Cowork cloud: a `setMode` update in a PR hook's allow is ignored; the rest of the approval applies | do not switch modes from PR hooks there |
 | 2.1.300 | plugin `WorktreeCreate`/`WorktreeRemove` hooks run when CC starts with `--worktree` (not yet with `--tmux`) | test the `--worktree` path; `--tmux` still skips them |
 | 2.1.301 | the `ask` permission prompt names the source: `[skill]`, `[plugin:<name>]`, `[settings]` (settings + agent FM) | no change; expect the label |
-| 2.1.302 | prompt and agent hooks: at most 12 of one event run at once, the rest queue (each `timeout` counts from its own start) | keep LLM hooks per event few |
 | 2.1.304 | managed `strictPluginOnlyCustomization` locking `hooks`: only plugin, bundled and managed-dir skills keep frontmatter hooks; a personal/project skill declaring `hooks` also loses its `allowed-tools` pre-approval (kept under `context: fork`) | ship a hook-carrying skill in a plugin |
 | 2.1.304 | a skill's `once` hook no longer removes another skill's identical hook | `once` is per-skill (caps: `hooks-types-config.md`) |
 | 2.1.304 | a PTU hook's deny reason is no longer replaced by a timeout error when an Agent SDK callback on the same call timed out | no change; expect your reason |

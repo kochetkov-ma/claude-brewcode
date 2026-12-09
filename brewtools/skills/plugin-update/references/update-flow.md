@@ -11,7 +11,7 @@ Edit the canonical pair, then copy both. The script parses §3 at run time: neve
 |---|---|---|---|
 | `node update-flow.mjs latest` | `<plugins root>/known_marketplaces.json` entry `claude-brewcode`; `<installLocation>/<name>/.claude-plugin/plugin.json` | one JSON line `{versions, autoUpdate, installLocation, notes}`; no marketplace -> `{"error":"no-marketplace"}` | 0; 1 no marketplace |
 | `node update-flow.mjs plan <dir> --mode update\|check\|all` | `<dir>/before.json`, `<dir>/latest.json`, `<dir>/cc.txt` | one JSON line, §4 | 0; 1 = `error` set (`no-inventory`, `no-latest`: no usable `latest.json` or no entry in it is a version), JSON still printed |
-| `node update-flow.mjs report <dir>` | the same plus optional `<dir>/after.json`; the cwd for `.claude/` and the guide INDEX | markdown, §5; no `after.json` file -> check variant; a file that exists but does not parse -> update variant | 0; 1 = a snapshot unreadable or a row `unknown` |
+| `node update-flow.mjs report <dir>` | the same plus optional `<dir>/after.json`; the cwd for `.claude/` | markdown, §5; no `after.json` file -> check variant; a file that exists but does not parse -> update variant | 0; 1 = a snapshot unreadable or a row `unknown` |
 
 rc 2 = usage: unknown command, missing or extra argument, `--mode` absent or not one of the three, `<dir>` not a
 directory. No network, no writes: the caller saves every input file.
@@ -23,7 +23,7 @@ directory. No network, no writes: the caller saves every input file.
 | `latest.json` | `latest` output, or the flat `fetch-latest-versions.sh` map (notes and auto-update then come from the marketplace entry) |
 | `cc.txt` | `claude --version` output; no `X.Y.Z` in it -> `cc: null` |
 
-Exports (tests, callers): `releaseNotes`, `diff`, `offers`, `loadData`, `staleGuides`, `guideVerdicts`.
+Exports (tests, callers): `releaseNotes`, `diff`, `offers`, `loadData`.
 
 ## 1. Version diff
 
@@ -38,6 +38,8 @@ Exports (tests, callers): `releaseNotes`, `diff`, `offers`, `loadData`, `staleGu
 - Update set (`plan`): `claude-brewcode` rows whose latest is unknown or above the installed version; `all` adds every
   other marketplace row (a no-op when current). Never `@inline`, `@skills-dir`, `@synced` rows. Order: mods, plugins,
   then other ids. `orphan: true` = a `project`/`local` row whose `projectPath` is absent or not a directory: run nothing.
+- Retired (§3 `retired`): their `claude-brewcode` rows are dropped before every step above; the report prints one
+  uninstall line per name.
 - Notes range: (lowest installed `claude-brewcode` version, highest latest]. Nothing installed or no latest -> no notes.
 - A `latest` source whose entries are all `unknown` (offline fetch, rc 0) is no latest: `plan` sets `error: no-latest`.
 
@@ -77,10 +79,10 @@ The single source the script parses: the only `json` fence in this file. `value`
   ],
   "plugins": [
     { "name": "brewcode", "value": "skill, agent and rule authoring, code search, conventions, review and team setups" },
-    { "name": "brewdoc", "value": "doc-staleness tracking, installation guides, Markdown to PDF, publishing" },
-    { "name": "brewtools", "value": "text optimization, secrets scan, SSH and deploy, subagent guards" },
-    { "name": "brewui", "value": "placeholder for future UI tools, no skills yet" }
+    { "name": "brewdoc", "value": "doc-staleness tracking, memory sync, publishing" },
+    { "name": "brewtools", "value": "text optimization, SSH and deploy, subagent guards, task board" }
   ],
+  "retired": ["brewui"],
   "migrations": [
     {
       "id": "codewords-to-placeholders",
@@ -158,22 +160,10 @@ still complete, so the caller prints it verbatim and adds a 🔴 line for a fail
 |---|---|
 | Table | columns Component, Before, After, status (check: Component, Installed, Latest, status); a scope other than `user` -> `**<name>** (<scope>: <path in backticks>)`; no version `—`; a changed version bold; other marketplaces' changed rows last, named by id |
 | Cells | `🟢 updated`, `🟢 installed`, `⚪ already current`, `⚪ not installed`, `⚪ latest unknown`, `⚪ orphan install`, `🔴 still X, latest Y`; check: `🔵 update available`; unreadable after list: After `—`, `🔴 not verified, latest Y` |
-| Below the table | `🔵 Mods need Claude Code **2.1.301** or newer (you have **X**): ...` when a mod is missing and `cc` is below `ccMin`; `🔵 **Moved:** <message> ([docs](...))`; per open offer `🔵 **<name>** is not installed (<value>): ` + its `claude plugin install <name>@claude-brewcode` command |
+| Below the table | `🔵 Mods need Claude Code **2.1.301** or newer (you have **X**): ...` when a mod is missing and `cc` is below `ccMin`; `🔵 **Moved:** <message> ([docs](...))`; per installed retired name `🔵 **<name>** was removed from the suite: ` + one `claude plugin uninstall <name>@claude-brewcode` command per install place, `;`-joined (project/local: `(cd "<projectPath>" && ... --scope <scope>)`, `mkdir -p` first when the directory is gone); per open offer `🔵 **<name>** is not installed (<value>): ` + its `claude plugin install <name>@claude-brewcode` command |
 | What changed | `### What changed for you (X → Y)`, the requirement line (only when `cc` is below `ccMin` or unreadable), `- **vX migration:** ...`, `- **vX:** ...`, `- *+N more:* [release notes](...)`. `missing` without `versions`: only `🔵 The release notes for these versions are not available here: [release notes](...).`; with `versions`: first `🔵 Notes for versions after <newest in versions> are not in your local marketplace copy yet: [release notes](...).` |
-| Next steps | 1 `/reload-plugins`, always after an update (also when the after list is unreadable); 2 `/brewcode:setup-status upgrade` when brewcode is installed and the cwd has `.claude/`, listing the other `project`/`local` paths; 3 `/brewdoc:my-claude refresh` when `staleGuides` is non-empty. Check: `/brewtools:plugin-update` when updates exist, then the refresh step |
+| Next steps | 1 `/reload-plugins`, always after an update (also when the after list is unreadable); 2 `/brewcode:setup-status upgrade` when brewcode is installed and the cwd has `.claude/`, listing the other `project`/`local` paths. Check: `/brewtools:plugin-update` when updates exist |
 | Auto-update | one 🔵 line when the marketplace `autoUpdate` is `false` |
-
-`guideVerdicts(root, brewdocVersion, {prompt = 'refresh', home})` is a port of the `/brewdoc:my-claude refresh` scan fence
-(`brewdoc/skills/my-claude/SKILL.md` "Stale rule", the one definition): per guide key (`internal`, `external`,
-`external/context-schema`, `research/<slug>`) the newest INDEX row (`ts` as string, equal -> later line), `~/` paths from
-`home`, `version` from the guide's top frontmatter, verdict `SKIP|MISSING|STALE|CURRENT` -> `[{verdict, key, path, doc}]`
-in scan order. An unreadable path counts as absent (the fence would abort). `staleGuides(root, brewdocVersion, opts)` =
-the `STALE` rows sorted by path: `MISSING` is only reported by refresh, so it never triggers the suggestion; research
-guides stay `SKIP` unless the prompt names them (the suggested command's prompt is `refresh`). No version -> `[]`.
-
-`brewdocVersion` = what refresh compares with, the brewdoc loaded in the cwd project: the lowest version among its
-`user`/`managed` installs and its own `project`/`local` installs; other projects' installs never count. The
-golden test (`tests/update-flow.mjs`) runs the real scan fence and `guideVerdicts` on one INDEX and compares the verdicts.
 
 ## 6. Unattended block
 

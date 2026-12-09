@@ -1,6 +1,6 @@
 # Prompt contract — normative for EVERY skill in this workspace
 
-Applies to every `SKILL.md` shipped by `brewcode` / `brewdoc` / `brewtools` / `brewui`, every skill
+Applies to every `SKILL.md` shipped by `brewcode` / `brewdoc` / `brewtools`, every skill
 under `.claude/skills/`, and every skill template a `-setup` skill emits into a target repo.
 Used by `/brewcode:skills` and `brewcode:skill-creator`.
 

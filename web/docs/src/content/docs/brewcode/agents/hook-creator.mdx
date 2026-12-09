@@ -7,7 +7,7 @@ import { Badge, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../..
 
 # Hook Creator
 
-<Badge text="inherit" /> <Badge text="33 events · 5 handler types" />
+<Badge text="inherit" /> <Badge text="35 events · 5 handler types" />
 
 ## Quick reference
 
@@ -19,7 +19,7 @@ import { Badge, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../..
 | Tools | Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch |
 | Output | Hook or handler configuration, registration snippet, verification evidence, limits |
 
-Hook Creator creates, debugs or validates a lifecycle hook against the real event contract. It selects event, handler type, input schema, output channel, matcher and failure policy, following an existing well-built hook and project rules. References are refreshed through Claude Code 2.1.309.
+Hook Creator creates, debugs or validates a lifecycle hook against the real event contract. It selects event, handler type, input schema, output channel, matcher and failure policy, following an existing well-built hook and project rules. References are refreshed through Claude Code 2.1.340.
 
 ## When to use
 
@@ -121,7 +121,7 @@ UserPromptSubmit cannot rewrite the prompt via `updatedInput`. Setup discards JS
 
 <Spoiler id="references-and-validation" title="References and validation limits">
 
-References under `brewcode/skills/agents/references/` cover all 33 events, handler types, I/O routing, registration, environment variables and templates. Fixtures validate implemented branches only; the final report separates generated files, registration changes, tests run and untested live behavior.
+References under `brewcode/skills/agents/references/` cover all 35 events, handler types, I/O routing, registration, environment variables and templates. Fixtures validate implemented branches only; the final report separates generated files, registration changes, tests run and untested live behavior.
 
 `agents/tests/suite-creator-contract.mjs` is a 120-check regression suite pinning what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the hook, subagent and mod API.
 

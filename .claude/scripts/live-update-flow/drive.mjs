@@ -13,7 +13,7 @@ const E2E = path.join(REPO, '.claude', 'reports', '20261016-1800_update-flow', '
 const LAUNCH = path.join(HERE, 'launch.sh')
 const SOCK = 'luf'
 const SCRUB = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_EXECPATH', 'CLAUDE_PID', 'CLAUDE_MODEL', 'CLAUDE_EFFORT', 'CLAUDE_CODE_SSE_PORT', 'CLAUDE_ENV_FILE']
-const PLUGINS = ['brewcode', 'brewdoc', 'brewtools', 'brewui', 'brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders']
+const PLUGINS = ['brewcode', 'brewdoc', 'brewtools', 'brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders']
 const MARKET = 'claude-brewcode'
 // L1 = the GIF size; L2 taller so a long permission dialog keeps its header on screen.
 const SIZES = { l1: { w: '88', h: '30' }, l2: { w: '88', h: '60' } }
@@ -536,12 +536,7 @@ class Run {
           ready = false
         }
       }
-      let disarm = ''
-      if (r.disarm && anchor) {
-        const d = spawnSync('node', [path.join(F.proj, '.claude/brewtools/manager/manager-state.mjs'), 'set', 'hard=false', '--cwd', F.proj], { encoding: 'utf8' })
-        disarm = `disarm rc ${d.status} ${(d.stdout + d.stderr).trim().slice(0, 120)}`
-      }
-      results.push({ row: r.row, skill: r.skill, cls: r.cls, status: anchor && ready ? 'installed' : 'FAILED', rc: h.rc, isError: h.isError, minutes: ((Date.now() - t0) / 60000).toFixed(1), committed: head0 !== head1, costUsd: h.cost + (h2?.cost ?? 0), disarm, result: h.result.slice(0, 400), ...(h2 ? { then: { rc: h2.rc, isError: h2.isError, costUsd: h2.cost, result: h2.result.slice(0, 400) } } : {}) })
+      results.push({ row: r.row, skill: r.skill, cls: r.cls, status: anchor && ready ? 'installed' : 'FAILED', rc: h.rc, isError: h.isError, minutes: ((Date.now() - t0) / 60000).toFixed(1), committed: head0 !== head1, costUsd: h.cost + (h2?.cost ?? 0), result: h.result.slice(0, 400), ...(h2 ? { then: { rc: h2.rc, isError: h2.isError, costUsd: h2.cost, result: h2.result.slice(0, 400) } } : {}) })
       if (head0 !== head1) this.log(`fixture row ${r.row}: the child moved HEAD (${head0.slice(0, 8)} -> ${head1.slice(0, 8)})`)
     }
     execFileSync('git', ['-C', F.proj, ...G, 'add', '-A'])
@@ -844,11 +839,11 @@ class Run {
     this.record(`${n}.pu.report-title`, /^## 🟢 brewcode updated: \d+ of \d+ components$/.test(title), title || 'no report title', file('pu'))
     const t = mdTable(pu, 'Component')
     const cell = (name) => t?.rows.find((r) => plain(r[0]).split(' ')[0] === name)
-    const want = { brewcode: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewdoc: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewtools: ['6.10.0', '6.10.1', '🟢 updated'], 'brewmod-placeholders': ['—', '6.10.1', '🟢 installed'], 'brewmod-plan-effort': ['—', '6.10.1', '🟢 installed'], 'brewmod-reminders': ['—', '6.10.1', '🟢 installed'], brewui: ['—', '—', '⚪ not installed'] }
+    const want = { brewcode: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewdoc: [this.o.old.slice(1), '6.10.1', '🟢 updated'], brewtools: ['6.10.0', '6.10.1', '🟢 updated'], 'brewmod-placeholders': ['—', '6.10.1', '🟢 installed'], 'brewmod-plan-effort': ['—', '6.10.1', '🟢 installed'], 'brewmod-reminders': ['—', '6.10.1', '🟢 installed'] }
     const bad = Object.entries(want).filter(([k, w]) => { const r = cell(k); return !r || plain(r[1]) !== w[0] || plain(r[2]) !== w[1] || r[3] !== w[2] }).map(([k]) => `${k}=${JSON.stringify(cell(k) ?? null)}`)
     this.record(`${n}.pu.report-table`, t !== null && bad.length === 0, bad.join('; ') || 'before -> after rows as expected', file('pu'))
     const v = L.after.versions
-    const vBad = PLUGINS.filter((p) => p !== 'brewui').filter((p) => v[p] !== '6.10.1')
+    const vBad = PLUGINS.filter((p) => v[p] !== '6.10.1')
     this.record(`${n}.pu.installed`, vBad.length === 0, `claude plugin list: ${JSON.stringify(v)}`)
     this.record(`${n}.pu.next-steps`, /### Next steps[\s\S]*1\. 🔵 \*\*`\/reload-plugins`\*\*[\s\S]*2\. 🔵 \*\*`\/brewcode:setup-status upgrade`\*\*/.test(pu), 'Next steps: 1 /reload-plugins, 2 /brewcode:setup-status upgrade', file('pu'))
     const failedCmds = (puRes.match(/^❌ .*$/gm) ?? [])
@@ -910,7 +905,7 @@ class Run {
     for (const row of A_ROWS) {
       if ((row === 2 && !this.uv) || !FX_ROWS.some((r) => r.row === row)) continue
       const r = L.report.find((x) => rowOf(x.setup) === row)
-      const okState = r && (r.state === 'current' || (row === 8 && r.state === 'disabled' && !/upgrade/.test(r.command)))
+      const okState = r && r.state === 'current'
       aSeen.push(row)
       if (!okState) aBad.push(`row ${row}: ${r ? `${r.state} (${r.installed} vs ${r.plugin})` : 'not in the report'}`)
     }

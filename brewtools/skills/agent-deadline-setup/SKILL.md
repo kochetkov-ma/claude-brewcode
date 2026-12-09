@@ -66,7 +66,7 @@ State: `<os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json` = `
 
 | Fact | Consequence |
 |------|-------------|
-| Time is sampled only at tool-call boundaries | An agent stuck inside one 25-min `Bash` call is not observed in between: a soft deadline, not a timeout. Cap long commands with `BASH_MAX_TIMEOUT_MS`. |
+| Time is sampled only at tool-call boundaries | An agent stuck inside one 25-min `Bash` call is not observed in between: a soft deadline, not a timeout. Cap long commands with `BASH_MAX_TIMEOUT_MS`. This holds for a foreground subagent; a background subagent (the default) has its shell command moved to the background after 3 min (CC 2.1.318+), so the guard samples at its next call. |
 | Clock starts at the agent's first tool call, not at spawn | Pre-tool thinking time is free. |
 | Stop/resume is the table above | A quick resume inherits a spent budget; a 5-minute pause earns a fresh one. |
 | Main session vs subagent is discriminated by absence of `agent_id`/`agent_type` | Main session = no-op, always. |
@@ -91,7 +91,7 @@ Asset paths (all under `$BT_ROOT/skills/agent-deadline-setup/assets/`):
 
 > Global scope = the config dir in use, `${CLAUDE_CONFIG_DIR:-$HOME/.claude}`. `Write`/`Edit` there hits a sensitive-path prompt and fails headless, so global operations use Bash only (`cp`/`node`/`rm`), per the runbook.
 
-> Opt-in: the hooks are not registered in `brewtools/hooks/hooks.json`, so the plugin alone does nothing until this skill runs.
+> Opt-in: brewtools registers no hooks of its own, so the plugin alone does nothing until this skill runs.
 
 ---
 

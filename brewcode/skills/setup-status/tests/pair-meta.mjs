@@ -57,15 +57,13 @@ test('GIVEN byte copies differing only in stamp vs in content WHEN running the P
 const MARKERS = '\n// SPDX-License-Identifier: MIT\n// Copyright (c) 2025-2026 Maksim Kochetkov\n';
 const LICENSED = {
   '.claude/hooks/agent-router.mjs': 'brewtools/skills/agent-router-setup/assets/agent-router.mjs',
-  '.claude/brewtools/manager/hardmode-guard.mjs': 'brewtools/hooks/hardmode-guard.mjs',
-  '.claude/brewtools/manager/manager-state.mjs': 'brewtools/hooks/lib/manager-state.mjs',
 };
 
 test('GIVEN copies installed before the license markers WHEN running the Phase 2b pairs against the marked plugin assets THEN each reads META, never DIFFERS', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'setup-status-license-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = join(root, 'project');
-  assert.deepEqual(Object.values(LICENSED).map(rel => asset(rel).split(MARKERS).length - 1), [1, 1, 1],
+  assert.deepEqual(Object.values(LICENSED).map(rel => asset(rel).split(MARKERS).length - 1), [1],
     'precondition: each plugin asset carries the marker pair once, one blank line above it');
   for (const [rel, src] of Object.entries(LICENSED)) {
     mkdirSync(dirname(join(project, rel)), { recursive: true });
@@ -80,11 +78,9 @@ test('GIVEN copies installed before the license markers WHEN running the Phase 2
     status: 0,
     verdicts: [
       'META    .claude/hooks/agent-router.mjs',
-      'META    .claude/brewtools/manager/hardmode-guard.mjs',
-      'META    .claude/brewtools/manager/manager-state.mjs',
       'OK',
     ],
-  }, `a license-only plugin change keeps content_version (bump-version.sh): the armed wall must not read modified (R12#1; stderr: ${r.stderr})`);
+  }, `a license-only plugin change keeps content_version (bump-version.sh): the copy must not read modified (R12#1; stderr: ${r.stderr})`);
 });
 
 // bump-version.sh's own functions, cut by brace count (as .claude/scripts/tests/suite-bump-content-version.mjs does).

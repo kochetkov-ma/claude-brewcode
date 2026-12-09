@@ -10,6 +10,9 @@
 
 :80 {
     redir / /getting-started/ permanent
+    redir /brewui* /getting-started/ permanent
+    redir /brewdoc/skills/md-to-pdf* /brewdoc/skills/ permanent
+    redir /brewdoc/skills/my-claude* /brewdoc/skills/ permanent
 
     root * /srv
     encode zstd gzip

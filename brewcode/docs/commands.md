@@ -6,7 +6,7 @@ description: Detailed description of all brewcode plugin commands
 
 # BC Plugin Commands
 
-> **ver:** 6.13.12 | **Author:** Maksim Kochetkov | **License:** MIT
+> **ver:** 6.14.0 | **Author:** Maksim Kochetkov | **License:** MIT
 
 Walkthroughs: `https://doc-claude.brewcode.app/brewcode/skills/<name>/`. This page keeps modes, arguments, defaults and models.
 
@@ -20,7 +20,7 @@ Setup skills draw their modes from one vocabulary, in this order:
 status | install | upgrade | enable | disable | uninstall | purge
 ```
 
-No arguments normally means `status` when installed and `install` when absent. `semble-setup` always defaults to `status`; `convention-setup` defaults to `install` after a status probe. All eleven setup skills implement all seven verbs, via a live config flag (semble, agent-deadline, agent-return, agent-router, manager, docsync) or entry-file parking (teams, superreview, task-board, memory-sync, convention). Skill-specific extras come after the canonical set (`semble-setup`: `reindex | optimize | resume`).
+No arguments normally means `status` when installed and `install` when absent. `semble-setup` always defaults to `status`; `convention-setup` defaults to `install` after a status probe. All ten setup skills implement all seven verbs, via a live config flag (semble, agent-deadline, agent-return, agent-router, docsync) or entry-file parking (teams, superreview, task-board, memory-sync, convention). Skill-specific extras come after the canonical set (`semble-setup`: `reindex | optimize | resume`).
 
 ## Prompt contract
 
@@ -42,7 +42,7 @@ Before the first action every skill prints the 5-field block `PLAN — brewcode:
 | 8 | `/brewcode:e2e` | E2E testing: BDD scenarios, autotests, review | session | opus | -- |
 | 9 | `/brewcode:semble-setup` | Semantic code-search MCP: install/audit/reindex/uninstall | session | opus | -- |
 
-`secrets-scan`, `text-optimize` and `text-human` moved to brewtools. Renames from 5.0.0: migration table in the repo `RELEASE-NOTES.md`; no back-compat aliases.
+`text-optimize` and `text-human` moved to brewtools. Renames from 5.0.0: migration table in the repo `RELEASE-NOTES.md`; no back-compat aliases.
 
 ## Execution Order
 
@@ -88,16 +88,16 @@ Read-only dashboard over every setup skill in the suite (BC + BT + BD). Reports 
 | Plugin | Covered setups |
 |--------|----------------|
 | brewcode | `teams-setup`, `semble-setup`, `convention-setup`, `superreview-setup` |
-| brewtools | `task-board-setup`, `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup`, `manager-setup` |
+| brewtools | `task-board-setup`, `agent-deadline-setup`, `agent-return-setup`, `agent-router-setup` |
 | brewdoc | `memory-sync-setup`, `docsync-setup` |
 
-Recurring tools (`agents`, `rules`, `e2e`, `text-optimize`, `secrets-scan`, `md-to-pdf`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
+Recurring tools (`agents`, `rules`, `e2e`, `text-optimize`, `publish`, …) never appear. `e2e` writes `.claude/e2e/config.json` but stays a recurring tool.
 
 **Classification**, first match wins: `n/a` -> `disabled` -> `missing` -> `partial` -> `stale` -> `modified` -> `current` (`version unknown` when a plugin asset is missing). Anchor and secondaries are checked together: both absent = `missing`, anchor absent with secondaries = `partial`.
 
 **Staleness**: `content_version` is the headline, `cmp` only corroborates; `version` bumps every release and is never the stale/current decision. Carriers per setup (frontmatter key, `brewcode-meta:` token, JSON key, header row) are listed on the skill page.
 
-Output: one table plus a dependency-staged run-list (`partial` before `stale`/`modified` before `missing`; `disabled`, `current`, `n/a` never listed). The roster has 11 setups and 23 stamp carriers (brewcode 7, brewtools 13, brewdoc 3). A setup installed but absent from the roster raises a WARNING, never a silent edit.
+Output: one table plus a dependency-staged run-list (`partial` before `stale`/`modified` before `missing`; `disabled`, `current`, `n/a` never listed). The roster has 10 setups and 21 stamp carriers (brewcode 7, brewtools 11, brewdoc 3). A setup installed but absent from the roster raises a WARNING, never a silent edit.
 
 ```
 /brewcode:setup-status

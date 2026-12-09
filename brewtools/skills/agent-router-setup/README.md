@@ -53,4 +53,4 @@ A judge timeout or model error is a silent allow; everything fails open.
 | Wiring | `<repo>/.claude/settings.json` |
 | Config | `<repo>/.claude/brewtools/agent-router.json` |
 
-Not registered in `brewtools/hooks/hooks.json`; a deny can be bypassed per spawn with `agent-router: override` in the task text. Config keys, decision order and limits: [full documentation](https://doc-claude.brewcode.app/brewtools/skills/agent-router-setup/). Source: [SKILL.md](SKILL.md), [assets/INSTALL.md](assets/INSTALL.md).
+Opt-in: brewtools registers no hooks of its own; a deny can be bypassed per spawn with `agent-router: override` in the task text. Config keys, decision order and limits: [full documentation](https://doc-claude.brewcode.app/brewtools/skills/agent-router-setup/). Source: [SKILL.md](SKILL.md), [assets/INSTALL.md](assets/INSTALL.md).

@@ -15,7 +15,6 @@ const hook = (module, timeout) => ({ type: 'command', command: '/bin/sh', args: 
 const brewmodHooks = (module, second, options = {}) => ({ modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook(module, 5)] }], [second]: [{ ...options, hooks: [hook(module, 5)] }] } })
 const HOOKS = {
   brewcode: { hooks: { SessionStart: [{ hooks: [hook('session-start.mjs', 3)] }, { matcher: 'compact', hooks: [hook('compact-recall.mjs', 2)] }] } },
-  brewtools: { hooks: { SessionStart: [{ hooks: [hook('session-start.mjs', 2)] }] } },
   'brewmod-placeholders': brewmodHooks('inject.mjs', 'PostToolBatch'),
   'brewmod-plan-effort': brewmodHooks('mode.mjs', 'PostToolBatch'),
   'brewmod-reminders': brewmodHooks('remind.mjs', 'SessionStart', { matcher: 'compact' }),
@@ -266,7 +265,6 @@ test('GIVEN diagnostics that cannot be written WHEN Node is missing THEN the lau
 const E2E_OUTPUT = (cwd) => ({
   'brewcode session-start.mjs': { out: `${JSON.stringify({ systemMessage: `brewcode: ${cwd} | session: s1 | perm: default\ncheck brewcode updates: https://github.com/kochetkov-ma/claude-brewcode/releases/latest` })}\n`, err: '[session-start] Started: s1 (compact, default)\n' },
   'brewcode compact-recall.mjs': { out: `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '[INTENT] Re-read the user ORIGINAL task and intent from the compact summary and keep executing THAT.\nDo not continue from the most recently remembered fragment, and do not re-scope the work.' } })}\n`, err: '[compact-recall] branch=intent tasks=false\n' },
-  'brewtools session-start.mjs': { out: '{}\n', err: '' },
   'brewmod-placeholders inject.mjs': { out: '{}', err: '' },
   'brewmod-plan-effort mode.mjs': { out: '{}', err: '' },
   'brewmod-reminders remind.mjs': { out: '{}', err: '' },
@@ -323,15 +321,15 @@ test('GIVEN release gates WHEN read THEN the fast suite and target check gate a 
   const gate = readFileSync(join(ROOT, '.github/scripts/validate-release.sh'), 'utf8').split('\n')
   const lines = ['node .github/scripts/check-hook-targets.mjs', 'node --test .github/scripts/tests/brewmod-launchers.test.mjs']
   assert.deepEqual(lines.map((line) => gate.includes(line)), [true, true], 'validate-release.sh runs both gates')
-  const wf = readFileSync(join(ROOT, '.github/workflows/tests.yml'), 'utf8')
+  const wf = readFileSync(join(ROOT, '.claude/scripts/test-full.sh'), 'utf8')
   for (const [label, text, rc, out] of [
-    ['the full workflow', wf, 0, () => 'all suites are sharded\n'],
+    ['the full local suite', wf, 0, () => 'all suites are sharded\n'],
     ['the launcher suite removed', wf.split('\n').filter((line) => !line.includes('brewmod-launchers.test.mjs')).join('\n'), 1,
       (file) => `::error file=${file}::not in any shard: .github/scripts/tests/brewmod-launchers.test.mjs\n`],
   ]) await t.test(`GIVEN ${label} WHEN shards are checked THEN the result is exact`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'check-shards-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
-    const file = join(dir, 'tests.yml')
+    const file = join(dir, 'test-full.sh')
     writeFileSync(file, text)
     const r = spawnSync('bash', [join(ROOT, '.github/scripts/check-shards.sh'), file], { encoding: 'utf8', timeout: LAUNCH_TIMEOUT_MS })
     assert.deepEqual({ rc: r.status, out: r.stdout }, { rc, out: out(file) }, label)

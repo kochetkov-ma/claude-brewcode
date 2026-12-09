@@ -1,8 +1,22 @@
 # Mods Changes Reference
 
-> verified_on: 2.1.309
+> verified_on: 2.1.340
 
-Per-Claude-Code-version log of mod API changes an author acts on, plus self-update procedure (D16). 2.1.306 -> 2.1.309 from a line diff of both types files, `reference.md` and examples (D309), the changelog (CL) and scratch probes (SX). 2.1.300 -> 2.1.306 from the 2.1.306 types, `reference.md` and the official docs (D306). Seeded 2.1.296 -> 2.1.300 from plan "Re-verification on CC 2.1.300", research 01, and a diff of two types files (`X`); Team-org findings from spike F1 (2.1.300, 2026-10-15). Legend: `mods-api.md`.
+Per-Claude-Code-version log of mod API changes an author acts on, plus self-update procedure (D16). 2.1.309 -> 2.1.340 from the 2.1.340 types read by symbol, the changelog, the 2.1.340 `plugin-authoring` skill text and a scratch probe (D340, CL, SX340). 2.1.306 -> 2.1.309 from a line diff of both types files, `reference.md` and examples (D309), the changelog (CL) and scratch probes (SX). 2.1.300 -> 2.1.306 from the 2.1.306 types, `reference.md` and the official docs (D306). Seeded 2.1.296 -> 2.1.300 from plan "Re-verification on CC 2.1.300", research 01, and a diff of two types files (`X`); Team-org findings from spike F1 (2.1.300, 2026-10-15). Legend: `mods-api.md`.
+
+## Changes 2.1.309 -> 2.1.340
+
+Types file 2.1.340 = 31,905 lines (2.1.309 file no longer on disk: rows read by symbol, D340); 10 of 142 index fragments drifted (`$.ui.toast`, `$.ui.invalidate`, `$.store.set`, `$.model.complete`, `$.model.fork`, `$.agent.register`, `TargetTier`, `SessionEndReason`, `HookBudget.ms`, `HookBudget.catchMs`), all widened, none removed. OD now states per-feature floors, no single baseline; its Limits still say 10 s / 50 ms `prompt.edit` / `.catch` 1 s. Shipped mods on 2.1.340: `plugin test` rc 0 x3 (454, 71, 152); `validate --strict` rc 0 x3 (plan-effort after its test row was made type-correct).
+
+| Version | Change | What to do differently | src |
+|---------|--------|------------------------|-----|
+| 2.1.339 | mods run without a JIT; `HookBudget.ms` `10_000 \| 40_000`, `catchMs` `1_000 \| 15_000` (no-JIT build: 40 s / 15 s; live on 2.1.340 `-p`: 40000 / 15000); `$.model.complete`/`stream` take messages (`prompt: ApiMessage[]`), `tools`, `from` (cached prefix) | keep hot hooks cheap (`prompt.edit` zero I/O; watch latency tests); `mods-api.md` Budgets, `$.model` row | CL; D340; SX340 |
+| 2.1.335 | `on()` allowed inside `session.start` (hooks chosen from a fetch or MCP call); cloud sessions load mods in a repo's `.claude/skills`, a hook reaching `../` out of its plugin dir fails there | register late hooks only where a fetch decides them; no `../` paths | CL |
+| 2.1.333 | events `session.load` (vetoable), `session.state`, `ui.key`; `tool.run` `content`/`isEnd`; `session.end` reason `unload` and on self-restart (`/tui`); compare-and-set on `$.store`/`$.fs` (`ifVersion`); `$.state.set` `lasts: 'transcript'`; read-only engine state (`mode`, `rules`, `servers`, `plugins`, `focus`); `$.model.stream`, `schema`, `thinking`; toast `place`/`key`/`priority`; `dispose()` on `$.command/tool/agent.register`; `next.origin` gains `pluginId` (`isOfficial`), `agentId`, `tool_use_id`, `isByPerson`; `$.prompt.submit` `consent` (the person's act it answers: a turn of theirs) and `wait: false` (enters the running main turn at its next step; not with `consent`) | `mods-api.md` catalog/noun rows; exact `next.origin` compares in tests add `pluginId`; `$.prompt.submit` from a mod's own command or press: pass `consent` (types: from `command.run` it resolves as queued; the sync refusal of patterns #11 not re-probed); permission mode readable in-module (`mods-api.md` Budgets; read proven 2.1.340 `-p`, Team unproven) | CL; D340; SX340 |
+| 2.1.325 | a remote-marketplace plugin managed settings declare, enable and list in `prependPlugins`/`appendPlugins` counts as the org's (`pluginDigests` ignored); `$.model` calls count in `/cost` and `--max-budget-usd` | org route for a shipped `brewmod-*`: `mods-api.md` Org-Managed Installs | CL; OD admin |
+| 2.1.323 | `claude plugin validate` type-checks TS modules and their tests (finding = warning, `--strict` fails); adding or withholding a `$` noun needs `engine.create` hooked by name (a `*`/namespace hook only observes) | `validate --strict` is a tsc gate too: keep test rows type-correct (an indexed `got[0]` is `number \| undefined`, TS2345), passing tests do not save it | CL; SX340 |
+| 2.1.321 | mods Claude writes (`$CLAUDE_CONFIG_DIR/dev-mods/<session-id>/<mod>/`) turn on unasked in auto/bypass, never load in `dontAsk`; a mod's own `$.tool.call`/`$.mcp.call` raise no permission prompt (deny rules, org policy hold); headless sessions reload `.claude/skills` mods (`CLAUDE_CODE_PLUGIN_DIR_WATCH=0` off) | never write in `dev-mods/` unasked (`mods-lifecycle.md` Hard Rules) | CL; skill text 2.1.340 |
+| 2.1.318 | `$.model.fork` takes `effort` (result reports it); `prompt.submit` attachments stay in the user turn | side job at `low` regardless of session effort | CL; D340 |
 
 ## Changes 2.1.306 -> 2.1.309
 
@@ -34,7 +48,6 @@ Types files: 2.1.300 = 22,232 lines, 2.1.306 = 22,473 (`X`; the 2.1.300 file is 
 | 2.1.306 | `tool.check`: `decider: 'person'` from a hook's `ask` (replaced in 2.1.309 by `plugin`/`approver`, above); `isReadOnly?: true` on the input (engine's, pinned; OD: 2.1.304+); `$.tool.check` takes `tool`, `input` only | read `isReadOnly` as the tool's own word, absent = write | T:13650-13770; D306 |
 | 2.1.306 | `ToolSpec.isDeferred` left out = tool behind ToolSearch (as an MCP tool); `false` = schema in the prompt's list; `tool.describe` `isDeferred` wins | leave it out (shipped mods do): no schema tokens in every session; name the trigger words in the description's first sentence so ToolSearch finds it; `false` only for a tool needed on most turns | T:13996-14020; R:259-262; D306 |
 | 2.1.306 | band `Button.hotkey` doc: a bare digit alone in an EMPTY composer answers a band Button (OD: after a pause; Buttons wholly inside the scroll window only) | the 2.1.300 pack said "never the composer": amended in `mods-api.md` | T:9848-9859, 10800-10812; OD; D306 |
-| 2.1.306 | `prompt.edit` budget: types still `HookBudget.ms = 10_000` for all hooks; OD Limits say 50 ms for `prompt.edit` | record both, types win, keep zero I/O and the self-imposed targets | T:5268-5287; OD |
 | covered at 2.1.306 (presence read in types, first-version unknown) | `$.session.append` + hook doors; `$.agent.register`/`agent.offer`; `session.end` `reason: 'clear'`; timers, idle-queue `$.prompt.submit`, `$.model.complete/fork/classify`, `$.ui.notify/copy/view/selection`, `$.process.spawn` stream; per-`dependencies` contract at `.claude-plugin/types/<plugin>/`; `CLAUDE_CODE_PLUGIN_DIRS` format | `mods-api.md` rows and "Work That Outlives A Dispatch"; `mods-lifecycle.md` "run" | T:2501-2639, 3252-3308, 4977, 11071-11110; R:66, 72, 171-198; D306 |
 
 ## Changes 2.1.296 -> 2.1.300
@@ -83,11 +96,12 @@ Each row checked against 2.1.300/2.1.306/2.1.309 types or a live run; claims tha
 | `HookFailure.cause` / `kind: 're-entry'` (2.1.300 pack, OD v2.1.290) | exist | absent from 2.1.306 types: `kind` is `throw` or `timeout` | T:5297-5316; D306 |
 | Team seat: deferred `$.prompt.submit` and a mod tool "NOT run" (older rows) | not run | both run on Team 2.1.306 (brewmod-reminders: hand-off from `command.run`, tools answered in `tool.call`, no permission prompt; also `ui.render` band, bundled command hook context); `$.session.append` own call on Team still UNVERIFIED | F1; D306; LR r10-saved |
 | module importing `update($, atom)` from `claude-code`: floor | 2.1.287 (mods on) | 2.1.280 refuses at load, 2.1.281-2.1.283, 2.1.285 (2.1.284 not run) need `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` in `-p`, 2.1.286+ loads by default, TUI band captured 2.1.290 and 2.1.301 (`mods-api.md` Manifest floor table) | LR floor-*, tui-* |
-| no 50 ms `prompt.edit` budget (2.1.300 pack) | none documented | OD Limits: 50 ms; 2.1.306 types: 10 s for all hooks; both recorded | OD; T:5277 |
+| no 50 ms `prompt.edit` budget (2.1.300 pack) | none documented | OD Limits: 50 ms; 2.1.306 types: 10 s for all hooks; 2.1.340 live: 40 s (no JIT); all recorded | OD; T:5277; SX340 |
 | band `Button` `hotkey` "never from the composer" | never | a bare digit in an empty composer answers a band Button | T:9848-9859; OD |
 | headless effort proxy | `PostToolBatch` `effort.level` shows xhigh | stays session level; only session JSONL `api-request` shows override | T11 Q2; X |
 | `tool.check` `decider: 'person'` marks a person's ask (2.1.306 pack) | hook writes it | gone in 2.1.309: every hook `ask` is a person's, engine stamps `plugin`; `reference.md` 2.1.309 still says a hook's `decider: 'person'` is refused in tests, but the kit drops the key and the verdict stands | T:13655-13800; R:81; SX |
 | `validate` names bypassed hooks (F1, 2.1.300 pack) | note per module | absent from 2.1.304; bypass itself still live on Team 2.1.309 | SX; GH |
+| no permission-mode API (2.1.300-2.1.309 pack) | none, command-hook state file only | 2.1.333 engine `mode` state value; `-p` read exact on 2.1.340 (Max seat); change hook and Team unproven | CL; SX340 |
 
 ## Update Procedure (D16, maintainer context)
 
@@ -102,8 +116,8 @@ Maintainer context = cwd is claude-brewcode repo. Elsewhere: report drift rows, 
 | 6 | add entry here: version, change, what to do differently, `src`; move replaced plan claim into the "Did not reproduce" table | row added |
 | 7 | bump `verified_on` in all five `mods-*.md` files to new version | `rg -c "verified_on: <new>" references/mods-*.md` lists 5 files |
 | 8 | re-run step 2 | rc 0 |
-| 9 | update ships with next release (root `CLAUDE.md` "Version Sync"); every CI pin bump (D13) re-runs steps 1-2 | |
+| 9 | update ships with next release (`AGENTS.md` "Validation and release"); every CI pin bump (D13) re-runs steps 1-2 | |
 
 Entry shape: `| <ver> | <what the types/CLI now do> | <what an author does differently> | T:<line>; X |`.
 
-Rules: delete before growing (a row that no longer matters goes); no fact without a `src`; an item still under test carries a bracketed `unproven` mark (one open at 2.1.309: `$.prompt.fill` `cursor` re-paint, patterns #4; T6P cleared the mixed `hooks.json` marketplace install) until a real mod proves it; clear the mark in the same edit that cites the proof.
+Rules: delete before growing (a row that no longer matters goes); no fact without a `src`; an item still under test carries a bracketed `unproven` mark (open at 2.1.340: `$.prompt.fill` `cursor` re-paint, patterns #4; engine `mode` change hook / Team seat, `mods-api.md` Budgets; T6P cleared the mixed `hooks.json` marketplace install) until a real mod proves it; clear the mark in the same edit that cites the proof.

@@ -1,9 +1,9 @@
-<!-- brewcode-meta: version=6.13.12 content_version=6.5.6 generated_by=brewtools:agent-return-setup -->
+<!-- brewcode-meta: version=6.14.0 content_version=6.14.0 generated_by=brewtools:agent-return-setup -->
 # agent-return hooks — install / configure / remove runbook
 
 Self-contained hook assets. The `/brewtools:agent-return-setup` skill copies these into a
-target hooks dir and wires `settings.json`. Opt-in: NOT registered in
-`brewtools/hooks/hooks.json`, installing the plugin does nothing on its own.
+target hooks dir and wires `settings.json`. Opt-in: brewtools registers
+no hooks of its own, so installing the plugin does nothing on its own.
 
 | File | Event | Channel |
 |------|-------|---------|

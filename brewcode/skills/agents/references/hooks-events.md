@@ -1,8 +1,8 @@
 # Hook Events Reference
 
-Session lifecycle order, the full 33-event table, per-event notes, matcher pattern syntax, and sync/async behavior.
+Session lifecycle order, the full 35-event table, per-event notes, matcher pattern syntax, and sync/async behavior.
 
-Verified against Claude Code 2.1.309: [official hooks](https://code.claude.com/docs/en/hooks), [hooks guide](https://code.claude.com/docs/en/hooks-guide). `src`: `docs` (default) | `probe` = observed live on the CLI version named in the row, undocumented: re-check on a newer one.
+Verified against Claude Code 2.1.340: [official hooks](https://code.claude.com/docs/en/hooks), [hooks guide](https://code.claude.com/docs/en/hooks-guide). `src`: `docs` (default) | `probe` = observed live on the CLI version named in the row, undocumented: re-check on a newer one.
 
 ## Session Lifecycle
 
@@ -11,16 +11,16 @@ Setup (--init-only/-p --init/-p --maintenance only) -> SS
 UserPromptSubmit (before skill/command expansion) -> UserPromptExpansion (when a typed command expands)
   -> PTU -> PR (if permission needed) -> [Tool] -> POT/PostToolUseFailure
   -> PostToolBatch (once per parallel batch) -> next model call -> Stop
-Branches: PermissionDenied (auto-mode denial), StopFailure (API error), MD (display)
+Branches: PermissionDenied (auto-mode denial), StopFailure (API error), Interrupt (turn ended by an interrupt), MD (display)
 Lifecycle: PreCompact -> PCD; SessionEnd
 Independent events: Notification, InstructionsLoaded, CwdChanged, FileChanged, ConfigChange, DirectoryAdded,
-  WorktreeCreate/Remove, PreModelSwitch/PostModelSwitch
+  WorktreeCreate/Remove, PreModelSwitch/PostModelSwitch, PreSkillShellCommand (skill `!` commands at load)
 Subagent: PTU:Agent -> SubagentStart (also on resume) -> [work] -> SubagentStop -> POT:Agent
 TaskCreated: TaskCreate only, not every Agent invocation
 Teams: exit 2 prevents idle/completion; exit 0 alone does not stop a teammate
 ```
 
-## All 33 Hook Events
+## All 35 Hook Events
 
 > NOT a hooks.json event: post-session lifecycle hook = self-hosted runner hook, runs after session ends + before workspace deleted. Configure on runner.
 > `?` = optional field. Exit-2 stderr routing + output channels per event: `hooks-io-contract.md`.
@@ -29,11 +29,11 @@ Teams: exit 2 prevents idle/completion; exit 0 alone does not stop a teammate
 |---|-------|:---------:|---------|-----------------|-----|
 | 1 | SS | No | source: `startup`,`resume`,`clear`,`compact`,`fork` | `source`,`model`?,`agent_type`?,`session_title`?; resume/fork with >=1 response: `seconds_since_last_response`,`context_tokens`,`prompt_cache_likely_expired`,`estimated_cache_write_usd` | `fork` 2.1.214; cost fields 2.1.251 |
 | 2 | UserPromptSubmit | Yes (exit 2/decision:block) | No | `prompt` (also synthetic: Subagent report below),`session_title`? | before expansion 2.1.299 |
-| 3 | PTU | Yes (allow/deny/ask/defer) | tool name | `tool_name`,`tool_input`,`tool_use_id`,`mcp_server`? {`name`,`source`} (MCP tools; trust `source`, not the name) | `mcp_server` 2.1.274 |
+| 3 | PTU | Yes (allow/deny/ask/defer) | tool name | `tool_name`,`tool_input`,`tool_use_id`,`mcp_server`? {`name`,`source`,`built_in`?} (MCP tools; trust `source`, not the name; `built_in`: Desktop/VS Code own server, may run commands, still check `name`) | `mcp_server` 2.1.274; `built_in` 2.1.337 |
 | 4 | PR | Yes via `decision` object ONLY -- exit 2 NOT honored, stderr discarded | tool name | `tool_name`,`tool_input` (no `tool_use_id`),`mcp_server`?,`permission_suggestions`? | -- |
 | 5 | POT | After the fact -- cannot prevent the call; `decision:"block"` adds `reason`, exit 2 does not block | tool name | `tool_name`,`tool_input`,`tool_response`,`tool_use_id`,`duration_ms`?,`mcp_server`? | `bashEditDiff` 2.1.269 |
 | 6 | PostToolUseFailure | No | tool name | `tool_name`,`tool_input`,`tool_use_id`,`error`,`is_interrupt`?,`duration_ms`?,`mcp_server`? | -- |
-| 7 | Notification | No -- output discarded except `terminalSequence` | `notification_type` (13 values, Matcher Patterns below) | `message`,`title`?,`notification_type` | `quota_auto_resume_*` 2.1.234 |
+| 7 | Notification | No -- output discarded except `terminalSequence` | `notification_type` (14 values, Matcher Patterns below) | `message`,`title`?,`notification_type` | `quota_auto_resume_*` 2.1.234 |
 | 8 | SubagentStart | No | agent type | `agent_id`,`agent_type` | -- |
 | 9 | SubagentStop | Yes (decision:block -> `reason` = the SA's next instruction) | agent type | `stop_hook_active`,`agent_id`,`agent_type`,`agent_transcript_path`,`last_assistant_message` (auto mode: Subagent report below),`background_tasks[]`,`session_crons[]` | hand-back 2.1.271 |
 | 10 | Stop | Yes (decision:block, `reason` required) | No | `stop_hook_active`,`last_assistant_message`,`background_tasks[]`,`session_crons[]` | -- |
@@ -60,6 +60,8 @@ Teams: exit 2 prevents idle/completion; exit 0 alone does not stop a teammate
 | 31 | DirectoryAdded | No -- fires AFTER the add, `continue` discarded | source: `slash_command`,`register_repo_root` | `directory`,`source` | 2.1.219 |
 | 32 | PreModelSwitch | **Yes** (`permissionDecision`: allow/deny/ask; timeout BLOCKS the switch) | canonical `to_model` (name, `\|`-list, or regex) | `from_model`,`to_model`,`requested_model`,`source` (`command`/`picker`/`sdk`),`context_tokens`,`prompt_cache_warm`,`cache_ttl`,`estimated_cache_write_usd`,`pricing` | 2.1.251 |
 | 33 | PostModelSwitch | No -- model already switched | canonical `to_model` | same fields, plus `source` also `auto`,`resume` | 2.1.251 |
+| 34 | PreSkillShellCommand | Yes (exit 2 / `permissionDecision:"deny"` / `decision:"block"`; ask, defer or `updatedInput` = deny; `continue:false` fails the skill load) | tool name: `Bash\|PowerShell` | `tool_name`,`tool_input.command`,`tool_use_id` (names no transcript call),`command_name`,`command_source`?,`invoked_by` (`user`/`claude`/`other`) | 2.1.332 |
+| 35 | Interrupt | No -- output ignored | No (none in types) | `source` (`user`/`session`/`system`),`reason` (`stop`/`permission_denied`/`rewind`/`other`),`via`? (`terminal`/`client`) | 2.1.335; `src`: types + CLI valid-events list, not in docs; live firing unprobed |
 
 ### Per-event notes
 
@@ -74,10 +76,10 @@ Teams: exit 2 prevents idle/completion; exit 0 alone does not stop a teammate
 | POT | `tool_response` = the tool's structured `Output` (`Write`: `{filePath, type:"create"}`). Foreground `Agent`: `status`,`agentId`,`content`,`resolvedModel`,`modelsUsed`,`totalTokens`+`usage` (final request only),`totalDurationMs`,`totalToolUseCount`; background: `status:"async_launched"`,`agentId`,`description`,`prompt`,`outputFile`,`resolvedModel`. `Bash` `bashEditDiff` (beta, 2.1.269+; best effort, never a policy gate; only with `bashEditDiffEnabled` or in auto/`bypassPermissions`; none for background/read-only): `changedFiles`,`files`,`moreFiles`,`unavailable`,`skipped`,`shared`. `ExitPlanMode`: `plan`,`filePath` |
 | PostToolBatch | `tool_response` = the serialized `tool_result` the model sees (`Read`: line-numbered text), NOT POT's structured object -- never reuse a POT parser |
 | PostToolUseFailure | not fired for calls rejected before execution: unknown tool, failed schema/validation (`tool_use_error`), permission denial (PTU fires, this does not). Key on `tool_name`, `is_interrupt`, the `Exit code N` first line of `error` |
-| Notification | `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`: ~6 s without typing; `idle_prompt`: ~60 s after the response, not while a background agent runs. `plugin_notification` = a mod's `$.ui.notify`. Floors: sandbox-network `permission_prompt` 2.1.246, teammate `agent_needs_input` 2.1.248 |
+| Notification | `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`: ~6 s without typing; `idle_prompt`: ~60 s after the response, not while a background agent runs. `plugin_notification` = a mod's `$.ui.notify`. Floors: sandbox-network `permission_prompt` 2.1.246, teammate `agent_needs_input` 2.1.248, `auth_storage_failure` 2.1.288 (fires instead of `auth_success` when new credentials cannot be saved) |
 | SubagentStart | also fires on SA resume and per in-process teammate message; a re-run injects `AC` only when the SA no longer holds the earlier copy |
 | SubagentStop | also fires for internal agents (prompt suggestions, `/btw`): `agent_type` = the session's own agent or `""`; a named matcher never matches `""`. Context for the PARENT after a SA -> POT on `Agent` |
-| Stop | not run on a user interrupt (API error -> StopFailure); 8 consecutive blocks -> turn ends anyway, count resets on any tool call (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
+| Stop | not run on a user interrupt (interrupt -> `Interrupt`, 2.1.335; API error -> StopFailure); 8 consecutive blocks -> turn ends anyway, count resets on any tool call (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) |
 | TaskCreated, TaskCompleted | TaskCompleted honors `continue:false` only for teammate-triggered completion, not `TaskUpdate`; exit 2 blocks either way. TaskCreated: not fired in sessions without Task tools |
 | PreCompact | `auto` includes idle compaction; blocking a recovery compaction surfaces the API error and fails the request |
 | ConfigChange | not fired for server-managed settings or MDM/registry policy; `policy_settings` fires (log it) but cannot be blocked |
@@ -91,6 +93,8 @@ Teams: exit 2 prevents idle/completion; exit 0 alone does not stop a teammate
 | MD | transforms/hides assistant text at the display layer only: transcript + Claude keep the original. DEF timeout 10 s; failure/timeout shows the original; `-p`/SDK: once per message (`index` 0, `final` true); not for tool-call-only messages |
 | InstructionsLoaded | not fired for an `AGENTS.md` read directly via the Project instructions setting (an `AGENTS.md` imported by `CLAUDE.md` fires with `include`) |
 | PermissionDenied | auto mode only; `retry` ignored for no-verdict denials |
+| PreSkillShellCommand | a skill's `!` injected commands fire no PTU: keep a PTU gate's script on both events (one script: leave `hookEventName` `PreToolUse`). Runs after the injected-command permission check, also in `bypassPermissions`; auto mode: a command needing approval is skipped at load, a later tool call fires PTU. The loading skill's own FM hooks don't apply on its first load or inside a SA (forked skill: neither its FM nor its SA's). prompt/agent hooks here block every matched command. Block reason -> Claude reads `[not run: blocked by hook: <reason>]`. Older CLIs run injected commands unchecked; settings naming it on <=2.1.331: warning dialog -> enforce the floor with managed `requiredMinimumVersion` |
+| Interrupt | fires once when an interrupt ends the main turn; not when the work goes on by itself or CC is exiting. `source:"system"` = a PR hook, plugin, permission check or self-acting app; `"user"` also covers unattributed client/SDK `interrupt()` (types) |
 
 ### Common input (fields may be absent by event)
 
@@ -140,14 +144,16 @@ Stop/SubagentStop `background_tasks[]`: `id`,`type` (`shell`,`subagent`,`monitor
 | PTU, POT, PostToolUseFailure, PR, **PermissionDenied** | tool name | `Bash`, `Write\|Edit`, `Agent`, `mcp__.*`; shell inspection `Bash\|PowerShell` (Windows without Git Bash has no Bash tool) |
 | SS | source string | `startup`,`resume`,`clear`,`compact`,`fork` |
 | SubagentStart/SubagentStop | agent type | `Explore`,`Plan`,`general-purpose`,`my-agent`, plugin-scoped `^my-plugin:reviewer$` |
-| Notification | type string (13) | `permission_prompt`,`idle_prompt`,`auth_success`,`elicitation_dialog`,`elicitation_url_dialog`,`elicitation_complete`,`elicitation_response`,`agent_needs_input`,`agent_completed`,`quota_auto_resume_fired`,`quota_auto_resume_stale`,`quota_auto_resume_disabled`,`plugin_notification` |
+| Notification | type string (14) | `permission_prompt`,`idle_prompt`,`auth_success`,`auth_storage_failure`,`elicitation_dialog`,`elicitation_url_dialog`,`elicitation_complete`,`elicitation_response`,`agent_needs_input`,`agent_completed`,`quota_auto_resume_fired`,`quota_auto_resume_stale`,`quota_auto_resume_disabled`,`plugin_notification` |
 | FileChanged | filename (basename) | `.envrc\|.env` |
+| PreSkillShellCommand | tool that runs the command | `Bash`, `PowerShell`; `Bash\|PowerShell` covers both |
 | StopFailure | error type (12) | `rate_limit`,`overloaded`,`authentication_failed`,`oauth_org_not_allowed`,`account_on_hold`,`billing_error`,`invalid_request`,`model_not_found`,`server_error`,`max_output_tokens`,`cloud_credential_error`,`unknown` |
 | PreModelSwitch, PostModelSwitch | canonical `to_model` | model name, `\|`-list, or regex: `"claude-opus-5-5"`, `.*opus.*`; `[1m]` ignored, aliases and provider IDs fold to the canonical name |
 | other matcher events | -- | event table, Matcher column |
-| Stop, UserPromptSubmit, **PostToolBatch**, TeammateIdle, TaskCompleted, TaskCreated, WorktreeCreate, WorktreeRemove, CwdChanged, MD | No matcher | always fires; a `matcher` set here is silently ignored |
+| Stop, UserPromptSubmit, **PostToolBatch**, TeammateIdle, TaskCompleted, TaskCreated, WorktreeCreate, WorktreeRemove, CwdChanged, MD, Interrupt (types; unprobed) | No matcher | always fires; a `matcher` set here is silently ignored |
 
 > Omit `matcher` (or `"*"`/`""`) -> fires for ALL instances of that event. Matchers are case-sensitive.
+> Monitor (2.1.314+): a PTU/PR `Bash` matcher (also `Bash\|PowerShell`, `^Bash$`, `Bash.*`) runs on Monitor's shell commands with a Bash-shaped call: deny/ask only, `allow`/`updatedInput` no effect; POT with it skips Monitor. `Bash\|Monitor`, `.*` or no matcher gets Monitor's own input (allow/`updatedInput` apply), `if: "Monitor(tail *)"` matches as `Bash(tail *)`.
 > Subagent spawns: matcher `Agent`, the payload `tool_name` (probe); the `Task` alias covers settings and agent definitions only.
 > Evaluation: only letters/digits/`_`/`-`/space/`,`/`|` -> exact string or `|`,`,`-separated list of exact strings (hyphenated identifiers v2.1.195+, `,` = `|` v2.1.191+). ANY other character -> unanchored JS regex, so `Edit.*` also matches `NotebookEdit`; anchor as `^Edit$` for whole-string.
 > `FileChanged` and `StopFailure` use a NARROWER exact set (letters, digits, `_`, `|`): a hyphen, space or comma there stays on the regex path and only `|` separates.

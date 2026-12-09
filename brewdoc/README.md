@@ -1,11 +1,11 @@
 # Brewdoc
 
-> Documentation toolkit plugin for Claude Code -- sync, generation, memory-sync generation, PDF conversion, publishing.
+> Documentation toolkit plugin for Claude Code -- sync, memory-sync generation, publishing.
 
 | Field | Value |
 |-------|-------|
-| Version | 6.13.12 |
-| Skills | 5 |
+| Version | 6.14.0 |
+| Skills | 3 |
 | Agents | 0 |
 | Hooks | 0 |
 
@@ -39,7 +39,6 @@ Execute these commands in this Claude Code session, one by one, show full output
 5. claude plugin install brewcode@claude-brewcode
 6. claude plugin install brewdoc@claude-brewcode
 7. claude plugin install brewtools@claude-brewcode
-8. claude plugin install brewui@claude-brewcode
 
 After all commands succeed, run `/reload-plugins`. If `/reload-plugins` is unavailable, tell me to type `exit` and run `claude` again. Run the commands now.
 ```
@@ -52,11 +51,11 @@ claude plugin marketplace update claude-brewcode
 claude plugin update brewdoc@claude-brewcode
 ```
 
-After an update, run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project to bring stale setups current, and `/brewdoc:my-claude refresh` when your installation guide is older than brewdoc. The `/brewtools:plugin-update` report lists the same next steps.
+After an update, run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project to bring stale setups current. The `/brewtools:plugin-update` report lists the same next steps.
 
 ## Overview
 
-Brewdoc tracks stale docs and syncs them with the codebase, and documents your Claude Code installation. It also generates a project-tailored `/memory-sync` skill, converts Markdown to PDF and helps you draft, publish and update BrewPage content. Each skill is self-contained.
+Brewdoc tracks stale docs and syncs them with the codebase. It also generates a project-tailored `/memory-sync` skill and helps you draft, publish and update BrewPage content. Each skill is self-contained.
 
 Dev mode (no install): `claude --plugin-dir ./brewdoc`.
 
@@ -65,11 +64,7 @@ Dev mode (no install): `claude --plugin-dir ./brewdoc`.
 ```bash
 /brewdoc:docsync-setup                # No verb -> status if installed, install if not
 /brewdoc:docsync-setup sync           # Sync stale docs (with confirmation)
-/brewdoc:my-claude                    # Document your local Claude setup
-/brewdoc:my-claude r "how do hooks work"  # Research any Claude topic
-/brewdoc:my-claude refresh            # Regenerate guides older than the installed brewdoc, no questions
 /brewdoc:memory-sync-setup install    # Emit a project-tailored /memory-sync skill into this repo
-/brewdoc:md-to-pdf README.md          # Convert markdown to PDF
 /brewdoc:publish "Hello world"        # Publish supplied text and return a reader link
 ```
 
@@ -80,9 +75,7 @@ A `-setup` suffix marks a skill that *installs a mechanism*; both setup skills s
 | Skill | Purpose | Model | Arguments |
 |-------|---------|-------|-----------|
 | [`/brewdoc:docsync-setup`](skills/docsync-setup/README.md) | Project-local doc-staleness tracking hooks; report/force doc sync | sonnet | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
-| [`/brewdoc:my-claude`](skills/my-claude/README.md) | Document your Claude Code installation: setup, plugins and mods, architecture, web research; `refresh` regenerates guides older than the installed brewdoc | opus | `[ext [context]] \| [r <query>] \| [refresh]` -- no args = internal installation docs |
 | [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | Generator: emits a project-tailored `.claude/skills/memory-sync/` | opus | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
-| [`/brewdoc:md-to-pdf`](skills/md-to-pdf/README.md) | Markdown to PDF via reportlab or weasyprint | sonnet | `<file.md> [--engine name] ["prompt"] \| styles \| test` |
 | [`/brewdoc:publish`](skills/publish/README.md) | Draft locally, publish supplied content, create and publish a page, or update a specific BrewPage publication | haiku | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain] [--state JSON] [--domain hostname]` |
 
 What each skill needs and writes locally:
@@ -90,9 +83,6 @@ What each skill needs and writes locally:
 | Skill | Needs | Writes |
 |-------|-------|--------|
 | `publish` | Inline MCP uses an available, compatible BrewPage tool. Local file checks and REST use [POSIX runner requirements](skills/publish/README.md#connection-and-local-checks). | Local drafts. When saving anonymous owner proof, the runner uses `.claude/brewpage-history.md` (mode `0600`, git-ignored). |
-| `md-to-pdf` | `reportlab` or `weasyprint` | the PDF next to the source; the engine choice in `.claude/md-to-pdf.config.json` |
-| `my-claude` | nothing extra | only under `.claude/brewdoc/`: guides in `my-claude/`, plus `INDEX.jsonl` |
-| `my-claude refresh` | nothing extra | a new dated guide; the older file stays (a same-day run overwrites) |
 
 Publish prefers a compatible BrewPage MCP tool. If it lacks a needed capability, Claude can choose authorized REST that supports the selected owner and input before sending a write. A denial ends the attempt. If the outcome is uncertain, Claude keeps the original route and checks the selected owner's receipt or inventory before another write. Updates require the exact live publication and owner access. [Write routes](skills/publish/SKILL.md#select-one-write-route)
 
@@ -106,7 +96,7 @@ Portable options include [`brewpage-publish`](../skills/brewpage-publish/) for c
 brewdoc/
 +-- .claude-plugin/plugin.json    # manifest
 +-- hooks/hooks.json              # {"hooks":{}} -- no hooks
-+-- skills/                       # docsync-setup, my-claude, memory-sync-setup, md-to-pdf, publish
++-- skills/                       # docsync-setup, memory-sync-setup, publish
 ```
 
 Artifact metadata fields (`doc_type`, `version`, `content_version`, `generated_by`, `last_updated`): [overview](https://doc-claude.brewcode.app/brewcode/overview/#artifact-metadata).
@@ -117,7 +107,7 @@ Full docs: [doc-claude.brewcode.app/brewdoc/overview](https://doc-claude.brewcod
 
 | Resource | Link |
 |----------|------|
-| Skills | [docsync-setup](https://doc-claude.brewcode.app/brewdoc/skills/docsync-setup/), [my-claude](https://doc-claude.brewcode.app/brewdoc/skills/my-claude/), [memory-sync-setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/), [md-to-pdf](https://doc-claude.brewcode.app/brewdoc/skills/md-to-pdf/), [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/) |
+| Skills | [docsync-setup](https://doc-claude.brewcode.app/brewdoc/skills/docsync-setup/), [memory-sync-setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/), [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/) |
 | Setup Status (brewcode) | [setup-status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) |
 | Release Notes | [RELEASE-NOTES.md](../RELEASE-NOTES.md) |
 

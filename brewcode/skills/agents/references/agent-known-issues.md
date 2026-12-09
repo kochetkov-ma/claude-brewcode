@@ -9,7 +9,7 @@ Historical reports, !=current platform guarantees: closing as NOT PLANNED does n
 | [#29110](https://github.com/anthropics/claude-code/issues/29110) | `bypassPermissions` breaks Write/Edit; worktree loses data | Closed (NOT PLANNED) | Avoid `bypassPermissions` + `isolation: worktree` combo |
 | [#27736](https://github.com/anthropics/claude-code/issues/27736) | `skills:` description not rendered in the Agent TL agent picker (content injection itself works -- the bug is description visibility only) | Closed (NOT PLANNED) | Inline SK content or use `${CLAUDE_PLUGIN_ROOT}` path if the description omission matters |
 
-> Not bugs on 2.1.309 (an old AG may still carry the workaround -- drop it): a plugin SA loads user + project CD and rules, gets its own body as SP, and `~/.claude/agents/` AGs are discovered.
+> Not bugs on 2.1.340 (an old AG may still carry the workaround -- drop it): a plugin SA loads user + project CD and rules, gets its own body as SP, and `~/.claude/agents/` AGs are discovered.
 
 ## Architectural Limitations
 
@@ -24,7 +24,7 @@ Historical reports, !=current platform guarantees: closing as NOT PLANNED does n
 | `isolation: remote` not a FM value | Invocation-level only, always backgrounded, availability-gated | In FM use `worktree` or omit; request `remote` from the `Agent(...)` call |
 | Main's permission mode overrides FM `permissionMode` | Main's mode decides: see the note under Permission Modes in `agent-frontmatter-fields.md` | Don't rely on FM `permissionMode`; narrow with `tools:`/`disallowedTools` |
 
-## Changes 2.1.234-2.1.309
+## Changes 2.1.234-2.1.340
 
 What an AG written against an older CLI gets wrong. History beyond these rows: upstream changelog.
 
@@ -40,7 +40,7 @@ What an AG written against an older CLI gets wrong. History beyond these rows: u
 | 2.1.271 | `omitClaudeMd` added; local auto-mode SAs can report via `SubagentHandback` | Preserve managed-policy exceptions; read `tool_input.message` for hand-back reports, not the Agent completion note |
 | 2.1.277 | `TaskOutput` TL removed; SA results arrive under a "subagent output" header | Delete it from an old `tools:` list -- `Read` the task's output file instead |
 | 2.1.280 | Background SAs can use `LSP` | Add it only when the role needs it and an LSP plugin supplies it |
-| 2.1.280, 2.1.284, 2.1.293 | `opus`/`sonnet`/`haiku` -> Opus/Sonnet/Haiku 5.5 (Anthropic API); session effort DEF `medium` on all three (was `high`) | `effort: high` only for verification-heavy roles; leave the rest at the session level |
+| 2.1.280, 2.1.284, 2.1.293 | `opus`/`sonnet`/`haiku` -> Opus/Sonnet/Haiku 5.5 (Anthropic API); session effort DEF `medium` on all three (was `high`) | `effort: high` only for verification-heavy roles; leave the rest unset (resolution: `effort` row, `agent-frontmatter-fields.md`) |
 | 2.1.281 | Headless `--agents` accepts a JSON file path and empty `prompt` | Interactive sessions still require inline JSON; CLI ignores `color`/`experimental` |
 | 2.1.285, 2.1.288 | Background Bash/PowerShell commands time out (default 30 min, max 2 h) -- in unattended sessions only (`-p`, Agent SDK, CI, cloud) | Distinguish command timeout from SA lifetime; SA has no wall-clock cap |
 | 2.1.292 | `Agent` TL `effort` parameter; `name` over 256 chars rejected; `permissionMode: auto` no longer forces auto mode where it is unavailable | Pass `effort` per spawn instead of cloning a definition |
@@ -52,6 +52,14 @@ What an AG written against an older CLI gets wrong. History beyond these rows: u
 | 2.1.305 | Unchanged SA worktrees are cleaned up again; Claude names the right model after a SA switched to a fallback model | -- |
 | 2.1.307 | Forks launched together are each told which launch is their own | -- |
 | 2.1.309 | Split-pane teammates inherit the lead's `--disallowedTools` and `--tools` (not `--allowedTools`) | Pre-approve split-pane actions via `--settings` `permissions.allow` |
+| 2.1.312 | A SA's `autoCompactWindow` now lowers a window set by `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (no effect before; never raises it) | Set it only to compact a SA earlier: lowest of field, model window, env window wins |
+| 2.1.316, 2.1.317 | `CLAUDE_CODE_SUBAGENT_EFFORT` = SA effort when nothing names one; a SA on another model than main uses that model's saved effort or default, not the session level | Unset `effort` follows the chain in the `effort` row (`agent-frontmatter-fields.md`); pin `effort:` for a fixed level |
+| 2.1.318 | Background SAs move a shell command to the background after 3 min (all providers) | One long `Bash` call stays unobserved only in a foreground SA; a `PreToolUse` soft deadline samples a BG SA at its next call |
+| 2.1.323 | `subagentStatusLine` setting removed; PLG `agent` setting deprecated (still applies, warns at startup / `plugin list` / `plugin validate`); Code Mode `REPL` TL: an AG with a `tools:` list needs `REPL` to use Code Mode | Drop `subagentStatusLine`; don't ship a PLG default `agent`; add `REPL` only for Code Mode roles |
+| 2.1.325, 2.1.326 | Worktree-isolated SAs refuse branch-rewriting git commands, `git bisect run`, `git maintenance register\|start`, scalar setup; `ExitWorktree` refuses while BG work runs in it unless `discard_changes` | Keep such git steps out of an `isolation: worktree` AG body |
+| 2.1.328 | With `CLAUDE_CODE_FORK_SUBAGENT=0`, a SA's own `Agent` calls in `-p`/SDK/desktop/VS Code also wait by DEF; in `-p` the BG chain shares one 10-min wait (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`) | Execution Modes case 5: a nested SA there gets the foreground pool with fork mode on or off |
+| 2.1.330 | The pick between two user/project AG files with the same `name` no longer depends on file-search order; a Claude-run SK's `model` (non-fork) leaves SAs, forks, compaction and `/recap` on the session model | Keep `name` unique (`/doctor`); pin `model:` in the AG, not via the calling SK |
+| 2.1.340 | A project/PLG AG (also SK, command) with an oversize FM does not load; `/status` names it | Limit: oversize-FM note in `agent-frontmatter-fields.md`; check `/status` when an AG is missing |
 
 ## Debugging
 
@@ -59,6 +67,7 @@ What an AG written against an older CLI gets wrong. History beyond these rows: u
 |----|-------|
 | `claude --debug` | Log at `$CLAUDE_CONFIG_DIR/debug/<session-id>.txt` (`debug/latest` symlink): skipped AG files, FM parse errors, unrecognized FM keys (search `does not recognize or apply`), `invalid autoCompactWindow`, skipped `skills:` entries, untrusted-folder FM hooks |
 | `claude plugin validate <plugin-dir>` | rc=1 on a PLG AG whose FM fails to parse; silent on unknown keys and on a non-preloadable `skills:` entry. 2.1.233+: also `claude plugin validate .claude/agents` (or `~/.claude/agents`) finds unparseable files there -- only the named dir, never a missing `name` |
+| `/status` | Lists broken AG files (2.1.327+) and names an oversize-FM AG (2.1.340) |
 | Ctrl+O | Verbose mode in UI: shows AG calls + stdout |
 | `/agents` | Prints a reminder to edit agent files directly (no wizard); use `/tasks` for running AGs |
 | Manual `Agent()` | `Agent(subagent_type="name", prompt="test")` -- direct invocation for testing |

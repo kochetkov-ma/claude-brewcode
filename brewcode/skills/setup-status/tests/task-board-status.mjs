@@ -84,7 +84,7 @@ test('actual off/on task-template gate controls optional presence, parking and a
     for (const file of deployed) {
       assert.equal(versions.includes(`CURRENT   ${file} (`), true, `${mode} must compare ${file} against its producer CV`);
     }
-    assert.match(versions, /ROWS 13\/13 for brewtools \(23 carrier lines over 11 roster rows\)/,
+    assert.match(versions, /ROWS 11\/11 for brewtools \(21 carrier lines over 10 roster rows\)/,
       `${mode} must preserve the logical source-carrier census`);
   }
 });

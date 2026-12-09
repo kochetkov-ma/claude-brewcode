@@ -1,6 +1,6 @@
 ---
 title: "Brewdoc Overview"
-description: "Documentation plugin for Claude Code: docsync-setup, memory-sync-setup, md-to-pdf, my-claude, publish"
+description: "Documentation plugin for Claude Code: docsync-setup, memory-sync-setup, publish"
 order: 20
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, Spoiler, ModPromo, InstallPrompt, UpdateNotice } from '
 
 # Brewdoc Overview
 
-Brewdoc keeps documentation in sync with the codebase, documents your Claude Code setup, and exports documents to PDF or a shareable link. 5 skills, no agents, no registered hooks; `docsync-setup` installs optional hooks into your project on request.
+Brewdoc keeps documentation in sync with the codebase, generates a project-tailored memory sync and shares documents as a link. 3 skills, no agents, no registered hooks; `docsync-setup` installs optional hooks into your project on request.
 
 ## Install
 
@@ -19,16 +19,13 @@ Brewdoc keeps documentation in sync with the codebase, documents your Claude Cod
 | Skill | Does | Link |
 |-------|------|------|
 | `docsync-setup` | Tracks doc staleness by frontmatter date through project hooks | [Skill](/brewdoc/skills/docsync-setup/) |
-| `my-claude` | Documents your Claude Code installation, architecture or a research query | [Skill](/brewdoc/skills/my-claude/) |
 | `memory-sync-setup` | Generates a project-local `/memory-sync` skill | [Skill](/brewdoc/skills/memory-sync-setup/) |
-| `md-to-pdf` | Converts Markdown to PDF with reportlab or weasyprint | [Skill](/brewdoc/skills/md-to-pdf/) |
 | `publish` | Drafts locally, publishes supplied material, creates and publishes new pages, or updates a selected BrewPage publication | [Publish guide](/brewdoc/skills/publish/) |
 
 Commands, arguments and models: [Skills](/brewdoc/skills/).
 
 ```bash
 /brewdoc:docsync-setup sync           # Sync stale docs (with confirmation)
-/brewdoc:md-to-pdf README.md          # Convert markdown to PDF
 /brewdoc:publish report.md --ttl 1    # Share the report with a one-day lifetime request
 ```
 
@@ -44,7 +41,7 @@ Each skill is self-contained and independent of the others; the shared `-setup` 
 
 <Spoiler id="naming" title="Naming and invocation rules">
 
-A `-setup` suffix marks a skill that **installs a mechanism you afterwards use instead of the skill**: project-local hooks, or a generated `/memory-sync` command. Recurring tools keep bare names (`md-to-pdf`, `publish`, `my-claude`). Every `-setup` skill shares one mode set, in this order: `status | install | upgrade | enable | disable | uninstall | purge`; no argument means `status` when installed, `install` when not. Every brewdoc skill except `/brewdoc:publish` is user-invoked only (`user-invocable: true` + `disable-model-invocation: true`); `publish` is model-invocable, see the [FAQ](/faq/#auto-invoke).
+A `-setup` suffix marks a skill that **installs a mechanism you afterwards use instead of the skill**: project-local hooks, or a generated `/memory-sync` command. Recurring tools keep bare names (`publish`). Every `-setup` skill shares one mode set, in this order: `status | install | upgrade | enable | disable | uninstall | purge`; no argument means `status` when installed, `install` when not. Every brewdoc skill except `/brewdoc:publish` is user-invoked only (`user-invocable: true` + `disable-model-invocation: true`); `publish` is model-invocable, see the [FAQ](/faq/#auto-invoke).
 
 </Spoiler>
 
@@ -62,7 +59,7 @@ The mods need Claude Code 2.1.301 or newer: run `claude update`, then restart Cl
 brewdoc/
 ├── .claude-plugin/plugin.json   # manifest
 ├── hooks/hooks.json             # {"hooks":{}} -- no hooks registered
-└── skills/                      # docsync-setup, my-claude, memory-sync-setup (references/), md-to-pdf, publish
+└── skills/                      # docsync-setup, memory-sync-setup (references/), publish
 ```
 
 `docsync-setup` installs project-local hooks into the *target* project, not into brewdoc. Skills use `${CLAUDE_SKILL_DIR}` for their own files.
@@ -85,7 +82,7 @@ Every artifact a brewdoc `-setup` skill installs carries the shared provenance f
 
 <CardGrid>
   <Card title="Skills" icon="document" href="/brewdoc/skills/">
-    Commands, arguments and models for all 5 skills.
+    Commands, arguments and models for all 3 skills.
   </Card>
   <Card title="Installation" icon="rocket" href="/installation/">
     Install the suite from the marketplace.

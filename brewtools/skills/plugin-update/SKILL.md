@@ -222,7 +222,7 @@ before: After `—`, an outdated row `🔴 not verified, latest Y`.
 
 ## Phase 6 — Report
 
-**EXECUTE** using Bash tool, from the project root (the report reads its `.claude/` and the guide INDEX):
+**EXECUTE** using Bash tool, from the project root (the report reads its `.claude/`):
 ```bash
 (cd "${CLAUDE_PROJECT_DIR}" && node "${CLAUDE_PLUGIN_ROOT}/skills/plugin-update/scripts/update-flow.mjs" report "<dir>") && echo "✅ report OK" || echo "❌ report degraded"
 ```
@@ -236,10 +236,10 @@ Your final message starts with the report text, character for character: no prea
 Report text, every mode (`check` included) = the report fence output above its `✅ report OK`/`❌ report
 degraded` line; that line, the scratch-removed line and `SCRATCH <dir>` are never printed, not even last.
 Print the report text verbatim as the answer: title, table (before -> after), lines
-for missing mods and plugins (the Claude Code 2.1.301 line, the codewords **Moved** line, install
-commands), **What changed for you** between the versions, **Next steps** (1 `/reload-plugins`;
-2 `/brewcode:setup-status upgrade`, then in each other project listed; 3 `/brewdoc:my-claude refresh`
-when an installation guide is stale) and the auto-update hint. Below it add only `🔴 <command>: <first
+for removed and missing mods and plugins (the Claude Code 2.1.301 line, the codewords **Moved** line,
+uninstall and install commands), **What changed for you** between the versions, **Next steps**
+(1 `/reload-plugins`; 2 `/brewcode:setup-status upgrade`, then in each other project listed) and the
+auto-update hint. Below it add only `🔴 <command>: <first
 error line>` per ❌ of the Phase 1 marketplace update, of a Phase 4 command and of a Phase 5 prune or
 its preview, and each orphan's Phase 4 report line with its removal command (its table cell is
 `⚪ orphan install`, never a failure).

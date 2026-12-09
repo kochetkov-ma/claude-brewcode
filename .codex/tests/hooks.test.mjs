@@ -21,7 +21,6 @@ function invoke(file, input, env = {}) {
 }
 
 const brewcodeRoot = path.join(ROOT, '.codex', 'plugins', 'brewcode');
-const brewtoolsRoot = path.join(ROOT, '.codex', 'plugins', 'brewtools');
 const common = { session_id: `fixture-session-${process.pid}-${Date.now()}`, turn_id: 'fixture-turn', cwd: ROOT, model: 'fixture-model', permission_mode: 'default' };
 const brewcodeEnv = { PLUGIN_ROOT: brewcodeRoot };
 
@@ -35,33 +34,8 @@ for (const root of [path.join(ROOT, 'brewcode', '.codex'), brewcodeRoot]) {
   for (const rel of ['hooks/forced-eval.mjs', 'hooks/lib/prompt-cadence.mjs']) assert.equal(fs.existsSync(path.join(root, rel)), false, `${root}/${rel} must stay deleted`);
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'hooks.json'), 'utf8')).hooks), ['SessionStart'], 'brewcode registers SessionStart only');
 }
-
-const managerHook = path.join(brewtoolsRoot, 'hooks', 'manager-prompt.mjs');
-const invokeManager = (prompt, permissionMode = 'default') => invoke(
-  managerHook,
-  JSON.stringify({ ...common, permission_mode: permissionMode, hook_event_name: 'UserPromptSubmit', prompt }),
-  { PLUGIN_ROOT: brewtoolsRoot }
-);
-const manager = invokeManager('++M coordinate this');
-const managerFull = manager.hookSpecificOutput.additionalContext;
-assert.equal(manager.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-assert.match(managerFull, /\[ROLE: MANAGER\]/);
-assert.doesNotMatch(managerFull, /\[ADDON: PLAN MODE\]/);
-const managerPlan = invokeManager('++M plan this', 'plan').hookSpecificOutput.additionalContext;
-assert.match(managerPlan, /\[ROLE: MANAGER\]/);
-assert.match(managerPlan, /\[ADDON: PLAN MODE\]/);
-assert.ok(managerPlan.length > managerFull.length, 'Plan mode must extend the full Manager prompt');
-assert.match(invokeManager('++A review this').hookSpecificOutput.additionalContext, /system boundaries/);
-assert.match(invokeManager('++R review this').hookSpecificOutput.additionalContext, /two passes/);
-assert.match(invokeManager('++RR review this').hookSpecificOutput.additionalContext, /behavioral regressions/);
-const combinedManager = invokeManager('++M ++A ++R').hookSpecificOutput.additionalContext;
-assert.match(combinedManager, /\[ROLE: MANAGER\]/);
-assert.match(combinedManager, /system boundaries/);
-assert.match(combinedManager, /two passes/);
-assert.match(invokeManager('++m lowercase remains supported').hookSpecificOutput.additionalContext, /\[ROLE: MANAGER\]/);
-assert.deepEqual(invokeManager('C++ modules and R values are not codewords'), {});
-assert.deepEqual(invoke(managerHook, '{malformed', { PLUGIN_ROOT: brewtoolsRoot }), {});
-assert.deepEqual(invoke(path.join(brewtoolsRoot, 'hooks', 'session-start.mjs'), JSON.stringify({ ...common, hook_event_name: 'SessionStart', source: 'resume' })), {});
+// Manager prompt hook removed: brewtools ships no Codex hooks in canonical or dist tree.
+for (const root of [path.join(ROOT, 'brewtools', '.codex'), path.join(ROOT, '.codex', 'plugins', 'brewtools')]) assert.equal(fs.existsSync(path.join(root, 'hooks')), false, `${root}/hooks must stay deleted`);
 
 const hookDefinition = fs.readFileSync(path.join(brewcodeRoot, 'hooks', 'hooks.json'));
 const originalHash = crypto.createHash('sha256').update(hookDefinition).digest('hex');
@@ -83,4 +57,4 @@ await new Promise((resolve, reject) => {
   });
 });
 
-process.stdout.write('Codex and Claude hook fixtures passed for SessionStart, UserPromptSubmit, and PreToolUse, including malformed input, timeout, and trust-hash change.\n');
+process.stdout.write('Codex hook fixtures passed for brewcode SessionStart, including malformed input, timeout, trust-hash change and absent brewtools hooks.\n');

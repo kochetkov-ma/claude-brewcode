@@ -1,8 +1,8 @@
 # Mods Patterns Reference
 
-> verified_on: 2.1.309
+> verified_on: 2.1.340
 
-Recipes for the brewcode mods and any other mod. `proven` = validate + `plugin test` + tsc rc 0 on 2.1.300 (`X`; on 2.1.309 the three shipped mods re-ran `validate --strict` + `plugin test` rc 0, `SX`; `verified_on` = refs re-read against the 2.1.309 types) and/or live (`S`, `AB`, `TTY`, `R3`, `W`, `T11`, `F1`, `T6P`, `PE`, `PH`, `IPH`, `SB`, `S2`, `S3`, `S4`); one `unproven` mark open (#4 `cursor` re-paint). Legend and event/noun facts: `mods-api.md`; test stubs: `mods-testing.md`.
+Recipes for the brewcode mods and any other mod. `proven` = validate + `plugin test` + tsc rc 0 on 2.1.300 (`X`; on 2.1.309 the three shipped mods re-ran `validate --strict` + `plugin test` rc 0, `SX`; `verified_on` = refs re-read against the 2.1.309 types) and/or live (`S`, `AB`, `TTY`, `R3`, `W`, `T11`, `F1`, `T6P`, `PE`, `PH`, `IPH`, `SB`, `S2`, `S3`, `S4`); `unproven` marks open: #4 `cursor` re-paint, #2 engine `mode` on Team. Legend and event/noun facts: `mods-api.md`; test stubs: `mods-testing.md`.
 
 ## Recipe Index
 
@@ -49,7 +49,7 @@ process.stdout.write(JSON.stringify(out))
 | installed from a git-source marketplace into the cache: the mixed file loads module and command hooks on Team and Max profiles (effort `xhigh` in plan mode, `++r` block injected once); a local-path marketplace loads in place and does not test the cache copy | T6P |
 | stdin = classic payload (`prompt`, `permission_mode`, `session_id`, `cwd`, `agent_id`); options = `CLAUDE_PLUGIN_OPTION_<KEY>`; project = `CLAUDE_PROJECT_DIR` (launch dir) or `e.cwd`; root = `CLAUDE_PLUGIN_ROOT`. Synthetic prompts (`<task-notification>`, `<agent-message from=`) skipped | C43 (`inject.mjs`) |
 | no UI from a command hook: toasts (unknown token) and other UI stay in the module (`prompt.submit`), which runs on Team orgs | F1 §2; C43 |
-| no TypeScript in a command hook: logic shared with the module is ported to `.mjs`, and a CI gate keeps the copy honest (golden vectors, layer fixtures, differential vs the TS lib: `node brewmod-placeholders/tests/inject-parity.mjs`; defaults: `check-defaults.mjs`) | C43; `validate.yml` |
+| no TypeScript in a command hook: logic shared with the module is ported to `.mjs`, and a full-suite gate keeps the copy honest (golden vectors, layer fixtures, differential vs the TS lib: `node brewmod-placeholders/tests/inject-parity.mjs`; defaults: `check-defaults.mjs`) | C43; `test-full.sh` |
 | `e.permission_mode` is exact, any of the six `PermissionMode` strings (`default`, `acceptEdits`, `bypassPermissions`, `plan`, `dontAsk`, `auto`; typed `string`); `source` is absent in `-p`: never filter on it | S; T:7689 |
 | a prompt typed mid-turn fires `UserPromptSubmit` ONCE, at queue time (seen on a module hook; same event); entries of other hooks reach the model untouched | TTY; S |
 | module-only alternatives on Team: `prompt.submit` `next({ ...e, context: [...(e.context ?? []), block] })` = hidden block (model answered PINEAPPLE-7), `next({ ...e, text })` = visible inline rewrite (MANGO-9); neither carries `permission_mode`, so mode-specific blocks need the command hook | F1 §3 (A1, A2) |
@@ -60,7 +60,7 @@ Not working on org-managed installs (works elsewhere, no longer shipped): classi
 
 ## 2. Plan-Mode Tracking Via Command-Hook State File
 
-No permission-mode API (`mods-api.md` Budgets; Shift+Tab text signal there is fragile). On Team/Enterprise orgs nothing IN the module carries the mode: `classic.*`, `session.append` `plan_mode*` rows and `prompt.attachment` are all bypassed; `turn.step`, `turn.start`, `prompt.submit`, `session.start` fields have no mode. Only a command hook sees `permission_mode`: it records it, the module reads it in `turn.step`.
+2.1.333+ a module reads the mode as engine state `{ plugin: 'engine', key: 'mode' }` (`mods-api.md` Budgets; `-p` read proven on 2.1.340, change hook and Team [unproven]); this recipe stays the route below 2.1.333 and until Team is proven. Otherwise on Team/Enterprise orgs nothing IN the module carries the mode: `classic.*`, `session.append` `plan_mode*` rows and `prompt.attachment` are all bypassed; `turn.step`, `turn.start`, `prompt.submit`, `session.start` fields have no mode. Only a command hook sees `permission_mode`: it records it, the module reads it in `turn.step`.
 
 ```js
 // hooks/mode.mjs (UserPromptSubmit + PostToolBatch command hook), plain Node, always prints {}
@@ -88,7 +88,7 @@ on('turn.step', async function* ($, e, next) {
 | status text: `$.ui.status('plan: <level>')` while raised, cleared only when this mod set it | C41 |
 | state file is data on disk: validate `session_id` (`^[A-Za-z0-9_-]+$`) in writer AND reader (no path escape) | C41; C43 (`lib/mode.ts`) |
 | when the mod has a second reader (placeholders band shows plan mode), its command hook writes the same `mode-<session_id>.json`; the module reads at `session.start` and `turn.complete` (no I/O in `prompt.edit`) | C43 (`register.ts`, `lib/mode.ts`) |
-| tests: `mode.mjs` is plain Node (`claude plugin test` runs only `*.test.ts[x]`): `node --test brewmod-plan-effort/tests/mode.test.mjs`, run in CI; the module is tested with `on('fs.read', ...)` stubs and `$.turn.step` (`mods-testing.md`) | C41; `validate.yml` |
+| tests: `mode.mjs` is plain Node (`claude plugin test` runs only `*.test.ts[x]`): `node --test brewmod-plan-effort/tests/mode.test.mjs`, run by `.claude/scripts/test-full.sh`; the module is tested with `on('fs.read', ...)` stubs and `$.turn.step` (`mods-testing.md`) | C41; `test-full.sh` |
 
 Order of signals when the module does NOT run under a bypass (non-managed profiles, for reading transcripts and debug): `classic.UserPromptSubmit` -> `session.append` `plan_mode` -> `turn.start` -> `turn.step` 0 -> `prompt.attachment` `plan_mode` (AFTER step 0: first plan step ran un-raised, TA.R C1) -> `classic.PostToolBatch` (BEFORE next step) -> `plan_mode_exit` -> `turn.step`. Subagents carry their own rows (`agentId`/`agent_id`): never let them clear the main flag (T11 Q1; X).
 
@@ -218,7 +218,7 @@ A picker option needs no code-side fallback (`const wanted = rank(options.planEf
 | `tool.check` | handler answers `{ decision: 'deny' }` | R:79 |
 | `prompt.submit` | `{ drop: 'why' }` | T:4228 |
 | `command.run` | `{ text: 'why' }` | T:4378 |
-| handler throws | hook stays skipped; handler gets 1,000 ms | T:5285 |
+| handler throws | hook stays skipped; handler gets 15,000 ms live on 2.1.340 (no-JIT; 1,000 with JIT) | T:5285; D340; SX340 |
 | validate lists `gating hook with/without .catch` | fact, not warning: decide per hook | R:66 |
 
 Non-guards fail open: a broken mod leaves prompts, tools and turns as they were; only its own additions are lost (kit: `mods-testing.md`).
@@ -292,7 +292,7 @@ Team seat: `command.run` and `$.config.set` (own row, reload, next status) ran t
 |------|-----|-----|
 | one-shot "mode raised" note | `$.ui.toast(text, { timeoutMs: 5000 })` on the first event of a visit (module flag, reset when it ends; worst case one repeat after a reload); dim footer line right, ~5 s, no transcript row | PE Q5b |
 | persistent state | `$.ui.status(text)`: yellow `⚠ <plugin>: ...` row until cleared; keep it opt-in, toast the default | PE Q5a |
-| mode / plan signal | NOT `PromptHint` `e.props.hint` (lags one Shift+Tab press), not `SessionMode`: state file (#2) | PE Q5c |
+| mode / plan signal | NOT `PromptHint` `e.props.hint` (lags one Shift+Tab press), not `SessionMode`; 2.1.333+ engine state `{ plugin: 'engine', key: 'mode' }` (`mods-api.md` Budgets; [unproven: change hook, Team]); below that, or on Team: state file (#2) | PE Q5c; D340; SX340 |
 | discoverability of the command | one dim row at the band foot (`compactFoot`: `more: put the caret on ++r · send as typed: ++/ · help: /placeholders help`) plus the status block; an extra typeahead row on every bare token is skipped (acceptance untested) | PH 5a-5c; S2 |
 | plugin files deleted under a running session (cache cleaner, update) | the module stays loaded, its `$.fs` defaults vanish: a shipped dir that is missing or holds no `.md` (an `rm -rf` mid-walk) means "files gone", never "empty"; keep the cached list (no false `unknown`), redraw the band on every flip, toast once `plugin files removed (updated?) · run /reload-plugins`, drop only previews that promise an injection (inline ones still expand). A deleted root's command hook never runs: CC prints `UserPromptSubmit hook error` / `Plugin directory does not exist: <root> (<plugin> — run /plugin to reinstall)` per prompt, so a command-hook-only mod needs no toast. A `--plugin-dir` module unloads at the next prompt once `plugin.json` is gone | MF 24-29 |
 | band body | the exact sent text per token (`hooks/lib/sent.ts`, port of `inject.mjs` `assemble`: context = header bold + body plain, inline = its expansion). no `Button` (6.9.3, `band.tsx` has none). 1-2 tokens: bodies auto-shown within min(15, 40% of rows) (`autoBudget`; focus and hover rows use `bandBudget`: rows - 12, 6..30; room above the prompt with a one-line draft = `maxRows - 7`: 40 rows 33, 24 rows 17, so 5 rows stay for a wrapped draft, the spinner or a footer note); 3+ tokens: each body in a hidden hover Box (fullscreen hover only). Colour: text sent now = plain (header bold), everything else (descriptions, tags, labels, foot, bodies not sent now) = dim (`styleOf`). Body lines pre-wrapped (greedy word wrap at `bodyColumns - 2`: matched the engine row for row at 113 and 73 cells), each row `wrap="truncate-end"`; a cut ends `... N more lines · whole text: /placeholders show ++r` (caret focus + `?` show up to 15 rows). Not-sent tokens carry a label on their row (`(not sent: ++rr wins)`, dim); the description is clipped so that row never wraps (at 80 cols an unclipped row took 2 rows) | PH 8b; MF 02-08; SB 02-19 |
