@@ -121,7 +121,7 @@ of this loop (evals.json, per-case isolation, grading, A/B): `skill-creator@clau
 | Sometimes activates | Weak keywords | Add explicit "Trigger keywords:" |
 | Was working, stopped | Context compaction | Re-attaches the latest invocation of each SK: first 5K tokens each, 25K combined, newest first; the listing is re-sent (2.1.304+). Re-invoke `/name` if evicted; an identical render adds only an "already loaded" note, a changed one the full text |
 | New/edited SK missing | Not watched | Watched: `~/.claude/skills`, project and `--add-dir` `.claude/skills` (SKILL.md text only; not bare mode). New top-level dir -> `/reload-skills` (2.1.304+: re-sends only new/changed SKs). SK installed by a SessionStart hook -> hook returns `reloadSkills: true` |
-| SK missing entirely | FM over 64 KB or broken file | `/status` lists broken skill files (2.1.327+) and names an oversize one (2.1.340); `validate-skill.sh` fails FM over 64000 bytes |
+| SK missing entirely | Oversize FM (`frontmatter-fields.md` Size row) or broken file | `/status` lists broken skill files (2.1.327+) and names an oversize one (2.1.340); run `validate-skill.sh` |
 | Skill hooks never fire | Not invoked yet, plugin-only lock, cap, or FM not parsed | `/hooks` after invoking; none listed -> move SK into a plugin / see `registers none of its hooks` (debug) / `claude plugin validate`; `frontmatter-fields.md` Hooks |
 | Claude ignores the instruction | Attention competition | Fewer skills, explicit `/name` |
 
@@ -139,7 +139,7 @@ Beyond `validate-skill.sh` (the gate; the tools below never replace it):
 | `/doctor prompt-audit [path]` (alias `/checkup prompt-audit`) | v2.1.283 | Audits skills, agents, commands and CLAUDE.md for prompting patterns written for older models — run it on every new or changed SK |
 | `/skill-doctor` | v2.1.252 (changelog lists 2.1.261), needs feature-flag fetching | Reports unused loaded skills and their context cost, for pruning |
 | `claude plugin eval` | v2.1.269 | Scored plugin eval suite, JSON+HTML report |
-| `claude plugin validate <dir>` (`.claude/skills`, `~/.claude/skills`, a plugin) | v2.1.233 | Finds `SKILL.md` whose frontmatter does not parse (such a SK loads with no fields), and a FM over 64 KB ("At runtime this skill does not load", 2.1.340) |
+| `claude plugin validate <dir>` (`.claude/skills`, `~/.claude/skills`, a plugin) | v2.1.233 | Finds `SKILL.md` whose frontmatter does not parse (such a SK loads with no fields), and an oversize FM ("At runtime this skill does not load", 2.1.340; `frontmatter-fields.md` Size row) |
 
 ## Known bugs
 
@@ -170,9 +170,9 @@ Re-check a state: `gh api repos/anthropics/claude-code/issues/<N> --jq '[.state,
 - 2.1.305: Desktop path-mounted (`@inline`) plugins lose `allowed-tools` under `allowManagedPermissionRulesOnly`.
 - 2.1.309: a same-named `--add-dir` SK is reachable as `/<folder>:<name>`.
 - 2.1.319-2.1.335, `frontmatter-fields.md` rows: nested `.claude/skills` exceptions 2.1.319/321/325 (Nested); Bamum names refused 2.1.321 (`name`); scheduled tasks and `/loop` ask
-  before a SK with `allowed-tools`/`hooks` 2.1.325 (AT); `model` binds only a user-typed `/name` 2.1.330 (`model`); `computer-use` reserved on Macs with computer use on 2.1.332
-  (Common mistakes); CRLF fixed 2.1.333 (Size); `paths` braces expand 2.1.334 (`paths`); repo `.claude/skills` SKs reach cloud 2.1.335 (Session limits).
-- 2.1.332 `PreSkillShellCommand` (`execution-model.md` `!` Permission row); 2.1.334 unset `user_config` -> declared default (`execution-model.md`); 2.1.340 FM over 64 KB not loaded (Size row).
+  before a SK with `allowed-tools`/`hooks` 2.1.325 (AT); Claude-run SK `model` no longer reaches SAs/forks/compaction 2.1.330 (`model`); `computer-use` reserved on Macs with computer use on 2.1.332
+  (Common mistakes); CRLF fixed 2.1.333 (Line endings); `paths` braces expand 2.1.334 (`paths`); skills-dir plugins/mods in repo `.claude/skills` load in cloud 2.1.335 (Session limits).
+- 2.1.332 `PreSkillShellCommand` (`execution-model.md` `!` Permission row); 2.1.334 unset `user_config` -> declared default (`execution-model.md`); 2.1.340 oversize FM not loaded (`frontmatter-fields.md` Size row).
 
 ## Validation checklist (Step 6, alongside `validate-skill.sh`)
 

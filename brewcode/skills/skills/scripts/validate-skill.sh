@@ -91,13 +91,18 @@ else
     FRONTMATTER=""
 fi
 
-# 3b. Frontmatter size: CC 2.1.340+ skips a SK whose FM is over 64 KB. 64000 is conservative (exact
-# boundary unprobed); a false fail costs nothing, a false pass ships a SK that never loads.
-FM_BYTES=$(printf '%s' "$FRONTMATTER" | LC_ALL=C wc -c | tr -d ' ')
-if [ "$FM_BYTES" -gt 64000 ]; then
-    check fail "frontmatter $FM_BYTES bytes, over 64 KB: CC 2.1.340+ does not load it (/status names it)"
+# 3b. FM size: CC 2.1.340 fails FM over 65536 UTF-16 units (JS length, trailing \n incl.; probed).
+# Locale-free UTF-8 -> UTF-16: bytes minus continuation bytes, plus 1 per 4-byte lead.
+FM_UNITS=0
+if [ -n "${FM_CLOSE:-}" ] && [ "$FM_CLOSE" -gt 2 ] 2>/dev/null; then
+    _cp=$(sed -n "2,$((FM_CLOSE - 1))p" "$SKILL_FILE" | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' ')
+    _astral=$(sed -n "2,$((FM_CLOSE - 1))p" "$SKILL_FILE" | LC_ALL=C tr -cd '\360-\367' | LC_ALL=C wc -c | tr -d ' ')
+    FM_UNITS=$((_cp + _astral))
+fi
+if [ "$FM_UNITS" -gt 65536 ]; then
+    check fail "frontmatter $FM_UNITS chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)"
 else
-    check ok "Frontmatter $FM_BYTES bytes (max 64000)"
+    check ok "Frontmatter $FM_UNITS chars (max 65536)"
 fi
 
 # 4. name: bare kebab-case (spec: no leading/trailing/double hyphen), <=64 chars, == dir name. House

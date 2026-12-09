@@ -68,7 +68,7 @@ Each is sourced in `${CLAUDE_PLUGIN_ROOT}/skills/agents/references/mods-lifecycl
 | never pass or alias `$`: spell `$.noun.event(...)` at each call site | validate refuses, no load |
 | `$.env.get/set` take literal name; `$.state` refs `{ plugin, key } as const` literals | validate refuses variable |
 | fail open: engine skips a failing hook and keeps the downstream `next` result, so no blanket try/catch; refusing guards get `.catch` | refusal lost, or mod blocks prompt/tool/turn |
-| zero I/O in `prompt.edit` (no `$.fs/process/http/store`); assume a 50 ms budget (official Limits; TF: 10 s, 40 s no-JIT 2.1.339+, types win but do not rely on it) | per-keystroke lag |
+| zero I/O in `prompt.edit` (no `$.fs/process/http/store`); assume a 50 ms budget (official Limits; TF and live 2.1.340: 40 s, no JIT since 2.1.339; types win but do not rely on it) | per-keystroke lag |
 | relative imports extensionless (`./lib/a`); `.ts` suffix breaks tsc (TS5097) | tsc error |
 | `hooks/hooks.json` = `{ "modules": ["./register.ts"] }`: one path, in array | string or 2nd entry refused |
 | `on('<event>')` literal, one unmatched hook per event; event absent in the target build (`prompt.change` < 2.1.300) refuses the WHOLE module, no gating | validate rc 1 / `did not load` |

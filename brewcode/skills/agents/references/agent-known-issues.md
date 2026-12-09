@@ -59,7 +59,7 @@ What an AG written against an older CLI gets wrong. History beyond these rows: u
 | 2.1.325, 2.1.326 | Worktree-isolated SAs refuse branch-rewriting git commands, `git bisect run`, `git maintenance register\|start`, scalar setup; `ExitWorktree` refuses while BG work runs in it unless `discard_changes` | Keep such git steps out of an `isolation: worktree` AG body |
 | 2.1.328 | With `CLAUDE_CODE_FORK_SUBAGENT=0`, a SA's own `Agent` calls in `-p`/SDK/desktop/VS Code also wait by DEF; in `-p` the BG chain shares one 10-min wait (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`) | Execution Modes case 5: a nested SA there gets the foreground pool with fork mode on or off |
 | 2.1.330 | The pick between two user/project AG files with the same `name` no longer depends on file-search order; a Claude-run SK's `model` (non-fork) leaves SAs, forks, compaction and `/recap` on the session model | Keep `name` unique (`/doctor`); pin `model:` in the AG, not via the calling SK |
-| 2.1.340 | A project/PLG AG (also SK, command) whose FM is over 64 KB does not load; `/status` names it | Keep FM small; check `/status` when an AG is missing |
+| 2.1.340 | A project/PLG AG (also SK, command) with an oversize FM does not load; `/status` names it | Limit: oversize-FM note in `agent-frontmatter-fields.md`; check `/status` when an AG is missing |
 
 ## Debugging
 
@@ -67,7 +67,7 @@ What an AG written against an older CLI gets wrong. History beyond these rows: u
 |----|-------|
 | `claude --debug` | Log at `$CLAUDE_CONFIG_DIR/debug/<session-id>.txt` (`debug/latest` symlink): skipped AG files, FM parse errors, unrecognized FM keys (search `does not recognize or apply`), `invalid autoCompactWindow`, skipped `skills:` entries, untrusted-folder FM hooks |
 | `claude plugin validate <plugin-dir>` | rc=1 on a PLG AG whose FM fails to parse; silent on unknown keys and on a non-preloadable `skills:` entry. 2.1.233+: also `claude plugin validate .claude/agents` (or `~/.claude/agents`) finds unparseable files there -- only the named dir, never a missing `name` |
-| `/status` | Lists broken AG files (2.1.327+) and names an AG whose FM is over 64 KB (2.1.340) |
+| `/status` | Lists broken AG files (2.1.327+) and names an oversize-FM AG (2.1.340) |
 | Ctrl+O | Verbose mode in UI: shows AG calls + stdout |
 | `/agents` | Prints a reminder to edit agent files directly (no wizard); use `/tasks` for running AGs |
 | Manual `Agent()` | `Agent(subagent_type="name", prompt="test")` -- direct invocation for testing |

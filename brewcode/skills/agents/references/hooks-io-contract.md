@@ -112,7 +112,7 @@ Default `"continue"`: a hook that fails, cannot start or times out lets the acti
 | blocks on | exit 1 or any code other than 0/2 (even with allow JSON), crash, missing script or binary, timeout, unparseable/schema-invalid JSON; HTTP: non-2xx, connection failure, non-empty non-JSON 2xx body | docs + probe 2.1.296 |
 | not covered | plain-text stdout, incl. `{not json` (no closing `}`): plain text = success | docs + probe 2.1.296 |
 | no effect | Stop, SubagentStop, TaskCompleted, TeammateIdle; `async`/`asyncRewake` hooks | docs |
-| Windows, no Git Bash | shell-form PTU/PR command hooks with `onFailure` unset fail CLOSED (any exit but 0/2 blocks); fixes: install Git for Windows / set `CLAUDE_CODE_GIT_BASH_PATH`; or `"continue"`; or `"block"` + `"shell":"powershell"` | docs |
+| Windows, no Git Bash | shell-form PTU/PR/PreSkillShellCommand command hooks with `onFailure` unset fail CLOSED (any exit but 0/2 blocks); fixes: install Git for Windows / set `CLAUDE_CODE_GIT_BASH_PATH`; or `"continue"`; or `"block"` + `"shell":"powershell"` | docs |
 
 ## Output Schemas
 

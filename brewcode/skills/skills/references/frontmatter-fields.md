@@ -14,7 +14,8 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 | Booleans | `yes/no/on/off/1/0`, any case, besides `true/false` (2.1.218+). House: always `true`/`false` |
 | Field names | Exact, hyphenated (except `when_to_use`); an unknown key is ignored, no error |
 | `.claude/commands/*.md` | Same fields except `name` and `paths` (legacy format) |
-| Size | A project/plugin SK, command or AG whose FM is over 64 KB (or whose YAML aliases expand past it) does not load (2.1.340); `/status` names it; `validate-skill.sh` fails it. Before 2.1.333, CRLF files ignored unquoted `:`/glob header values -> use LF |
+| Size | A project/plugin SK, command or AG whose FM (between the `---` lines, incl. its trailing newline) is over 65536 UTF-16 chars (≈64 KB; an emoji counts 2), or whose YAML aliases expand past it, does not load (2.1.340); `/status` names it; `validate-skill.sh` fails it |
+| Line endings | Before 2.1.333, a CRLF file ignored header values (`name`, `paths`) holding an unquoted `:` or glob -> write LF |
 
 ## Core
 
@@ -35,7 +36,7 @@ there is only `name, description, license, compatibility, metadata, allowed-tool
 | `--add-dir` / `/add-dir` / SDK `additionalDirectories` | Loads that dir's `.claude/skills/`; `permissions.additionalDirectories` loads none. Clash -> local wins, the added one runs as `/<folder>:<name>` (2.1.309+); two added dirs: first added wins |
 | Same name | Enterprise > personal > project; your SK replaces a bundled SK (and, in a local terminal, a built-in command) but not its aliases; SK beats a `.claude/commands/` file; plugin SKs are namespaced, both load |
 | Folder rules | A skill folder may be a symlink (shared target loads once). Reserved names: Common mistakes below. Folder holding `.claude-plugin/plugin.json` = plugin `<name>@skills-dir` (project: needs trust) |
-| Session limits | Personal `~/.claude/skills` SKs are absent from Cowork/cloud sessions and cloud scheduled tasks ("skill not found"). Cloud: commit to the repo `.claude/skills/` or enable on claude.ai; Cowork: claude.ai-enabled only. Plugins enabled only in user settings don't load in cloud |
+| Session limits | Personal `~/.claude/skills` SKs are absent from Cowork/cloud sessions and cloud scheduled tasks ("skill not found"). Cloud: commit to the repo `.claude/skills/` or enable on claude.ai; Cowork: claude.ai-enabled only. Plugins enabled only in user settings don't load in cloud; skills-dir plugins and mods in a repo `.claude/skills` do (2.1.335; a hook reaching `../` out of its plugin dir fails there) |
 | Managed `strictPluginOnlyCustomization` skills lock | Personal, project, `--add-dir`, synced SKs and commands stop loading; bundled, managed-dir and (non skills-directory) plugin SKs load (settings-reference#strictpluginonlycustomization-skills) |
 | Plugin SKs | `<plugin>/skills/<n>/SKILL.md`; manifest `skills` paths ADD to the default scan (`"."` = root, 2.1.221+). Single root `SKILL.md` (no `skills/` dir, no `skills` key): set `name`, else a marketplace install names it after its cache dir. Plugin-root `CLAUDE.md` is NOT loaded. Monitor can start on first run: `"when": "on-skill-invoke:<skill>"` |
 
@@ -63,7 +64,7 @@ user only, Claude never on its own initiative (a user-typed mid-message `/name` 
 | `context` | enum(`fork`) | inline | `fork` = isolated SA, the only documented value (docs state no behavior for others) |
 | `background` | bool | true | Fork-only, v2.1.218+. `false` = wait for the result in the invoking turn instead of backgrounding |
 | `agent` | string | general-purpose | With `context: fork`: `Explore`, `Plan`, `general-purpose` or a discoverable custom agent — roster and caveats in `execution-model.md` Agent field |
-| `hooks` | object | none | Registered on invocation and retained for the session; `if:` runs only on tool events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `PreSkillShellCommand` (2.1.332)), else the hook never runs. See Hooks below |
+| `hooks` | object | none | Registered on invocation and retained for the session; `if:` runs only on tool events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, `PreSkillShellCommand` (2.1.332)), else the hook never runs. A SK's own `PreSkillShellCommand` misses its first load, SA and fork loads: `execution-model.md` `!` Permission row. See Hooks below |
 
 ## Additional supported fields
 

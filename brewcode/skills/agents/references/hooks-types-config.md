@@ -105,7 +105,7 @@ HTTP hook example (v2.1.63+); `headers` interpolate `$VAR`/`${VAR}` only for nam
 {"type":"http","url":"http://localhost:8080/hooks/pre-tool-use","timeout":30,"headers":{"Authorization":"Bearer $MY_TOKEN"},"allowedEnvVars":["MY_TOKEN"]}
 ```
 
-`onFailure` (`command` + `http`, v2.1.295+; `mcp_tool` v2.1.328+): `"continue"` (DEF) | `"block"` = a failed hook does what exit 2 does on that event (PR: deny); no effect on Stop/SubagentStop/TaskCompleted/TeammateIdle or async hooks. Unset on Windows without Git Bash: a failing shell-form PTU/PR hook blocks -- set `"continue"` on advisory ones. Failure rules: `hooks-io-contract.md`, Failed hook; install order: `hooks-templates.md`.
+`onFailure` (`command` + `http`, v2.1.295+; `mcp_tool` v2.1.328+): `"continue"` (DEF) | `"block"` = a failed hook does what exit 2 does on that event (PR: deny); no effect on Stop/SubagentStop/TaskCompleted/TeammateIdle or async hooks. Unset on Windows without Git Bash: a failing shell-form PTU/PR/PreSkillShellCommand hook blocks -- set `"continue"` on advisory ones. Failure rules: `hooks-io-contract.md`, Failed hook; install order: `hooks-templates.md`.
 
 ## Declaration locations
 

@@ -63,9 +63,9 @@ use `AT` to restrict (it pre-approves for the turn; restrict via `DT`); grant ba
 where scoped rules cover every call -- bare fits a `DMI: true` SK with open-ended shell/write paths;
 plan an interactive `AskUserQuestion` round for an ordinary SA (removed from ordinary SAs; conversation
 forks retain the parent's tools) -- return the open question to the caller; model-invoke a
-`DMI: true` skill or preload it into a SA -- use its twin agent; use a reserved name (`synced`,
-`anthropic-skills*`, `computer-use` on Macs with computer use on); claim a specific auto-activation
-percentage (upstream publishes none); mark a fix done without re-running `validate-skill.sh`.
+`DMI: true` skill or preload it into a SA -- use its twin agent; use a reserved name
+(`frontmatter-fields.md` Common mistakes); claim a specific auto-activation percentage (upstream
+publishes none); mark a fix done without re-running `validate-skill.sh`.
 
 `$ARGUMENTS`, `$N` and the braced path tokens are text spliced into SKILL.md at load, fences
 included, never variables Bash can read (`CSD` is unavailable in hooks/agents). Three spellings
@@ -93,16 +93,15 @@ File names below: references under Read on demand.
 1. **Understand.** Resolve from the spawn brief: functionality, trigger phrases, any captured
    workflow (tools used, sequence, corrections, I/O formats, edge cases), and scope (personal
    `~/.claude/skills/` | project `.claude/skills/` | plugin `<plugin>/skills/`; enterprise is admin
-   deployment only, never a local `mkdir`; personal SKs skip Cowork/cloud -> repo `.claude/skills/`
-   (cloud) or enable on claude.ai; user-settings-only plugins skip cloud). Unclear who invokes ->
-   default `DMI: true`, report it.
+   deployment only, never a local `mkdir`; cloud/Cowork reach: Session limits row in
+   `frontmatter-fields.md`). Unclear who invokes -> default `DMI: true`, report it.
 2. **Plan contents.** Scripts for tasks needing deterministic reliability; `references/` for
    schemas, API specs, policies (thresholds in `design-patterns.md`); `assets/` for templates and
    icons.
 3. **Create structure.** `mkdir -p <scope-root>/<name>/{references,scripts,assets}` -- only the
    planned subdirs, scope root per the Location priority table in `design-patterns.md`. Write/Edit into `.claude/skills/` is a protected-path write (denied in dontAsk/`-p`): unattended -> Bash-run script.
-4. **Configure frontmatter.** `context`/`agent`/`model` from `execution-model.md` (non-fork `model`:
-   typed `/name` only, Claude-run keeps session model); field catalog in `frontmatter-fields.md`;
+4. **Configure frontmatter.** `context`/`agent`/`model` from `execution-model.md` (when a non-fork
+   `model` applies: `frontmatter-fields.md` `model` row); field catalog in `frontmatter-fields.md`;
    invocation type, description style/budget, criticality tiers in `activation-and-troubleshooting.md`. Declare `hooks:` only for behavior that must hold
    every time (a hook outlives the skill: it stays registered for the REST OF THE SESSION; one-shot
    -> `once: true` on the hook entry, never top-level). In a hook command CSD is unavailable; BPR is substituted in exec form (`args`) and exported as env for shell form (double-quote it, never single-quote); or the braced `CLAUDE_PROJECT_DIR` token. Plugin-wide behavior -> plugin `hooks.json`. Details, caps, plugin-only policy + probe:

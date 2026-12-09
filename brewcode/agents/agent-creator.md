@@ -61,10 +61,9 @@ generic AG without its `## Return Contract` block.
 
 Generate against these (details in the reference named):
 - `tools:` -- `agent-scope-and-tools.md`. Background SAs have a narrower tool pool: verify the
-  launch mode before promising tools (fork mode is on by default since 2.1.302; a SA's own `Agent`
-  calls run foreground in `-p`/SDK/desktop/VS Code, fork mode off too since 2.1.328). An empty `tools:` list launches with no
-  tools. A searching AG lists `Bash`, or `Glob, Grep` without `Bash` (next to `Bash` both are
-  dropped on macOS/Linux). `Agent` only for a genuine orchestrator: CC permits depth-limited
+  launch mode before promising tools (Execution Modes in `agent-context-and-execution.md`). An
+  empty `tools:` list launches with no tools. A searching AG lists `Bash`, or
+  `Glob, Grep` without `Bash` (next to `Bash` both are dropped on macOS/Linux). `Agent` only for a genuine orchestrator: CC permits depth-limited
   nested delegation, Brewcode spawns from the main conversation only.
 - `skills:` preloads model-invocable skills only -- of the skills these plugins ship, only
   `brewdoc:publish`, `brewtools:text-optimize` and `brewtools:text-human`: for any other the AG

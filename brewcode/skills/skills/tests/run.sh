@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size, reserved name.
+# run.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name.
 # Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -128,16 +128,33 @@ for shell in sh bash; do
   expect "unquoted-desc-warn" "$UQ" "⚠️  description is unquoted and holds ': ' or ' #' -- strict YAML parsers reject it, quote it" 0 "$shell"
 done
 
-# 2.1.340 rules: FM padded via metadata: to ~70 KB bytes but ~40K chars (Cyrillic) -> byte count, any locale.
-BIG="$(mk_variant fm-oversize)"
+# 2.1.340 FM size = UTF-16 units incl. trailing \n (probed: 65536 loads, 65537 fails). Cyrillic FM of
+# ~70 KB bytes but ~40K chars loads; boundary pads mix ASCII, ж (1 unit), astral 𝕏 (2 units).
+BIG="$(mk_variant fm-multibyte)"
 awk 'NR == 1 { print; print "metadata:"; for (i = 1000; i < 2000; i++) { printf "  k%d: ", i; for (j = 0; j < 30; j++) printf "ж"; print "" }; next } 1' \
   "$BIG/SKILL.md" > "$BIG/t" && mv "$BIG/t" "$BIG/SKILL.md"
+# make_fm_units <name> <units> -> fixture whose FM is exactly <units> UTF-16 units (base FM is ASCII).
+make_fm_units() {
+  local dir close base rest
+  dir="$(mk_variant "$1")"
+  close="$(grep -n '^---$' "$dir/SKILL.md" | sed -n '2s/:.*//p')"
+  base="$(sed -n "2,$((close - 1))p" "$dir/SKILL.md" | LC_ALL=C wc -c | tr -d ' ')"
+  # Added: 'metadata:\n' 10 + '  pad: "' 8 + 𝕏 2 + ж x100 + a x rest + '"\n' 2.
+  rest=$(($2 - base - 10 - 8 - 2 - 100 - 2))
+  LC_ALL=C awk -v r="$rest" 'NR == 1 { print; print "metadata:"; printf "  pad: \"𝕏"; for (i = 0; i < 100; i++) printf "ж"; for (i = 0; i < r; i++) printf "a"; print "\""; next } 1' \
+    "$dir/SKILL.md" > "$dir/t" && mv "$dir/t" "$dir/SKILL.md"
+  printf '%s\n' "$dir"
+}
+AT="$(make_fm_units fm-at-limit 65536)"
+OVER="$(make_fm_units fm-over-limit 65537)"
 RSV="$(make_skill computer-use 'проверь' 'исправь')"
 for shell in sh bash; do
   for loc in "LC_ALL=C" "LC_ALL=C.UTF-8" ""; do
     set --
     [ -z "$loc" ] || set -- -u LC_ALL -u LANG "$loc"
-    expect "fm-oversize" "$BIG" '❌ frontmatter 70225 bytes, over 64 KB: CC 2.1.340+ does not load it (/status names it)' 1 "$shell" "$@"
+    expect "fm-multibyte" "$BIG" '✅ Frontmatter 40227 chars (max 65536)' 0 "$shell" "$@"
+    expect "fm-at-limit" "$AT" '✅ Frontmatter 65536 chars (max 65536)' 0 "$shell" "$@"
+    expect "fm-over-limit" "$OVER" '❌ frontmatter 65537 chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)' 1 "$shell" "$@"
   done
   expect "reserved-name-warn" "$RSV" "⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" 0 "$shell"
 done

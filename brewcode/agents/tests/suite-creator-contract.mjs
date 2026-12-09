@@ -269,6 +269,10 @@ function runHookTemplate(source, stdin) {
     'hooks-events.md event names must equal the 35 current events');
   check('roster.heading', hits('hooks-events.md', /^## All 35 Hook Events$/).length, 1,
     'hooks-events.md heading must state the same count it lists');
+  const creatorCounts = [...text['hook-creator.md'].matchAll(/\b(\d+)(?: hook)? events\b|\b(\d+)-event\b/g)]
+    .map((m) => Number(m[1] || m[2]));
+  check('roster.creatorCount', creatorCounts, [rows.length, rows.length, rows.length],
+    'hook-creator.md header, step 2 and reference table must state the hooks-events.md roster count');
 }
 
 // ------------------------------------------------------------ 2. handler types
@@ -606,11 +610,17 @@ function runHookTemplate(source, stdin) {
       'hook-creator.md', /hard gate set `onFailure: "block"` \(2\.1\.295\+/],
     ['hook.ifOneTool', 'hooks-types-config.md', /\| one rule = one tool \|/,
       'hook-creator.md', /`if` = one rule, one tool, tool events only/],
+    ['hook.ifEvents', 'hooks-types-config.md',
+      /\| events \| evaluated ONLY on PTU, POT, PostToolUseFailure, PR, PermissionDenied, PreSkillShellCommand \(2\.1\.332\);/,
+      'hook-creator.md', /`if` = one rule, one tool, tool events only \+ PreSkillShellCommand/],
   ];
   for (const [name, ref, refRe, body, bodyRe] of FACTS) {
     check(`${name}.reference`, refRe.test(text[ref]), true, `${ref} must state the fact ${body} points at`);
     check(`${name}.body`, bodyRe.test(text[body]), true, `${body} must carry its one-line pointer to ${ref}`);
   }
+  check('hook.llmCap',
+    /at most 24 at a time per session \(subagents incl\.\) plus 12 overdue.*\(2\.1\.312\+/.test(text['hooks-types-config.md']),
+    true, 'hooks-types-config.md must state the 2.1.312 prompt/agent cap: 24 per session + 12 overdue, not 12 per event');
 }
 
 // ------------------------------- 13. shipped next steps name no repo-private /docs skill

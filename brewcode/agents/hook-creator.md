@@ -55,7 +55,7 @@ Fail-open `{}` is suitable only for advisory hooks: on a hook enforcing a hard i
 silent pass-through (no veto), so hard gates must deny/block malformed input, exceptions, and invalid output
 using the event's supported schema/exit code. Unsupported events cannot enforce a gate. Ordinary
 nonzero errors, timeouts and a hook that cannot start can fail open: test those paths rather than
-assuming rejection, and on a `command`/`http`/`mcp_tool` (2.1.328+) hard gate set `onFailure: "block"` (2.1.295+; rules
+assuming rejection, and on a `command`/`http`/`mcp_tool` hard gate set `onFailure: "block"` (2.1.295+; `mcp_tool` 2.1.328+; rules
 in `hooks-io-contract.md`, install order in `hooks-templates.md`). `PostToolUse` cannot undo side
 effects: `decision:"block"` adds feedback, while `updatedToolOutput` replaces the result Claude
 sees. Async hooks cannot block or rewrite inputs.

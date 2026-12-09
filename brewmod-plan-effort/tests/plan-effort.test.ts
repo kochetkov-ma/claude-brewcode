@@ -418,21 +418,22 @@ const sizedBeneath = (on: On): number[] => {
   return got
 }
 
-// 2.1.327+ keeps AbovePrompt maxRows read-only (rows per plugin), so the row's 23 reaches beneath only on older engines
-test('GIVEN a plan row, no row and a survey WHEN the band draws at 24 rows THEN beneath gets 23 (24 where maxRows is read-only), 24 and 24 rows', async ($, on) => {
+// 2.1.327+ keeps AbovePrompt maxRows read-only (rows per plugin): the row's maxRows - 1 never reaches beneath
+test('GIVEN a plan row, no row and a survey WHEN the band draws at 24 rows THEN beneath gets 24 each time and only the plan draw carries the row', async ($, on) => {
   let m = 'plan'
   bottoms(on, () => mode(m))
   const got = sizedBeneath(on)
+  const bands: string[][] = []
   await step($, 'high')
-  await bandTexts($)
+  bands.push(await bandTexts($))
   m = 'default'
   await step($, 'high')
-  await bandTexts($)
+  bands.push(await bandTexts($))
   m = 'plan'
   await step($, 'high')
-  await bandTexts($, 'terminal', true)
+  bands.push(await bandTexts($, 'terminal', true))
 
-  expect({ planRow: got.slice(0, 1).map((n) => [23, 24].includes(n)), rest: got.slice(1) }, 'the row asks one row from beneath; no row and a survey leave 24').toEqual({ planRow: [true], rest: [24, 24] })
+  expect({ maxRows: got, bands }, 'maxRows is read-only on the pinned engine; the plan row shows once, a survey yields').toEqual({ maxRows: [24, 24, 24], bands: [[ROW, 'BELOW'], ['BELOW'], ['BELOW']] })
 })
 
 test('GIVEN no step yet WHEN the band draws THEN no row', async ($, on) => {
