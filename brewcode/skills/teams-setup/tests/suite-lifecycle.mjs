@@ -557,8 +557,8 @@ const TRAVERSAL = '../../../outside/README';
       'GIVEN a dash-led name WHEN parsed THEN it is refused'],
     [`install a"$(touch ${marker})`, refused(NAME_CHARS),
       'GIVEN a name with a quote and a command substitution WHEN parsed THEN it is refused'],
-    [`my team" $(touch ${marker})`, ok('install', 'my'),
-      'GIVEN prose with a command substitution WHEN parsed THEN only the first word is the name'],
+    [`my team" $(touch ${marker})`, [0, [], [], [], []],
+      'GIVEN prose with a command substitution WHEN parsed THEN it is prose: no mode, no name, nothing executed'],
   ];
   for (const [args, expected, message] of cases) check(`a11.detect[${args}]`, detect(args), expected, message);
   const accented = runUtf8(DETECT, ['install café'], root);
@@ -956,11 +956,13 @@ const blank = (name) => [`|${name}|api|fixture mission|active|2026-08-16|domain|
     'any other STOP or `❌` before the first write': `\`${id}"<reason>"\``,
     'STOP, `❌` or `OUTSIDE` after the first write':
       '`RESULT failed brewcode:teams-setup team=<name> cv=<before>->? pending=0 note="<step>: <reason>"`',
-    'U1c `write` printed `RESTAMPED`, scope gate ✅':
+    'U1c `write` printed `RESTAMPED`, re-verify `VERIFY: PASS`, scope gate ✅':
       '`RESULT ok brewcode:teams-setup team=<name> cv=<before>-><after> pending=0 note="tuning not run"`',
-  }, 'GIVEN the UPGRADE unattended table WHEN parsed THEN every skip path and the plumbing-only ok carry their exact RESULT line');
+    'U1c `write` printed `RESTAMPED`, re-verify `CORE_CHECKS:PASS` with `REPAIRABLE_DEBT:<n> <items>`, scope gate ✅':
+      '`RESULT partial brewcode:teams-setup team=<name> cv=<before>-><after> pending=<n> note="repairable debt: <items>"`',
+  }, 'GIVEN the UPGRADE unattended table WHEN parsed THEN every skip path, the plumbing-only ok and the debt partial carry their exact RESULT line');
   const grammar = /^`RESULT (ok|partial|skipped|failed) brewcode:teams-setup team=<name> cv=\S+->\S+ pending=\d+ note="[^"]+"`$/;
-  check('a19.resultGrammar', Object.values(table).filter((line) => !grammar.test(line)), [],
+  check('a19.resultGrammar', Object.values(table).map((line) => line.replace('pending=<n>', 'pending=2')).filter((line) => !grammar.test(line)), [],
     'GIVEN every RESULT line in the table WHEN matched against the canonical grammar THEN none deviates');
 
   check('a19.interactiveOnly', {
@@ -976,6 +978,184 @@ const blank = (name) => [`|${name}|api|fixture mission|active|2026-08-16|domain|
     neverRun: "step 5's confirm, step 6's tokenizer prepare, U2-U4 (no tuning, deletion or agent spawn), Epilogue E1, the cursor write",
     step5: true, tokenizer: true, policy: true, intro: true, parked: true, legacy: true, cursor: true,
   }, 'GIVEN SKILL.md and mode-upgrade.md WHEN the unattended rules are read THEN the confirm, prepare, U2-U4, E1 and the cursor stay interactive-only and every skip is stated');
+}
+// A22-A28 — rv7 quality-pass regressions; each failed on the pre-fix bytes.
+const SKILL_DIR = join(HERE, '..');
+const runEnv = (script, args, cwd, env) => {
+  const r = spawnSync('bash', [script, ...args], { cwd, encoding: 'utf8', timeout: 180000, env: { ...process.env, ...env } });
+  return { stdout: r.stdout || '', stderr: r.stderr || '', status: r.status };
+};
+const pick = (stdout, key) => linesStartingWith(stdout, `${key}:`).map((l) => l.slice(key.length + 1));
+
+// A22 — detect-mode.sh: a non-canonical or non-ASCII first word is prose; a bare mode picks the only team.
+{
+  const layouts = { zero: [], one: ['payments'], two: ['payments', 'yasna'] };
+  const roots = Object.fromEntries(Object.entries(layouts).map(([label, teams]) => {
+    const root = join(BASE, `a22-${label}`);
+    mkdirSync(join(root, '.claude'), { recursive: true });
+    for (const team of teams) mkdirSync(join(root, '.claude', 'teams', team), { recursive: true });
+    return [label, root];
+  }));
+  const detect = (args, label) => {
+    const r = run(DETECT, [args], roots[label]);
+    return { rc: r.status, mode: pick(r.stdout, 'MODE'), team: pick(r.stdout, 'TEAM_NAME'), prose: pick(r.stdout, 'PROSE'),
+      teams: pick(r.stdout, 'TEAMS'), error: pick(r.stdout, 'ERROR') };
+  };
+  const want = (mode, team, teams, prose = []) => ({ rc: 0, mode, team, prose, teams, error: [] });
+  const prose = (teams) => want([], [], teams, ['1']);
+  const cases = [
+    ['убери команду платежей', 'one', prose(['payments']), 'GIVEN a Russian sentence WHEN parsed THEN prose, never an invalid-name error'],
+    ['статус', 'one', prose(['payments']), 'GIVEN a Russian mode keyword alone WHEN parsed THEN prose'],
+    ['disable the payments team', 'one', prose(['payments']), 'GIVEN an English sentence WHEN parsed THEN prose, never team `disable`'],
+    ['status', 'one', want(['status'], ['payments'], ['payments']), 'GIVEN one team WHEN bare status THEN that team'],
+    ['upgrade', 'one', want(['upgrade'], ['payments'], ['payments']), 'GIVEN one team WHEN bare upgrade THEN that team'],
+    ['install', 'one', want(['install'], ['default'], ['payments']), 'GIVEN one team WHEN bare install THEN a new default team'],
+    ['upgrade', 'two', want(['upgrade'], [''], ['payments yasna']), 'GIVEN two teams WHEN bare upgrade THEN no guessed team, both listed'],
+    ['', 'two', want(['status'], [''], ['payments yasna']), 'GIVEN two teams WHEN no argument THEN status lists both, no find-order pick'],
+    ['status', 'zero', want(['status'], ['default'], []), 'GIVEN no team WHEN bare status THEN default (reported not found)'],
+  ];
+  for (const [args, label, expected, message] of cases) check(`a22.detect[${label}:${args}]`, detect(args, label), expected, message);
+}
+
+// A23 — a legacy `removed` roster row is absent for verify, toggle and ownership, whether `Agents` was decremented or not.
+{
+  const LIVE = '|api-dev|api|fixture mission|active|2026-08-16|domain|6.1.4|';
+  const REMOVED = '|api-dev|api|fixture mission|removed|2026-08-16|domain|6.1.4|';
+  const observe = (declared) => {
+    const root = makeProject(`a23-${declared}`, ['worker-one', 'api-dev'], ['worker-one']);
+    edit(root, [LIVE, REMOVED], ['|Agents|2|', `|Agents|${declared}|`]);
+    const v = run(VERIFY, ['t1'], root);
+    const t = run(TOGGLE, ['t1', 'disable', '--dry-run'], root);
+    const o = run(OWNERS, ['api-dev'], root);
+    return {
+      verify: [v.status, pick(v.stdout, 'REMOVED_ROWS'), linesStartingWith(v.stdout, 'VERIFY:')],
+      toggle: [t.status, summary(t.stdout).MISSING, linesStartingWith(t.stdout, 'SKIP:api-dev')],
+      owners: [o.status, o.stdout],
+    };
+  };
+  const expected = {
+    verify: [0, ['1'], ['VERIFY: PASS']],
+    toggle: [0, '0', ['SKIP:api-dev (Status removed: legacy row, upgrade drops it)']],
+    owners: [2, ''],
+  };
+  check('a23.removedRow', { kept: observe(2), decremented: observe(1) }, { kept: expected, decremented: expected },
+    'GIVEN a removed row with no file WHEN verify, toggle --dry-run and agent-owners run THEN verify passes, nothing is MISSING, no owner');
+}
+
+// A24 — verify-team.sh splits repairable debt (agent profiles, stamp mirrors, missing members) from core failures.
+{
+  const debts = (root) => {
+    const r = run(VERIFY, ['t1'], root);
+    return [r.status, pick(r.stdout, 'REPAIRABLE_DEBT'), pick(r.stdout, 'CORE_CHECKS'), linesStartingWith(r.stdout, 'VERIFY:')];
+  };
+  const project = (label) => makeProject(`a24-${label}`, ['intent-guard', 'worker-one', 'worker-two'], ['intent-guard', 'worker-one', 'worker-two']);
+  const longDescription = project('long');
+  writeFileSync(join(longDescription, '.claude', 'agents', 'worker-one.md'), AGENT_BODY('worker-one')
+    .replace('"Fixture agent for lifecycle validation."', `"${'x'.repeat(150)}"`));
+  edit(longDescription, ['|Last update|2026-08-16|', '|Last update|2026-08-20|']);
+  const beforeRestamp = debts(longDescription);
+  restamp(longDescription, 'write');
+  const missing = project('missing');
+  rmSync(join(missing, '.claude', 'agents', 'worker-two.md'));
+  const core = project('core');
+  edit(core, ['Load this before task acceptance.', '']);
+  check('a24.repairableDebt', {
+    beforeRestamp, afterRestamp: debts(longDescription), missing: debts(missing), core: debts(core),
+  }, {
+    beforeRestamp: [1, ['2 team.md:stamp worker-one'], ['PASS'], ['VERIFY: FAIL']],
+    afterRestamp: [1, ['1 worker-one'], ['PASS'], ['VERIFY: FAIL']],
+    missing: [1, ['1 worker-two'], ['PASS'], ['VERIFY: FAIL']],
+    core: [1, ['0'], ['FAIL'], ['VERIFY: FAIL']],
+  }, 'GIVEN a 150-char description plus stamp drift, a deleted member, and a broken shared contract WHEN verify runs THEN only the contract break is core');
+}
+
+// A25 — an unsupported tokenizer runtime degrades to the byte/char caps with a WARN; any other tokenizer error fails closed.
+{
+  const shim = (label, message) => {
+    const dir = join(BASE, `a25-bin-${label}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'python3'), `#!/bin/sh\nprintf '%s\\n' 'ERROR: ${message}' >&2\nexit 2\n`, { mode: 0o755 });
+    return { PATH: `${dir}:${process.env.PATH}` };
+  };
+  const unsupported = shim('unsupported', 'unsupported tokenizer runtime Linux/riscv64/cp314; require macOS arm64/x86_64');
+  const broken = shim('broken', 'o200k_base cache hash mismatch');
+  const fits = makeProject('a25-fits', ['worker-one'], ['worker-one']);
+  const oversized = makeProject('a25-oversized', ['worker-one'], ['worker-one']);
+  writeFileSync(join(oversized, '.claude', 'agents', 'worker-one.md'), AGENT_BODY('worker-one')
+    .replace('Run lifecycle checks.', `Run lifecycle checks. ${'y'.repeat(3300)}`));
+  const outcome = (root, env) => {
+    const r = runEnv(VERIFY, ['t1'], root, env);
+    return [r.status, linesStartingWith(r.stdout, 'WARN: no pinned tokenizer').length,
+      linesStartingWith(r.stdout, 'ERROR: pinned durable tokenizer unavailable').length,
+      r.stdout.includes('FAIL: compact profile body is'), linesStartingWith(r.stdout, 'VERIFY:')];
+  };
+  check('a25.tokenizerRuntime', {
+    unsupportedFits: outcome(fits, unsupported), unsupportedOversized: outcome(oversized, unsupported), brokenFails: outcome(fits, broken),
+  }, {
+    unsupportedFits: [0, 1, 0, false, ['VERIFY: PASS']],
+    unsupportedOversized: [1, 1, 0, true, ['VERIFY: FAIL']],
+    brokenFails: [1, 0, 1, false, []],
+  }, 'GIVEN an unsupported runtime WHEN verify runs THEN it warns and still enforces bytes; GIVEN a broken cache THEN it fails closed');
+}
+
+// A26 — cleanup-flow.md Step 3 trace add works with SID unset.
+{
+  const flow = readFileSync(join(SKILL_DIR, 'references', 'cleanup-flow.md'), 'utf8');
+  const command = /`(bash [^`]*trace-ops\.sh" add [^`]*)`/.exec(flow)[1]
+    .replaceAll('${CLAUDE_SKILL_DIR}', SKILL_DIR).replaceAll('{TEAM}', 't1').replaceAll('{name}', 'old-agent');
+  const root = makeProject('a26', ['worker-one'], ['worker-one']);
+  const env = { ...process.env };
+  delete env.SID;
+  const r = spawnSync('bash', ['-c', command], { cwd: root, encoding: 'utf8', env, timeout: 60000 });
+  const rows = readFileSync(join(root, '.claude', 'teams', 't1', 'trace.jsonl'), 'utf8').split('\n').filter(Boolean)
+    .map((line) => { const o = JSON.parse(line); return [o.src, o.k, o.s, o.txt, o.sid.length]; });
+  check('a26.cleanupTraceSid', [r.status, rows], [0, [['system', 'track', 'completed', 'removed old-agent: cleanup', 8]]],
+    'GIVEN SID unset WHEN the cleanup trace add runs THEN it records one row with an 8-char marker');
+}
+
+// A27 — SKILL.md UPGRADE scope fences judge a project that is a subdirectory of its git repo.
+{
+  const skill = readFileSync(SKILL, 'utf8');
+  const upgrade = skill.slice(skill.indexOf('## Mode: UPGRADE'), skill.indexOf('## Mode: ENABLE'));
+  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n```/g)].map((m) => m[1]).filter((f) => f.includes('scope-guard.sh'));
+  const top = join(BASE, 'a27-repo');
+  const project = join(top, 'sub');
+  mkdirSync(join(project, '.claude', 'teams', 't1'), { recursive: true });
+  mkdirSync(join(project, '.claude', 'agents'), { recursive: true });
+  spawnSync('git', ['init', '-q', top], { encoding: 'utf8' });
+  const fill = (fence) => fence.replaceAll('${CLAUDE_SKILL_DIR}', SKILL_DIR).replaceAll('${CLAUDE_PROJECT_DIR}', project)
+    .replaceAll('{TEAM_NAME}', 't1');
+  const sh = (fence) => spawnSync('bash', ['-c', fill(fence)], { cwd: project, encoding: 'utf8', timeout: 60000 }).stdout || '';
+  sh(fences[0]);
+  writeFileSync(join(project, '.claude', 'teams', 't1', 'team.md'), 'x\n');
+  writeFileSync(join(project, '.claude', 'agents', 'worker.md'), 'y\n');
+  writeFileSync(join(top, 'outside.txt'), 'z\n');
+  const out = sh(fences[1]);
+  check('a27.subdirScope', [fences.length, linesStartingWith(out, 'OUTSIDE '), out.trim().split('\n').at(-1)],
+    [2, ['OUTSIDE outside.txt'], '❌ FAILED scope'],
+    'GIVEN a project in a repo subdirectory WHEN owned and foreign files change THEN only the foreign file is OUTSIDE');
+}
+
+// A28 — wording contradictions and stale claims stay fixed.
+{
+  const ref = (name) => flat(readFileSync(join(SKILL_DIR, 'references', name), 'utf8'));
+  const skill = flat(readFileSync(SKILL, 'utf8'));
+  const docs = flat(readFileSync(join(SKILL_DIR, '..', '..', '..', 'web', 'docs', 'src', 'content', 'docs', 'brewcode', 'skills',
+    'teams-setup.mdx'), 'utf8'));
+  check('a28.wording', {
+    removedStatus: ref('framework-files.md').includes('`removed` (file deleted)'),
+    cleanupDropsRow: ref('cleanup-flow.md').includes('delete its `## Agents` row and decrement `Agents`'),
+    upgradeRemovedStatus: ref('mode-upgrade.md').includes('update team.md status to `removed`'),
+    upgradeMigratesDebt: ref('mode-upgrade.md').includes('| Repairable debt (`REPAIRABLE_DEBT` agent, any health) |'),
+    placeholderRule: skill.includes('No placeholder token may survive into the written file.'),
+    cursorSummary: ref('cleanup-flow.md').includes('| Cursor | reset or unchanged |'),
+    oneMessage: skill.includes('spawned in ONE message'),
+    docsGuardrails: docs.includes('`upgrade` re-adds it'),
+    docsRetries: docs.includes('max 2 retries'),
+  }, {
+    removedStatus: false, cleanupDropsRow: true, upgradeRemovedStatus: false, upgradeMigratesDebt: true, placeholderRule: false,
+    cursorSummary: true, oneMessage: false, docsGuardrails: false, docsRetries: false,
+  }, 'GIVEN the skill, its references and the docs page WHEN read THEN removal drops the row, debt is migrated and no stale claim survives');
 }
 // END SOURCE UNATTENDED UPGRADE
 

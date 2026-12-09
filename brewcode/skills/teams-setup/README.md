@@ -29,7 +29,7 @@ Argument hint: `[prompt] [status|install|upgrade|enable|disable|uninstall|purge]
 | Uninstall | `/brewcode:teams-setup uninstall <name>` | Archive old tracking data, remove inactive agents |
 | Purge | `/brewcode:teams-setup purge <name>` | Total removal: every domain agent + `.claude/teams/<name>/` incl. the archive. Confirmed once, not recoverable |
 
-No arguments: `status` of the first existing team, or `install` of a team named `default` when none exists. In a bare `mode [name]` pair the verb comes first, so `install enable` creates a team named `enable`; in a sentence the name comes from the text ("disable the payments team" names `payments`). `enable` and `disable` take effect for the NEXT session. Team names use ASCII letters, digits, `-` and `_`, with no leading dash.
+No arguments: `status` of the only team (several: each listed), or `install` of a team named `default` when none exists; a bare mode with one team uses it. In a bare `mode [name]` pair the verb comes first, so `install enable` creates a team named `enable`; in a sentence, English or Russian, the mode and name come from the text ("disable the payments team" or "убери команду платежей" names `payments`). `enable` and `disable` take effect for the NEXT session. Team names use ASCII letters, digits, `-` and `_`, with no leading dash.
 
 `--unattended` (set by `/brewcode:setup-status upgrade`) lets only `upgrade` run, asks nothing and does the plumbing: migration, re-copied scripts, header restamp and verify. Tuning stays interactive.
 

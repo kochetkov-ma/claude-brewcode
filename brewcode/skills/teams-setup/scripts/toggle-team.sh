@@ -90,6 +90,12 @@ walk() {
           SKIPPED=$((SKIPPED + 1))
           continue
         fi
+        # Legacy `removed` row (file deleted by cleanup; rows are now dropped instead): absent, never MISSING.
+        if [ "$(printf '%s' "$line" | cut -d'|' -f5 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" = "removed" ]; then
+          [ "$_pass" = "apply" ] && echo "SKIP:$agent (Status removed: legacy row, upgrade drops it)"
+          SKIPPED=$((SKIPPED + 1))
+          continue
+        fi
         if owner=$(sh "$SCRIPT_DIR/agent-generator.sh" "$agent" 2>/dev/null); then
           [ "$_pass" = "apply" ] && echo "SKIP:$agent (owned by $owner; not a team member, never moved)"
           SKIPPED=$((SKIPPED + 1))
