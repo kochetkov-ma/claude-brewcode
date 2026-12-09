@@ -33,11 +33,13 @@ Workflow `.github/workflows/docs.yml` builds `linux/amd64` images. Stable `vX.Y.
 | Manual run, `publish=false` (default) | `<product-version>-manual-<run>` + `sha-<sha>-<run>-<attempt>` | Build and verify only |
 | Manual run on `main`, `publish=true` | `<product-version>-manual-<run>` + `sha-<sha>-<run>-<attempt>` | Publish and deploy documentation |
 
-To check a branch without publishing, run from the repository root:
+Check a branch locally, never with a CI dispatch (CI is smoke only). From the repository root:
 
 ```bash
-gh workflow run docs.yml --ref <branch>
+bash .claude/scripts/test-full.sh docs-csp
 ```
+
+It builds the site and runs the CSP checks; `docker build web/docs` reproduces the image build.
 
 To publish a documentation-only update already committed and pushed to `main`:
 

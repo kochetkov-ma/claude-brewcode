@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# check-shards.sh [workflow.yml] - every tests/run.sh suite, native test glob and `node --test` file is in manual Tests.
+# check-shards.sh [suite-list] - every tests/run.sh suite, native test glob and `node --test` file is in the full local suite.
 # .codex/plugins/** runners are skipped: validate-compat.mjs proves them byte-equal to <plugin>/.codex/skills/**.
 set -uo pipefail
-wf="${1:-.github/workflows/tests.yml}"
+wf="${1:-.claude/scripts/test-full.sh}"
 cd "$(dirname "$0")/../.." || exit 2
 fail=0
 missing() { echo "::error file=$wf::not in any shard: $1"; fail=1; }
@@ -24,7 +24,7 @@ for glob in '.codex/tests/*.test.mjs' '.codex/tests/*.test.py' 'brewmod-placehol
 done
 
 while IFS= read -r node_test; do
-  grep -qF "node --test $node_test " "$wf" || missing "$node_test"
+  grep -qE "node --test ${node_test//./\\.}( |\$)" "$wf" || missing "$node_test"
 done < <(find .github/scripts/tests brewmod-*/tests -maxdepth 1 -name '*.test.mjs' | LC_ALL=C sort)
 
 [ "$fail" -eq 0 ] && echo "all suites are sharded"

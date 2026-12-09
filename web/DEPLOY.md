@@ -157,7 +157,7 @@ gh workflow run docs.yml --ref main -f publish=true
 
 Wait for the **Docs** build and its linked **Deploy Docs** run to succeed, then verify the served `build-info.json` and the changed page content. This publishes documentation without a product version bump or release tag.
 
-To verify a candidate ref without publication, use `gh workflow run docs.yml --ref <ref>`; `publish` defaults to `false`. Product releases still publish through stable `vX.Y.Z` tag pushes. To redeploy an existing published build, run **Deploy Docs** (`workflow_dispatch`) with its exact `image_tag`. No hand or ssh deploys.
+Verify a candidate locally, never with a CI dispatch (CI is smoke only): `bash .claude/scripts/test-full.sh docs-csp` (build + CSP checks) or `docker build web/docs`. Product releases still publish through stable `vX.Y.Z` tag pushes. To redeploy an existing published build, run **Deploy Docs** (`workflow_dispatch`) with its exact `image_tag`. No hand or ssh deploys.
 
 ## Troubleshooting
 

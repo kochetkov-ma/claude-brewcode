@@ -321,15 +321,15 @@ test('GIVEN release gates WHEN read THEN the fast suite and target check gate a 
   const gate = readFileSync(join(ROOT, '.github/scripts/validate-release.sh'), 'utf8').split('\n')
   const lines = ['node .github/scripts/check-hook-targets.mjs', 'node --test .github/scripts/tests/brewmod-launchers.test.mjs']
   assert.deepEqual(lines.map((line) => gate.includes(line)), [true, true], 'validate-release.sh runs both gates')
-  const wf = readFileSync(join(ROOT, '.github/workflows/tests.yml'), 'utf8')
+  const wf = readFileSync(join(ROOT, '.claude/scripts/test-full.sh'), 'utf8')
   for (const [label, text, rc, out] of [
-    ['the full workflow', wf, 0, () => 'all suites are sharded\n'],
+    ['the full local suite', wf, 0, () => 'all suites are sharded\n'],
     ['the launcher suite removed', wf.split('\n').filter((line) => !line.includes('brewmod-launchers.test.mjs')).join('\n'), 1,
       (file) => `::error file=${file}::not in any shard: .github/scripts/tests/brewmod-launchers.test.mjs\n`],
   ]) await t.test(`GIVEN ${label} WHEN shards are checked THEN the result is exact`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'check-shards-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
-    const file = join(dir, 'tests.yml')
+    const file = join(dir, 'test-full.sh')
     writeFileSync(file, text)
     const r = spawnSync('bash', [join(ROOT, '.github/scripts/check-shards.sh'), file], { encoding: 'utf8', timeout: LAUNCH_TIMEOUT_MS })
     assert.deepEqual({ rc: r.status, out: r.stdout }, { rc, out: out(file) }, label)

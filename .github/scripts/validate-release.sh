@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
-# Cheap release contracts plus the fast launcher suite; integration, tokenizer, mod and build tests remain in manual Tests.
+# validate-release.sh [all|plugins|scripts] - CI smoke: plugins = versions, validate --strict, skills, license; scripts = the rest.
+# Full suites run locally only: .claude/scripts/test-full.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 shopt -s nullglob
+SECTION="${1:-all}"
+case "$SECTION" in
+  all|plugins|scripts) ;;
+  *) echo "Usage: validate-release.sh [all|plugins|scripts]" >&2; exit 2 ;;
+esac
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
+if [ "$SECTION" != scripts ]; then
 node --input-type=module <<'NODE'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,13 +31,14 @@ if (process.env.GITHUB_REF_TYPE === 'tag') {
 console.log(`Release versions match: ${version}`);
 NODE
 
-CLAUDE_CONFIG_DIR="$(mktemp -d)"
+CLAUDE_CONFIG_DIR="$TMP_ROOT/config"
+mkdir "$CLAUDE_CONFIG_DIR"
 export CLAUDE_CONFIG_DIR
 for target in . ./brewcode ./brewdoc ./brewtools ./brewmod-*; do
   claude plugin validate --strict "$target"
 done
 
-skill_log="$(mktemp)"
+skill_log="$TMP_ROOT/skill.log"
 for skill in brewcode/skills/*/ brewdoc/skills/*/ brewtools/skills/*/ brewmod-*/skills/*/ skills/*/ openclaw/*/ .claude/skills/*/; do
   [ -f "${skill}SKILL.md" ] || continue
   if ! sh brewcode/skills/skills/scripts/validate-skill.sh "${skill%/}" > "$skill_log" 2>&1; then
@@ -52,11 +62,16 @@ for file in brew*/hooks/*.mjs brewmod-*/hooks/*.ts brew*/skills/*/assets/*.mjs; 
   grep -qxF '// SPDX-License-Identifier: MIT' "$file"
   grep -qxF '// Copyright (c) 2025-2026 Maksim Kochetkov' "$file"
 done
+fi
+[ "$SECTION" != plugins ] || exit 0
 
 node .github/scripts/check-hook-targets.mjs
 node --test .github/scripts/tests/brewmod-launchers.test.mjs
-bash .github/scripts/check-shards.sh .github/workflows/tests.yml
+bash .github/scripts/check-shards.sh .claude/scripts/test-full.sh
 node .claude/scripts/check-install-blocks.mjs
 bash .claude/skills/docs/scripts/check-links.sh
 node .codex/scripts/validate-compat.mjs
 node .codex/scripts/validate-setup.mjs
+# Floating Action refs (bare major/minor, branch names) break reproducible CI; pin exact vX.Y.Z.
+pins=$(grep -nE 'uses:[[:space:]]*[^[:space:]]+@(v?[0-9]+(\.[0-9]+)?|main|master|latest)[[:space:]]*$' .github/workflows/*.yml) && rc=0 || rc=$?
+[ "$rc" -eq 1 ] || { echo "::error::floating Action pins (rc=$rc):"; echo "$pins"; exit 1; }

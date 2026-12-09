@@ -1,4 +1,4 @@
-# Release smoke checks only; the full suite requires an explicit manual request.
+# Release smoke only: two parallel jobs; full suite runs locally via .claude/scripts/test-full.sh, never in CI.
 name: Validate
 
 on:
@@ -6,11 +6,6 @@ on:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
   workflow_dispatch:
-    inputs:
-      full:
-        description: Run the full offline regression suite after smoke checks
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -24,13 +19,15 @@ env:
   CLAUDE_CODE_VERSION: 2.1.340
 
 jobs:
-  smoke:
-    name: Release checks
+  plugins:
+    name: Plugin contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
@@ -38,19 +35,27 @@ jobs:
           node-version: 24.22.1
           package-manager-cache: false
 
-      - name: Cache Claude Code downloads
-        uses: actions/cache@v6.1.0
-        with:
-          path: ~/.npm
-          key: claude-cli-${{ runner.os }}-node24.22.1-${{ env.CLAUDE_CODE_VERSION }}
-
       - name: Install Claude Code CLI
         run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
-      - name: Validate release contracts
-        run: bash .github/scripts/validate-release.sh
+      - name: Validate plugin contracts
+        run: bash .github/scripts/validate-release.sh plugins
 
-  full:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full }}
-    needs: smoke
-    uses: ./.github/workflows/tests.yml
+  scripts:
+    name: Script contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+
+      - name: Validate script contracts
+        run: bash .github/scripts/validate-release.sh scripts

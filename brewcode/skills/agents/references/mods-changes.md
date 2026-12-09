@@ -116,7 +116,7 @@ Maintainer context = cwd is claude-brewcode repo. Elsewhere: report drift rows, 
 | 6 | add entry here: version, change, what to do differently, `src`; move replaced plan claim into the "Did not reproduce" table | row added |
 | 7 | bump `verified_on` in all five `mods-*.md` files to new version | `rg -c "verified_on: <new>" references/mods-*.md` lists 5 files |
 | 8 | re-run step 2 | rc 0 |
-| 9 | update ships with next release (root `CLAUDE.md` "Version Sync"); every CI pin bump (D13) re-runs steps 1-2 | |
+| 9 | update ships with next release (`AGENTS.md` "Validation and release"); every CI pin bump (D13) re-runs steps 1-2 | |
 
 Entry shape: `| <ver> | <what the types/CLI now do> | <what an author does differently> | T:<line>; X |`.
 

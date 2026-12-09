@@ -18,6 +18,7 @@
 - brewtools: `secrets-scan`, `provider-switch`, `manager-setup` with the brewtools plugin hooks, and `context-slim`.
 - brewdoc: `md-to-pdf` and `my-claude`. The brewdoc Codex plugin is gone; brewdoc stays a Claude Code plugin.
 - The empty `brewui` placeholder plugin.
+- **CI:** the Tests, CodeQL and Semgrep workflows and the full Validate run. CI now runs only short smoke checks on release tags; the full suite runs locally with `bash .claude/scripts/test-full.sh`.
 
 **Migration:**
 
