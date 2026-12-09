@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { loadData, releaseNotes } from '../scripts/update-flow.mjs';
+import { cmp, loadData, parseNotes, releaseNotes } from '../scripts/update-flow.mjs';
 
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(SKILL_DIR, 'scripts', 'update-flow.mjs');
@@ -19,6 +19,8 @@ const NOTES = `# Release Notes
 ## v6.10.0 (2026-12-01)
 
 **What changed for you**
+
+❗ **Newest requirement:** needs 2.1.340.
 
 - n1
 - n2
@@ -49,6 +51,7 @@ const NOTES = `# Release Notes
 ❗ **Update Claude Code first:** needs 2.1.301.
 
 - m1
+  - m1 detail
 - m2
 
 ## v6.9.0 (2026-10-01)
@@ -123,10 +126,9 @@ test('GIVEN before snapshots and clones WHEN `plan` runs THEN only behind or unk
   ], 'gone, foreign and @inline rows never update; 6.9.6 < 6.10.0; unreadable catalog -> every own row; no inventory -> rc 1');
 });
 
-test('GIVEN updates with one failure WHEN `report` runs THEN rows, grouped note slices, gone, available and next steps are facts', t => {
+test('GIVEN updates with failures and a row gone after WHEN `report` runs THEN rows, grouped note slices, gone, available and next steps are facts', t => {
   const fx = fixture(t);
   put(join(fx.dir, 'after.json'), [
-    { id: ID('brewcode'), version: '6.10.0', scope: 'user' },
     { id: ID('brewcode'), version: '6.9.0', scope: 'project', projectPath: fx.proj },
     { id: ID('brewcode'), version: '6.10.0', scope: 'project', projectPath: fx.other },
     { id: ID('brewcode'), version: '6.9.0', scope: 'local', projectPath: fx.gone },
@@ -137,23 +139,23 @@ test('GIVEN updates with one failure WHEN `report` runs THEN rows, grouped note 
     { id: ID('oldplug'), version: '6.9.0', scope: 'project', projectPath: fx.gone },
   ]);
   const row = (name, scope, projectPath, before, after, latest, status) => ({ name, scope, projectPath, before, after, latest, status });
-  const v610 = { version: '6.10.0', bullets: ['n1', 'n2', 'n3', 'n4', 'n5'], count: 7, fallback: false };
-  const slice = { requirement: null, migration: [{ version: '6.10.0', text: 'Run the migration.' }],
+  const v610 = { version: '6.10.0', bullets: ['n1', 'n2', 'n3', 'n4', 'n5'] };
+  const slice = { requirement: '**Newest requirement:** needs 2.1.340.', migration: [{ version: '6.10.0', text: 'Run the migration.' }],
     removed: [{ version: '6.10.0', text: 'The oldplug plugin.' }], hidden: 1, missing: false };
   const r = run(fx, ['report', fx.dir]);
   assert.deepEqual({ rc: r.rc, json: r.json }, { rc: 0, json: {
     rows: [
-      row('brewcode', 'user', null, '6.10.0', '6.10.0', '6.10.0', 'current'),
+      row('brewcode', 'user', null, '6.10.0', null, '6.10.0', 'failed'),
       row('brewcode', 'project', fx.other, '6.10.0', '6.10.0', '6.10.0', 'current'),
       row('brewcode', 'project', fx.proj, '6.9.0', '6.9.0', '6.10.0', 'failed'),
-      row('brewcode', 'local', fx.gone, '6.9.0', '6.9.0', '6.10.0', 'orphan'),
+      { ...row('brewcode', 'local', fx.gone, '6.9.0', '6.9.0', '6.10.0', 'orphan'),
+        command: `(mkdir -p "${fx.gone}" && cd "${fx.gone}" && claude plugin uninstall brewcode@claude-brewcode --scope local)` },
       row('gamma', 'user', null, '6.9.0', '6.10.0', '6.10.0', 'updated'),
       row('brewtools', 'user', null, '6.9.6', '6.10.0', '6.10.0', 'updated'),
       row('delta', 'user', null, '1.0.0', '1.0.0', null, 'unknown'),
     ],
     changes: [
-      { from: '6.9.0', to: '6.10.0', names: ['gamma'], ...slice, requirement: '**Update Claude Code first:** needs 2.1.301.',
-        versions: [v610, { version: '6.9.6', bullets: ['m1', 'm2'], count: 2, fallback: false }] },
+      { from: '6.9.0', to: '6.10.0', names: ['gamma'], ...slice, versions: [v610, { version: '6.9.6', bullets: ['m1 - m1 detail', 'm2'] }] },
       { from: '6.9.6', to: '6.10.0', names: ['brewtools'], ...slice, versions: [v610] },
     ],
     gone: [{ name: 'oldplug', commands: ['claude plugin uninstall oldplug@claude-brewcode',
@@ -161,7 +163,7 @@ test('GIVEN updates with one failure WHEN `report` runs THEN rows, grouped note 
     available: [{ name: 'newplug', description: 'brand new', command: 'claude plugin install newplug@claude-brewcode' }],
     next: { reload: true, setupUpgrade: { version: '6.10.0', others: [fx.other] } },
     autoUpdate: false, notesUrl: NOTES_URL,
-  } }, 'a failed or orphan row is never updated; the migration bullet shows once; caps 5 hide n6; gone/available come only from the catalog');
+  } }, 'a row missing after or still behind fails; an orphan carries its removal command; only the newest requirement is kept; a sub-bullet joins its bullet; the migration bullet shows once; caps 5 hide n6');
 });
 
 test('GIVEN a degraded run WHEN `report` runs THEN the error names it and nothing is guessed', t => {
@@ -198,19 +200,22 @@ test('GIVEN release-note edge cases WHEN slicing THEN missing, empty ranges, cap
   }, 'a clone older than the target is flagged missing; CRLF notes and data parse');
 });
 
-test('GIVEN the real RELEASE-NOTES.md WHEN linting every version from 6.7.0 up THEN each has a 2-5 bullet block', () => {
+test('GIVEN the real RELEASE-NOTES.md WHEN linting every version from 6.7.0 up THEN each has a 2-5 bullet block and exact labels', () => {
   const text = readFileSync(join(REPO, 'RELEASE-NOTES.md'), 'utf8');
-  const all = releaseNotes(text, '6.6.99', '999.0.0', { perVersion: 99, total: 999 });
+  const recent = text.slice(0, text.search(/^## v6\.6\.\d+/m));
+  const all = parseNotes(text).filter(s => cmp(s.version, '6.7.0') !== -1);
   const pinned = ['6.9.6', '6.9.5', '6.9.4', '6.9.3', '6.9.2', '6.9.1', '6.9.0', '6.8.0', '6.7.1', '6.7.0'];
   assert.deepEqual({
-    violations: all.versions.filter(v => v.fallback || ![2, 3, 4, 5].includes(v.count)).map(v => v.version),
-    counts: Object.fromEntries(all.versions.filter(v => pinned.includes(v.version)).map(v => [v.version, v.count])),
-    migration680: all.migration.filter(m => m.version === '6.8.0').length,
+    violations: all.filter(v => v.fallback || ![2, 3, 4, 5].includes(v.bullets.length)).map(v => v.version),
+    counts: Object.fromEntries(all.filter(v => pinned.includes(v.version)).map(v => [v.version, v.bullets.length])),
+    migration680: all.find(v => v.version === '6.8.0').migration.length,
+    labels: recent.split('\n').filter(l => /^\*\*(Removed|Migration)/i.test(l.trim()) && !['**Removed**', '**Migration:**'].includes(l.trim())),
   }, {
     violations: [],
     counts: { '6.9.6': 5, '6.9.5': 4, '6.9.4': 4, '6.9.3': 4, '6.9.2': 5, '6.9.1': 5, '6.9.0': 5, '6.8.0': 4, '6.7.1': 4, '6.7.0': 5 },
     migration680: 5,
-  }, 'every release from 6.7.0 needs a What-changed block of 2-5 bullets, parsed by the plugin-update rule');
+    labels: [],
+  }, 'every release from 6.7.0 needs a What-changed block of 2-5 bullets and the exact Removed/Migration labels the slicer reads');
 });
 
 test('GIVEN bad invocations WHEN the CLI runs THEN each exits 2 with nothing on stdout', t => {

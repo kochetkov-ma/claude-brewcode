@@ -4,7 +4,7 @@
 
 ## v6.14.0 (2026-12-09)
 
-> Docs: [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Hook Creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) · [Mod Creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) · [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Full setup](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall) · [Installation](https://doc-claude.brewcode.app/installation/)
+> Docs: [Skill Creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/) · [Agent Creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/) · [Hook Creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) · [Mod Creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) · [Plugin Update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Full setup](https://doc-claude.brewcode.app/full-setup/) · [Installation](https://doc-claude.brewcode.app/installation/)
 
 **What changed for you**
 
@@ -23,7 +23,7 @@
 **Migration:**
 
 - Had `brewui` installed? Run `claude plugin uninstall brewui@claude-brewcode`; for a project install, run it inside that project with `--scope project`.
-- Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools: [remove it](https://doc-claude.brewcode.app/full-setup/#remove-an-old-manager-wall).
+- Ran the old brewtools manager setup in a project? Its guard stays in `.claude/settings.local.json` and can block tools. Disarm it with `node /abs/path/to/project/.claude/brewtools/manager/manager-state.mjs set hard=false` (actual project path, no shell operators), then delete the `brewtools-manager-guard` entry from `.claude/settings.local.json` and the `.claude/brewtools/manager/` directory (keep `prompts/` if you use its codeword overrides).
 
 ---
 

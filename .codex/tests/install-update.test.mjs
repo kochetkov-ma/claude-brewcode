@@ -13,7 +13,7 @@ const USER_MARKETPLACE = 'claude-brewcode-codex-user';
 const REMOTE_MARKETPLACE = 'claude-brewcode';
 const PLUGINS = ['brewcode', 'brewtools'];
 const GONE_AGENTS = ['brewcode-architect.toml', 'brewcode-gone-role.toml', 'brewdoc-bd-auto-sync-processor.toml', 'brewtools-old-helper.toml'];
-const USER_AGENT = ['my-brewcode-helper.toml', 'name = "my-brewcode-helper"\n'];
+const USER_AGENTS = ['my-brewcode-helper', 'brew-formula', 'brewery-notes', 'brewpage-promoter'].map(name => [`${name}.toml`, `name = "${name}"\n`]);
 const OLD_COPY_VERSION = '6.5.3+codex.local-20261013062944';
 const USER_MODEL_LINES = 'model = "gpt-6.2-astra"\nmodel_reasoning_effort = "high"';
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -154,7 +154,7 @@ function fixture({ marketplaces, plugins, flags, agents }) {
   if (agents) {
     for (const agent of managedAgents()) fs.writeFileSync(path.join(agentRoot, agent.name), staleUserTuned(agent.shipped));
     for (const name of GONE_AGENTS) fs.writeFileSync(path.join(agentRoot, name), `model = "gpt-6.2-sol"\nname = "${name}"\n`);
-    fs.writeFileSync(path.join(agentRoot, USER_AGENT[0]), USER_AGENT[1]);
+    for (const [name, body] of USER_AGENTS) fs.writeFileSync(path.join(agentRoot, name), body);
   }
   return { home, codexHome, bin, stateFile, agentRoot, userRoot };
 }
@@ -217,7 +217,7 @@ function cleanup(value) {
   fs.rmSync(value.home, { recursive: true, force: true });
 }
 
-const expectedAgents = () => Object.fromEntries([...managedAgents().map(agent => [agent.name, userTuned(agent.shipped)]), USER_AGENT].sort());
+const expectedAgents = () => Object.fromEntries([...managedAgents().map(agent => [agent.name, userTuned(agent.shipped)]), ...USER_AGENTS].sort());
 const tests = [];
 const test = (name, body) => tests.push([name, body]);
 
@@ -267,11 +267,11 @@ test('GIVEN user-only top-level keys, arrays and tables WHEN update THEN each ke
   cleanup(value);
 });
 
-test('GIVEN unshipped brew*-* agents and a user agent WHEN update THEN only the unshipped brew agents are removed', () => {
+test('GIVEN gone own agents and brew*-named user agents WHEN update THEN only the gone own agents are removed', () => {
   const value = userCopy();
   const result = invoke(value, 'update');
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(fs.readdirSync(value.agentRoot).filter(name => !name.startsWith('brew')).sort(), [USER_AGENT[0]], 'user agent kept, every gone brew agent removed');
+  assert.deepEqual(fs.readdirSync(value.agentRoot).filter(name => !managedAgents().some(agent => agent.name === name)).sort(), USER_AGENTS.map(([name]) => name).sort(), 'user agents (incl. brew*-named) kept, every gone own agent removed');
   assert.deepEqual(GONE_AGENTS.filter(name => fs.existsSync(path.join(value.agentRoot, name))), [], 'every gone agent is removed');
   cleanup(value);
 });
@@ -354,17 +354,22 @@ test('GIVEN an empty Codex home WHEN install THEN both repo plugins are installe
   cleanup(value);
 });
 
-for (const market of [LOCAL_MARKETPLACE, REMOTE_MARKETPLACE]) {
-  test(`GIVEN a plugin from ${market} absent from .codex/marketplace.json WHEN update THEN it stays untouched and the output names its removal command`, () => {
+for (const [market, name, hinted] of [
+  [LOCAL_MARKETPLACE, 'brewdoc', true],
+  [REMOTE_MARKETPLACE, 'brewdoc', true],
+  [LOCAL_MARKETPLACE, 'my-plugin', false],
+  [REMOTE_MARKETPLACE, 'brewui', false]
+]) {
+  test(`GIVEN ${name} from ${market} absent from .codex/marketplace.json WHEN update THEN it stays untouched and only an ever-shipped plugin is named retired`, () => {
     const value = repoInstall();
     const state = readJson(value.stateFile);
-    state.plugins.push({ pluginId: `brewdoc@${market}`, name: 'brewdoc', marketplaceName: market, version: '4.0.6' });
+    state.plugins.push({ pluginId: `${name}@${market}`, name, marketplaceName: market, version: '4.0.6' });
     fs.writeFileSync(value.stateFile, JSON.stringify(state));
     const result = invoke(value, 'update');
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual({ brewdoc: pluginRows(value).find(row => row[0].startsWith('brewdoc@')), hints: result.stdout.split('\n').filter(line => line.startsWith('Retired plugin')) },
-      { brewdoc: [`brewdoc@${market}`, '4.0.6', false], hints: [`Retired plugin still installed, remove it: codex plugin remove brewdoc@${market}`] },
-      'retired plugin never updated or removed by the script, only named');
+    assert.deepEqual({ plugin: pluginRows(value).find(row => row[0] === `${name}@${market}`), hints: result.stdout.split('\n').filter(line => line.startsWith('Retired plugin')) },
+      { plugin: [`${name}@${market}`, '4.0.6', false], hints: hinted ? [`Retired plugin still installed, remove it: codex plugin remove ${name}@${market}`] : [] },
+      'unshipped plugin never updated or removed by the script; only an ever-shipped one is named');
     cleanup(value);
   });
 }

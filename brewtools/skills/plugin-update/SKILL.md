@@ -44,8 +44,9 @@ RESULT: <updated plugins, a report in <language>, the next steps>
 - Never install, uninstall, prune, enable or disable anything: the only mutating commands are
   `claude plugin marketplace update claude-brewcode` and `claude plugin update`. Install and uninstall commands
   appear only as text in the report's last section, for the user to run.
-- Scratch: Step 1 makes ONE private `mktemp -d` dir and prints `SCRATCH <path>`; every later `<dir>` is that literal
-  path (shell variables do not survive between Bash calls). Never pick a dir by glob. Step 6 removes it.
+- Scratch: Step 1 makes ONE private `mktemp -d` dir, only after the list succeeded, and prints `SCRATCH <path>`; every
+  later `<dir>` is that literal path (shell variables do not survive between Bash calls). Never pick a dir by glob.
+  Step 6 removes it.
 - `scripts/update-flow.mjs` prints JSON facts ([references/update-flow.md](references/update-flow.md) §4); you write
   the report from them. Never invent a version, a status, a plugin name or a change the JSON does not carry.
 - Commands, plugin ids, versions and paths stay verbatim in backticks; only prose is translated.
@@ -59,15 +60,11 @@ The PLAN block is already above in your reply, as plain text; not yet -> print i
 
 **EXECUTE** using Bash tool:
 ```bash
-D="$(mktemp -d "${TMPDIR:-/tmp}/plugin-update.XXXXXX")" && echo "SCRATCH $D" && echo "✅ scratch OK" || echo "❌ scratch FAILED"
+J="$(claude plugin list --json)" && D="$(mktemp -d "${TMPDIR:-/tmp}/plugin-update.XXXXXX")" && echo "SCRATCH $D" && printf '%s\n' "$J" > "$D/before.json" && echo "✅ list OK" || echo "❌ list FAILED"
 ```
 
-**EXECUTE** using Bash tool, `<dir>` = the SCRATCH path:
-```bash
-unset CLAUDECODE && claude plugin list --json > "<dir>/before.json" && echo "✅ list OK" || echo "❌ list FAILED"
-```
-
-> **STOP if ❌** — report that this needs Claude Code 2.1.163 or newer (`claude update`); nothing has changed.
+> **STOP if ❌** — a `SCRATCH` line was printed -> run the Step 6 removal fence first; then report that this needs
+> Claude Code 2.1.163 or newer (`claude update`); nothing has changed.
 
 ## Step 2 — Refresh and Plan
 
@@ -107,7 +104,7 @@ A ❌ is recorded with its first error line and the run continues. Reference: [r
 
 **EXECUTE** using Bash tool:
 ```bash
-unset CLAUDECODE && claude plugin list --json > "<dir>/after.json" && echo "✅ list OK" || echo "❌ list FAILED"
+claude plugin list --json > "<dir>/after.json" && echo "✅ list OK" || echo "❌ list FAILED"
 ```
 
 ## Step 5 — Facts
@@ -137,8 +134,7 @@ Then your final message is the report, in the report language, these sections in
    verbatim in meaning; then `removed`; then 2-6 bullets summarized only from `versions[].bullets` (and
    `requirement` when set). `hidden` > 0 or `missing` -> one line linking `notesUrl`. No `changes` -> skip.
 3. **Problems.** One 🔴 line per ❌ of Step 2's marketplace update and of each Step 3 command (`<command>: <first
-   error line>`); per `orphan` row: its directory is gone, removal command
-   `mkdir -p "<projectPath>" && cd "<projectPath>" && claude plugin uninstall "<id>" --scope "<scope>"`.
+   error line>`); per `orphan` row: its directory is gone, removal command = the row's `command` verbatim.
 4. **Next steps.** Numbered: `/reload-plugins` when `next.reload`; `/brewcode:setup-status upgrade` when
    `next.setupUpgrade` (brings this project's setups to its `version`; repeat in each of `others`).
    `autoUpdate === false` -> one line: `/plugin` -> Marketplaces -> claude-brewcode -> Enable auto-update.

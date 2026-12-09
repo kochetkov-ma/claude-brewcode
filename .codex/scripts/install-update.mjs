@@ -11,8 +11,9 @@ const MARKETPLACE = 'claude-brewcode-codex-local';
 const REMOTE_MARKETPLACE = 'claude-brewcode';
 const REMOTE_VERSION = '4.0.5';
 const PLUGINS = ['brewcode', 'brewtools'];
-// Gone = once ours, no longer shipped: a `brew*-*.toml` agent outside agentPlans(), a plugin absent from .codex/marketplace.json.
-const OWN_AGENT = /^brew[a-z]*-.+\.toml$/;
+// Every plugin ever shipped to Codex; gone = an OWN_PLUGINS agent/plugin no longer in agentPlans()/.codex/marketplace.json.
+const OWN_PLUGINS = ['brewcode', 'brewtools', 'brewdoc'];
+const OWN_AGENT = new RegExp(`^(${OWN_PLUGINS.join('|')})-.+\\.toml$`);
 const CODEX_HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const CONFIG = path.join(CODEX_HOME, 'config.toml');
 const STAMP = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
@@ -406,7 +407,7 @@ try {
   const markets = new Set([MARKETPLACE, REMOTE_MARKETPLACE, ...pluginsBefore.map(item => item.marketplaceName)]);
   // Gone plugins are never touched, only named with their removal command.
   const shipped = readJson(path.join(ROOT, '.codex', 'marketplace.json')).plugins.map(item => item.name);
-  const retired = pluginState().filter(item => !shipped.includes(item.name) && markets.has(item.marketplaceName))
+  const retired = pluginState().filter(item => OWN_PLUGINS.includes(item.name) && !shipped.includes(item.name) && markets.has(item.marketplaceName))
     .map(item => `Retired plugin still installed, remove it: codex plugin remove ${item.pluginId}\n`).join('');
   process.stdout.write(`Codex ${action} complete; enabled flags kept, user agent keys kept, retired agents removed:\n${summary}\n${retired}Review hook definitions with /hooks, then start a new session.\n`);
 } catch (error) {

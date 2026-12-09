@@ -201,7 +201,22 @@ strip_meta_for_diff() {
         END { if (held) print hold }'
 }
 
-# Body identical to tag v<old> -> keep old; no old value/tag/copy or any diff -> $NEW.
+# Meta-stripped references/ + templates/ of a marker SKILL.md's skill dir (files it emits); $1 = tag or "" for worktree.
+skill_refs_snapshot() {
+    _rev="$1"; _dir=$(dirname "$2")
+    if [ -n "$_rev" ]; then
+        _list=$(git ls-tree -r --name-only "$_rev" -- "$_dir/references" "$_dir/templates" 2>/dev/null || true)
+    else
+        _list=$(find "$_dir/references" "$_dir/templates" -type f 2>/dev/null || true)
+    fi
+    printf '%s\n' "$_list" | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r _r; do
+        [ -z "$_r" ] && continue
+        printf '== %s\n' "$_r"
+        if [ -n "$_rev" ]; then git show "$_rev:$_r"; else cat "$_r"; fi | strip_meta_for_diff marker
+    done
+}
+
+# Body (plus, for a marker SKILL.md, its references/templates) identical to tag v<old> -> keep old; no old value/tag/copy or any diff -> $NEW.
 content_version_for() {
     _f="$1"; _kind="$2"
     _old_cv=""
@@ -215,6 +230,10 @@ content_version_for() {
     if [ -n "$_old_cv" ] && git rev-parse -q --verify "v$_old_cv" >/dev/null 2>&1; then
         _hist=$(git show "v$_old_cv:$_f" 2>/dev/null | strip_meta_for_diff "$_kind")
         _cur=$(strip_meta_for_diff "$_kind" < "$_f")
+        if [ "$_kind" = "marker" ] && [ "$(basename "$_f")" = "SKILL.md" ]; then
+            _hist="$_hist$(skill_refs_snapshot "v$_old_cv" "$_f")"
+            _cur="$_cur$(skill_refs_snapshot "" "$_f")"
+        fi
         if [ -n "$_hist" ] && [ "$_hist" = "$_cur" ]; then
             echo "$_old_cv"
             return 0

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// SKILL.md fences run in step order against a stub `claude` and a fixture clone: only list/refresh/update ever run.
+// SKILL.md fences run in step order against a stub `claude` and a fixture clone: only list/refresh/update ever run;
+// project/local updates (SKILL and update-commands.md) run from projectPath; a failed list leaves no scratch dir.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,7 @@ import { test } from 'node:test';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = readFileSync(join(ROOT, 'SKILL.md'), 'utf8');
+const COMMANDS = readFileSync(join(ROOT, 'references', 'update-commands.md'), 'utf8');
 const FENCES = SKILL.split(/^(?=## )/m).flatMap(s => [...s.matchAll(/```bash\n([\s\S]*?)```/g)]
   .map(m => ({ step: s.split('\n')[0].slice(3, 9), key: (m[1].match(/"✅ (.+?) OK"/) || [])[1], body: m[1] })));
 const ID = n => `${n}@claude-brewcode`;
@@ -22,7 +24,7 @@ const state = () => JSON.parse(fs.readFileSync(process.env.STUB_STATE, 'utf8'));
 const latest = id => JSON.parse(fs.readFileSync(path.join(process.env.STUB_MARKET, id.split('@')[0], '.claude-plugin', 'plugin.json'), 'utf8')).version;
 const here = r => r.id === args[2] && r.scope === args[4] && (['project', 'local'].includes(r.scope) ? r.projectPath === cwd : true);
 const verb = args.slice(0, 2).join(' ');
-if (verb === 'plugin list') process.stdout.write(JSON.stringify(state()));
+if (verb === 'plugin list') { if (process.env.STUB_FAIL_LIST) process.exitCode = 1; else process.stdout.write(JSON.stringify(state())); }
 else if (verb === 'plugin marketplace' && args[2] === 'update') {}
 else if (verb === 'plugin update' && state().some(here)) fs.writeFileSync(process.env.STUB_STATE, JSON.stringify(state().map(r => here(r) ? { ...r, version: latest(r.id) } : r)));
 else { process.stderr.write('stub: unexpected ' + args.join(' ') + '\\n'); process.exitCode = 1; }
@@ -55,24 +57,23 @@ function fixture(t) {
   return fx;
 }
 
-// Runs the one fence of `step` marked `key`, tokens substituted as at skill load, from the session cwd.
-function fence(fx, step, key, vars = {}) {
-  const hits = FENCES.filter(f => f.step === step && f.key === key);
+// Runs the one fence of `step` marked `key` (or a given body), tokens substituted as at skill load, from the session cwd.
+function fence(fx, step, key, vars = {}, env = {}, body = null) {
+  const hits = body === null ? FENCES.filter(f => f.step === step && f.key === key) : [{ body }];
   assert.equal(hits.length, 1, `exactly one ${step} fence is marked ${key}`);
   const tokens = { '${CLAUDE_PLUGIN_ROOT}': join(ROOT, '..', '..'), '${CLAUDE_PROJECT_DIR}': fx.proj, ...vars };
   const script = join(fx.base, `fence-${fx.n++}.sh`);
   writeFileSync(script, Object.entries(tokens).reduce((s, [t, v]) => s.replaceAll(t, v), hits[0].body));
   const r = spawnSync('/bin/bash', [script], { cwd: fx.session, encoding: 'utf8', env: {
     PATH: `${fx.bin}:${process.env.PATH}`, HOME: fx.base, TMPDIR: join(fx.base, 'tmp'), CLAUDE_CONFIG_DIR: join(fx.base, 'profile'),
-    STUB_LOG: fx.log, STUB_STATE: join(fx.base, 'state.json'), STUB_MARKET: fx.market } });
+    STUB_LOG: fx.log, STUB_STATE: join(fx.base, 'state.json'), STUB_MARKET: fx.market, ...env } });
   return r.stdout;
 }
 
 test('GIVEN one outdated user and project row, a gone and a new plugin WHEN the SKILL fences run in order THEN only list, refresh and update run and the facts match', t => {
   const fx = fixture(t);
-  const dir = fence(fx, 'Step 1', 'scratch').match(/^SCRATCH (.+)$/m)[1];
+  const dir = fence(fx, 'Step 1', 'list').match(/^SCRATCH (.+)$/m)[1];
   const at = { '<dir>': dir };
-  fence(fx, 'Step 1', 'list', at);
   fence(fx, 'Step 2', 'marketplace update', at);
   const plan = JSON.parse(fence(fx, 'Step 2', 'plan', at).split('\n')[0]);
   for (const u of plan.update) {
@@ -100,4 +101,16 @@ test('GIVEN one outdated user and project row, a gone and a new plugin WHEN the 
     next: { reload: true, setupUpgrade: { version: '6.10.0', others: [] } }, error: undefined,
     removed: '✅ scratch removed OK\n', scratch: false,
   }, 'never install, uninstall or prune; the project row updates from its projectPath; the scratch dir is removed');
+});
+
+test('GIVEN a failing list or a project row WHEN Step 1 or a project-scope line runs THEN no scratch dir stays and claude runs in projectPath', t => {
+  const fx = fixture(t);
+  const failed = fence(fx, 'Step 1', 'list', {}, { STUB_FAIL_LIST: '1' });
+  const vars = { '<id>': ID('brewcode'), '<scope>': 'project', '<projectPath>': fx.proj };
+  const lines = COMMANDS.split('\n').filter(l => l.startsWith('(cd "<projectPath>"'));
+  for (const l of lines) fence(fx, 'ref', 'line', vars, {}, l);
+  assert.deepEqual({ failed, tmp: readdirSync(join(fx.base, 'tmp')), calls: readFileSync(fx.log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) }, {
+    failed: '❌ list FAILED\n', tmp: [],
+    calls: [{ cwd: fx.session, args: ['plugin', 'list', '--json'] }, { cwd: fx.proj, args: ['plugin', 'update', ID('brewcode'), '--scope', 'project'] }],
+  }, 'a failed list creates no scratch dir; the update-commands.md project line never runs from the session cwd');
 });

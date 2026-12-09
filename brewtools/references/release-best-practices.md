@@ -50,7 +50,7 @@
 
 ### brewcode
 #### Added
-- **skill:** deploy skill — GitHub Actions deployment with safety gates
+- **skill:** e2e — end-to-end testing workflow with review gates
 
 #### Changed
 - **hook:** improved pre-compact knowledge extraction

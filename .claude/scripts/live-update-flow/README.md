@@ -66,5 +66,5 @@ Outputs per lane: `<step>.screen.txt`, `.screen.ansi.txt`, `.hist.txt` (scrollba
 - Step end = no spinner, no `Waiting for N background agent`, prompt empty for the step's idle window, and the step's answer in the transcript (plugin-update's brewtools table row, Phase 7 title, the setups table); else the idle cap (5 min for `su`).
 - `~/.claude.json` gets the scratch projects' trust entries (written by Claude Code itself).
 - The fixture's semble MCP lands at user scope or in a project `.mcp.json` (the old install's choice varies); a default-mode lane answers Claude Code's first-open "New MCP server found" dialog with `Use this MCP server` (`lane.json` `mcpApproved`).
-- 6.10.1 is synthetic (a bump with no `RELEASE-NOTES.md` section), so plugin-update prints `Notes for versions after 6.10.0 are not in your local marketplace copy yet`: expected here.
+- 6.10.1 is synthetic (a bump with no `RELEASE-NOTES.md` section), so plugin-update reports the notes as missing (`missing: true`) and links the full release notes: expected here.
 - setup-status's semble dependency row reads `drift` for the real profiles: `SEMBLE_CACHE_ROOT_CODE` points Bash at the lane cache.

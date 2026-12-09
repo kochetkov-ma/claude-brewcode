@@ -19,7 +19,8 @@ no writes: the caller saves both snapshot files.
 | plugins root | `CLAUDE_CODE_PLUGIN_CACHE_DIR`, else `<CLAUDE_CONFIG_DIR or ~/.claude>/plugins` |
 | `before.json`, `after.json` | `claude plugin list --json` array (CC 2.1.163+); anything else = unreadable |
 
-Exports (tests): `releaseNotes`, `marketplace`, `uninstallOf`, `loadData`, `cmp`.
+Exports (tests): `releaseNotes`, `parseNotes` (every section, for the release-notes lint), `marketplace`, `uninstallOf`,
+`loadData`, `cmp`.
 
 ## 1. Catalog, rows and statuses
 
@@ -56,11 +57,11 @@ never the network. The file is suite-wide: every plugin that moved over the same
 | Rule | Detail |
 |---|---|
 | Section | `## vX.Y.Z` up to the next `## ` line; versions in (from, to], newest first |
-| Block | `- ` bullets after the line `**What changed for you**`; stop at the first non-empty non-bullet line after a bullet, or at a heading or `---` |
+| Block | `- ` bullets after the line `**What changed for you**`; an indented line after a bullet (sub-bullet, wrapped text) joins that bullet; stop at the first other non-empty non-bullet line after a bullet, or at a heading or `---` |
 | Requirement | the `❗` line before the first block bullet; only the newest in range is kept |
 | Migration | bullets after `**Migration:**`, same stop rule, never capped; a block bullet equal to a migration bullet of its version is dropped from the block |
 | Removed | bullets after `**Removed**`, same stop rule, never capped |
-| Fallback | a section without the block -> its first plain line before the first heading, `fallback: true` |
+| Fallback | a section without the block -> its first plain line before the first heading (`parseNotes` marks it `fallback: true`) |
 | Caps | §3 `caps`: `perVersion` per version, `total` overall, newest first; the rest is counted in `hidden` |
 | Missing | no source, no section in range, or no section at or above `to` (the clone is older than the update) -> `missing: true`; `versions` keeps what the source has |
 | Never | technical `###` sections |
@@ -88,11 +89,12 @@ The single source the script parses: the only `json` fence in this file.
 `report`:
 
 ```text
-{rows[{name,scope,projectPath,before,after,latest,status}], changes[{from,to,names[],requirement,migration[{version,text}],removed[{version,text}],versions[{version,bullets[],count,fallback}],hidden,missing}], gone[{name,commands[]}], available[{name,description,command}], next{reload,setupUpgrade:{version,others[]}|null}, autoUpdate, notesUrl, error?}
+{rows[{name,scope,projectPath,before,after,latest,status,command?}], changes[{from,to,names[],requirement,migration[{version,text}],removed[{version,text}],versions[{version,bullets[]}],hidden,missing}], gone[{name,commands[]}], available[{name,description,command}], next{reload,setupUpgrade:{version,others[]}|null}, autoUpdate, notesUrl, error?}
 ```
 
 | Key | Rule |
 |---|---|
+| `rows[].command` | `orphan` rows only: the removal command, built like a `gone[].commands` item (`mkdir -p` first) |
 | `changes` | one entry per distinct `(before, after]` range of `updated` rows, newest `to` first; `names` = the plugins on that range |
 | `gone[].commands` | per install place: `claude plugin uninstall <id>` (`--scope <scope>` when not `user`); `project`/`local`: `(cd "<projectPath>" && claude plugin uninstall <id> --scope <scope>)`, `mkdir -p "<projectPath>" && ` first when the directory is gone |
 | `available` | catalog names installed in no scope, catalog order; `command` = `claude plugin install <name>@claude-brewcode` |

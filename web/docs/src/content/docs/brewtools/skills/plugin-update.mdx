@@ -67,7 +67,7 @@ Versions, names and bullet text are illustrative; the wording follows your langu
 ## How it works
 
 <Steps>
-  <li><div><strong>Inventory</strong><p>Lists installed plugins with `claude plugin list --json` (Claude Code 2.1.163 or newer) into a private temporary directory. If the list fails, the run stops before any change.</p></div></li>
+  <li><div><strong>Inventory</strong><p>Lists installed plugins with `claude plugin list --json` (Claude Code 2.1.163 or newer) into a private temporary directory, created only after the list succeeds. If the list fails, the run stops before any change and leaves nothing behind.</p></div></li>
   <li><div><strong>Refresh</strong><p>Runs `claude plugin marketplace update claude-brewcode`. If the refresh fails (offline), the run continues: the updates then find nothing new, and the report says the refresh failed.</p></div></li>
   <li><div><strong>Plan</strong><p>A script compares each installed claude-brewcode plugin with the refreshed marketplace copy and lists the ones that are behind. A plugin that left the marketplace, or one from another marketplace, is never updated.</p></div></li>
   <li><div><strong>Update</strong><p>One `claude plugin update <id> --scope <scope>` per listed install. A project or local install runs from its own project directory; one whose directory is gone runs nothing. A failed command is recorded and the run continues.</p></div></li>
@@ -79,7 +79,7 @@ Versions, names and bullet text are illustrative; the wording follows your langu
 
 <Spoiler id="internals" title="Internals: update chain, scopes, orphans">
 
-**Inventory.** `claude plugin list --json` returns `id`, `version`, `scope` and `projectPath` on project and local rows. Inside a session the call is prefixed with `unset CLAUDECODE &&`. Ids ending `@inline`, `@skills-dir` or `@synced`, and rows of other marketplaces, are never touched.
+**Inventory.** `claude plugin list --json` returns `id`, `version`, `scope` and `projectPath` on project and local rows. Ids ending `@inline`, `@skills-dir` or `@synced`, and rows of other marketplaces, are never touched.
 
 **Update chain.** `--scope` is always passed from the install's own row, because CLIs before 2.1.281 read an omitted scope as `user` and update the wrong instance:
 
@@ -89,7 +89,7 @@ claude plugin update <id> --scope <scope>
 (cd "<projectPath>" && claude plugin update <id> --scope <scope>)
 ```
 
-An install whose project directory is gone is an orphan: it shows as `⚪ orphan install` with the removal command `mkdir -p "<projectPath>" && cd "<projectPath>" && claude plugin uninstall "<id>" --scope "<scope>"`, never as a failure.
+An install whose project directory is gone is an orphan: it shows as `⚪ orphan install` with the removal command the script builds for it (the same form as for a plugin that left the marketplace, recreating the directory first), never as a failure.
 
 **Catalog.** The plugin list of the marketplace comes from `.claude-plugin/marketplace.json` in the local marketplace copy. If it cannot be read, every installed claude-brewcode plugin is updated (a no-op when current) and the last section lists nothing rather than guessing.
 

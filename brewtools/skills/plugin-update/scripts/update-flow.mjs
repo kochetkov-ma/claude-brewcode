@@ -68,7 +68,8 @@ export function marketplace(env, market) {
   return { loc, catalog, notes: join(loc, 'RELEASE-NOTES.md'), autoUpdate: entry.autoUpdate === true };
 }
 
-// Bullets after a bold label: stop at the first non-empty non-bullet line after a bullet, or a heading.
+// Bullets after a bold label: an indented line after a bullet (sub-bullet, wrap) joins that bullet;
+// stop at the first other non-empty non-bullet line after a bullet, or a heading.
 function bulletsAfter(lines, start) {
   const bullets = [];
   let requirement = null;
@@ -77,6 +78,7 @@ function bulletsAfter(lines, start) {
     if (HEADING.test(line)) break;
     if (line.startsWith('- ')) { bullets.push(line.slice(2).trim()); continue; }
     if (!line.trim()) continue;
+    if (bullets.length && /^\s/.test(line)) { bullets[bullets.length - 1] += ` ${line.trim()}`; continue; }
     if (bullets.length) break;
     if (requirement === null && line.startsWith('❗')) requirement = line.replace(/^❗\s*/, '').trim();
   }
@@ -95,6 +97,17 @@ function parseSection({ version, lines }) {
   return { version, bullets: plain ? [plain.trim()] : [], requirement: null, migration, removed, fallback: true };
 }
 
+/** Every `## vX.Y.Z` section parsed: {version, bullets, requirement, migration, removed, fallback}; file order. */
+export function parseNotes(text) {
+  const sections = [];
+  let cur = null;
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const h = line.match(/^## v(\d+\.\d+\.\d+)(?:\s|$)/);
+    if (h) { cur = { version: h[1], lines: [] }; sections.push(cur); } else if (line.startsWith('## ')) cur = null; else if (cur) cur.lines.push(line);
+  }
+  return sections.map(parseSection);
+}
+
 /** Notes for versions in (from, to], newest first; bullets capped per version and in total, migration and removed never.
  *  A block bullet repeated as a migration bullet of its version shows once, as the migration. */
 export function releaseNotes(text, from, to, caps = { perVersion: 5, total: 40 }) {
@@ -102,13 +115,8 @@ export function releaseNotes(text, from, to, caps = { perVersion: 5, total: 40 }
   const c = cmp(from, to);
   if (c === null || c >= 0) return empty;
   if (typeof text !== 'string') return { ...empty, missing: true };
-  const sections = [];
-  let cur = null;
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const h = line.match(/^## v(\d+\.\d+\.\d+)(?:\s|$)/);
-    if (h) { cur = { version: h[1], lines: [] }; sections.push(cur); } else if (line.startsWith('## ')) cur = null; else if (cur) cur.lines.push(line);
-  }
-  const range = sections.filter(s => cmp(s.version, from) === 1 && cmp(s.version, to) !== 1).sort((a, b) => cmp(b.version, a.version)).map(parseSection);
+  const sections = parseNotes(text);
+  const range = sections.filter(s => cmp(s.version, from) === 1 && cmp(s.version, to) !== 1).sort((a, b) => cmp(b.version, a.version));
   if (!range.length) return { ...empty, missing: true };
   let left = caps.total, hidden = 0;
   const versions = range.map(s => {
@@ -116,7 +124,7 @@ export function releaseNotes(text, from, to, caps = { perVersion: 5, total: 40 }
     const bullets = own.slice(0, Math.max(0, Math.min(caps.perVersion, left)));
     left -= bullets.length;
     hidden += own.length - bullets.length;
-    return { version: s.version, bullets, count: s.bullets.length, fallback: s.fallback };
+    return { version: s.version, bullets };
   });
   return {
     requirement: range.find(s => s.requirement)?.requirement ?? null,
@@ -175,9 +183,9 @@ function report(dir, env, cwd, data) {
   const places = [...new Map([...cx.before, ...(after || [])].map(r => [keyOf(r), r])).values()].filter(cx.live).sort(cx.order);
   const rows = places.map(p => {
     const br = cx.before.find(r => keyOf(r) === keyOf(p)), ar = after?.find(r => keyOf(r) === keyOf(p));
-    const name = split(p.id)[0], latest = cx.latest(name);
+    const name = split(p.id)[0], latest = cx.latest(name), st = status(br, ar, latest, !!after);
     return { name, scope: p.scope, projectPath: p.projectPath, before: br ? br.version : null,
-      after: after ? (ar ? ar.version : null) : (br ? br.version : null), latest, status: status(br, ar, latest, !!after) };
+      after: after ? (ar ? ar.version : null) : (br ? br.version : null), latest, status: st, ...(st === 'orphan' ? { command: uninstallOf(p) } : {}) };
   });
   const text = read(cx.mk?.notes);
   const groups = new Map();

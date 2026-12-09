@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh [suite ...] - run every brewtools:plugin-update tests/suite-*.mjs (bare or file names), sorted; rc 1 on any failure.
-# No network: suites stub `claude` on PATH and run SKILL.md fences. Example suite: `phase4`.
+# No network: suites stub `claude` on PATH and run SKILL.md fences. Example suite: `flow`.
 set -euo pipefail
 # Suites never see the live profile: always an empty temp CLAUDE_CONFIG_DIR, set or unset.
 CLAUDE_CONFIG_DIR="$(mktemp -d)"; export CLAUDE_CONFIG_DIR
