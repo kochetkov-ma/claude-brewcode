@@ -6,10 +6,10 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash
 doc_type: llm
-version: "6.16.0"
-content_version: "6.16.0"
+version: "6.16.1"
+content_version: "6.16.1"
 generated_by: "brewcode"
-last_updated: "2026-12-09"
+last_updated: "2026-12-10"
 ---
 
 [DICT: AT=allowed-tools, BPR=braced CLAUDE_PLUGIN_ROOT token, CC=Claude Code, CSD=${CLAUDE_SKILL_DIR}, DMI=disable-model-invocation, DT=disallowed-tools, FM=frontmatter, SA=subagent, SK=skill, UI-F=user-invocable]
