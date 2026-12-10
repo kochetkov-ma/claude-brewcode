@@ -92,10 +92,24 @@ ${CLAUDE_PLUGIN_ROOT}/skills/my-skill/references/rules.md then...")`.
 Template: `**EXECUTE** using Bash tool:` label, a fenced bash block ending
 `&& echo "✅" || echo "❌ FAILED"`, then `> **STOP if ❌** — fix before continuing.`
 
+Fences run in the user's login shell (zsh on macOS; any `$SHELL` elsewhere): write every fence for
+both bash and zsh; `bash -n`, `zsh -n` and ShellCheck miss each zsh row below (zsh 5.9, bash 3.2).
+
 | Rule | Bad | Good |
 |---|---|---|
 | Paths | `${CLAUDE_PLUGIN_ROOT}/skills/x/scripts/y.sh`, or a bare relative `scripts/y.sh` | `${CLAUDE_SKILL_DIR}/scripts/y.sh` — it's executed, so CSD |
 | Substituted text | A bare `$1`, a spliced `$ARGUMENTS` or an unbraced path token in the fence — CC rewrites the fence as text before the shell sees it | The safe spellings in `execution-model.md` String substitutions |
+| Multi-word args | `A="all --json"` then `cmd $A`, with or without `# shellcheck disable=SC2086` — zsh never word-splits `$A`: `cmd` gets ONE arg | Array `A=(all --json)`, then `cmd "${A[@]}"`; never disable SC2086. Unquoted `$(cmd)` splits in both |
+| String test | `[ "$a" == b ]` — zsh aborts `= not found` | `[ "$a" = b ]` (`[[ $a == b ]]` works in both) |
+| Globs | Unquoted pattern meant for the callee (`--include=*.py`) or one that may match nothing (`ls d/*.log`) — zsh `no matches found`: the command never runs, in a `for` list the fence stops | Quote callee patterns (`--include='*.py'`); maybe-empty file list -> `find d -name '*.log'` |
+| Array index | `${A[0]}` — zsh arrays start at 1: empty | `"${A[@]}"`; first element `${A[@]:0:1}` |
+| Bash-only vars | `$PIPESTATUS`, `$BASH_REMATCH`, `$BASH_SOURCE` — unset in zsh: empty | Unpiped rc: `cmd > out.log 2>&1; rc=$?`; else move the logic into a `bash` script |
+| Empty number | `[ "$N" -eq 0 ]` with `N` empty — zsh: true (bash: error) | Default it `[ "${N:-1}" -eq 0 ]`, or check the producing command's rc |
+| Variable names | Assigning `status` (zsh read-only: aborts), `path` (tied to `PATH`: every later command not found), `options`, `commands` | Any other name: `st`, `dir` |
+
+Brewcode repo gate: `bash .claude/scripts/check-skill-fences.sh` (bash -n, zsh -n, zsh static pass on
+every shell fence in skills, references, agents). A line whose callee re-splits a string on purpose ends `# zsh-split-ok: <reason>`
+(split rule only). `validate-skill.sh` check 24 fails SC2086 disables, `==` in `[ ]`, bash-only names, `${A[0]}`; `#!` fences exempt.
 
 ## Location priority
 

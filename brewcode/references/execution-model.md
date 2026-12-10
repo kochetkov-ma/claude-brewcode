@@ -157,7 +157,7 @@ inside it IS expanded afterwards: treat args as untrusted text. Synced (claude.a
 non-Cowork session (2.1.228+): no `!` run, no `@` attach, `${CLAUDE_PROJECT_DIR}`/`${CLAUDE_SESSION_ID}`
 stay literal; a local SK's `@path` refs do attach. `ultrathink` anywhere in the content requests deeper reasoning.
 
-Spelling decides what reaches the shell (observed on CC 2.1.296):
+Spelling decides what reaches the shell (observed on CC 2.1.296; zsh-safe fences: `design-patterns.md` Executable Bash):
 
 | Written in SKILL.md | Result | Write instead |
 |---|---|---|

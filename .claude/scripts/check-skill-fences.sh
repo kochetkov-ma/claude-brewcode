@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: check-skill-fences.sh [--verbose] [--exec]: bash -n + zsh -n every bash/sh/shell fence (zsh fences: zsh -n) in skill *.md/*.template. Exit 0 clean, 1 fence failed, 2 zsh missing.
-# --exec also runs each fence under zsh -f in a sandbox-exec scratch dir (no network/outside writes, 10 s); no sandbox (Linux) -> lists glob candidates, rc unchanged.
+# Usage: check-skill-fences.sh [--verbose] [--exec]: bash -n + zsh -n + zsh static (splitting, ==, bash-only names; #! fences: bash -n only) every shell fence (zsh: no bash -n) in skill, .codex skill, plugin references/ agents/ *.md/*.template; trailing `# zsh-split-ok: <reason>` waives only split-var/for-in hits on its line.
+# Exit 0 clean, 1 fence failed, 2 zsh missing. --exec also runs each fence under zsh -f in a sandbox-exec scratch dir (no network/outside writes, 10 s); no sandbox (Linux) -> lists glob candidates, rc unchanged.
 
 set -euo pipefail
 
@@ -86,6 +86,78 @@ parse() {
   return 1
 }
 
+# zsh_static <block> <file> <startline>: zsh-only runtime traps bash -n/zsh -n miss; prints "file:line: [zsh] msg".
+# Flags SC2086 disables, unquoted multi-word-literal $VAR, for-in over bare $VAR, ==words, $PIPESTATUS/BASH_*, ${A[0]}.
+zsh_static() {
+  awk -v file="$2" -v start="$3" '
+    function emit(m) { printf "%s:%d: [zsh] %s\n", file, start + FNR, m }
+    BEGIN { hint["PIPESTATUS"] = "zsh: $pipestatus"; hint["BASH_REMATCH"] = "zsh: $match"; hint["BASH_SOURCE"] = "zsh: ${(%):-%x}" }
+    NR == FNR {
+      s = " " $0
+      while (match(s, /[ \t;&|(](local |export |readonly )?[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|\047[^\047]*\047)/)) {
+        a = substr(s, RSTART + 1, RLENGTH - 1); s = substr(s, RSTART + RLENGTH)
+        sub(/^(local|export|readonly) /, "", a); eq = index(a, "="); v = substr(a, eq + 1)
+        gsub(/[$][{][^}]*[}]/, "", v)
+        if (v ~ /[ \t]/ && v !~ /[$][(]|`/) split_var[substr(a, 1, eq - 1)] = 1
+      }
+      next
+    }
+    hd != "" { t = $0; if (hd_tab) sub(/^\t+/, "", t); if (t == hd) hd = ""; next }
+    {
+      if ($0 ~ /shellcheck[ \t]+disable=[A-Z0-9,]*SC2086/) emit("shellcheck disable=SC2086: zsh never word-splits $VAR; use an array and \"${A[@]}\"")
+      # u = quoted chars masked to Q, comments dropped; x = same, but double-quoted text kept; st = quote stack.
+      u = ""; x = ""; cm = ""; n = length($0)
+      for (i = 1; i <= n; i++) {
+        c = substr($0, i, 1); cur = substr(st, length(st))
+        if (cur == "\047") { u = u "Q"; x = x "Q"; if (c == "\047") st = substr(st, 1, length(st) - 1); continue }
+        if (cur == "\"") {
+          u = u "Q"; x = x c
+          if (c == "\\") { u = u "Q"; x = substr(x, 1, length(x) - 1) "QQ"; i++ }
+          else if (c == "\"") st = substr(st, 1, length(st) - 1)
+          else if (c == "$" && substr($0, i + 1, 1) == "(") { u = u "Q"; x = x "("; i++; st = st "(" }
+          continue
+        }
+        if (c == "\\") { u = u "QQ"; x = x "QQ"; i++; continue }
+        if (c == "\047" || c == "\"") { st = st c; u = u "Q"; x = x "Q"; continue }
+        if (c == "#" && (i == 1 || substr(u, length(u)) ~ /[ \t;&|(]/)) { cm = substr($0, i); break }
+        if (cur == "(" && c == "(") st = st "("
+        if (cur == "(" && c == ")") st = substr(st, 1, length(st) - 1)
+        u = u c; x = x c
+      }
+      if (match(x, /[$][{]?(PIPESTATUS|BASH_REMATCH|BASH_SOURCE)([^A-Za-z0-9_]|$)/)) {
+        b = substr(x, RSTART, RLENGTH); gsub(/[^A-Z_]/, "", b)
+        emit("$" b " is bash-only, unset in zsh (" hint[b] "); move the logic into a bash script")
+      }
+      if (match(x, /[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/)) emit(substr(x, RSTART, RLENGTH) "}: index 0 is bash-only, zsh arrays are 1-based (empty there)")
+      if (st == "" && match(u, /<<-?[ \t]*Q*[A-Za-z_][A-Za-z0-9_]*Q*/) && substr(u, RSTART - 1, 1) != "<") {
+        hd_tab = substr(u, RSTART + 2, 1) == "-"
+        hd = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*/, "", hd); gsub(/[\047"]/, "", hd)
+      }
+      gsub(/\[\[.*\]\]|[$]?\(\(.*\)\)/, "", u)
+      if (match(" " u, /[ \t;&|(]==/)) emit("unquoted \"==\" word: zsh expands it as =cmd and aborts (\"= not found\"); use \"=\" or quote it")
+      # Trailing "# zsh-split-ok: <reason>" (reason required) waives only the split-var and for-in rules on this line.
+      if (cm ~ /^#[ \t]*zsh-split-ok:[ \t]*[^ \t]/) next
+      if (match(" " u, /[ \t;&|(]for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t][^;]*/)) {
+        l = substr(" " u, RSTART, RLENGTH); sub(/^[ \t;&|(]for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]/, "", l)
+        nw = split(l, ws, /[ \t]+/)
+        for (k = 1; k <= nw; k++) {
+          b = ws[k]; gsub(/[${}]/, "", b)
+          if (ws[k] ~ /^[$]([A-Za-z_][A-Za-z0-9_]*|[{][A-Za-z_][A-Za-z0-9_]*[}])$/ && !(b in split_var))
+            emit("for-in over unquoted $" b " iterates once in zsh: use $(printf \047%s\\n\047 \"$" b "\") or while read")
+        }
+      }
+      for (v in split_var) {
+        w = " " u
+        while (match(w, "[$][{]?" v "([^A-Za-z0-9_]|$)")) {
+          pre = substr(w, 1, RSTART - 1); w = substr(w, RSTART + RLENGTH)
+          if (pre ~ /[A-Za-z_][A-Za-z0-9_]*=$/ || pre ~ /(^|[ \t;&|(])case[ \t]+$/) continue
+          emit("unquoted $" v " holds a multi-word literal; zsh passes it as one word: use an array \"${" v "[@]}\" or quote it")
+          break
+        }
+      }
+    }' "$1" "$1"
+}
+
 SANDBOX=0
 if [ "$EXEC" = 1 ] && command -v sandbox-exec >/dev/null 2>&1; then SANDBOX=1; fi
 
@@ -120,7 +192,7 @@ glob_candidate() {
 }
 
 files=$(
-  for base in brew*/skills/*/ .claude/skills/*/ skills/*/; do
+  for base in brew*/skills/*/ brew*/.codex/skills/*/ brew*/references/ brew*/agents/ .claude/skills/*/ skills/*/; do
     [ -d "$base" ] || continue
     find "$base" \( -name tests -o -name node_modules -o -name .template-baseline \) -prune -o \
       -type f \( -name '*.md' -o -name '*.template' \) -print
@@ -142,7 +214,7 @@ while IFS= read -r file; do
   total_files=$((total_files + 1))
   case "$file" in
     skills/*) sdir="${file#skills/}"; sdir="skills/${sdir%%/*}" ;;
-    *) sdir="$(printf '%s' "$file" | sed -E 's|^((\.claude/)?[^/]+/skills/[^/]+)/.*|\1|')" ;;
+    *) sdir="$(printf '%s' "$file" | sed -E 's|^((\.claude/)?[^/]+/(\.codex/)?skills/[^/]+)/.*|\1|')" ;;
   esac
   while read -r idx startline lang; do
     [ -n "${idx:-}" ] || continue
@@ -152,9 +224,15 @@ while IFS= read -r file; do
     msg=""
     if [ "$lang" != "zsh" ] && ! e=$(parse bash "$blk"); then msg="${msg}[bash -n] $e
 "; fi
-    if ! e=$(parse "$ZSH" "$blk"); then msg="${msg}[zsh -n] $e
+    # A #! bash/sh fence is a script file its interpreter runs, never the Bash tool's zsh: bash -n only.
+    IFS= read -r first < "$blk" || true
+    case "$lang:$first" in zsh:*) bang=0 ;; *:'#!'*) bang=1 ;; *) bang=0 ;; esac
+    if [ "$bang" = 0 ] && ! e=$(parse "$ZSH" "$blk"); then msg="${msg}[zsh -n] $e
 "; fi
-    if [ -z "$msg" ] && [ "$EXEC" = 1 ]; then
+    e=""; [ "$bang" = 1 ] || e=$(zsh_static "$blk" "$file" "$startline")
+    if [ -n "$e" ]; then msg="${msg}$e
+"; fi
+    if [ -z "$msg" ] && [ "$EXEC" = 1 ] && [ "$bang" = 0 ]; then
       if [ "$SANDBOX" = 1 ]; then
         e=$(exec_zsh "$blk" "$file" "$sdir")
         if [ -n "$e" ]; then msg="[zsh exec] $e
@@ -181,7 +259,7 @@ done <<EOF
 $files
 EOF
 
-echo "check-skill-fences: $total_blocks shell fence(s) across $total_files file(s), bash -n + zsh -n."
+echo "check-skill-fences: $total_blocks shell fence(s) across $total_files file(s), bash -n + zsh -n + zsh static."
 if [ "$EXEC" = 1 ]; then
   if [ "$SANDBOX" = 1 ]; then echo "check-skill-fences: --exec ran every parsed fence under sandboxed zsh ($exec_failed no-match abort(s))."
   else echo "check-skill-fences: --exec: no sandbox-exec, nothing run; $candidates candidate fence(s) listed."; fi
@@ -194,5 +272,5 @@ if [ "$failed" -gt 0 ]; then
   exit 1
 fi
 
-echo "check-skill-fences: ✅ all fences parse."
+echo "check-skill-fences: ✅ all fences pass."
 exit 0

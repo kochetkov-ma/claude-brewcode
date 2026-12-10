@@ -175,7 +175,7 @@ for p in agents/task-tracker.md skills/task-board/SKILL.md rules/tasks.md skills
   else echo "  MISS $p"; fi
 done
 for d in backlog todo progress closed specs; do
-  n=$(ls -1 "$F/$d"/*.md 2>/dev/null | wc -l | tr -d ' ')
+  n=$(find "$F/$d" -maxdepth 1 -type f -name '*.md' ! -name '.*' 2>/dev/null | wc -l | tr -d ' ')
   test -d "$F/$d" && echo "  ok   features/$d/ ($n md)" || echo "  MISS features/$d/"
 done
 echo "TARGET=$TARGET"

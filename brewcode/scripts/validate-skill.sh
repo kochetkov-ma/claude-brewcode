@@ -339,7 +339,7 @@ if [ "$TOTAL_LINES" -gt 500 ]; then
     warn "SKILL.md is $TOTAL_LINES lines (recommended: under 500) -- move on-demand detail to references/"
 fi
 
-# 19-23: one fence-aware body scan; emits "<id> <line>". Load-time substitution hits fences and prose
+# 19-24: one fence-aware body scan; emits "<id> <line>". Load-time substitution hits fences and prose
 # alike: `$ARGUMENTS` (any suffix; `\$ARGUMENTS` renders literal) and the exact braced CLAUDE_* tokens.
 PLUGIN_SKILL=0
 [ -f "$(dirname "$(dirname "$ABS_SKILL_DIR")")/.claude-plugin/plugin.json" ] && PLUGIN_SKILL=1
@@ -355,6 +355,14 @@ function quotescan(str,   i, c, n) {
         else if (c == q && !dq) sq = 1
         else if (c == "#" && !dq && (i == 1 || substr(str, i - 1, 1) ~ /[ \t]/)) return
     }
+}
+# 24: zsh traps on a line outside heredoc bodies and multi-line quotes; single-quoted text masked.
+function zshscan(str,   u) {
+    if (str ~ /shellcheck[ \t]+disable=[A-Z0-9,]*SC2086/) { hit("24"); return }
+    u = str; gsub(/\047[^\047]*\047/, "Q", u); sub(/(^|[ \t])#.*$/, "", u)
+    if (u ~ /[$][{]?(PIPESTATUS|BASH_REMATCH|BASH_SOURCE)([^A-Za-z0-9_]|$)|[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/) { hit("24"); return }
+    gsub(/"[^"]*"/, "Q", u); gsub(/\[\[.*\]\]/, "", u)
+    if (u ~ /(^|[ \t;&|(!])\[[ \t]([^]]*[ \t])?==([ \t]|$)/) hit("24")
 }
 function nodescan(str, i,   c, n) {
     while (i <= length(str)) {
@@ -373,17 +381,19 @@ NR <= s { next }
         inf = 1; fl = RLENGTH; fc = substr(t, 1, 1); lang = substr(t, fl + 1); sub(/[ \t].*$/, "", lang)
         sh = (lang == "bash" || lang == "sh" || lang == "shell" || lang == "zsh")
         lit = (lang ~ /^(json|jsonc|js|javascript|mjs|ts|yaml|yml|toml)$/)
-        innode = 0; prev = ""; sq = 0; dq = 0; hd = ""; next
+        innode = 0; prev = ""; sq = 0; dq = 0; hd = ""; fresh = 1; next
     }
     if (inf && match(t, /^(```+|~~~+)[ \t]*$/) && substr(t, 1, 1) == fc && RLENGTH >= fl) { inf = 0; next }
     args = (line ~ /(^|[^\\])\$ARGUMENTS/)
     if (inf) {
         if (lit && index(line, "${CLAUDE_PROJECT_DIR}")) hit("22")
         if (sh) {
+            if (fresh) { bang = (t ~ /^#!/); fresh = 0 }
             if (hd != "") {
                 tt = t; sub(/[ \t]+$/, "", tt); if (tt == hd) hd = ""
                 else if (hdq && index(line, "${CLAUDE_PROJECT_DIR}")) hit("22")
             } else {
+                if (!bang && !sq && !dq && !innode) zshscan(line)
                 quotescan(line)
                 if (match(line, /<<-?[ \t]*["\\\047]?[A-Za-z_][A-Za-z0-9_]*/) && substr(line, RSTART - 1, 1) != "<") {
                     hd = substr(line, RSTART, RLENGTH); hdq = (hd ~ /["\\\047]/)
@@ -462,6 +472,15 @@ if [ -n "$L" ]; then
     warn "Braced CLAUDE_* token in prose at line(s) $L is substituted at load (path or value) -- if it names the variable or a literal to write, drop the dollar-brace"
 else
     check ok "No braced CLAUDE_* token named in prose"
+fi
+
+# 24. zsh traps (design-patterns.md Executable Bash): fences run in the login shell, zsh on macOS; a
+# fence opening with `#!` is a script its interpreter runs, exempt.
+L=$(scan_lines 24)
+if [ -n "$L" ]; then
+    check fail "zsh-unsafe shell fence line(s) $L -- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), == in [ ] (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
+else
+    check ok "No zsh-unsafe spelling in shell fences"
 fi
 
 # Summary

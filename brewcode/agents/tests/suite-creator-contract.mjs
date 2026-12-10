@@ -602,6 +602,8 @@ function runHookTemplate(source, stdin) {
       'skill-creator.md', /a bare `\$1` in a fence/],
     ['skill.braceSpelling', 'execution-model.md', /Name it without the dollar-brace/,
       'skill-creator.md', /a path token without exact\s+braces/],
+    ['skill.zshFences', 'design-patterns.md', /Fences run in the user's login shell \(zsh on macOS; any `\$SHELL` elsewhere\)/,
+      'skill-creator.md', /other zsh traps: `design-patterns\.md` Executable Bash/],
     ['skill.promptAudit', 'activation-and-troubleshooting.md', /`\/doctor prompt-audit \[path\]`/,
       'skill-creator.md', /`\/doctor prompt-audit \[path\]`/],
     ['hook.handback', 'hooks-events.md', /`SubagentHandback` tool call, text in `tool_input\.message`/,

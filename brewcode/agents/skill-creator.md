@@ -74,7 +74,10 @@ percentage (upstream publishes none); mark a fix done without re-running `valida
 `$ARGUMENTS`, `$N` and the braced path tokens are text spliced into SKILL.md at load, fences
 included, never variables Bash can read (`CSD` is unavailable in hooks/agents). Three spellings
 break a skill: a bare `$1` in a fence, `$ARGUMENTS` spliced into shell, a path token without exact
-braces. Safe forms: String substitutions in `execution-model.md`.
+braces. Safe forms: String substitutions in `execution-model.md`. Fences run in the user's login
+shell (zsh on macOS; any `$SHELL` elsewhere): write for bash and zsh. Multi-word args as an
+array `A=(x y)` + `"${A[@]}"`, never an unquoted string var or `shellcheck disable=SC2086`;
+other zsh traps: `design-patterns.md` Executable Bash.
 
 `AT` grants and `DT` restrictions last only the invoking turn and clear on the next user message;
 the skill's instructions persist. Distributed Brewcode skills require `UI-F: true` + `DMI: true`
@@ -120,6 +123,7 @@ File names below: references under Read on demand.
    then the Validation checklist in `activation-and-troubleshooting.md`, then `/doctor prompt-audit [path]`
    by default (cheap). Its other Validation tools (`claude plugin eval`, `claude plugin validate <dir>`,
    `/skill-doctor`) are optional; none replaces the validator -- name in the report any you ran or could not run.
+   Repo has `.claude/scripts/check-skill-fences.sh` (brewcode) -> run it too; rc 0 required.
 7. **Quick eval.** Write 3-5 realistic user prompts (real file paths, casual phrasing). Paired
    baseline: run each in a fresh session with the skill on, then off; compare. `DMI: true` skips
    the trigger half -- measure the output half only, via `claude -p` invoking `/name`.
@@ -149,7 +153,7 @@ Brewtools absent -> report skipped (not a blocker).
 | File | Read when |
 |---|---|
 | `${CLAUDE_PLUGIN_ROOT}/references/frontmatter-fields.md` | Deciding or checking any frontmatter field (native set, house keys `cli`/`version`, hooks); fixing a validator "unknown key" warning |
-| `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` | Choosing a structure pattern (reference splitting, agents-as-refs, fork), resource paths, executable bash, location priority, the unit-test skeleton |
+| `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` | Choosing a structure pattern (reference splitting, agents-as-refs, fork), resource paths, executable bash (zsh-safe fences), location priority, the unit-test skeleton |
 | `${CLAUDE_PLUGIN_ROOT}/references/execution-model.md` | Configuring `context`/`agent`/`model`/tools, dynamic context injection, string substitutions + safe shell spellings, `Skill`/`Agent` params |
 | `${CLAUDE_PLUGIN_ROOT}/references/activation-and-troubleshooting.md` | Writing or debugging description + triggers, eval by `DMI`, validation tools + checklist, known bugs |
 | `${CLAUDE_PLUGIN_ROOT}/references/prompt-contract.md` | Every SK you create or improve -- mandatory |

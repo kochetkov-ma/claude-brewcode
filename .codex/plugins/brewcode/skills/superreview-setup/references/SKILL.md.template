@@ -138,7 +138,7 @@ FILES=$(CORPUS)
 # Dirty tree but FILES empty (only ignored/out-of-scope files) -> fall through to LAST_COMMITS.
 # LAST_COMMITS (rule 3b):
 # if git rev-parse --verify -q HEAD~2 >/dev/null; then FILES=$(git diff --name-only "HEAD~2..HEAD" -- "${PATHSPEC[@]}"); elif git rev-parse --verify -q HEAD~1 >/dev/null; then FILES=$(git diff --name-only "HEAD~1..HEAD" -- "${PATHSPEC[@]}"); else FILES=$(git show --name-only --pretty="" HEAD -- "${PATHSPEC[@]}"); fi
-# RANGE: exported for references/scope.md step e; empty for FULL_PROJECT / UNCOMMITTED.
+# RANGE: re-set atop the references/scope.md section-1 call (no state survives calls); empty for FULL_PROJECT / UNCOMMITTED.
 # export RANGE="HEAD~2..HEAD" | "$TOK^!" | "origin/${MAIN}...${TOK}" | ""
 COUNT=$(printf '%s\n' "$FILES" | grep -c .)
 echo "$FILES" | head -50   # display only; COUNT stays exact
@@ -217,7 +217,7 @@ TIMESTAMP=$(date +"%Y%m%d-%H%M%S"); echo "TIMESTAMP=$TIMESTAMP"   # Phase 4 reus
 ```
 
 2. **Resolve** `{MODE}`, `{DEPTH}`, `{FOCUS}` (Prompt contract + Mode Detection). Run the mode commands for
-   `{BRANCH}`, `FILES`, exact `COUNT`, exported `RANGE`. Keep the prompt VERBATIM as `{USER_REQUEST}` —
+   `{BRANCH}`, `FILES`, exact `COUNT`, `RANGE`. Keep the prompt VERBATIM as `{USER_REQUEST}` —
    `intent-guard`'s tier-1/tier-5 source.
 3. **Scope baseline (step 1).** READ `references/scope.md` and run section 1 -> `{SCOPE_BASELINE}`,
    `{OWNERSHIP}` (section 2) and `{PR_ISSUE_JSON}` (raw issue/PR data, fetched ONCE here, or `none` /

@@ -22,7 +22,8 @@ surface is a merge conflict, a contract changed under someone else's feet, or wo
 
 Tracker for this project: **{TRACKER_LABEL}**.
 
-`{RANGE}` = the commit range `SKILL.md` resolved for `{MODE}`. EXPORT it before running this block; unset, step `e`
+`{RANGE}` = the commit range `SKILL.md` resolved for `{MODE}`. Set `RANGE` and `FILES` (the Phase 0 list) at the top
+of the SAME Bash call as this block: no variable survives from an earlier call. Unset, step `e`
 records "not read" rather than reading a range this run never chose. `FULL_PROJECT` / `UNCOMMITTED` have no range —
 leaving it empty is correct there.
 
@@ -56,6 +57,8 @@ no report line, no finding.** Most repos have no such board; their scope axis wo
 ---
 
 ## 2. Ownership map (who else gets hit) — derived at RUNTIME, never hardcoded
+
+Same call rule as section 1: `FILES` set at the top of this block's own Bash call.
 
 {OWNERSHIP_SIGNALS_BASH}
 

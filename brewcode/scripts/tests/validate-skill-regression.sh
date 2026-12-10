@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name, zsh fence traps (check 24).
 # Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -159,5 +159,28 @@ for shell in sh bash; do
   expect "reserved-name-warn" "$RSV" "⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" 0 "$shell"
 done
 
-printf '=== validate-skill regression (Cyrillic, standalone, name, size): %s passed, %s failed ===\n' "$pass" "$fail"
+# Check 24 zsh traps; row = label%want-rc%hit lines%fence body (\n = newline). Fixture is 24 lines, body starts at 27.
+ZSH_FAIL='-- shellcheck disable=SC2086 (zsh never splits $VAR: use an array), == in [ ] (use =), $PIPESTATUS/$BASH_REMATCH/$BASH_SOURCE (unset in zsh), ${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash'
+while IFS='%' read -r label want hits body; do
+  dir="$(mk_variant "zsh-$label")"
+  printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
+  line='✅ No zsh-unsafe spelling in shell fences'
+  [ "$want" -eq 0 ] || line="❌ zsh-unsafe shell fence line(s) $hits $ZSH_FAIL"
+  for shell in sh bash; do
+    expect "zsh-$label" "$dir" "$line" "$want" "$shell"
+  done
+done <<'ROWS'
+sc2086%1%27%# shellcheck disable=SC2086\ncmd $A
+eqeq%1%27,28%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
+bashonly%1%27,28,29%echo "${PIPESTATUS[1]}"\nD=$(dirname "$BASH_SOURCE")\necho $BASH_REMATCH
+idx0%1%28%A=(x y)\necho "${A[0]}"
+dbl-bracket%0%%[[ $a == b ]] && echo x
+quoted%0%%[ "$a" = "==" ] && awk '{ if (NR == 1) print }' f && echo '$PIPESTATUS ${A[0]}'
+comment%0%%echo hi  # not $PIPESTATUS or ${A[0]}
+shebang%0%%#!/usr/bin/env bash\n[ "$a" == b ]\necho "${PIPESTATUS[0]}"
+heredoc%0%%cat <<'EOF' > s.sh\necho "${A[0]}" "$BASH_SOURCE"\nEOF
+multiline-sq%0%%bash -c '\n[ "$x" == y ]\n'
+ROWS
+
+printf '=== validate-skill regression (Cyrillic, standalone, name, size, zsh): %s passed, %s failed ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

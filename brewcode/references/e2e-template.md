@@ -1,8 +1,8 @@
 # E2E Test Scenario Template
 
 Template for skill E2E tests executed via `claude -p` from bash.
-Run each execution example as a Bash script; capture PIPESTATUS immediately so tee
-cannot hide Claude or timeout failures, even when errexit is enabled.
+Fences run in bash or zsh (macOS login shell): capture the exit code unpiped (`cmd > log 2>&1 || EXIT_CODE=$?`),
+never through `tee`/`PIPESTATUS` (unset in zsh).
 
 ---
 
@@ -46,26 +46,22 @@ TMP=$(mktemp -d)
 mkdir -p "$TMP/.claude/skills"
 cp -r "$SKILL_PATH" "$TMP/.claude/skills/"
 cd "$TMP"
-timeout 120 claude -p "{prompt}" 2>&1 | tee "$TMP/output.log" \
-  && PIPE_CODES=("${PIPESTATUS[@]}") || PIPE_CODES=("${PIPESTATUS[@]}")
-EXIT_CODE=${PIPE_CODES[0]}
-TEE_EXIT_CODE=${PIPE_CODES[1]}
+EXIT_CODE=0
+timeout 120 claude -p "{prompt}" > "$TMP/output.log" 2>&1 || EXIT_CODE=$?
+cat "$TMP/output.log"
 # run assertions against $TMP/output.log and generated files
 rm -rf "$TMP"
 [ "$EXIT_CODE" -eq 0 ] || exit "$EXIT_CODE"
-exit "$TEE_EXIT_CODE"
 ```
 
 **Method B -- In-session (installed plugin):**
 
 ```bash
 set -euo pipefail
-timeout 120 claude -p '/my-plugin:my-skill check src/' 2>&1 | tee output.log \
-  && PIPE_CODES=("${PIPESTATUS[@]}") || PIPE_CODES=("${PIPESTATUS[@]}")
-EXIT_CODE=${PIPE_CODES[0]}
-TEE_EXIT_CODE=${PIPE_CODES[1]}
+EXIT_CODE=0
+timeout 120 claude -p '/my-plugin:my-skill check src/' > output.log 2>&1 || EXIT_CODE=$?
+cat output.log
 [ "$EXIT_CODE" -eq 0 ] || exit "$EXIT_CODE"
-exit "$TEE_EXIT_CODE"
 ```
 
 `timeout` is GNU coreutils: on stock macOS it is absent, use `gtimeout`
@@ -98,19 +94,20 @@ head -1 "$FILE" | grep -q "^---" && echo "PASS" || echo "FAIL: no YAML frontmatt
 
 **No errors in output:**
 ```bash
-! grep -qi "error\|fail\|exception" output.log && echo "PASS" || echo "FAIL: errors found in output"
+[ -f output.log ] && ! grep -qiE 'error|fail|exception' output.log && echo "PASS" || echo "FAIL: output.log missing or has errors"
 ```
 
 **Exit code check:**
 ```bash
-[ "$EXIT_CODE" -eq 0 ] && echo "PASS" || echo "FAIL: exit code $EXIT_CODE"
+[ "${EXIT_CODE:-1}" -eq 0 ] && echo "PASS" || echo "FAIL: exit code ${EXIT_CODE:-unset}"
 ```
 
 **Aggregate result:**
 ```bash
 RESULTS="$TMP/results.txt"
 # ... each assertion appends PASS/FAIL to $RESULTS ...
-FAILS=$(awk '/FAIL/ {failures++} END {print failures+0}' "$RESULTS") # zero matches is valid; read failures still abort
+# zsh `[ "" -eq 0 ]` is true: an unreadable file must fail here, not pass below
+FAILS=$(awk '/FAIL/ {failures++} END {print failures+0}' "$RESULTS") || { echo "E2E FAILED: cannot read $RESULTS"; exit 1; }
 echo "Total: $(wc -l < "$RESULTS") | Failed: $FAILS"
 if [ "$FAILS" -eq 0 ]; then echo "E2E PASSED"; else echo "E2E FAILED"; exit 1; fi
 ```

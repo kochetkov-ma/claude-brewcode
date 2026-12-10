@@ -101,11 +101,13 @@ if test -f "$F/TASK_TEMPLATE.md"; then
 else echo "ABSENT  3"; fi
 
 elig=(); nofm=()
-for f in "$F"/backlog/*.md "$F"/todo/*.md "$F"/progress/*.md; do
-  test -f "$f" || continue
+while IFS= read -r f; do # find, not a glob: zsh aborts on an empty dir
+  [ -n "$f" ] || continue
   case "$f" in */backlog/README.md) continue ;; esac
   if [ "$(head -n 1 "$f")" = "---" ]; then elig+=("$f"); else nofm+=("$f"); fi
-done
+done <<EOF
+$(for d in backlog todo progress; do find "$F/$d" -maxdepth 1 -type f -name '*.md' ! -name '.*' 2>/dev/null | sort; done)
+EOF
 s=0
 for f in "${elig[@]:-}"; do test -n "$f" || continue; if grep -qE '^spec:' "$f"; then s=$((s+1)); fi; done
 echo "eligible=${#elig[@]} with-spec=$s backfill-needed=$(( ${#elig[@]} - s ))"
