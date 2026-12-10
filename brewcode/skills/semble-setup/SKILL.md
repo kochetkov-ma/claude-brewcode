@@ -64,13 +64,13 @@ References — read only the one you need:
 
 ## Step 0 — Resolve the skill directory
 
-Line 1 holds the dollar-brace `CLAUDE_SKILL_DIR` and `CLAUDE_PROJECT_DIR` tokens, substituted into the text at load (not environment variables; any other spelling is never substituted), and the active profile dir `C`. Line 2 falls back to the newest copy in THIS profile's plugin cache (leaf `semble-setup` or pre-rename `semble`). Without the project token the scripts fall back to the git toplevel, whose `settings.json` a session started in a subdirectory never loads. Copy lines 1-2 unchanged to the top of every later block: a new Bash call inherits nothing.
+Line 1 holds the dollar-brace `CLAUDE_SKILL_DIR` and `CLAUDE_PROJECT_DIR` tokens, substituted into the text at load (not environment variables; any other spelling is never substituted), and the active profile dir `C`. Line 2 falls back to the newest copy in THIS profile's plugin cache (leaf `semble-setup` or pre-rename `semble`). Without the project token the scripts fall back to the git toplevel, whose `settings.json` a session started in a subdirectory never loads. Line 3 warns only when line 2 ran (empty token): a substituted skill dir of a marketplace install lies in the cache too. Copy lines 1-2 unchanged to the top of every later block: a new Bash call inherits nothing.
 
 **EXECUTE** using Bash tool:
 ```bash
 SD="${CLAUDE_SKILL_DIR}"; C="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}"
 [ -n "$SD" ] || SD="$(find "$C/plugins/cache/claude-brewcode/brewcode" -maxdepth 3 -type d -path '*/skills/*' \( -name semble-setup -o -name semble \) 2>/dev/null | sort -V | tail -1)"
-case "$SD" in "$C"/plugins/cache/*) echo "⚠️  SD came from the plugin CACHE, not \$CLAUDE_SKILL_DIR — assets may be older than the marketplace HEAD" ;; esac
+[ -n "${CLAUDE_SKILL_DIR}" ] || case "$SD" in "$C"/plugins/cache/*) echo "⚠️  SD came from the plugin CACHE, not \$CLAUDE_SKILL_DIR — assets may be older than the marketplace HEAD" ;; esac
 test -d "$SD/scripts" && test -f "$SD/scripts/semble-status.sh" && echo "SD=$SD" && echo "✅" || echo "❌ FAILED — skill dir unresolved: SD='$SD'"
 ```
 
@@ -120,22 +120,21 @@ State exact commands and paths first, then run the blocks in order; stop at the 
 
 `semble-install.sh all` runs `check -> uv -> coreutils -> semble`. `brew install uv` is a **hard** gate (exit `4` = confirmation required, `3` = no brew, `1` = failed); `brew install coreutils` (-> `gtimeout`) is **soft**: missing `--yes` or `brew`, a failed brew, `SEMBLE_NO_NETWORK`, `SEMBLE_DRY_RUN` stay a *note*, never a non-zero exit. `uv` comes only from `brew`, the pin from `uvx`; narrating a plan is not a gate. Default is uvx-ephemeral (no `uv tool install`: a `semble` on `PATH` blocks on a bare call). Decide from the probe JSON, never `RC` alone (keys: `references/install-chain.md`, 3.1).
 
-One block, three uses — set `ARGS` and run it:
+One block, three uses — set the `ARGS` array to the row's parenthesised list verbatim (one word per argument: zsh never word-splits a string), set `OK_RC`, run it:
 
 | Use | `ARGS` | Accept `RC` | Then |
 |-----|--------|-------------|------|
-| 3.1a probe (nothing installed) | `all --json` | `0`, `3`, `4` | `0`: go to 3.1d · `3` (no brew): print `curl -LsSf https://astral.sh/uv/install.sh \| sh` without running it, stop · `4`: 3.1b |
-| 3.1c after an explicit `Install` | `all --yes --json` | `0`, `3` | `3`: print the 3.1a fallback, stop · else record `.timeout.coreutils.status` in `Actions` (`installed` -> changed, else skipped with its `reason`), go to 3.2 |
-| 3.1e coreutils after an explicit `Install` | `coreutils --yes --json` | `0` (every path, a failed brew included) | not a stop: record as in 3.1c, go to 3.2 |
+| 3.1a probe (nothing installed) | `(all --json)` | `0`, `3`, `4` | `0`: go to 3.1d · `3` (no brew): print `curl -LsSf https://astral.sh/uv/install.sh \| sh` without running it, stop · `4`: 3.1b |
+| 3.1c after an explicit `Install` | `(all --yes --json)` | `0`, `3` | `3`: print the 3.1a fallback, stop · else record `.timeout.coreutils.status` in `Actions` (`installed` -> changed, else skipped with its `reason`), go to 3.2 |
+| 3.1e coreutils after an explicit `Install` | `(coreutils --yes --json)` | `0` (every path, a failed brew included) | not a stop: record as in 3.1c, go to 3.2 |
 
 **EXECUTE** using Bash tool:
 ```bash
 SD="${CLAUDE_SKILL_DIR}"; C="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}"
 [ -n "$SD" ] || SD="$(find "$C/plugins/cache/claude-brewcode/brewcode" -maxdepth 3 -type d -path '*/skills/*' \( -name semble-setup -o -name semble \) 2>/dev/null | sort -V | tail -1)"
-ARGS="all --json"   # 3.1a; 3.1c: all --yes --json; 3.1e: coreutils --yes --json
+ARGS=(all --json)   # 3.1a; 3.1c: (all --yes --json); 3.1e: (coreutils --yes --json)
 OK_RC="0 3 4"       # 3.1a; 3.1c: 0 3; 3.1e: 0
-# shellcheck disable=SC2086
-bash "$SD/scripts/semble-install.sh" $ARGS; RC=$?
+bash "$SD/scripts/semble-install.sh" "${ARGS[@]}"; RC=$?
 echo "RC=$RC"
 case " $OK_RC " in *" $RC "*) echo "✅" ;; *) echo "❌ FAILED" ;; esac
 ```
@@ -288,7 +287,7 @@ SMOKE_OK=0   # set to 1 ONLY when Step 4.1 printed RC=0 — a skip or a guess ne
 STEPS="prereq mcp permissions guidance agents"
 [ "$SMOKE_OK" = "1" ] && STEPS="$STEPS warm smoke"
 RC=0
-bash "$SD/scripts/semble-state.sh" complete $STEPS || RC=1
+bash "$SD/scripts/semble-state.sh" complete $STEPS || RC=1  # zsh-split-ok: semble-state.sh re-splits its args
 if [ "$RC" -eq 0 ] && [ "$SMOKE_OK" = 1 ]; then
   bash "$SD/scripts/semble-state.sh" phase ready || RC=1
 fi

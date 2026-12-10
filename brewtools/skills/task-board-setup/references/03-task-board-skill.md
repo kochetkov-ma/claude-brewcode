@@ -55,7 +55,7 @@ Authoritative rules live in `TRACKER.md` section 10. These expansions mirror it;
 ```markdown
 ### 6. SPECS view
 
-1. List task files and spec docs through Bash: `find .claude/features/todo .claude/features/progress .claude/features/closed .claude/features/specs -maxdepth 1 -name '*.md'`.
+1. List task files and spec docs through Bash: `find -L .claude/features/todo .claude/features/progress .claude/features/closed .claude/features/specs -maxdepth 1 -name '*.md'`.
 2. One row per task: `id | spec: | spec.md | design.md | blocking Qs | uncovered scope | scope status`.
    - `spec.md` / `design.md`: `yes` | `--`, by existence of `specs/<ID>-spec.md`, `specs/<ID>-design.md`.
    - `blocking Qs`: count of `blocking: yes` rows across BOTH `<ID>-spec.md` `## Open questions` (`Q#`) and `<ID>-design.md` `## Open architectural questions` (`AQ#`).
@@ -180,7 +180,7 @@ Drop an unclear/raw item into `.claude/features/backlog/<slug>.md` -- raw idea, 
 
 ### 5. GROOM backlog
 
-1. List items through Bash: `find .claude/features/backlog -maxdepth 1 -name '*.md' -not -name README.md` (an unmatched shell glob aborts under zsh).
+1. List items through Bash: `find -L .claude/features/backlog -maxdepth 1 -name '*.md' -not -name README.md` (an unmatched shell glob aborts under zsh).
 2. For each item decide its fate: **promote** -> real `todo` task (run flow 2), **merge** -> fold into an existing task's `## Notes`, or **trash** -> delete the file.
 3. Delete the backlog file once handled. Never leave a groomed item behind.
 4. Refresh the board backlog count.

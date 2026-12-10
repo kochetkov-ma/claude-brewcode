@@ -1,6 +1,6 @@
 {
   "name": "brewdoc",
-  "version": "6.16.0",
+  "version": "6.16.1",
   "description": "Brewdoc - Claude Code documentation tools: doc-staleness tracking, memory-sync generator, publishing to brewpage.app",
   "author": {
     "name": "Maksim Kochetkov",

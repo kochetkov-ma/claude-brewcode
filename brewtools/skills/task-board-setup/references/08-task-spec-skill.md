@@ -137,7 +137,7 @@ Run this skill in the MAIN session; every Agent call originates there. Child res
    id-shaped token from inside the sentence, else match a quoted or bare title/slug fragment against
    the `id`/`title` frontmatter of every `.claude/features/{backlog,todo,progress,closed}/*.md`
    (exact match on id, case-insensitive substring on title). No id recoverable (including empty
-   arguments): `find .claude/features/progress/ -maxdepth 1 -name '*.md'`, then the same for `todo/`;
+   arguments): `find -L .claude/features/progress/ -maxdepth 1 -name '*.md'`, then the same for `todo/`;
    one WIP task -> use it; several -> `AskUserQuestion` with the candidate ids; `--noask` -> this ask
    is NOT skipped: STOP and report the candidates instead. Never guess the id.
 2. Locate the file: `find .claude/features -name '<ID>.md'`. Not found -> STOP, report "task <ID> not found".

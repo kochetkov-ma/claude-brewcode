@@ -1,9 +1,9 @@
 ---
 doc_type: llm
-version: "6.16.0"
+version: "6.16.1"
 content_version: "6.16.0"
 generated_by: "brewcode"
-last_updated: "2026-12-09"
+last_updated: "2026-12-10"
 ---
 
 # Artifact metadata and versioning

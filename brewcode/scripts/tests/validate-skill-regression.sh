@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name, zsh fence traps (check 24).
 # Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -159,5 +159,49 @@ for shell in sh bash; do
   expect "reserved-name-warn" "$RSV" "⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" 0 "$shell"
 done
 
-printf '=== validate-skill regression (Cyrillic, standalone, name, size): %s passed, %s failed ===\n' "$pass" "$fail"
+# Check 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 24 lines, body at 27.
+ZSH_FAIL="-- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
+while IFS='%' read -r label want line body; do
+  dir="$(mk_variant "zsh-$label")"
+  # shellcheck disable=SC2016  # literal fence markers
+  printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
+  for shell in sh bash; do
+    expect "zsh-$label" "$dir" "${line/@F/$ZSH_FAIL}" "$want" "$shell"
+  done
+done <<'ROWS'
+sc2086%1%❌ zsh-unsafe shell fence line(s) 27 @F%# shellcheck disable=SC2086\ncmd $A
+eqeq%1%❌ zsh-unsafe shell fence line(s) 27,28 @F%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
+eqeq-word%1%❌ zsh-unsafe shell fence line(s) 27 @F%test "$a" == b\necho $(( 1 == 1 ))
+bashonly%1%❌ zsh-unsafe shell fence line(s) 27,28,29 @F%echo "${PIPESTATUS[1]}"\nD=$(dirname "$BASH_SOURCE")\necho $BASH_REMATCH
+idx0%1%❌ zsh-unsafe shell fence line(s) 28 @F%A=(x y)\necho "${A[0]}"
+dbl-bracket%0%✅ No zsh-unsafe spelling in shell fences%[[ $a == b ]] && echo x
+quoted%0%✅ No zsh-unsafe spelling in shell fences%[ "$a" = "==" ] && awk '{ if (NR == 1) print }' f && echo '$PIPESTATUS ${A[0]}'
+comment%0%✅ No zsh-unsafe spelling in shell fences%echo hi  # not $PIPESTATUS or ${A[0]}
+shebang%0%✅ No zsh-unsafe spelling in shell fences%#!/usr/bin/env bash\n[ "$a" == b ]\necho "${PIPESTATUS[0]}"
+shebang-indented%0%✅ No zsh-unsafe spelling in shell fences%  #!/usr/bin/env bash\n[ "$a" == b ]
+heredoc%0%✅ No zsh-unsafe spelling in shell fences%cat <<'EOF' > s.sh\necho "${A[0]}" "$BASH_SOURCE"\nEOF
+multiline-sq%0%✅ No zsh-unsafe spelling in shell fences%bash -c '\n[ "$x" == y ]\n'
+multiline-brackets%0%✅ No zsh-unsafe spelling in shell fences%a=b; c=d\nif [[ $a == b &&\n      $c == d ]]; then echo ok; fi\nif (( a == 1 &&\n  a == 1 )); then echo ok; fi
+escaped-names%0%✅ No zsh-unsafe spelling in shell fences%bash -c "a | b; echo \\${PIPESTATUS[0]}"\necho "\\$BASH_SOURCE is bash-only" \\${A[0]}
+comment-char-in-dq%1%❌ zsh-unsafe shell fence line(s) 27,28 @F%echo "a # b" && [ $a == b ]\necho "x # $PIPESTATUS"
+apostrophe-in-dq%1%❌ zsh-unsafe shell fence line(s) 27 @F%echo "it's" && [ a == b ] && echo 'x'
+lazy-dbl-bracket%1%❌ zsh-unsafe shell fence line(s) 27 @F%[[ -n a ]] && [ a == b ] && [[ -n c ]]
+heredoc-word-in-comment%1%❌ zsh-unsafe shell fence line(s) 28 @F%# write with <<EOF\necho "${PIPESTATUS[1]}"
+heredoc-word-in-string%1%❌ zsh-unsafe shell fence line(s) 28 @F%echo "use <<EOF"\necho "${PIPESTATUS[1]}"
+arith-shift%1%❌ zsh-unsafe shell fence line(s) 28 @F%(( x = 1 << y ))\necho "${PIPESTATUS[1]}"
+heredoc-in-cmdsub%1%❌ zsh-unsafe shell fence line(s) 31 @F%Y="$(cat <<'P'\n[ a == b ] $PIPESTATUS\nP\n)"\n[ a == b ]
+ansi-c-quote%1%❌ zsh-unsafe shell fence line(s) 28 @F%echo $'it\\'s'\necho "$PIPESTATUS"
+heredoc-unquoted-body%1%❌ zsh-unsafe shell fence line(s) 28 @F%cat <<EOF\n${A[0]} \\$PIPESTATUS\nEOF
+ROWS
+
+# Check 24 also scans the skill's references/**/*.md; hits are named by relative path.
+REF="$(mk_variant zsh-references)"
+mkdir -p "$REF/references/sub"
+# shellcheck disable=SC2016  # literal fence markers
+printf '# R\n\n```bash\n[ a == b ]\n```\n' > "$REF/references/sub/r.md"
+for shell in sh bash; do
+  expect "zsh-references" "$REF" "❌ zsh-unsafe shell fence line(s) references/sub/r.md:4 $ZSH_FAIL" 1 "$shell"
+done
+
+printf '=== validate-skill regression (Cyrillic, standalone, name, size, zsh): %s passed, %s failed ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

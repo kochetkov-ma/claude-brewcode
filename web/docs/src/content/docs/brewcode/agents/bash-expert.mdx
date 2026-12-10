@@ -83,6 +83,8 @@ Derive the prefix via `$(brew --prefix)`, never hardcode. For JSON use `jq`, fal
 
 Delivery checklist: shebang, strict mode, usage header, `shellcheck -x` clean, `chmod +x`, `bash -n`, a run under macOS `/bin/bash` 3.2, `--help` works, bad usage exits 2, idempotent re-run.
 
+Bash blocks in a skill's `SKILL.md` run in the Bash tool's shell, not under a script's shebang: zsh on macOS, bash or zsh elsewhere. They must work in both, so multi-word arguments go in an array (`A=(all --json)`, then `"${A[@]}"`) and string tests use `=`, not `==`.
+
 </Spoiler>
 
 <Spoiler id="return-contract" title="Return contract">

@@ -874,6 +874,26 @@ check('sd.layout.decoy', sdResolve([`${CACHE}/4.11.0/skills/superreview`, `${CAC
   check('sd.substituted', r.stdout, '/checkout/brewcode/skills/semble-setup',
     'once the literal is substituted the fallback is skipped, even with a newer version in the cache');
 }
+// Step 0 line 3: the cache warning fires only when SD came from the line-2 find fallback, in bash and zsh.
+{
+  const step0 = SKILL_MD.split('## Step 0')[1].split('```bash\n')[1].split('\n').slice(0, 3).join('\n');
+  const h = mkdtempSync(join(BASE, 'sdwarn-'));
+  const cached = join(h, `${CACHE}/9.9.9/skills/semble-setup`);
+  mkdirSync(cached, { recursive: true });
+  const cases = { cacheToken: cached, emptyToken: '', checkoutToken: '/checkout/brewcode/skills/semble-setup' };
+  const shells = [['bash'], ['zsh', '-f']].filter(([b]) => spawnSync(b, ['-c', 'true']).status === 0);
+  const warned = (token, shell) => {
+    const body = step0.replaceAll('${CLAUDE_SKILL_DIR}', token).replace('"${CLAUDE_PROJECT_DIR}"', '""');
+    const r = spawnSync(shell[0], [...shell.slice(1), '-c', body], {
+      encoding: 'utf8', env: { ...process.env, HOME: h, CLAUDE_SKILL_DIR: '', CLAUDE_CONFIG_DIR: '' }, timeout: 20000,
+    });
+    return (r.stdout || '').includes('SD came from the plugin CACHE');
+  };
+  const got = Object.fromEntries(shells.flatMap((s) => Object.entries(cases).map(([k, t]) => [`${s[0]}:${k}`, warned(t, s)])));
+  const want = Object.fromEntries(shells.flatMap((s) => [[`${s[0]}:cacheToken`, false], [`${s[0]}:emptyToken`, true], [`${s[0]}:checkoutToken`, false]]));
+  check('sd.cacheWarn.gate', got, want,
+    'warns only for an empty token (find fallback), never for a substituted cache or checkout path');
+}
 
 resetProject();
 

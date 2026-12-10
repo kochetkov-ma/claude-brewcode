@@ -11,7 +11,7 @@ Inspect repository instructions, architecture, tests, and recent changes, then c
 
 Follow every phase below. When a phase delegates work, use Codex collaboration with only `task_name` and `message`; treat each "Codex delegation brief" block as role and message content, not executable syntax. Required approval: main presents a concrete, reviewable proposal in chat and waits for an actual user reply before dependent action. Existing authorization for the same scope remains valid; do not ask again. Optional clarification: use `request_user_input_async` only if exposed, or `request_user_input` only if available in the current runtime/mode, for optional choices and never approval. Otherwise ask in main chat. Delegated agents return unresolved questions to main. Silence, elapsed time and tool errors are not approval. Resolve `<skill-directory>`, `<plugin-root>`, `<project-root>`, and `<arguments>` before running commands.
 
-<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewcode:superreview-setup -->
+<!-- brewcode-meta: version=6.16.1 content_version=6.16.1 generated_by=brewcode:superreview-setup -->
 
 # Super Review Generator (brewcode:superreview-setup)
 
@@ -201,8 +201,11 @@ so it is broken without it.
 
 ### Phase 2 — Resolve placeholders + emit (scalar substitution)
 
-Export the scalar placeholder values (each single-line: emit substitutes with sed), then run emit:
+Fill the scalar placeholder values (each single-line: emit substitutes with sed) and run emit in the SAME Bash
+call: shell state does not survive between calls, so exports run on their own are lost and emit silently
+falls back to its defaults (`this project`, `python.md`, `general-purpose`).
 
+**EXECUTE** using shell (one call, exports + emit together):
 ```bash
 export PROJECT_NAME="<repo name>"
 export STACK_LABEL="<Java/Kotlin | Node/TypeScript | Python | Go>"
@@ -217,10 +220,6 @@ export TRACKER_LABEL="<e.g. '.codex/features board + GitHub issues (read-only)' 
 export SPEC_LOCATION="<e.g. '.codex/specs/**' | 'docs/adr/*.md' | 'none'>"
 export PLAN_LOCATION="<e.g. '.codex/features/**' | 'TASKS.md' | 'none'>"
 export POLICY_LOCATION="<e.g. 'AGENTS.md, .codex/rules/**, .codex/convention/**' | 'AGENTS.md' | 'none'>"
-```
-
-**EXECUTE** using shell:
-```bash
 bash "<skill-directory>/scripts/generate.sh" emit && echo "✅ emit" || echo "❌ emit FAILED"
 ```
 
@@ -360,7 +359,7 @@ rg -n '\{(DOMAIN_AGENTS_TABLE|GENERAL_AGENTS_TABLE|RULE_POINTER_TABLE|RULE_PREFL
 | `{DOMAIN_AGENTS_TABLE}` | one row per project domain expert: `\| <agent> \| Domain owner — <path glob>: <responsibility> \|`; mark any uncovered group `DEGRADED -> Explore` (Phase 1.6) |
 | `{GENERAL_AGENTS_TABLE}` | the `{0,1,2}` cross-cutting agents: `<reviewer>` (quality/correctness 2nd pass) + `<ARBITER_AGENT>` (boundary/architecture arbiter + Phase-3 validator), each with an "include WHEN" rule |
 | `{RULE_POINTER_TABLE}` | one row per real `.codex/rules/*.md` + `.codex/convention/*.md`: `\| <file> \| <one-line gist> \|` — REFERENCE, never restate |
-| `{RULE_PREFLIGHT_LIST}` | the bash `for f in ...; do [ -f "$f" ] || echo "WARN missing rule: $f"; done` listing the SAME real rule files |
+| `{RULE_PREFLIGHT_LIST}` | the bash `for f in ...; do [ -f "$f" ] || echo "WARN missing rule: $f"; done` listing the SAME real rule files as literal quoted paths (never a glob or `$VAR`) |
 | `{FILE_GROUP_MAP}` | one row per source group: `\| <group> \| <path pattern> \| <subagent_type> \|`; tests group -> the test agent (with test-bloat audit); build group -> the CI/build agent |
 | `{GATE_COMMANDS}` | the REAL gate block: captured exit codes, a subshell for any `cd`, a guard that SKIPS the gates when the toolchain/deps are missing, and one `GATE <name> OK\|FAIL (exit N)` line per gate. Never a bare `cmd \| tail && echo OK` (that reports `tail`'s status). It runs as one background Bash call in parallel with the agents |
 | `{FOCUS_TABLE}` | the ONE focus order, `\| Rank \| Focus \|` rows (default: 1 correctness, 2 architecture/boundary, 3 reuse, 4 version pins, 5 business-reqs), REORDERED per the `<fine-tune-prompt>`; nothing else in the emitted files ranks them |
@@ -376,6 +375,18 @@ rg -n '\{(DOMAIN_AGENTS_TABLE|GENERAL_AGENTS_TABLE|RULE_POINTER_TABLE|RULE_PREFL
 | `{SANCTION_PRECEDENCE_TABLE}` | the precedence table for THIS project: user directive (1) > recorded decision / issue comment (2) > issue body + task acceptance (3) > docs decision log (4) > PR body / commit message (5, sanctions NOTHING — it is the artefact under review) |
 | `{OWNERSHIP_SIGNALS_BASH}` | the runtime ownership probe: recent authors (`git log -5 --format='%an' -- "$f"`) + any other task claiming the file, with a declared truncation bound |
 | `{SHARED_SURFACES_TABLE}` | the concrete always-shared surfaces of THIS repo (public API/contract dirs, migrations, schema/registry files, CI workflows, dependency manifests, design tokens) |
+
+**Shell rule for every bash block you fill** (`{RULE_PREFLIGHT_LIST}`, `{GATE_COMMANDS}`, `{BASELINE_RESOLUTION_BASH}`,
+`{OWNERSHIP_SIGNALS_BASH}`, `{EVIDENCE_COMMANDS_BASH}`): it runs verbatim in bash AND zsh (macOS login shell), as one Bash call.
+- Lists: a heredoc-fed loop -- `while IFS= read -r f; do [ -n "$f" ] || continue; ...; done <<EOF`, then a line
+  `$FILES`, then a line `EOF` -- never `for f in $FILES` (zsh passes the whole list as ONE word) and never
+  `printf '%s\n' "$FILES" | while ...` (bash runs a piped loop in a subshell: counters and arrays set inside are lost).
+- Files in a dir: `find -L DIR -maxdepth 1 -type f -name '*.md'` (`-L`: symlinked files and dirs count), never
+  `for f in "$dir"/*.md` (zsh aborts `no matches found` when nothing matches).
+- Quote every expansion; exit codes unpiped (`cmd > log 2>&1; rc=$?`); no `PIPESTATUS`, `[[ =~ ]]`/`BASH_REMATCH`,
+  `${A[0]}`, `==` in `[ ]`, or a variable named `status`/`path`.
+- No state survives between Bash calls: a block reads `FILES`/`RANGE` only as set at the top of its own call
+  (the emitted `scope.md` tells the runner to put them there).
 
 **In `<target>/.codex/agents/intent-guard.toml` — only after `INTENT_GUARD: CREATED`:**
 

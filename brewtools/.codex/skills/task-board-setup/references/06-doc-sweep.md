@@ -18,7 +18,7 @@ spawn_agent({"task_name":"general_purpose_1","message":"Assigned role: general-p
 
 After all sweep subagents return their manifests:
 
-1. List the true file set on disk, never from manifests: `find TARGET/.codex/features/todo TARGET/.codex/features/progress TARGET/.codex/features/closed TARGET/.codex/features/specs -maxdepth 1 -name '*.md'` (Bash; `Glob` is absent on some platforms, and an unmatched shell glob aborts under zsh).
+1. List the true file set on disk, never from manifests: `find -L TARGET/.codex/features/todo TARGET/.codex/features/progress TARGET/.codex/features/closed TARGET/.codex/features/specs -maxdepth 1 -name '*.md'` (Bash; `Glob` is absent on some platforms, and an unmatched shell glob aborts under zsh).
 2. Fold the DUPLICATES reported by every slice into the existing task's `## Notes` yourself (you are the only writer now). A duplicate across two slices means both files exist -- keep the earlier id, fold the other into its `## Notes`, delete the loser file.
 3. Read each file's FM (`id`, `title`, `priority`, `owner`, `status`, `spec`) -- one `Explore` subagent if there are many files. `spec` is absent in off-mode; its cell is then the literal `--`.
 4. Rewrite `TARGET/.codex/features/board.md` (Edit/Write) from the 4b skeleton:

@@ -184,7 +184,7 @@ set, `argument-hint` prompt-first, Prompt Contract): `description` third-person,
 when the invoking turn must exclude a tool (autonomous -> `AskUserQuestion`; reapply next invocation); examples actually work; no
 hardcoded secrets; Bash blocks carry the `EXECUTE` keyword + `&& echo "✅" || echo "❌ FAILED"` + dynamic (CSD/BPR)
 paths, and pass the three spelling checks of `execution-model.md` String substitutions (no bare
-`$N` in a fence, no `$ARGUMENTS` spliced into shell, exact-brace path tokens).
+`$N` in a fence, no `$ARGUMENTS` spliced into shell, exact-brace path tokens) and the zsh rows of `design-patterns.md` Executable Bash.
 
 Activation (CRIT): description follows Description optimization and hits no Activation mistakes row; CRIT operations use `disable-model-invocation: true`.
 

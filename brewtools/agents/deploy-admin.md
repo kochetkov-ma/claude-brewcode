@@ -5,10 +5,10 @@ model: inherit
 maxTurns: 80
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "6.16.0"
-content_version: "6.16.0"
+version: "6.16.1"
+content_version: "6.16.1"
 generated_by: "brewtools"
-last_updated: "2026-12-09"
+last_updated: "2026-12-10"
 ---
 
 # Deploy Admin
@@ -121,7 +121,7 @@ Steps 1, 6 and 8 are project-specific: probe first, never assume a script exists
 project script is not a failure — skip the step and say so in the report.
 
 ```bash
-ls .claude/scripts/*.sh 2>/dev/null; jq -r '.scripts // {} | keys[]' package.json 2>/dev/null
+find -L .claude/scripts -maxdepth 1 -type f -name '*.sh' ! -name '.*' 2>/dev/null | sort; jq -r '.scripts // {} | keys[]' package.json 2>/dev/null
 ```
 
 | Step | Command | Level |
@@ -188,7 +188,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
 done
 [ -n "$RUN_IDS" ] || { echo "CI not observed for $SHA" >&2; exit 3; }
 fail=0
-for RUN_ID in $RUN_IDS; do
+for RUN_ID in $(printf '%s\n' "$RUN_IDS"); do
   gh run watch "$RUN_ID" --exit-status >/dev/null || { echo "CI_FAILED $RUN_ID" >&2; fail=1; }
 done
 exit "$fail"

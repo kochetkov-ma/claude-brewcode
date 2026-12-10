@@ -8,7 +8,7 @@ allowed-tools: [Read, Edit, Glob, Grep, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=6.16.1 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
 
 # Memory Sync Generator (brewdoc:memory-sync-setup)
 
@@ -305,8 +305,10 @@ written). Never guess a non-obvious choice. Candidates:
 
 ### Phase 2 -- Emit (scalar substitution)
 
-Export the SCALAR values (single-line), then emit:
+Export the SCALAR values (single-line) and emit in ONE Bash call: exports never survive into a later call, so a
+split run silently emits the script's defaults.
 
+**EXECUTE** using Bash tool:
 ```bash
 export PROJECT_NAME="<repo name>"
 export DEFAULT_BRANCH="<derived default branch, e.g. staging>"
@@ -316,10 +318,6 @@ export LANGUAGE_POLICY="<e.g. 'English everywhere; RU trigger aliases legal in .
 export FOCUS_EMPHASIS="<fine-tune emphasis | 'default ordering: facts > dedup > compression'>"
 export SURFACE_COUNTS="<the SURFACE_COUNTS= line scan printed, verbatim>"
 export TRACKER_NOTE="<e.g. '.claude/features/** owned by task-tracker + .claude/rules/tasks.md -- excluded' | 'no tracker'>"
-```
-
-**EXECUTE** using Bash tool:
-```bash
 bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit && echo "✅ emit" || echo "❌ emit FAILED"
 ```
 

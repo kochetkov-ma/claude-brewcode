@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, Glob, Grep, Agent, AskUserQuestion, Cro
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewtools:task-board-setup -->
+<!-- brewcode-meta: version=6.16.1 content_version=6.16.1 generated_by=brewtools:task-board-setup -->
 
 [DICT: TT=task-tracker agent (generated), TB=task-board skill (generated), BRD=board.md, FEAT=.claude/features, EXCL=source-path exclusions, REL=release style (vX.Y.Z tag | commit SHA | no tag), DOM=domain id segment, FM=frontmatter, TS=task-spec skill (generated), SPEC_MODE=spec+design layer opt-in, PS=status phase, PU=upgrade phase, PR=uninstall/purge phase]
 
@@ -175,7 +175,7 @@ for p in agents/task-tracker.md skills/task-board/SKILL.md rules/tasks.md skills
   else echo "  MISS $p"; fi
 done
 for d in backlog todo progress closed specs; do
-  n=$(ls -1 "$F/$d"/*.md 2>/dev/null | wc -l | tr -d ' ')
+  n=$(find -L "$F/$d" -maxdepth 1 -type f -name '*.md' ! -name '.*' 2>/dev/null | wc -l | tr -d ' ')
   test -d "$F/$d" && echo "  ok   features/$d/ ($n md)" || echo "  MISS features/$d/"
 done
 echo "TARGET=$TARGET"

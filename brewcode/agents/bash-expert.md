@@ -6,10 +6,10 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash, WebFetch
 doc_type: llm
-version: "6.16.0"
-content_version: "6.16.0"
+version: "6.16.1"
+content_version: "6.16.1"
 generated_by: "brewcode"
-last_updated: "2026-12-09"
+last_updated: "2026-12-10"
 ---
 
 # Bash Expert
@@ -117,6 +117,8 @@ main "$@"
 ## 7. SKILL.md Integration
 
 Bash blocks not auto-executed. Label: `**EXECUTE** using Bash tool:`
+
+SKILL.md fences run in the Bash tool's shell (bash or zsh; zsh on macOS), not a script's shebang: follow `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` Executable Bash.
 
 Validate with Bash exit status preserved: `cmd && echo "PASS" || { rc=$?; echo "FAIL" >&2; exit "$rc"; }`.
 

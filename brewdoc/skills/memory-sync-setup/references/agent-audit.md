@@ -1,4 +1,4 @@
-<!-- brewcode-meta: version=6.16.0 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=6.16.1 content_version=6.16.0 generated_by=brewdoc:memory-sync-setup -->
 # Agent and Skill Re-Audit
 
 `/memory-sync` audits every agent and skill file at level `full` (or when the last full audit is over 30 days old),
