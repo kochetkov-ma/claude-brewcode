@@ -315,7 +315,9 @@ agent returned and intent assessed against a readable baseline.
 
 ```bash
 ROOT=$(git rev-parse --show-toplevel) || exit 1
-REPORT_DIR="${ROOT}/.codex/reports/${TIMESTAMP}_superreview"   # substitute the Phase 0 TIMESTAMP literal
+TIMESTAMP=""   # paste the Phase 0 TIMESTAMP literal between the quotes
+: "${TIMESTAMP:?not pasted -- copy the Phase 0 TIMESTAMP literal into this block}"
+REPORT_DIR="${ROOT}/.codex/reports/${TIMESTAMP}_superreview"
 if mkdir -p "${REPORT_DIR}"; then echo "REPORT_DIR=${REPORT_DIR}"; else echo "MKDIR FAIL"; fi
 ```
 

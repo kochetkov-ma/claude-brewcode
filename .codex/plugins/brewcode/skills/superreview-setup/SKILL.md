@@ -377,11 +377,12 @@ rg -n '\{(DOMAIN_AGENTS_TABLE|GENERAL_AGENTS_TABLE|RULE_POINTER_TABLE|RULE_PREFL
 | `{SHARED_SURFACES_TABLE}` | the concrete always-shared surfaces of THIS repo (public API/contract dirs, migrations, schema/registry files, CI workflows, dependency manifests, design tokens) |
 
 **Shell rule for every bash block you fill** (`{RULE_PREFLIGHT_LIST}`, `{GATE_COMMANDS}`, `{BASELINE_RESOLUTION_BASH}`,
-`{OWNERSHIP_SIGNALS_BASH}`): it runs verbatim in bash AND zsh (macOS login shell), as one Bash call.
-- Lists: `printf '%s\n' "$FILES" | while IFS= read -r f; do [ -n "$f" ] || continue; ...; done`, never
-  `for f in $FILES` (zsh passes the whole list as ONE word).
-- Files in a dir: `find DIR -maxdepth 1 -type f -name '*.md'`, never `for f in "$dir"/*.md` (zsh aborts
-  `no matches found` when nothing matches).
+`{OWNERSHIP_SIGNALS_BASH}`, `{EVIDENCE_COMMANDS_BASH}`): it runs verbatim in bash AND zsh (macOS login shell), as one Bash call.
+- Lists: a heredoc-fed loop -- `while IFS= read -r f; do [ -n "$f" ] || continue; ...; done <<EOF`, then a line
+  `$FILES`, then a line `EOF` -- never `for f in $FILES` (zsh passes the whole list as ONE word) and never
+  `printf '%s\n' "$FILES" | while ...` (bash runs a piped loop in a subshell: counters and arrays set inside are lost).
+- Files in a dir: `find -L DIR -maxdepth 1 -type f -name '*.md'` (`-L`: symlinked files and dirs count), never
+  `for f in "$dir"/*.md` (zsh aborts `no matches found` when nothing matches).
 - Quote every expansion; exit codes unpiped (`cmd > log 2>&1; rc=$?`); no `PIPESTATUS`, `[[ =~ ]]`/`BASH_REMATCH`,
   `${A[0]}`, `==` in `[ ]`, or a variable named `status`/`path`.
 - No state survives between Bash calls: a block reads `FILES`/`RANGE` only as set at the top of its own call

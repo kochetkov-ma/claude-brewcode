@@ -121,7 +121,7 @@ Steps 1, 6 and 8 are project-specific: probe first, never assume a script exists
 project script is not a failure — skip the step and say so in the report.
 
 ```bash
-find .claude/scripts -maxdepth 1 -type f -name '*.sh' 2>/dev/null; jq -r '.scripts // {} | keys[]' package.json 2>/dev/null
+find -L .claude/scripts -maxdepth 1 -type f -name '*.sh' ! -name '.*' 2>/dev/null | sort; jq -r '.scripts // {} | keys[]' package.json 2>/dev/null
 ```
 
 | Step | Command | Level |

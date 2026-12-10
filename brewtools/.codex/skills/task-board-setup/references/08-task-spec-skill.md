@@ -135,7 +135,7 @@ Run this skill in the MAIN session; every native agent calls originates there. C
    id-shaped token from inside the sentence, else match a quoted or bare title/slug fragment against
    the `id`/`title` frontmatter of every `.codex/features/{backlog,todo,progress,closed}/*.md`
    (exact match on id, case-insensitive substring on title). No id recoverable (including empty
-   arguments): `find .codex/features/progress/ -maxdepth 1 -name '*.md'`, then the same for `todo/`;
+   arguments): `find -L .codex/features/progress/ -maxdepth 1 -name '*.md'`, then the same for `todo/`;
    one WIP task -> use it; several -> `main-chat user gate` with the candidate ids; `--noask` -> this ask
    is NOT skipped: STOP and report the candidates instead. Never guess the id.
 2. Locate the file: `find .codex/features -name '<ID>.md'`. Not found -> STOP, report "task <ID> not found".
