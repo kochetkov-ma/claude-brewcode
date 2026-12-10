@@ -32,6 +32,7 @@ const CASES = [
     ['no-split contexts: quoted, assignment RHS, case, [[ ]], comment, heredoc', MD, [
         'X="a b"', 'Y=$X', 'case $X in *) ;; esac', '[[ $X == a* ]]', 'echo "$X" "${X}" \'$X\' "$(echo "$X")"',
         '# echo $X', 'cat <<EOF', '$X', 'EOF', 'echo "${#X}"'], 0, []],
+    ['<<\\EOF heredoc body skipped, scan resumes after EOF', MD, ['X="a b"', 'cat <<\\EOF', '$X', 'EOF', 'echo $X'], 1, [split(6, 'X')]],
     ['command-substitution values are not literal lists', MD, ['X="$(ls -1 "a b")"', 'echo $X'], 0, []],
     ['zsh-split-ok with a reason waives the split hit', MD, [
         'STEPS="prereq mcp"', 'bash x.sh complete $STEPS || RC=1  # zsh-split-ok: script re-splits'], 0, []],

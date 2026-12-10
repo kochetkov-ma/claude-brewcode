@@ -87,7 +87,6 @@ parse() {
 }
 
 # zsh_static <block> <file> <startline>: zsh-only runtime traps bash -n/zsh -n miss; prints "file:line: [zsh] msg".
-# Flags SC2086 disables, unquoted multi-word-literal $VAR, for-in over bare $VAR, ==words, $PIPESTATUS/BASH_*, ${A[0]}.
 zsh_static() {
   awk -v file="$2" -v start="$3" '
     function emit(m) { printf "%s:%d: [zsh] %s\n", file, start + FNR, m }
@@ -110,14 +109,13 @@ zsh_static() {
       for (i = 1; i <= n; i++) {
         c = substr($0, i, 1); cur = substr(st, length(st))
         if (cur == "\047") { u = u "Q"; x = x "Q"; if (c == "\047") st = substr(st, 1, length(st) - 1); continue }
+        if (c == "\\") { u = u "QQ"; x = x "QQ"; i++; continue }
         if (cur == "\"") {
           u = u "Q"; x = x c
-          if (c == "\\") { u = u "Q"; x = substr(x, 1, length(x) - 1) "QQ"; i++ }
-          else if (c == "\"") st = substr(st, 1, length(st) - 1)
+          if (c == "\"") st = substr(st, 1, length(st) - 1)
           else if (c == "$" && substr($0, i + 1, 1) == "(") { u = u "Q"; x = x "("; i++; st = st "(" }
           continue
         }
-        if (c == "\\") { u = u "QQ"; x = x "QQ"; i++; continue }
         if (c == "\047" || c == "\"") { st = st c; u = u "Q"; x = x "Q"; continue }
         if (c == "#" && (i == 1 || substr(u, length(u)) ~ /[ \t;&|(]/)) { cm = substr($0, i); break }
         if (cur == "(" && c == "(") st = st "("
@@ -129,16 +127,16 @@ zsh_static() {
         emit("$" b " is bash-only, unset in zsh (" hint[b] "); move the logic into a bash script")
       }
       if (match(x, /[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/)) emit(substr(x, RSTART, RLENGTH) "}: index 0 is bash-only, zsh arrays are 1-based (empty there)")
-      if (st == "" && match(u, /<<-?[ \t]*Q*[A-Za-z_][A-Za-z0-9_]*Q*/) && substr(u, RSTART - 1, 1) != "<") {
+      if (st == "" && match(u, /<<-?[ \t]*[A-Za-z_][A-Za-z0-9_]*/) && substr(u, RSTART - 1, 1) != "<") {
         hd_tab = substr(u, RSTART + 2, 1) == "-"
-        hd = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*/, "", hd); gsub(/[\047"]/, "", hd)
+        hd = substr($0, RSTART, RLENGTH); sub(/^<<-?[ \t]*/, "", hd); gsub(/[\047"\\]/, "", hd)
       }
       gsub(/\[\[.*\]\]|[$]?\(\(.*\)\)/, "", u)
       if (match(" " u, /[ \t;&|(]==/)) emit("unquoted \"==\" word: zsh expands it as =cmd and aborts (\"= not found\"); use \"=\" or quote it")
       # Trailing "# zsh-split-ok: <reason>" (reason required) waives only the split-var and for-in rules on this line.
       if (cm ~ /^#[ \t]*zsh-split-ok:[ \t]*[^ \t]/) next
-      if (match(" " u, /[ \t;&|(]for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t][^;]*/)) {
-        l = substr(" " u, RSTART, RLENGTH); sub(/^[ \t;&|(]for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]/, "", l)
+      if (match(" " u, /[ \t;&|(]for[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in[ \t]/)) {
+        l = substr(" " u, RSTART + RLENGTH); sub(/;.*/, "", l)
         nw = split(l, ws, /[ \t]+/)
         for (k = 1; k <= nw; k++) {
           b = ws[k]; gsub(/[${}]/, "", b)
@@ -225,13 +223,15 @@ while IFS= read -r file; do
     if [ "$lang" != "zsh" ] && ! e=$(parse bash "$blk"); then msg="${msg}[bash -n] $e
 "; fi
     # A #! bash/sh fence is a script file its interpreter runs, never the Bash tool's zsh: bash -n only.
-    IFS= read -r first < "$blk" || true
-    case "$lang:$first" in zsh:*) bang=0 ;; *:'#!'*) bang=1 ;; *) bang=0 ;; esac
-    if [ "$bang" = 0 ] && ! e=$(parse "$ZSH" "$blk"); then msg="${msg}[zsh -n] $e
+    bang=0; IFS= read -r first < "$blk" || true
+    case "$lang:$first" in zsh:*) ;; *:'#!'*) bang=1 ;; esac
+    if [ "$bang" = 0 ]; then
+      if ! e=$(parse "$ZSH" "$blk"); then msg="${msg}[zsh -n] $e
 "; fi
-    e=""; [ "$bang" = 1 ] || e=$(zsh_static "$blk" "$file" "$startline")
-    if [ -n "$e" ]; then msg="${msg}$e
-"; fi
+      e=$(zsh_static "$blk" "$file" "$startline")
+      [ -z "$e" ] || msg="${msg}$e
+"
+    fi
     if [ -z "$msg" ] && [ "$EXEC" = 1 ] && [ "$bang" = 0 ]; then
       if [ "$SANDBOX" = 1 ]; then
         e=$(exec_zsh "$blk" "$file" "$sdir")

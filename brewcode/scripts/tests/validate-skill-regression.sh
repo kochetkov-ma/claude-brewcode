@@ -160,9 +160,10 @@ for shell in sh bash; do
 done
 
 # Check 24 zsh traps; row = label%want-rc%hit lines%fence body (\n = newline). Fixture is 24 lines, body starts at 27.
-ZSH_FAIL='-- shellcheck disable=SC2086 (zsh never splits $VAR: use an array), == in [ ] (use =), $PIPESTATUS/$BASH_REMATCH/$BASH_SOURCE (unset in zsh), ${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash'
+ZSH_FAIL="-- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
 while IFS='%' read -r label want hits body; do
   dir="$(mk_variant "zsh-$label")"
+  # shellcheck disable=SC2016  # literal fence markers
   printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
   line='✅ No zsh-unsafe spelling in shell fences'
   [ "$want" -eq 0 ] || line="❌ zsh-unsafe shell fence line(s) $hits $ZSH_FAIL"
@@ -172,6 +173,7 @@ while IFS='%' read -r label want hits body; do
 done <<'ROWS'
 sc2086%1%27%# shellcheck disable=SC2086\ncmd $A
 eqeq%1%27,28%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
+eqeq-word%1%27%test "$a" == b\necho $(( 1 == 1 ))
 bashonly%1%27,28,29%echo "${PIPESTATUS[1]}"\nD=$(dirname "$BASH_SOURCE")\necho $BASH_REMATCH
 idx0%1%28%A=(x y)\necho "${A[0]}"
 dbl-bracket%0%%[[ $a == b ]] && echo x

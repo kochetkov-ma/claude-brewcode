@@ -361,8 +361,8 @@ function zshscan(str,   u) {
     if (str ~ /shellcheck[ \t]+disable=[A-Z0-9,]*SC2086/) { hit("24"); return }
     u = str; gsub(/\047[^\047]*\047/, "Q", u); sub(/(^|[ \t])#.*$/, "", u)
     if (u ~ /[$][{]?(PIPESTATUS|BASH_REMATCH|BASH_SOURCE)([^A-Za-z0-9_]|$)|[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/) { hit("24"); return }
-    gsub(/"[^"]*"/, "Q", u); gsub(/\[\[.*\]\]/, "", u)
-    if (u ~ /(^|[ \t;&|(!])\[[ \t]([^]]*[ \t])?==([ \t]|$)/) hit("24")
+    gsub(/"[^"]*"/, "Q", u); gsub(/\[\[.*\]\]|[$]?\(\(.*\)\)/, "", u)
+    if (u ~ /(^|[ \t;&|(])==/) hit("24")
 }
 function nodescan(str, i,   c, n) {
     while (i <= length(str)) {
@@ -478,7 +478,7 @@ fi
 # fence opening with `#!` is a script its interpreter runs, exempt.
 L=$(scan_lines 24)
 if [ -n "$L" ]; then
-    check fail "zsh-unsafe shell fence line(s) $L -- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), == in [ ] (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
+    check fail "zsh-unsafe shell fence line(s) $L -- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
 else
     check ok "No zsh-unsafe spelling in shell fences"
 fi
