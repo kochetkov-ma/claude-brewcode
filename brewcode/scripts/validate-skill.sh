@@ -343,26 +343,49 @@ fi
 # alike: `$ARGUMENTS` (any suffix; `\$ARGUMENTS` renders literal) and the exact braced CLAUDE_* tokens.
 PLUGIN_SKILL=0
 [ -f "$(dirname "$(dirname "$ABS_SKILL_DIR")")/.claude-plugin/plugin.json" ] && PLUGIN_SKILL=1
-SCAN=$(awk -v s="${FM_CLOSE:-0}" -v q="'" -v ex="$EXEMPT_KIND" -v plug="$PLUGIN_SKILL" '
-function hit(id) { print id, NR }
-function quotescan(str,   i, c, n) {
-    n = length(str)
+# shellcheck disable=SC2016  # awk program, not shell
+SCAN_AWK='
+function hit(id) { if (!refs || id == "24") print id, pfx FNR }
+function pop() { st = substr(st, 1, length(st) - 1) }
+function bashonly(str) { return str ~ /[$][{]?(PIPESTATUS|BASH_REMATCH|BASH_SOURCE)([^A-Za-z0-9_]|$)|[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/ }
+# Shell lexer (same rules as .claude/scripts/check-skill-fences.sh), state across lines: st quote stack
+# (\047 " ( a=ANSI-C), dbr [[ depth, ar (( parens, hd heredoc. u: quoted -> Q, [[ ]]/(( )) -> B; x keeps "..." text.
+function lex(str,   i, n, c, cur, r) {
+    u = ""; x = ""; n = length(str)
     for (i = 1; i <= n; i++) {
-        c = substr(str, i, 1)
-        if (sq) { if (c == q) sq = 0; else if (substr(str, i, 21) == "${CLAUDE_PROJECT_DIR}") hit("22"); continue }
-        if (c == "\\") { i++; continue }
-        if (c == "\"") dq = !dq
-        else if (c == q && !dq) sq = 1
-        else if (c == "#" && !dq && (i == 1 || substr(str, i - 1, 1) ~ /[ \t]/)) return
+        c = substr(str, i, 1); cur = substr(st, length(st))
+        if (cur == q || cur == "a") {
+            u = u "Q"; x = x "Q"
+            if (substr(str, i, 21) == "${CLAUDE_PROJECT_DIR}") hit("22")
+            if (cur == "a" && c == "\\") { u = u "Q"; x = x "Q"; i++ } else if (c == q) pop()
+            continue
+        }
+        if (c == "\\") { u = u "QQ"; x = x "QQ"; i++; continue }
+        if (cur == "\"") {
+            u = u "Q"; x = x c
+            if (c == "\"") pop()
+            else if (c == "$" && substr(str, i + 1, 1) == "(" && substr(str, i + 2, 1) != "(") { u = u "Q"; x = x "("; i++; st = st "(" }
+            continue
+        }
+        if (c == "$" && substr(str, i + 1, 1) == q) { st = st "a"; u = u "QQ"; x = x "QQ"; i++; continue }
+        if (c == q || c == "\"") { st = st c; u = u "Q"; x = x "Q"; continue }
+        if (ar) { if (c == "(") ar++; else if (c == ")") ar--; u = u "B"; x = x c; continue }
+        if (c == "(" && substr(str, i + 1, 1) == "(") { ar = 2; u = u "BB"; x = x "(("; i++; continue }
+        if (dbr) {
+            if (c == "]" && substr(str, i + 1, 1) == "]" && (i == 1 || substr(str, i - 1, 1) ~ /[ \t]/)) { dbr--; u = u "]]"; x = x "]]"; i++ }
+            else { u = u "B"; x = x c }
+            continue
+        }
+        if (c == "[" && substr(str, i + 1, 1) == "[" && (i == 1 || substr(u, length(u)) ~ /[ \t;&|(!]/) && substr(str, i + 2, 1) ~ /^[ \t]?$/) { dbr++; u = u "[["; x = x "[["; i++; continue }
+        if (c == "#" && (i == 1 || substr(u, length(u)) ~ /[ \t;&|(]/)) break
+        if (c == "<" && substr(str, i + 1, 1) == "<" && substr(str, i + 2, 1) != "<" && substr(u, length(u)) != "<" && hd == "") {
+            r = substr(str, i + 2); if (substr(r, 1, 1) == "-") r = substr(r, 2); sub(/^[ \t]+/, "", r)
+            if (match(r, /^["\\\047]?[A-Za-z_][A-Za-z0-9_]*/)) { hd = substr(r, 1, RLENGTH); hdq = (hd ~ /^["\\\047]/); gsub(/["\\\047]/, "", hd) }
+        }
+        if (cur == "(" && c == "(") st = st "("
+        else if (cur == "(" && c == ")") pop()
+        u = u c; x = x c
     }
-}
-# 24: zsh traps on a line outside heredoc bodies and multi-line quotes; single-quoted text masked.
-function zshscan(str,   u) {
-    if (str ~ /shellcheck[ \t]+disable=[A-Z0-9,]*SC2086/) { hit("24"); return }
-    u = str; gsub(/\047[^\047]*\047/, "Q", u); sub(/(^|[ \t])#.*$/, "", u)
-    if (u ~ /[$][{]?(PIPESTATUS|BASH_REMATCH|BASH_SOURCE)([^A-Za-z0-9_]|$)|[$][{][A-Za-z_][A-Za-z0-9_]*\[0\]/) { hit("24"); return }
-    gsub(/"[^"]*"/, "Q", u); gsub(/\[\[.*\]\]|[$]?\(\(.*\)\)/, "", u)
-    if (u ~ /(^|[ \t;&|(])==/) hit("24")
 }
 function nodescan(str, i,   c, n) {
     while (i <= length(str)) {
@@ -381,24 +404,22 @@ NR <= s { next }
         inf = 1; fl = RLENGTH; fc = substr(t, 1, 1); lang = substr(t, fl + 1); sub(/[ \t].*$/, "", lang)
         sh = (lang == "bash" || lang == "sh" || lang == "shell" || lang == "zsh")
         lit = (lang ~ /^(json|jsonc|js|javascript|mjs|ts|yaml|yml|toml)$/)
-        innode = 0; prev = ""; sq = 0; dq = 0; hd = ""; fresh = 1; next
+        innode = 0; prev = ""; st = ""; dbr = 0; ar = 0; hd = ""; fresh = 1; next
     }
     if (inf && match(t, /^(```+|~~~+)[ \t]*$/) && substr(t, 1, 1) == fc && RLENGTH >= fl) { inf = 0; next }
     args = (line ~ /(^|[^\\])\$ARGUMENTS/)
     if (inf) {
         if (lit && index(line, "${CLAUDE_PROJECT_DIR}")) hit("22")
         if (sh) {
-            if (fresh) { bang = (t ~ /^#!/); fresh = 0 }
+            if (fresh) { bang = (lang != "zsh" && t ~ /^#!/); fresh = 0 }
+            # 24 in an unquoted heredoc body (<<EOF): zsh expands it, so bash-only names count.
             if (hd != "") {
                 tt = t; sub(/[ \t]+$/, "", tt); if (tt == hd) hd = ""
-                else if (hdq && index(line, "${CLAUDE_PROJECT_DIR}")) hit("22")
+                else if (hdq) { if (index(line, "${CLAUDE_PROJECT_DIR}")) hit("22") }
+                else if (!bang) { r = line; gsub(/\\./, "QQ", r); if (bashonly(r)) hit("24") }
             } else {
-                if (!bang && !sq && !dq && !innode) zshscan(line)
-                quotescan(line)
-                if (match(line, /<<-?[ \t]*["\\\047]?[A-Za-z_][A-Za-z0-9_]*/) && substr(line, RSTART - 1, 1) != "<") {
-                    hd = substr(line, RSTART, RLENGTH); hdq = (hd ~ /["\\\047]/)
-                    sub(/^<<-?[ \t]*["\\\047]?/, "", hd)
-                }
+                lex(line)
+                if (!bang && !innode && (line ~ /shellcheck[ \t]+disable=[A-Z0-9,]*SC2086/ || bashonly(x) || (" " u) ~ /[ \t;&|(]==/)) hit("24")
             }
             if (want_term) { if (t !~ /^__SKILL_ARGS__[ \t]*$/) hit("19"); want_term = 0 }
             if (args) {
@@ -426,7 +447,22 @@ NR <= s { next }
         if (substr(r, RSTART + RLENGTH, 1) != "/" && (plug || tok !~ /PLUGIN/)) { hit("23"); break }
         r = substr(r, RSTART + RLENGTH)
     }
-}' "$SKILL_FILE" 2>/dev/null || true)
+}'
+# 24 also scans references/*.md (no load-time substitution there, so 19-23 skip it); an awk crash fails.
+SCAN_RC=0
+SCAN=$(awk -v s="${FM_CLOSE:-0}" -v q="'" -v ex="$EXEMPT_KIND" -v plug="$PLUGIN_SKILL" -v refs=0 -v pfx= "$SCAN_AWK" "$SKILL_FILE" 2>/dev/null) || SCAN_RC=$?
+if [ -d "$SKILL_DIR/references" ]; then
+    REFS=$(find "$SKILL_DIR/references" -type f -name '*.md' | LC_ALL=C sort)
+    while IFS= read -r REF; do
+        [ -n "$REF" ] || continue
+        R=$(awk -v s=0 -v q="'" -v refs=1 -v pfx="references/${REF#"$SKILL_DIR/references/"}:" "$SCAN_AWK" "$REF" 2>/dev/null) || SCAN_RC=$?
+        SCAN="$SCAN
+$R"
+    done <<EOF
+$REFS
+EOF
+fi
+[ "$SCAN_RC" -eq 0 ] || check fail "fence scan (checks 19-24) crashed: awk rc $SCAN_RC"
 scan_lines() { echo "$SCAN" | awk -v id="$1" '$1 == id { printf "%s%s", (n++ ? "," : ""), $2 }'; }
 
 # 19. `$ARGUMENTS` in a shell fence: only a line of its own inside a quoted `__SKILL_ARGS__` heredoc

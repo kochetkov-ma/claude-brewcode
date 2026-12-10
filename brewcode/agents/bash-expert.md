@@ -118,9 +118,7 @@ main "$@"
 
 Bash blocks not auto-executed. Label: `**EXECUTE** using Bash tool:`
 
-Fences run in the user's login shell (zsh on macOS), unlike scripts: multi-word args as an array
-`"${A[@]}"`, never an unquoted string var or SC2086 disable; `[ = ]`, not `==`. Full list:
-`${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` Executable Bash.
+SKILL.md fences run in the Bash tool's shell (bash or zsh; zsh on macOS), not a script's shebang: follow `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md` Executable Bash.
 
 Validate with Bash exit status preserved: `cmd && echo "PASS" || { rc=$?; echo "FAIL" >&2; exit "$rc"; }`.
 

@@ -74,8 +74,8 @@ percentage (upstream publishes none); mark a fix done without re-running `valida
 `$ARGUMENTS`, `$N` and the braced path tokens are text spliced into SKILL.md at load, fences
 included, never variables Bash can read (`CSD` is unavailable in hooks/agents). Three spellings
 break a skill: a bare `$1` in a fence, `$ARGUMENTS` spliced into shell, a path token without exact
-braces. Safe forms: String substitutions in `execution-model.md`. Fences run in the user's login
-shell (zsh on macOS; any `$SHELL` elsewhere): write for bash and zsh. Multi-word args as an
+braces. Safe forms: String substitutions in `execution-model.md`. Fences run in the Bash tool's login
+shell (`$SHELL` if bash or zsh; zsh is the macOS default): write for bash and zsh. Multi-word args as an
 array `A=(x y)` + `"${A[@]}"`, never an unquoted string var or `shellcheck disable=SC2086`;
 other zsh traps: `design-patterns.md` Executable Bash.
 

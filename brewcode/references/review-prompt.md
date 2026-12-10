@@ -24,7 +24,7 @@ Read the entire skill directory: SKILL.md, references/, scripts/, tests/, README
 | 10 | References guard | Each reference load has: "If not found, STOP" or equivalent error handling |
 | 11 | Scripts executable | All `.sh` files in `scripts/` have `chmod +x` and execute without error |
 | 12 | Scripts paths | Scripts use `${CLAUDE_SKILL_DIR}` for own files, never hardcoded absolute paths. Path tokens in exact-brace form only: `$CLAUDE_PLUGIN_ROOT` or `${VAR:-fallback}` reaches Bash unset |
-| 13 | Scripts pattern | Bash blocks expose pass/fail and preserve the producer's exit status; tee/tail/echo must not mask Claude, timeout or gate failures. Bare exempt commands may report their own status. SKILL.md fences: awk `$(1)`, shell `${1}` — a bare `$1` is replaced by an argument. Fences also run under zsh: multi-word args as an array `"${A[@]}"` (never an unquoted string var or SC2086 disable), `[ = ]` not `==`, callee globs quoted (`design-patterns.md` Executable Bash) |
+| 13 | Scripts pattern | Bash blocks expose pass/fail and preserve the producer's exit status; tee/tail/echo must not mask Claude, timeout or gate failures. Bare exempt commands may report their own status. SKILL.md fences: awk `$(1)`, shell `${1}` — a bare `$1` is replaced by an argument. Fences also run under zsh: they pass every row of `design-patterns.md` Executable Bash |
 | 14 | Tests exist | `tests/` directory exists with test files for each script |
 | 15 | Tests pass | All tests execute successfully, cover happy path + at least one error path |
 | 16 | README exists | `README.md` present in skill directory |
