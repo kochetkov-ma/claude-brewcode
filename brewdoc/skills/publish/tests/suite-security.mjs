@@ -5,7 +5,7 @@ import test, { after } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, rmSync, statSync, existsSync, utimesSync, watch } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, rmSync, statSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,10 +190,11 @@ fs.writeFileSync(${JSON.stringify(marker + '.tmp')},JSON.stringify(ready));
 fs.renameSync(${JSON.stringify(marker + '.tmp')},${JSON.stringify(marker)});
 setInterval(()=>{},1000);
 `, { mode: 0o700 });
-  let watcher;
+  let poll;
   let timeout;
+  // Poll the marker itself: fs.watch (FSEvents) delivery lags seconds under load and missed the 5 s guard.
   const ready = new Promise((resolve, reject) => {
-    watcher = watch(fixture, (_event, name) => { if (name === 'ready') resolve(JSON.parse(readFileSync(marker, 'utf8'))); });
+    poll = setInterval(() => { if (existsSync(marker)) resolve(JSON.parse(readFileSync(marker, 'utf8'))); }, 20);
     timeout = setTimeout(() => reject(new Error('ZIP boundary was not reached')), 5000);
   });
   const commands = {
@@ -206,14 +207,14 @@ setInterval(()=>{},1000);
   child.stdout.resume(); child.stderr.resume();
   try {
     const staged = await ready;
-    clearTimeout(timeout); watcher.close();
+    clearTimeout(timeout); clearInterval(poll);
     assert.deepEqual([staged.payload, readFileSync(staged.out, 'utf8'), statSync(staged.snapshot).mode & 0o777], ['<h1>cancel fixture</h1>', 'PARTIAL_BENIGN_ARCHIVE', 0o700], 'precondition proves live private payload and partial archive');
     // WHEN only the direct helper, or the real runner process group, receives an ordinary signal THEN cleanup completes.
     process.kill(mode === 'runner' ? -child.pid : child.pid, signal);
     const result = await closed;
     assert.deepEqual({ snapshot: existsSync(staged.snapshot), archive: existsSync(staged.out), temporary: readdirSync(temp), request: existsSync(request), success: result.status === 0 }, { snapshot: false, archive: false, temporary: [], request: false, success: false }, 'cancellation leaves no retained payload, partial artifact, upload or success');
   } finally {
-    clearTimeout(timeout); watcher.close();
+    clearTimeout(timeout); clearInterval(poll);
     try { process.kill(-child.pid, 'SIGTERM'); } catch (error) { assert.equal(error.code, 'ESRCH', 'only an already-exited owned process group may be absent'); }
   }
 });
