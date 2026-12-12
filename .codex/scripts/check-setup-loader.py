@@ -86,7 +86,7 @@ def probe(root, home, timeout=20):
                                                                        for hook in item.get('hooks') or []]) for item in hook_data]),
                            config_layer_count=len(config.get('layers') or []))
             if (effective.get('model'), effective.get('model_reasoning_effort'), effective.get('review_model')) != (
-                    'gpt-6.2-sol', 'xhigh', 'gpt-6.2-astra'):
+                    'gpt-6.2-sol', 'xhigh', 'gpt-6.3-astra'):
                 raise RuntimeError('effective model or reasoning effort mismatch')
             if features.get('plugins') is not False or features.get('remote_plugin') is not False:
                 raise RuntimeError('effective plugin flags must remain disabled')

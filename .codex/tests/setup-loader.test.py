@@ -33,7 +33,7 @@ for line in sys.stdin:
         sys.exit(0)
     result = {}
     if method == 'config/read':
-        result = {'config': {'model': 'gpt-6.2-sol', 'model_reasoning_effort': 'xhigh', 'review_model': 'gpt-6.2-astra',
+        result = {'config': {'model': 'gpt-6.2-sol', 'model_reasoning_effort': 'xhigh', 'review_model': 'gpt-6.3-astra',
                   'agents': {'enabled': mode != 'disabled-agents', **json.loads(os.environ['SETUP_PROBE_AGENT_DEFAULTS'])},
                   'features': {'plugins': False, 'remote_plugin': False}}}
     if method == 'skills/list':

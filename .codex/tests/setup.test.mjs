@@ -8,7 +8,7 @@ import { checkLink, SKILLS, validateSetup } from '../scripts/validate-setup.mjs'
 const RULES = ['avoid', 'best-practice', 'docs-workflow', 'semble-first', 'astro-avoid', 'astro-best-practice', 'web-accessibility', 'docker-avoid', 'docker-best-practice'];
 const CONFIG = `model = "gpt-6.2-sol"
 model_reasoning_effort = "xhigh"
-review_model = "gpt-6.2-astra"
+review_model = "gpt-6.3-astra"
 [agents]
 enabled = true
 [features]
@@ -18,7 +18,7 @@ remote_plugin = false
 const ROLE = `name = "docs-writer"
 description = "Internal writer"
 model = "gpt-6.2-sol"
-model_reasoning_effort = "xhigh"
+model_reasoning_effort = "medium"
 developer_instructions = "Owned documentation work"
 `;
 
