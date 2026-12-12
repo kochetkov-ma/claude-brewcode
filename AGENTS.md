@@ -2,7 +2,7 @@
 
 Three Claude Code plugins: `brewcode/` (skill/agent/rule authoring, semantic search, setup skills), `brewdoc/` (documentation), `brewtools/` (text and ops utilities, subagent-guard setups). Three mods use Claude Hooks Modules: `brewmod-placeholders/`, `brewmod-plan-effort/`, `brewmod-reminders/`; `brewmod-placeholders/codex/` is a native Codex hook/external editor adapter. Claude product files are a separate compatibility surface.
 
-- Use `gpt-6.2-sol` with `xhigh` effort for this workspace. Keep Codex plugins and remote plugins disabled.
+- Inherit the global model and reasoning effort. Reviews follow the session. Keep Codex plugins and remote plugins disabled.
 - Native instructions: this file and `.codex/rules/`; skills: `.codex/skills/` with discovery aliases in `.agents/skills/`; agents: `.codex/agents/*.toml`. `.codex/plugins/` is a generated compatibility mirror, not an active plugin dependency.
 - Do not configure `CLAUDE.md` as a Codex instruction fallback. Read Claude source files when modifying those products, not as Codex runtime instructions.
 - `gh`: switch with `gh auth switch --user kochetkov-ma` when needed; `mkochetkov_tfin` has no repository access.

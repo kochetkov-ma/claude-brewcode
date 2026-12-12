@@ -85,9 +85,11 @@ def probe(root, home, timeout=20):
                                                           hook_states=[{key: hook.get(key) for key in ['enabled', 'trusted', 'status'] if key in hook}
                                                                        for hook in item.get('hooks') or []]) for item in hook_data]),
                            config_layer_count=len(config.get('layers') or []))
-            if (effective.get('model'), effective.get('model_reasoning_effort'), effective.get('review_model')) != (
-                    'gpt-6.2-sol', 'xhigh', None):
-                raise RuntimeError('effective model or reasoning effort mismatch')
+            for layer in config.get('layers') or []:
+                if layer['name']['type'] == 'project':
+                    for key in ('model', 'model_reasoning_effort', 'review_model'):
+                        if key in layer['config']:
+                            raise RuntimeError(f'workspace override: {key}')
             if features.get('plugins') is not False or features.get('remote_plugin') is not False:
                 raise RuntimeError('effective plugin flags must remain disabled')
             prompt = subprocess.run(['codex', '-C', str(root), 'debug', 'prompt-input', 'offline native setup probe'],

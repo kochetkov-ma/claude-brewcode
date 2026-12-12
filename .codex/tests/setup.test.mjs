@@ -6,9 +6,7 @@ import test from 'node:test';
 import { checkLink, SKILLS, validateSetup } from '../scripts/validate-setup.mjs';
 
 const RULES = ['avoid', 'best-practice', 'docs-workflow', 'semble-first', 'astro-avoid', 'astro-best-practice', 'web-accessibility', 'docker-avoid', 'docker-best-practice'];
-const CONFIG = `model = "gpt-6.2-sol"
-model_reasoning_effort = "xhigh"
-[agents]
+const CONFIG = `[agents]
 enabled = true
 [features]
 plugins = false
@@ -53,14 +51,16 @@ test('complete native setup passes without changing unrelated or config bytes', 
   assert.deepEqual([readFileSync(join(root, 'unrelated.txt')), readFileSync(join(root, '.codex/config.toml'))], before, 'validation must preserve unrelated and owned files');
 }));
 
-test('native workspace rejects a review model override', () => fixture((root, put) => {
-  // GIVEN: an explicit review model.
-  put('.codex/config.toml', 'review_model = "gpt-6.3-astra"\n' + CONFIG);
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: reviews must follow the session.
-  assert.deepEqual(result.errors, ['review model must inherit'], 'review override must fail');
-}));
+for (const [key, value] of [['model', 'gpt-6.3-astra'], ['model_reasoning_effort', 'medium'], ['review_model', 'gpt-6.3-astra']]) {
+  test(`native workspace rejects a ${key} override`, () => fixture((root, put) => {
+    // GIVEN: a project-level override.
+    put('.codex/config.toml', `${key} = "${value}"\n${CONFIG}`);
+    // WHEN: native verification runs.
+    const result = validateSetup(root, { checkIgnore: false });
+    // THEN: session settings must inherit.
+    assert.deepEqual(result.errors, [`workspace override: ${key}`], 'workspace override must fail');
+  }));
+}
 
 for (const [key, value] of [['default_subagent_model', 'gpt-6.2-astra'], ['default_subagent_reasoning_effort', 'medium']]) {
   test(`native workspace rejects a supplied agents.${key}`, () => fixture((root, put) => {

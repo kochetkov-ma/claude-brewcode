@@ -33,7 +33,8 @@ for line in sys.stdin:
         sys.exit(0)
     result = {}
     if method == 'config/read':
-        result = {'config': {'model': 'gpt-6.2-sol', 'model_reasoning_effort': 'xhigh',
+        result = {'layers': [{'name': {'type': 'project'}, 'config': json.loads(os.environ['SETUP_PROJECT_CONFIG'])}],
+                  'config': {'model': 'gpt-6.3-astra', 'model_reasoning_effort': 'medium',
                   'agents': {'enabled': mode != 'disabled-agents', **json.loads(os.environ['SETUP_PROBE_AGENT_DEFAULTS'])},
                   'features': {'plugins': False, 'remote_plugin': False}}}
     if method == 'skills/list':
@@ -56,7 +57,8 @@ class LoaderRegressionTests(unittest.TestCase):
         executable.chmod(0o755)
         self.pid = self.root / 'producer.pid'
         self.env = patch.dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ['PATH'],
-                              SETUP_PROBE_PID=str(self.pid), SETUP_PROBE_MODE='enabled', SETUP_PROBE_AGENT_DEFAULTS='{}')
+                              SETUP_PROBE_PID=str(self.pid), SETUP_PROBE_MODE='enabled', SETUP_PROBE_AGENT_DEFAULTS='{}',
+                              SETUP_PROJECT_CONFIG='{}')
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -76,6 +78,17 @@ class LoaderRegressionTests(unittest.TestCase):
                 self.assertEqual([item['enabled'] for item in result['project_skills']], [True] * 5, 'all project skills must be enabled')
                 self.assertEqual(result['prompt_summary']['project_instructions_present'], True, 'root instructions must load')
                 self.assert_producer_stopped()
+
+    def test_project_overrides_fail_even_when_matching_global_values(self):
+        for key, value in (('model', 'gpt-6.3-astra'), ('model_reasoning_effort', 'medium'), ('review_model', 'gpt-6.3-astra')):
+            with self.subTest(key=key):
+                # GIVEN: a project layer pins one setting.
+                os.environ['SETUP_PROJECT_CONFIG'] = json.dumps({key: value})
+                # WHEN: the loader reads the layers.
+                with self.assertRaises(RuntimeError, msg='project override must fail') as error:
+                    loader.probe(self.root, self.root, timeout=1)
+                # THEN: the diagnostic identifies the override.
+                self.assertEqual(str(error.exception), f'workspace override: {key}', 'project override must be named')
 
     def test_effective_subagent_defaults_are_rejected(self):
         for key, value in (('default_subagent_model', 'gpt-6.2-astra'), ('default_subagent_reasoning_effort', 'medium')):
