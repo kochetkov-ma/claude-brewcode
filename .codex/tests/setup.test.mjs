@@ -8,7 +8,6 @@ import { checkLink, SKILLS, validateSetup } from '../scripts/validate-setup.mjs'
 const RULES = ['avoid', 'best-practice', 'docs-workflow', 'semble-first', 'astro-avoid', 'astro-best-practice', 'web-accessibility', 'docker-avoid', 'docker-best-practice'];
 const CONFIG = `model = "gpt-6.2-sol"
 model_reasoning_effort = "xhigh"
-review_model = "gpt-6.3-astra"
 [agents]
 enabled = true
 [features]
@@ -52,6 +51,15 @@ test('complete native setup passes without changing unrelated or config bytes', 
   // THEN: the setup passes and both byte sequences remain exact.
   assert.deepEqual(result.errors, [], 'complete setup must pass');
   assert.deepEqual([readFileSync(join(root, 'unrelated.txt')), readFileSync(join(root, '.codex/config.toml'))], before, 'validation must preserve unrelated and owned files');
+}));
+
+test('native workspace rejects a review model override', () => fixture((root, put) => {
+  // GIVEN: an explicit review model.
+  put('.codex/config.toml', 'review_model = "gpt-6.3-astra"\n' + CONFIG);
+  // WHEN: native verification runs.
+  const result = validateSetup(root, { checkIgnore: false });
+  // THEN: reviews must follow the session.
+  assert.deepEqual(result.errors, ['review model must inherit'], 'review override must fail');
 }));
 
 for (const [key, value] of [['default_subagent_model', 'gpt-6.2-astra'], ['default_subagent_reasoning_effort', 'medium']]) {

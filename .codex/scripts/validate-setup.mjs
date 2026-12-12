@@ -78,7 +78,7 @@ export function validateSetup(root = ROOT, { checkIgnore = true } = {}) {
     const config = readToml(join(root, '.codex/config.toml'));
     requireValue(config.model, 'gpt-6.2-sol', 'model mismatch: model');
     requireValue(config.model_reasoning_effort, 'xhigh', 'effort mismatch: model_reasoning_effort');
-    requireValue(config.review_model, 'gpt-6.3-astra', 'model mismatch: review_model');
+    requireValue(Object.hasOwn(config, 'review_model'), false, 'review model must inherit');
     requireValue(config.agents?.enabled, true, 'native agents disabled');
     for (const key of ['default_subagent_model', 'default_subagent_reasoning_effort']) {
       requireValue(Object.hasOwn(config.agents, key), false, `subagent default override: agents.${key}`);

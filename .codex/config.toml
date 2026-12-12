@@ -1,6 +1,5 @@
 model = "gpt-6.2-sol"
 model_reasoning_effort = "xhigh"
-review_model = "gpt-6.3-astra"
 
 [agents]
 enabled = true
