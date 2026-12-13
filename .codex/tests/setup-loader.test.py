@@ -39,8 +39,11 @@ for line in sys.stdin:
                   'features': {'plugins': False, 'remote_plugin': False}}}
     if method == 'skills/list':
         names = ['docs', 'superreview', 'brewcode-review', 'memory-sync', 'claude-plugin-guide']
-        result = {'data': [{'skills': [{'name': name, 'path': root + '/.codex/skills/' + name + '/SKILL.md',
-                                       'enabled': mode != 'disabled-skills'} for name in names], 'errors': []}]}
+        skills = [{'name': name, 'path': root + '/.codex/skills/' + name + '/SKILL.md',
+                   'scope': 'repo', 'enabled': mode != 'disabled-skills'} for name in names]
+        skills.append({'name': 'brewtools:text-optimize', 'scope': 'user', 'enabled': True,
+                       'path': root + '/brewtools/.codex/skills/text-optimize/SKILL.md'})
+        result = {'data': [{'skills': skills, 'errors': []}]}
     if method == 'hooks/list':
         result = {'data': []}
     print(json.dumps({'id': request['id'], 'result': result}), flush=True)
@@ -70,7 +73,7 @@ class LoaderRegressionTests(unittest.TestCase):
     def test_enabled_producer_loads_skills_with_omitted_or_null_subagent_defaults(self):
         for defaults in ({}, dict(default_subagent_model=None, default_subagent_reasoning_effort=None)):
             with self.subTest(defaults=defaults):
-                # GIVEN: enabled config and skills, with no effective subagent overrides.
+                # GIVEN: five project skills plus a user skill resolving inside the repo, no subagent overrides.
                 os.environ['SETUP_PROBE_AGENT_DEFAULTS'] = json.dumps(defaults)
                 # WHEN: the real probe consumes them.
                 result = loader.probe(self.root, self.root, timeout=1)

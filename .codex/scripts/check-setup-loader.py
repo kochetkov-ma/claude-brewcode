@@ -54,7 +54,7 @@ def probe(root, home, timeout=20):
                 skill_errors.extend(group.get('errors', []))
                 for skill in group.get('skills', []):
                     path = Path(skill['path'])
-                    if path.is_relative_to(root):
+                    if skill.get('scope') == 'repo' and path.is_relative_to(root):
                         project_skills.append(dict(name=skill['name'], path=str(path), enabled=skill.get('enabled')))
             names = sorted(item['name'] for item in project_skills)
             expected = sorted(['docs', 'superreview', 'brewcode-review', 'memory-sync', 'claude-plugin-guide'])
