@@ -4,7 +4,7 @@ Documentation site `doc-claude.brewcode.app`. Astro 5 + Caddy + Docker.
 
 ## Development
 
-Node.js 24 (build image pins `node:24.22.1-alpine3.23`), npm.
+Node.js 24 (build image pins `node:24.24.0-alpine3.25`), npm.
 
 ```bash
 npm install       # dependencies

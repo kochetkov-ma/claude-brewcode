@@ -57,7 +57,7 @@ docker buildx build --platform linux/amd64 \
 **Build context:** `web/docs/` -- all `COPY` paths in Dockerfile are relative to this directory.
 
 **2-stage build** (exact pins in `web/docs/Dockerfile`):
-1. `node:24.22.1-alpine3.23` -- installs dependencies (`npm ci`), runs `npm run build` with `PUBLIC_VERSION=${VERSION}` (build arg)
+1. `node:24.24.0-alpine3.25` -- installs dependencies (`npm ci`), runs `npm run build` with `PUBLIC_VERSION=${VERSION}` (build arg)
 2. `caddy:2.11.7-alpine` -- copies only `/app/dist` to `/srv`, runs as uid `1000`, `HEALTHCHECK` on `http://localhost:80/`
 
 ## CI/CD
