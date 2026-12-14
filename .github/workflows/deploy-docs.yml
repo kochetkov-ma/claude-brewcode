@@ -80,7 +80,7 @@ jobs:
           fi
           printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
-        uses: docker/login-action@v4.7.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
