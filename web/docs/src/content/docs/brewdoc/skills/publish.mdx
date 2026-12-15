@@ -84,11 +84,13 @@ Use `--delivery-mode path` to request a Promotion address with stricter script, 
 
 <Spoiler id="flow" title="MCP and REST runner setup">
 
-The skill can use the BrewPage MCP server already connected to Claude Code. For a client that starts a local stdio server, use the pinned package:
+The skill can use the BrewPage MCP server connected to Claude Code:
 
 ```bash
-claude mcp add --transport stdio --scope project brewpage -- npx -y brewpage-mcp@3.0.0
+claude mcp add --transport http brewpage --scope user https://brewpage.app/mcp
 ```
+
+It works without sign-in. To keep new pages in your BrewPage account, type `/mcp`, choose **brewpage**, then **Authenticate**. For a client that can only start a local server, use `npx -y brewpage-mcp@3.9.2`.
 
 The bundled runner handles local preflight and direct REST using narrowly scoped Bash access. Use macOS, Linux or WSL with Bash, curl, jq and Python 3 with `fcntl`. Git is used inside Git workspaces. Site checks also use Node.js and `unzip`, and packaging a directory uses `zip`.
 

@@ -7,9 +7,11 @@ This folder holds setup notes for coding agents. The server code, OpenAPI contra
 | Route | Value |
 |-------|-------|
 | Remote server (Streamable HTTP, no install) | `https://brewpage.app/mcp` |
-| Local stdio server (npm, MIT) | [`brewpage-mcp`](https://www.npmjs.com/package/brewpage-mcp), current version 3.4.0, Node.js 20+ |
+| Local stdio server (npm, MIT) | [`brewpage-mcp`](https://www.npmjs.com/package/brewpage-mcp), current version 3.9.2, Node.js 20+ |
 
 The compact catalog has 13 tools, among them `publish`, `update_publication`, `delete_publication`, `read_page_data` and `get_guide`. Each publish returns the reader link and a private management link; keep the management link to yourself.
+
+Publishing works without sign-in. To keep new pages in your BrewPage account, sign in once: Claude Code `/mcp` > **brewpage** > **Authenticate** (or `claude mcp login brewpage`), Codex `codex mcp login brewpage`. Other clients: [sign-in steps](https://brewpage.app/integrations#mcp-sign-in).
 
 ## Claude Code
 
@@ -20,7 +22,7 @@ claude mcp add --transport http brewpage --scope user https://brewpage.app/mcp
 Leave out `--scope user` to add it to the current project only. Local stdio fallback:
 
 ```bash
-claude mcp add --transport stdio --scope project brewpage -- npx -y brewpage-mcp@3.4.0
+claude mcp add --transport stdio --scope project brewpage -- npx -y brewpage-mcp@3.9.2
 ```
 
 ## Cursor
@@ -80,7 +82,7 @@ OpenCode V1 puts the server name directly under `mcp`:
 
 ## Other clients
 
-Any MCP client that supports Streamable HTTP can use `https://brewpage.app/mcp`. Clients that start a local server can run `npx -y brewpage-mcp@3.4.0`. More setups (Claude.ai, ChatGPT, VS Code, Gemini CLI): [brewpage.app/integrations](https://brewpage.app/integrations).
+Any MCP client that supports Streamable HTTP can use `https://brewpage.app/mcp`. Clients that start a local server can run `npx -y brewpage-mcp@3.9.2`. More setups (Claude.ai, ChatGPT, VS Code, Gemini CLI): [brewpage.app/integrations](https://brewpage.app/integrations).
 
 ## Related
 
