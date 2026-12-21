@@ -57,9 +57,9 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 
 ## upgrade
 
-1. Run `upgrade <team>`. `NOTHING TO DO`: say so and stop.
-2. Show the PLAN with the printed diff and the `DELETE`, `KEEP`, `NOT ADDED` and `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks. Ask once: apply / apply and also clean the `MENTION` lines / cancel. To keep the old trace journal, move the `DELETE` files out of the team folder first.
-3. Run it with `--apply`. If chosen, remove with Edit what the `MENTION` lines say about the trace journal. Keep the rest of such a line: some also hold the agent's only pointer to `team.md`.
+1. Run `upgrade <team>`. `NOTHING TO DO`: say so, name leftover `JOURNAL` files and stop.
+2. Show the PLAN with the printed diff and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks. Ask once: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines.
+3. Run it with `--apply`; add `--drop-trace` only if the user chose to delete the journal. If cleaning was chosen, remove with Edit only the words about the trace journal. Never delete a line because it names the journal: some hold the agent's only pointer to `team.md`. Leave `.gitignore` alone while the journal stays.
 4. `verify <team>` and report.
 
 Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` the file, the wanted change and the rule "change nothing else", then show the diff.
