@@ -473,7 +473,7 @@ def main():
                 for protected in (relative, recovery_relative, 'brewpage-reconciliation.json'):
                     entry = protected.encode()
                     ignored = git_repo and git(root, ['check-ignore', '--no-index', '--quiet', '--', protected]).returncode == 0
-                    if entry not in ignore.splitlines() or (git_repo and not ignored):
+                    if not ignored if git_repo else entry not in ignore.splitlines():
                         ignore += (b'\n' if ignore and not ignore.endswith(b'\n') else b'') + entry + b'\n'
                         replace(directory, '.gitignore', ignore, 0o644)
                     if git_repo and git(root, ['check-ignore', '--no-index', '--quiet', '--', protected]).returncode != 0:

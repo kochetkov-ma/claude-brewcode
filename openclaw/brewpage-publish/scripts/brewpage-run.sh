@@ -377,7 +377,7 @@ cmd_publish() {
             if ! bp_is_utf8 "$content"; then
               [ "$action" != update ] || die "HTML update needs UTF-8 source"
               [ -z "$state" ] || die "--state applies to UTF-8 HTML pages and sites only"
-              type=file
+              type="file"
             fi
             ;;
         esac
@@ -402,7 +402,7 @@ cmd_publish() {
     case "$type" in html | html-file | site-dir | site-zip) : ;; *) die "requested domain cannot apply to the effective upload type; no publication sent" ;; esac
     [ -z "$pwfile" ] || die "custom domains need an HTML page or site without a password; no publication sent"
     if [ "$type" = html ]; then
-      [ -z "$path" ] && bp_is_html_document "$content" || die "custom domains need supplied HTML format or a built site; no publication sent"
+      { [ -z "$path" ] && bp_is_html_document "$content"; } || die "custom domains need supplied HTML format or a built site; no publication sent"
     fi
   fi
   [ -z "$domain" ] || [ -n "$BP_OWNER_HEADER_FILE" ] || die "requested domain needs existing applicable account owner proof before publishing"
@@ -425,6 +425,7 @@ cmd_publish() {
       case "$BP_OWNER_API" in https://brewpage.app/api/"$kind/$ns"/*) : ;; *) die "--ns must match the targeted publication namespace" ;; esac
     fi
     endpoint="$BP_OWNER_API"
+    DAYS=""
   else
     endpoint="https://brewpage.app/api/$kind?ns=$NS&ttl=$DAYS"
     if [ -n "$domain" ]; then endpoint="$endpoint&domain=$domain"; fi
