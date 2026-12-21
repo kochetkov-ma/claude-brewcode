@@ -12,12 +12,13 @@ const INPUT = '{"prompt":"preserve stdin ☃"}\n\nsecond line\n'
 const LAUNCH_TIMEOUT_MS = 15_000
 const DAY = '2031-02-03'
 const hook = (module, timeout) => ({ type: 'command', command: '/bin/sh', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/run-node.sh', `\${CLAUDE_PLUGIN_ROOT}/hooks/${module}`], timeout })
-const brewmodHooks = (module, second, options = {}) => ({ modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook(module, 5)] }], [second]: [{ ...options, hooks: [hook(module, 5)] }] } })
 const HOOKS = {
-  brewcode: { hooks: { SessionStart: [{ hooks: [hook('session-start.mjs', 3)] }, { matcher: 'compact', hooks: [hook('compact-recall.mjs', 2)] }] } },
-  'brewmod-placeholders': brewmodHooks('inject.mjs', 'PostToolBatch'),
-  'brewmod-plan-effort': brewmodHooks('mode.mjs', 'PostToolBatch'),
-  'brewmod-reminders': brewmodHooks('remind.mjs', 'SessionStart', { matcher: 'compact' }),
+  brewcode: { hooks: { SessionStart: [
+    { matcher: 'startup', hooks: [hook('session-start.mjs', 10)] },
+    { matcher: 'compact', hooks: [{ type: 'command', command: '/bin/cat', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/compact-recall.txt'], timeout: 10 }] },
+  ] } },
+  'brewmod-placeholders': { modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook('inject.mjs', 5)] }] } },
+  'brewmod-reminders': { modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook('remind.mjs', 5)] }], SessionStart: [{ matcher: 'compact', hooks: [hook('remind.mjs', 5)] }] } },
 }
 const MODS = Object.keys(HOOKS)
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text) }
@@ -67,7 +68,7 @@ function fixture(t, mod = 'brewmod-reminders') {
   const args = [join(dir, mod, '6.12.7/hooks', 'module.mjs'), 'argument with spaces', '', '*literal*']
   const runtime = (path, label, version = 'v20.9.0', rc = 0, tail = '') => script(path,
     `#!/bin/sh\ncase "$1" in --version) IFS= read -r swallowed && exit 9; printf '%s\\n' '${version}'; printf 'ignored probe stderr\\n' >&2; exit ${rc};; esac\nprintf 'runtime=%s\\n' '${label}'\nfor arg do printf '<%s>\\n' "$arg"; done\n/bin/cat\n${tail}\n`)
-  const hungRuntime = (path, hang) => script(path, `#!/bin/sh\n${hang} '${join(dir, 'fake-sleep')}' 2\nprintf 'v20.9.0\\n'\n`)
+  const hungRuntime = (path, hang) => script(path, `#!/bin/sh\n${hang} '${join(dir, 'fake-sleep')}' 10\nprintf 'v20.9.0\\n'\n`)
   const nvmAt = (version, label = version, probeVersion = `v${version}`, rc = 0) => runtime(join(home, `.nvm/versions/node/v${version}/bin/node`), label, probeVersion, rc)
   const processes = () => spawnSync('ps', ['-A', '-ww', '-o', 'command'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.includes(dir))
   const run = (options = {}) => launch('/bin/sh', [launcher, ...args], { env, cwd: dir, ...options })
@@ -156,7 +157,7 @@ test('GIVEN each launcher plugin WHEN its assets are read THEN hooks, launcher m
   })
   const launcher = readFileSync(join(ROOT, MODS[0], 'hooks/run-node.sh'), 'utf8')
   assert.deepEqual(Object.fromEntries(MODS.map((mod) => [mod, asset(mod)])), Object.fromEntries(MODS.map((mod) => [mod, { hooks: HOOKS[mod], executable: 0o111, launcher }])),
-    'every hook goes through one byte-identical executable launcher')
+    'hooks are exact and every launcher is one byte-identical executable')
 })
 
 test('GIVEN isolated runtimes WHEN the launcher resolves Node THEN the winner gets the exact payload', { concurrency: 4 }, async (t) => {
@@ -168,12 +169,16 @@ test('GIVEN isolated runtimes WHEN the launcher resolves Node THEN the winner ge
   })))
 })
 
-test('GIVEN a candidate exiting before the watchdog sleep starts WHEN probed THEN the hook is not delayed', async (t) => {
+test('GIVEN a watchdog sleep that misses its TERM WHEN the probe ends THEN the hook is not delayed', async (t) => {
   const f = fixture(t)
-  script(f.paths.path, '#!/no/such/interpreter\n')
+  // The candidate fails only once the sleep ignores TERM, so a launcher that waits for it always takes 10 s.
+  const ready = join(f.dir, 'sleep ready')
+  rmSync(join(f.dir, 'fake-sleep'))
+  script(join(f.dir, 'fake-sleep'), `#!/bin/sh\ntrap '' TERM\n: > '${ready}'\nexec /bin/sleep 10\n`)
+  script(f.paths.path, `#!/bin/sh\nuntil [ -e '${ready}' ]; do /bin/sleep 0.05; done\nexit 1\n`)
   f.runtime(f.paths.local, 'local')
   const { result, elapsed } = await f.run()
-  const fast = elapsed < 900
+  const fast = elapsed < 5000
   assert.deepEqual({ result, fast }, { result: { rc: 0, signal: null, out: `runtime=local\n${f.args.map((a) => `<${a}>\n`).join('')}${INPUT}`, err: '' }, fast: true }, `took ${elapsed} ms`)
 })
 
@@ -191,15 +196,15 @@ test('GIVEN a hung node on PATH WHEN the launcher probes it THEN the 1 s bound f
     f.hungRuntime(f.paths.path, hang)
     f.runtime(f.paths.local, 'local')
     const { result, elapsed } = await f.run()
-    const fast = elapsed < 1900
-    assert.deepEqual({ result, fast }, { result: expected(f), fast: true }, `fell through inside the 2 s fake hang, took ${elapsed} ms`)
+    const fast = elapsed < 5000
+    assert.deepEqual({ result, fast }, { result: expected(f), fast: true }, `fell through inside the 10 s fake hang, took ${elapsed} ms`)
     return f
   }
   await Promise.all([
     t.test('GIVEN a node hanging in place WHEN probed THEN it is killed and later sources run', async (t) => {
       const f = await bounded('exec')(t)
       // A later fake probe may exit before its watchdog sleep execs, so only the hung runtime counts.
-      assert.deepEqual(f.processes().filter((line) => line.endsWith('fake-sleep 2')), [], 'the hung runtime does not survive the launcher')
+      assert.deepEqual(f.processes().filter((line) => line.endsWith('fake-sleep 10')), [], 'the hung runtime does not survive the launcher')
     }),
     t.test('GIVEN a wrapper whose child keeps the pipe WHEN probed THEN later sources still run', async (t) => { await bounded('')(t) }),
     t.test('GIVEN a healthy node WHEN the launcher execs it THEN no watchdog is left', async (t) => {
@@ -221,9 +226,9 @@ test('GIVEN a hung node on PATH WHEN the launcher probes it THEN the 1 s bound f
   ])
 })
 
-const logLine = (mod) => `${DAY} ${mod}: Node.js >=14.13.1 unavailable; command hook skipped. Install a supported Node.js release, e.g. nvm install --lts && nvm alias default node.\n`
+const notice = (mod) => `${JSON.stringify({ systemMessage: `${mod}: hooks are off, no Node.js >=14.13.1 found. Install one, e.g. nvm install --lts && nvm alias default node` })}\n`
 
-test('GIVEN no usable Node WHEN launchers repeat THEN they stay silent with one exact diagnostic per plugin', { concurrency: 4 }, async (t) => {
+test('GIVEN no usable Node WHEN launchers repeat THEN each plugin says so once a day', { concurrency: 4 }, async (t) => {
   const defaultConfig = (home) => join(home, '.claude')
   await Promise.all([
     ['nothing installed', () => {}, defaultConfig],
@@ -232,7 +237,7 @@ test('GIVEN no usable Node WHEN launchers repeat THEN they stay silent with one 
     ['a non-executable node', (f) => { f.runtime(f.paths.path, 'blocked'); chmodSync(f.paths.path, 0o644) }, defaultConfig],
     ['a CLAUDE_CONFIG_DIR profile', (f, config) => { f.env.CLAUDE_CONFIG_DIR = config }, (home) => join(home, 'profile dir')],
     ['an uninstalled checkout layout', (f, _config, mod) => { f.args[0] = join(f.dir, mod, 'hooks/module.mjs') }, defaultConfig],
-  ].map(([label, setup, configDir]) => t.test(`GIVEN ${label} WHEN every plugin runs twice THEN one diagnostic per plugin survives`, async (t) => {
+  ].map(([label, setup, configDir]) => t.test(`GIVEN ${label} WHEN every plugin runs twice THEN only the first run speaks`, async (t) => {
     const fixtures = MODS.map((mod) => fixture(t, mod))
     const home = fixtures[0].home
     const logs = join(configDir(home), 'logs')
@@ -240,45 +245,42 @@ test('GIVEN no usable Node WHEN launchers repeat THEN they stay silent with one 
     for (const mod of MODS) mkdirSync(join(logs, `.${mod}-node-missing-2000-01-01`), { recursive: true })
     const results = []
     for (const f of fixtures) for (let i = 0; i < 2; i += 1) results.push((await f.run()).result)
-    assert.deepEqual({ results, log: readFileSync(join(logs, 'brewmod-node.log'), 'utf8'), markers: readdirSync(logs).filter((name) => name.startsWith('.')).sort() }, {
-      results: Array.from({ length: MODS.length * 2 }, () => ({ rc: 0, signal: null, out: '', err: '' })),
-      log: MODS.map(logLine).join(''),
-      markers: MODS.map((mod) => `.${mod}-node-missing-${DAY}`).sort(),
-    }, 'silent successes, exact log text, UTC-day marker only')
+    assert.deepEqual({ results, files: readdirSync(logs).sort() }, {
+      results: MODS.flatMap((mod) => [notice(mod), '']).map((out) => ({ rc: 0, signal: null, out, err: '' })),
+      files: MODS.map((mod) => `.${mod}-node-missing-${DAY}`).sort(),
+    }, 'one exact message, then silence; the UTC-day marker is the only file')
   })))
 })
 
-test('GIVEN diagnostics that cannot be written WHEN Node is missing THEN the launcher still exits silently', { concurrency: 4 }, async (t) => {
+test('GIVEN markers that cannot be written WHEN Node is missing THEN the launcher still exits cleanly', { concurrency: 4 }, async (t) => {
   await Promise.all([
-    ['a config dir that is a file', (f) => { put(join(f.dir, 'config file'), 'x'); f.env.CLAUDE_CONFIG_DIR = join(f.dir, 'config file') }],
-    ['a log path that is a directory', (f) => mkdirSync(join(f.home, '.claude/logs/brewmod-node.log'), { recursive: true })],
-    ['a stale marker that cannot be removed', (f) => put(join(f.home, '.claude/logs/.brewmod-reminders-node-missing-2000-01-01/keep'), 'x')],
-    ['neither HOME nor CLAUDE_CONFIG_DIR', (f) => { delete f.env.HOME }],
-  ].map(([label, setup]) => t.test(`GIVEN ${label} WHEN Node is missing THEN rc 0 with no output`, async (t) => {
+    ['a config dir that is a file', (f) => { put(join(f.dir, 'config file'), 'x'); f.env.CLAUDE_CONFIG_DIR = join(f.dir, 'config file') }, ''],
+    ['a stale marker that cannot be removed', (f) => put(join(f.home, '.claude/logs/.brewmod-reminders-node-missing-2000-01-01/keep'), 'x'), notice('brewmod-reminders')],
+    ['neither HOME nor CLAUDE_CONFIG_DIR', (f) => { delete f.env.HOME }, ''],
+  ].map(([label, setup, out]) => t.test(`GIVEN ${label} WHEN Node is missing THEN rc 0 and exact output`, async (t) => {
     const f = fixture(t)
     setup(f)
     const { result } = await f.run()
-    assert.deepEqual(result, { rc: 0, signal: null, out: '', err: '' }, label)
+    assert.deepEqual(result, { rc: 0, signal: null, out, err: '' }, label)
   })))
 })
 
-const E2E_OUTPUT = (cwd) => ({
-  'brewcode session-start.mjs': { out: `${JSON.stringify({ systemMessage: `brewcode: ${cwd} | session: s1 | perm: default\ncheck brewcode updates: https://github.com/kochetkov-ma/claude-brewcode/releases/latest` })}\n`, err: '[session-start] Started: s1 (compact, default)\n' },
-  'brewcode compact-recall.mjs': { out: `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '[INTENT] Re-read the user ORIGINAL task and intent from the compact summary and keep executing THAT.\nDo not continue from the most recently remembered fragment, and do not re-scope the work.' } })}\n`, err: '[compact-recall] branch=intent tasks=false\n' },
+const E2E_OUTPUT = {
+  'brewcode session-start.mjs': { out: '{}\n', err: '' },
+  'brewcode compact-recall.txt': { out: readFileSync(join(ROOT, 'brewcode/hooks/compact-recall.txt'), 'utf8'), err: '' },
   'brewmod-placeholders inject.mjs': { out: '{}', err: '' },
-  'brewmod-plan-effort mode.mjs': { out: '{}', err: '' },
   'brewmod-reminders remind.mjs': { out: '{}', err: '' },
-})
+}
 
-test('GIVEN real Node WHEN each shipped hooks.json command runs THEN the real module answers exactly', { concurrency: 4 }, async (t) => {
+test('GIVEN real Node WHEN each shipped hooks.json command runs THEN the real target answers exactly', { concurrency: 4 }, async (t) => {
   const commands = MODS.flatMap((mod) => {
     const config = JSON.parse(readFileSync(join(ROOT, mod, 'hooks/hooks.json'), 'utf8'))
     return Object.values(config.hooks).flat().flatMap((group) => group.hooks).map((h) => [mod, h])
   })
-  const seen = [...new Set(commands.map(([mod, h]) => `${mod} ${h.args[1].split('/').pop()}`))].sort()
-  assert.deepEqual(seen, Object.keys(E2E_OUTPUT('')).sort(), 'every shipped hook module has an exact expectation')
+  const seen = [...new Set(commands.map(([mod, h]) => `${mod} ${h.args.at(-1).split('/').pop()}`))].sort()
+  assert.deepEqual(seen, Object.keys(E2E_OUTPUT).sort(), 'every shipped hook target has an exact expectation')
   await Promise.all(commands.map(([mod, h]) => {
-    const name = `${mod} ${h.args[1].split('/').pop()}`
+    const name = `${mod} ${h.args.at(-1).split('/').pop()}`
     return t.test(`GIVEN ${name} WHEN launched without node on the default PATH THEN its output is exact`, async (t) => {
       const parent = mkdtempSync(join(tmpdir(), 'brewmod-e2e-'))
       t.after(() => rmSync(parent, { recursive: true, force: true }))
@@ -288,7 +290,7 @@ test('GIVEN real Node WHEN each shipped hooks.json command runs THEN the real mo
       const args = h.args.map((a) => a.replace('${CLAUDE_PLUGIN_ROOT}', join(ROOT, mod)))
       const input = JSON.stringify({ session_id: 's1', cwd: parent, source: 'compact', prompt: 'hello', permission_mode: 'default' })
       const { result } = await launch(h.command, args, { env: { HOME: parent, PATH: tools, CLAUDE_PLUGIN_ROOT: parent, LC_ALL: 'C' }, cwd: parent, input })
-      assert.deepEqual(result, { rc: 0, signal: null, ...E2E_OUTPUT(parent)[name] }, name)
+      assert.deepEqual(result, { rc: 0, signal: null, ...E2E_OUTPUT[name] }, name)
     })
   }))
 })

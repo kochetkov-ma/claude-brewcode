@@ -40,6 +40,7 @@ try_node() {
   parse_version "${probe_version#v}" || return 1
   probe_old_ifs=$IFS
   IFS=.
+  # shellcheck disable=SC2086 # split on IFS=. is intended
   set -- "$1" $version_core
   IFS=$probe_old_ifs
   if { [ "$2" -gt 14 ] || { [ "$2" -eq 14 ] && { [ "$3" -gt 13 ] || { [ "$3" -eq 13 ] && [ "$4" -ge 1 ]; }; }; }; } 2>/dev/null; then
@@ -131,7 +132,7 @@ for node_source in path "nvm:${NVM_DIR:-}" "nvm:${HOME:+$HOME/.nvm}" \
   esac && exec "$node_command" "$@"
 done
 
-# Atomic per-plugin daily markers bound diagnostics without reading stdin.
+# One notice per plugin a day: the launcher never reads stdin, so it has no session id.
 missing_config=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}
 if [ -n "$missing_config" ]; then
   # Name comes from <plugin>/hooks, or <plugin>/<version>/hooks once installed.
@@ -146,7 +147,7 @@ if [ -n "$missing_config" ]; then
       for stale_marker in "$missing_logs/.$missing_plugin-node-missing-"*; do
         [ "$stale_marker" = "$missing_marker" ] || /bin/rmdir "$stale_marker" 2>/dev/null
       done
-      { printf '%s %s: Node.js >=14.13.1 unavailable; command hook skipped. Install a supported Node.js release, e.g. nvm install --lts && nvm alias default node.\n' "$missing_day" "$missing_plugin" >> "$missing_logs/brewmod-node.log"; } 2>/dev/null
+      printf '{"systemMessage":"%s: hooks are off, no Node.js >=14.13.1 found. Install one, e.g. nvm install --lts && nvm alias default node"}\n' "$missing_plugin"
     fi
   fi
 fi
