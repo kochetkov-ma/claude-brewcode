@@ -10,6 +10,9 @@
   "homepage": "https://doc-claude.brewcode.app/mods/plan-effort/",
   "repository": "https://github.com/kochetkov-ma/claude-brewcode.git",
   "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.333"
+  },
   "keywords": [
     "brewmod",
     "mod",
