@@ -1,147 +1,46 @@
 ---
 name: plugin-update
-description: Updates every installed claude-brewcode plugin in one run without asking; reports versions before -> after, what changed from the release notes, what else is in the marketplace and what left it. Triggers - update plugins, update brewcode, обнови плагины.
-user-invocable: true
+description: Updates every installed claude-brewcode plugin and reports what changed.
 disable-model-invocation: true
 argument-hint: "[prompt]"
-allowed-tools: [Read, Bash]
+allowed-tools: [Bash]
 model: sonnet
 license: MIT
 ---
 
-# Brewcode Plugin Update
-
-**First output:** the PLAN block below, as plain text, before any tool call.
-
-> Updates every installed claude-brewcode plugin at its own scope, with no question at any point, then writes one
-> report in the user's language: versions before -> after, what changed, next steps, and the install and uninstall
-> commands for plugins added to or removed from the marketplace. `/reload-plugins` stays a user handoff.
+# Plugin update
 
 ## Prompt contract
 
-`$ARGUMENTS` is one free-form RU/EN prompt.
+`$ARGUMENTS` is a free-form prompt in any language. It only sets the report language (empty: the language the user writes in); the update always covers every installed claude-brewcode plugin in every scope. Never ask a question: an open point goes into the report.
 
-1. Mode: single — `update`.
-2. Scope: always every installed claude-brewcode plugin, every scope; the prompt never narrows or widens it. The
-   prompt only sets the report language: the prompt's language; empty prompt -> the language of the user's recent
-   messages in this session; none -> English.
-3. Ask: never. No question in any run (owner ruling: updating is automatic); an open point goes into the report.
-
-Print once, before the first tool call (labels literal, values in the report language, INPUT verbatim). A block only
-in your thinking or only inside a tool call does not count:
+Before the first tool call print once, values in the user's language:
 
 ```
 PLAN — brewtools:plugin-update
-INPUT:  <arguments verbatim, or "(empty)">
-MODE:   update — single
-SCOPE:  every installed claude-brewcode plugin, every scope; report language: <language>
-DO:     <2-5 imperative bullets: refresh the marketplace, update outdated plugins, summarize the release notes, list marketplace changes>
-RESULT: <updated plugins, a report in <language>, the next steps>
+INPUT:  <prompt verbatim, or "(empty)">
+MODE:   single
+SCOPE:  every installed claude-brewcode plugin, every scope
+DO:     <2-5 steps>
+RESULT: <what the user ends up holding>
 ```
 
-## Critical Rules
+## Run
 
-- Never install, uninstall, prune, enable or disable anything: the only mutating commands are
-  `claude plugin marketplace update claude-brewcode` and `claude plugin update`. Install and uninstall commands
-  appear only as text in the report's last section, for the user to run.
-- Scratch: Step 1 makes ONE private `mktemp -d` dir, only after the list succeeded, and prints `SCRATCH <path>`; every
-  later `<dir>` is that literal path (shell variables do not survive between Bash calls). Never pick a dir by glob.
-  Step 6 removes it.
-- `scripts/update-flow.mjs` prints JSON facts ([references/update-flow.md](references/update-flow.md) §4); you write
-  the report from them. Never invent a version, a status, a plugin name or a change the JSON does not carry.
-- Commands, plugin ids, versions and paths stay verbatim in backticks; only prose is translated.
-- Markers in the report: 🟢 updated, ⚪ current or unknown, 🔴 failed, 🔵 info or next step. Fence marker lines
-  (`✅ … OK`, `❌ … FAILED`, `❌ … degraded`, `SCRATCH <dir>`) are for you only: never copy one into the report.
-- Never suggest `--plugin-dir` to end users: it is a dev-only flag.
+One call, `timeout: 600000`:
 
-## Step 1 — Inventory
-
-**EXECUTE** using Bash tool:
 ```bash
-J="$(claude plugin list --json)" && D="$(mktemp -d "${TMPDIR:-/tmp}/plugin-update.XXXXXX")" && echo "SCRATCH $D" && printf '%s\n' "$J" > "$D/before.json" && echo "✅ list OK" || echo "❌ list FAILED"
+node "${CLAUDE_SKILL_DIR}/scripts/update.mjs" --project "${CLAUDE_PROJECT_DIR}"
 ```
 
-> **STOP if ❌** — a `SCRATCH` line was printed -> run the Step 6 removal fence first; then report that this needs
-> Claude Code 2.1.163 or newer (`claude update`); nothing has changed.
+It refreshes the marketplace, updates each outdated install and prints one JSON line; exit 1 still prints it, with `error` set. Never run an install or uninstall command yourself and never edit a settings file.
 
-## Step 2 — Refresh and Plan
+## Report
 
-**EXECUTE** using Bash tool:
-```bash
-claude plugin marketplace update claude-brewcode && echo "✅ marketplace update OK" || echo "❌ marketplace update FAILED"
-```
+Write it only from the JSON, in the user's language; skip empty sections. Commands, names, versions and paths stay verbatim.
 
-A ❌ (offline) does not stop the run: the updates then run against the old clone and are no-ops; the report adds
-one 🔴 line for it.
-
-**EXECUTE** using Bash tool:
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/plugin-update/scripts/update-flow.mjs" plan "<dir>" && echo "✅ plan OK" || echo "❌ plan degraded"
-```
-
-One JSON line: `update[]` = the rows Step 3 updates, in order (`id`, `scope`, `projectPath`, `before`, `latest`,
-`orphan`); `catalog: "unreadable"` -> every installed claude-brewcode row is in `update[]` (a no-op when current).
-`"error":"no-inventory"` -> skip to Step 5. `{"error":"no-data"}` (the skill's data block is unreadable: brewtools
-cache corrupt) -> run the Step 6 removal fence, then report its stderr line and "reinstall brewtools"; nothing was
-updated. Plugins no longer in the marketplace are never in `update[]`.
-
-## Step 3 — Update
-
-One command per `update[]` row, in order; an empty `update[]` runs none. `user` / `managed` rows:
-```bash
-claude plugin update "<id>" --scope "<scope>" && echo "✅ update <id> OK" || echo "❌ update <id> FAILED"
-```
-
-`project` / `local` rows resolve from the cwd, so each runs from its own `projectPath`, never the session cwd:
-```bash
-(cd "<projectPath>" && claude plugin update "<id>" --scope "<scope>") && echo "✅ update <id> (<scope> <projectPath>) OK" || echo "❌ update <id> (<scope> <projectPath>) FAILED"
-```
-
-`orphan: true` (the `projectPath` directory is gone): run nothing for that row. Always pass the row's `--scope`.
-A ❌ is recorded with its first error line and the run continues. Reference: [references/update-commands.md](references/update-commands.md).
-
-## Step 4 — After Snapshot
-
-**EXECUTE** using Bash tool:
-```bash
-claude plugin list --json > "<dir>/after.json" && echo "✅ list OK" || echo "❌ list FAILED"
-```
-
-## Step 5 — Facts
-
-**EXECUTE** using Bash tool, from the project root (the facts read its `.claude/`):
-```bash
-(cd "${CLAUDE_PROJECT_DIR}" && node "${CLAUDE_PLUGIN_ROOT}/skills/plugin-update/scripts/update-flow.mjs" report "<dir>") && echo "✅ report OK" || echo "❌ report degraded"
-```
-
-One JSON line: `rows`, `changes`, `gone`, `available`, `next`, `autoUpdate`, `notesUrl`, `error` (shape and rules:
-[references/update-flow.md](references/update-flow.md) §4). `❌ report degraded` still prints the full JSON: use it.
-
-## Step 6 — Report
-
-Remove the scratch dir first, `<dir>` = the SCRATCH path:
-```bash
-case "<dir>" in */plugin-update.*) rm -rf -- "<dir>" && echo "✅ scratch removed OK" || echo "❌ scratch removed FAILED" ;; *) echo "❌ scratch removed FAILED: not a SCRATCH path" ;; esac
-```
-
-Then your final message is the report, in the report language, these sections in this order (skip an empty one):
-
-1. **Title + table.** A one-line title with the count of `updated` rows; a table per `rows` entry: plugin
-   (`name`, plus `scope` and `projectPath` when the scope is not `user`), `before` -> `after`, marker by `status`:
-   `updated` 🟢, `current` ⚪, `unknown` ⚪ latest unknown, `failed` 🔴 with `latest`, `orphan` ⚪ orphan install.
-   `error: after-unreadable` -> say the after list could not be read and the table shows the before versions.
-2. **What changed.** Per `changes` entry: a heading with `from` -> `to` and its `names`; `migration` items first,
-   verbatim in meaning; then `removed`; then 2-6 bullets summarized only from `versions[].bullets` (and
-   `requirement` when set). `hidden` > 0 or `missing` -> one line linking `notesUrl`. No `changes` -> skip.
-3. **Problems.** One 🔴 line per ❌ of Step 2's marketplace update and of each Step 3 command (`<command>: <first
-   error line>`); per `orphan` row: its directory is gone, removal command = the row's `command` verbatim.
-4. **Next steps.** Numbered: `/reload-plugins` when `next.reload`; `/brewcode:setup-status upgrade` when
-   `next.setupUpgrade` (brings this project's setups to its `version`; repeat in each of `others`).
-   `autoUpdate === false` -> one line: `/plugin` -> Marketplaces -> claude-brewcode -> Enable auto-update.
-5. **Marketplace.** Last section. "Also available": per `available` entry, its `name`, a short `description` and the
-   `command` verbatim in a code block. "No longer in the marketplace": per `gone` entry, its `name` and every
-   `commands` item verbatim. Both empty -> skip. `error: no-catalog` -> one line: the marketplace list could not be
-   read, so nothing is listed here.
-
-Auto-update stays a user switch: never patch `settings.json` or `known_marketplaces.json`. Details:
-[references/autoupdate-research.md](references/autoupdate-research.md).
+1. **Plugins.** A table of `rows`: name (plus `scope` and `projectPath` unless the scope is `user`), `before` -> `after`, status: 🟢 `updated`, ⚪ `current`, ⚪ `unknown` (latest version unknown), 🔴 `failed` (still below `latest`), ⚪ `orphan` (its project folder is gone; give its `command`).
+2. **What changed.** Per `changes` entry `from` -> `to` and `names`: every `migration` item, every `removed` item, `requirement`, then 2-6 bullets summed up from `versions`. `hidden` above 0 or `missing`: link `notesUrl`.
+3. **Problems.** 🔴 each `failed` command with its error, then each of `warnings`. After a failed marketplace refresh `current` only means "as of the last refresh". `error`: `no-inventory` = nothing was updated (`claude plugin list --json` needs Claude Code 2.1.163 or newer); `after-unreadable` = the table shows the versions from before; `no-catalog` = the marketplace list was unreadable, so new and removed plugins are unknown.
+4. **Next steps.** When `reload`: `/reload-plugins`, before anything else. Then show `setupStatus.text` unchanged and say to run `broken` rows before `stale` ones; an `rc` above 0 means "not checked", never "all fine". `setupStatus` is null but brewcode is in `rows`: `/brewcode:setup-status`. Each of `otherProjects` needs `/brewcode:setup-status` too. `autoUpdate` is false: `/plugin` -> Marketplaces -> claude-brewcode -> Enable auto-update.
+5. **Marketplace.** Also available: each `available` name, description and `command`. No longer in the marketplace: each `gone` name with all its `commands`; in a managed organization it may have been redirected, so check before removing. A `gone` plugin without a command was installed by the organization: its admin removes it.

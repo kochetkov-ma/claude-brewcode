@@ -1,6 +1,6 @@
 # SSH Best Practices
 
-All commands are scoped templates, not permission to change a host. Classify the exact command/target with `## Safety Rules` in the ssh-admin agent; remote/shared mutation, trust/config/permission changes and service actions require main-session approval or a delegate's exact incoming `APPROVED:` envelope ids. Recheck host/preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
+All commands are scoped templates, not permission to change a host. Classify the exact command and target with `## Safety Rules` of the deploy-admin agent; remote or shared mutation, trust, config and permission changes and service actions run only as its `## Authorization` allows. Recheck host and preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
 
 ## Key Types
 
@@ -118,6 +118,14 @@ recovery path (provider console).
 | `ufw allow OpenSSH` (or the custom SSH port) before `ufw enable` | `enable` applies default-deny to new connections at once |
 | Bind internal container ports to loopback: `127.0.0.1:5432:5432` | Docker-published ports go through the iptables `DOCKER` chain and bypass ufw: `5432:5432` is public even with `ufw deny 5432` |
 | Filter published ports in `DOCKER-USER`, not ufw | The only chain Docker leaves for user rules |
+
+## Compose and reverse proxy
+
+- Compose outside Swarm: limit with `mem_limit` and `cpus`, never `deploy.resources.*`.
+- Caddy is the default proxy (automatic Let's Encrypt), Nginx the fallback (`certbot --nginx -d example.com`). Test the
+  config before every reload: `caddy validate --config /etc/caddy/Caddyfile`, then `caddy reload --config /etc/caddy/Caddyfile`;
+  `nginx -t`, then `systemctl reload nginx`.
+- Upload: `scp -o ConnectTimeout=10 -o BatchMode=yes FILE USER@HOST:/path/`.
 
 ## ssh-agent
 

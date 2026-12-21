@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// deploy-admin.md + its references: release chain on Git mocks, CI-by-SHA, banned idioms, envelope ids.
+// deploy-admin.md + its references: gates by name, release chain on Git mocks, CI-by-SHA, credentials, host keys.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 
 const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENT = join(PLUGIN, 'agents/deploy-admin.md');
-const BEST = join(PLUGIN, 'references/release-best-practices.md');
 const agentText = readFileSync(AGENT, 'utf8');
+const FILES = Object.fromEntries(['agents/deploy-admin.md', 'references/release-best-practices.md', 'references/docker-auth-flow.md', 'references/ssh-best-practices.md']
+  .map((name) => [name, readFileSync(join(PLUGIN, name), 'utf8')]));
 
 let passed = 0;
 let failed = 0;
@@ -21,12 +22,33 @@ function check(name, actual, expected, message) {
   else { failed++; results.push(`  FAIL  ${name}  (${message} | actual=${a} expected=${e})`); }
 }
 
-// ── 1. every cited plugin reference exists ────────────────────────────────
+// ── 1. every cited file and section exists ────────────────────────────────
 {
   const cited = [...agentText.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^`\s]+)/g)].map((m) => m[1]);
-  check('refs.cited', cited, ['references/release-best-practices.md', 'references/docker-auth-flow.md'],
-    'the agent cites exactly the two moved plugin-root references');
-  check('refs.exist', cited.filter((rel) => !existsSync(join(PLUGIN, rel))), [], 'every cited reference resolves under the plugin root');
+  check('refs.cited', cited, Object.keys(FILES).slice(1), 'the agent cites exactly its three references');
+  const sections = Object.values(FILES).flatMap((text) => [...text.matchAll(/`(## (?:Safety Rules|Auth|Appro)[^`]*)`/g)].map((m) => m[1]));
+  check('refs.sections', [...new Set(sections)].filter((h) => h !== '## APPROVAL REQUIRED' && !agentText.includes(`\n${h}\n`)), [],
+    'every gate section the agent and its references point to exists in the agent');
+}
+
+// ── 1a. what needs an envelope, by name, and what one authorization covers ─
+{
+  const section = (head) => agentText.split(`\n${head}\n`)[1].split('\n## ')[0];
+  const rows = (text) => text.split('\n').filter((l) => l.startsWith('| ')).map((l) => l.replaceAll('\\|', '\u0001').split('|').slice(1, -1).map((c) => c.trim().replaceAll('\u0001', '|')));
+  const gates = Object.fromEntries(rows(section('## Safety Rules')).slice(1).map(([level, gate, commands]) => [level, { gate, commands: commands.split(/, (?![^(]*\))/) }]));
+  const auth = section('## Authorization');
+  check('gates.levels', Object.entries(gates).map(([level, g]) => `${level} ${g.gate}`), ['READ free', 'LOCAL free', 'SERVICE gated', 'DELETE gated', 'PRIVILEGE gated'],
+    'only reads and working-tree edits are free');
+  check('gates.always-envelope', { DELETE: gates.DELETE.commands, PRIVILEGE: gates.PRIVILEGE.commands, rule: auth.split('\n').filter((l) => l.startsWith('Always an envelope')) }, {
+    DELETE: ['`gh release delete`', '`gh run cancel`', 'removing a file', '`git tag -d`', '`git reset`', '`docker rm`', '`docker volume rm`', '`docker system prune`', '`rsync --delete`', 'SQL `DROP`'],
+    PRIVILEGE: ['`gh secret set/delete`', 'branch protection', '`gh workflow disable`', '`gh repo edit`', '`sudo`', '`curl | bash`', 'firewall', 'users', 'sshd'],
+    rule: ['Always an envelope, unless the authorization names that exact command: every DELETE and PRIVILEGE row, force-push, moving or deleting a tag, database writes, anything on a target that was not named. Emergency Stop outranks every authorization.'],
+  }, 'an authorized release or deploy never covers one of these irreversible steps');
+  check('gates.authorization', rows(auth).map(([token]) => token), ['The spawn prompt carries', '`AUTHORIZED: release vX.Y.Z of OWNER/REPO from BRANCH`',
+    '`AUTHORIZED: deploy SERVICE vX.Y.Z to HOST`', '`AUTHORIZED: <exact command> on HOST`', '`APPROVED: A1..An`'], 'the four forms of approval; each names its target or its envelopes');
+  check('gates.one-round', rows(section('## Release Flow')).filter((c) => /^\d/.test(c[0])).map((c) => `${c[0]} ${c[2]}`),
+    ['1. Bump version LOCAL', '2. Changelog LOCAL', '3-5. Release chain SERVICE', '6. Post-release hook SERVICE', '7. Verify CI READ', '8. Verify artifact READ'],
+    'no release step is DELETE or PRIVILEGE, so `AUTHORIZED: release` covers the whole flow in one round');
 }
 
 // ── 2. release transaction executed against Git mocks ─────────────────────
@@ -156,16 +178,15 @@ exit 9
 check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh run list -L 3') && !l.includes('never')), [],
   '`gh run list -L 3` survives only where it is forbidden');
 
-// ── 4. BT-F08: banned git idioms only beside their replacement ────────────
+// ── 4. banned idioms only as a prohibition or beside their replacement ─────
 {
   const banned = [
     { re: /git add -A/, paired: /banned|git add -- / },
     { re: /git push --tags/, paired: /banned|git push origin refs\/tags\// },
+    { re: /StrictHostKeyChecking=no/, paired: /Never/ },
   ];
-  for (const [label, file] of [['agent', AGENT], ['best-practices', BEST]]) {
-    check(`f08.banned.${label}`, readFileSync(file, 'utf8').split('\n').filter((l) => banned.some((b) => b.re.test(l) && !b.paired.test(l))), [],
-      '`git add -A` / `git push --tags` appear only next to the replacement idiom or the word banned');
-  }
+  check('banned', Object.entries(FILES).flatMap(([name, text]) => text.split('\n').filter((l) => banned.some((b) => b.re.test(l) && !b.paired.test(l))).map((l) => `${name}: ${l}`)), [],
+    '`git add -A`, `git push --tags` and `StrictHostKeyChecking=no` never stand as advice');
 }
 
 // ── 5. envelope ids match the `APPROVED: A1 A3` round-trip ────────────────
@@ -175,6 +196,22 @@ check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh r
     'envelopes are numbered `### A1`, never a bare ordered list');
   check('envelope.fields', ['COMMAND:', 'HOST:', 'EFFECT:', 'ROLLBACK:', 'EVIDENCE:', 'PRECONDITION:'].filter((f) => !agentText.includes(f)), [],
     'all six envelope fields are specified');
+}
+
+// ── 6. no credential in argv or output; host keys are verified, not trusted ─
+{
+  const lines = (pred) => Object.entries(FILES).flatMap(([name, text]) => [
+    ...blocks(text).flatMap((b) => b.split('\n')), // commands in fences, then in table cells and prose
+    ...text.replace(/^```[\s\S]*?^```/gm, '').split('\n').flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1].replaceAll('\\|', '|'))),
+  ].filter(pred).map((l) => `${name}: ${l.trim()}`));
+  const logins = lines((l) => /docker login \S/.test(l) && !/docker login (-p TOKEN|ghcr\.io)$/.test(l));
+  check('login.count', logins.length, 9, 'seven fenced logins of docker-auth-flow and two table rows of the agent are covered');
+  check('login.stdin-only', logins.filter((l) => !/: printf '%s' "\$\w+" \| .*docker login [^|]*--password-stdin/.test(l) || / -p \S/.test(l)), [],
+    'every docker login reads the secret from stdin');
+  check('token.no-leak', lines((l) => /\$\{?\w*TOKEN\b/.test(l) && !/^\s*printf '%s' "\$\w+" \| (.*--password-stdin|\.\.\.$)/.test(l) && l !== 'echo $TOKEN'), [],
+    'a token variable appears only in a printf pipe to --password-stdin');
+  check('keyscan', lines((l) => l.includes('ssh-keyscan') && /known_hosts|2>\/dev\/null/.test(l)), [], 'a scan is never appended blindly and never hides its errors');
+  check('keyscan.fingerprints', FILES['references/ssh-best-practices.md'].split('ssh-keygen -lf').length - 1, 3, 'setup, rotation and the console recipe print fingerprints');
 }
 
 console.log(results.join('\n'));

@@ -1,116 +1,156 @@
 #!/usr/bin/env node
-// SKILL.md fences run in step order against a stub `claude` and a fixture clone: only list/refresh/update ever run;
-// project/local updates (SKILL and update-commands.md) run from projectPath; a failed list leaves no scratch dir.
+// The SKILL.md command, one real run per case: a stub `claude` on PATH, a fixture marketplace clone, a stub status script.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SKILL = readFileSync(join(ROOT, 'SKILL.md'), 'utf8');
-const COMMANDS = readFileSync(join(ROOT, 'references', 'update-commands.md'), 'utf8');
-const FENCES = SKILL.split(/^(?=## )/m).flatMap(s => [...s.matchAll(/```bash\n([\s\S]*?)```/g)]
-  .map(m => ({ step: s.split('\n')[0].slice(3, 9), key: (m[1].match(/"✅ (.+?) OK"/) || [])[1], body: m[1] })));
+const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+const FENCES = [...readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8').matchAll(/```bash\n([\s\S]*?)```/g)].map(m => m[1]);
+const STATUS = 'skills/setup-status/scripts/setup-status.mjs';
+const REAL_STATUS = join(SKILL_DIR, '..', '..', '..', 'brewcode', STATUS);
 const ID = n => `${n}@claude-brewcode`;
-// Logs every call; keeps the inventory in STUB_STATE; `plugin update` moves the matching row to the clone's version.
+const NOTES_URL = 'https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md';
+// Logs cwd and arguments; `update` moves the matching row to the clone's version. STUB = {fail, warn, stuck, garbage}.
 const STUB = `#!/usr/bin/env node
-const fs = require('fs'), path = require('path');
-const args = process.argv.slice(2), cwd = fs.realpathSync(process.cwd());
-fs.appendFileSync(process.env.STUB_LOG, JSON.stringify({ cwd, args }) + '\\n');
-const state = () => JSON.parse(fs.readFileSync(process.env.STUB_STATE, 'utf8'));
-const latest = id => JSON.parse(fs.readFileSync(path.join(process.env.STUB_MARKET, id.split('@')[0], '.claude-plugin', 'plugin.json'), 'utf8')).version;
-const here = r => r.id === args[2] && r.scope === args[4] && (['project', 'local'].includes(r.scope) ? r.projectPath === cwd : true);
-const verb = args.slice(0, 2).join(' ');
-if (verb === 'plugin list') { if (process.env.STUB_FAIL_LIST) process.exitCode = 1; else process.stdout.write(JSON.stringify(state())); }
-else if (verb === 'plugin marketplace' && args[2] === 'update') {}
-else if (verb === 'plugin update' && state().some(here)) fs.writeFileSync(process.env.STUB_STATE, JSON.stringify(state().map(r => here(r) ? { ...r, version: latest(r.id) } : r)));
-else { process.stderr.write('stub: unexpected ' + args.join(' ') + '\\n'); process.exitCode = 1; }
+const fs = require('fs'), path = require('path'), env = process.env, args = process.argv.slice(2), cwd = fs.realpathSync(process.cwd());
+const how = JSON.parse(env.STUB), line = args.slice(1).join(' '), file = path.join(env.STUB_DIR, 'state.json'), log = path.join(env.STUB_DIR, 'calls');
+const nth = (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('list --json').length : 1);
+fs.appendFileSync(log, cwd + ' $ ' + line + '\\n');
+const fail = (how.fail || []).find(x => line.startsWith(x));
+if (fail) { process.stderr.write('✘ no ' + fail + '\\n'); process.exit(1); }
+if ((how.warn || []).some(x => line.startsWith(x))) process.stderr.write('⚠ old npm\\n');
+const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+if (args[1] === 'list') process.stdout.write(how.garbage === nth ? 'not json' : JSON.stringify(state));
+else if (args[1] === 'update' && !(how.stuck || []).includes(line)) {
+  const manifest = path.join(env.STUB_DIR, 'market', args[2].split('@')[0], '.claude-plugin', 'plugin.json');
+  const hit = r => r.id === args[2] && r.scope === args[4] && (!r.projectPath || r.projectPath === cwd);
+  if (fs.existsSync(manifest)) fs.writeFileSync(file, JSON.stringify(state.map(r => (hit(r) ? { ...r, version: JSON.parse(fs.readFileSync(manifest, 'utf8')).version } : r))));
+}
 `;
 
-function put(file, body) {
+function put(file, body, mode) {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body));
+  writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body), { mode });
 }
 
-function fixture(t) {
+// Clone at 6.10.0: plugin.json beats the catalog version; newplug has a git source; delta has no version at all.
+function fixture(t, { rows, catalog = true, claudeDir = true }) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'plugin-update-run-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const fx = { base, market: join(base, 'market'), proj: join(base, 'proj'), session: join(base, 'session'), bin: join(base, 'bin'), log: join(base, 'stub.log'), n: 0 };
-  put(join(fx.market, '.claude-plugin', 'marketplace.json'), { name: 'claude-brewcode', plugins: ['brewcode', 'brewtools', 'newplug']
-    .map(name => ({ name, source: `./${name}`, description: `${name} tools` })) });
-  for (const n of ['brewcode', 'brewtools', 'newplug']) put(join(fx.market, n, '.claude-plugin', 'plugin.json'), { name: n, version: '6.10.0' });
-  put(join(fx.market, 'RELEASE-NOTES.md'), '# Release Notes\n\n## v6.10.0 (2026-12-01)\n\n**What changed for you**\n\n- a\n- b\n');
-  put(join(base, 'profile', 'plugins', 'known_marketplaces.json'), { 'claude-brewcode': { installLocation: fx.market, autoUpdate: true } });
-  for (const d of [join(fx.proj, '.claude'), fx.session, join(base, 'tmp')]) mkdirSync(d, { recursive: true });
-  put(join(base, 'state.json'), [
-    { id: ID('brewcode'), version: '6.9.6', scope: 'user' },
-    { id: ID('brewcode'), version: '6.9.6', scope: 'project', projectPath: fx.proj },
-    { id: ID('brewtools'), version: '6.10.0', scope: 'user' },
-    { id: ID('oldplug'), version: '6.9.0', scope: 'user' },
-    { id: 'other@mkt', version: '1.0.0', scope: 'user' },
-  ]);
-  put(join(fx.bin, 'claude'), STUB);
-  chmodSync(join(fx.bin, 'claude'), 0o755);
+  const fx = { base, proj: join(base, 'proj'), other: join(base, 'other'), gone: join(base, 'gone') };
+  const market = join(base, 'market');
+  if (catalog) {
+    put(join(market, '.claude-plugin/marketplace.json'), { plugins: [
+      { name: 'brewcode', source: './brewcode', version: '1.0.0' }, { name: 'gamma', source: './gamma', version: '6.10.0' },
+      { name: 'brewtools', source: './brewtools', version: '6.10.0' }, { name: 'delta', source: './delta' },
+      { name: 'newplug', source: { source: 'github', repo: 'x/y' }, version: '6.10.0', description: 'brand new' }] });
+  }
+  for (const n of ['brewcode', 'gamma', 'brewtools']) put(join(market, n, '.claude-plugin/plugin.json'), { name: n, version: '6.10.0' });
+  put(join(market, 'RELEASE-NOTES.md'), '# Release Notes\n\n## v6.10.0 (2026-12-01)\n\n**What changed for you**\n\n- a\n- b\n');
+  put(join(base, 'profile/plugins/known_marketplaces.json'), { 'claude-brewcode': { installLocation: market, autoUpdate: false } });
+  for (const d of [claudeDir ? join(fx.proj, '.claude') : fx.proj, fx.other]) mkdirSync(d, { recursive: true });
+  put(join(base, 'state.json'), rows(fx));
+  put(join(base, 'bin/claude'), STUB, 0o755);
   return fx;
 }
 
-// Runs the one fence of `step` marked `key` (or a given body), tokens substituted as at skill load, from the session cwd.
-function fence(fx, step, key, vars = {}, env = {}, body = null) {
-  const hits = body === null ? FENCES.filter(f => f.step === step && f.key === key) : [{ body }];
-  assert.equal(hits.length, 1, `exactly one ${step} fence is marked ${key}`);
-  const tokens = { '${CLAUDE_PLUGIN_ROOT}': join(ROOT, '..', '..'), '${CLAUDE_PROJECT_DIR}': fx.proj, ...vars };
-  const script = join(fx.base, `fence-${fx.n++}.sh`);
-  writeFileSync(script, Object.entries(tokens).reduce((s, [t, v]) => s.replaceAll(t, v), hits[0].body));
-  const r = spawnSync('/bin/bash', [script], { cwd: fx.session, encoding: 'utf8', env: {
-    PATH: `${fx.bin}:${process.env.PATH}`, HOME: fx.base, TMPDIR: join(fx.base, 'tmp'), CLAUDE_CONFIG_DIR: join(fx.base, 'profile'),
-    STUB_LOG: fx.log, STUB_STATE: join(fx.base, 'state.json'), STUB_MARKET: fx.market, ...env } });
-  return r.stdout;
+// Runs the only fence of SKILL.md, tokens filled in as at skill load; `args` replace those of the fence.
+function run(fx, stub = {}, args = null) {
+  const command = FENCES.join('').replace('${CLAUDE_SKILL_DIR}', SKILL_DIR).replace('${CLAUDE_PROJECT_DIR}', fx.proj);
+  const r = spawnSync('/bin/bash', ['-c', args ? command.replace(/ --project[\s\S]*/, ' "$@"') : command, 'fence', ...(args || [])], { cwd: fx.other, encoding: 'utf8',
+    env: { PATH: `${join(fx.base, 'bin')}:${process.env.PATH}`, HOME: fx.base, CLAUDE_CONFIG_DIR: join(fx.base, 'profile'), STUB_DIR: fx.base, STUB: JSON.stringify(stub) } });
+  const log = join(fx.base, 'calls');
+  const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(l => l.replace(`${fx.base}/`, '')) : [];
+  return { rc: r.status, calls, json: r.stdout ? JSON.parse(r.stdout) : null };
 }
 
-test('GIVEN one outdated user and project row, a gone and a new plugin WHEN the SKILL fences run in order THEN only list, refresh and update run and the facts match', t => {
-  const fx = fixture(t);
-  const dir = fence(fx, 'Step 1', 'list').match(/^SCRATCH (.+)$/m)[1];
-  const at = { '<dir>': dir };
-  fence(fx, 'Step 2', 'marketplace update', at);
-  const plan = JSON.parse(fence(fx, 'Step 2', 'plan', at).split('\n')[0]);
-  for (const u of plan.update) {
-    const vars = { ...at, '<id>': u.id, '<scope>': u.scope, '<projectPath>': u.projectPath ?? '' };
-    fence(fx, 'Step 3', u.projectPath ? 'update <id> (<scope> <projectPath>)' : 'update <id>', vars);
-  }
-  fence(fx, 'Step 4', 'list', at);
-  const facts = JSON.parse(fence(fx, 'Step 5', 'report', at).split('\n')[0]);
-  const removed = fence(fx, 'Step 6', 'scratch removed', at);
-  assert.deepEqual({
-    calls: readFileSync(fx.log, 'utf8').trim().split('\n').map(l => JSON.parse(l)),
-    rows: facts.rows.map(r => `${r.name} ${r.scope} ${r.before}->${r.after} ${r.status}`),
-    gone: facts.gone, available: facts.available.map(a => a.command), next: facts.next, error: facts.error, removed, scratch: existsSync(dir),
-  }, {
-    calls: [
-      { cwd: fx.session, args: ['plugin', 'list', '--json'] },
-      { cwd: fx.session, args: ['plugin', 'marketplace', 'update', 'claude-brewcode'] },
-      { cwd: fx.session, args: ['plugin', 'update', ID('brewcode'), '--scope', 'user'] },
-      { cwd: fx.proj, args: ['plugin', 'update', ID('brewcode'), '--scope', 'project'] },
-      { cwd: fx.session, args: ['plugin', 'list', '--json'] },
+const user = (name, version, more = {}) => ({ id: ID(name), version, scope: 'user', ...more });
+const at = (name, version, scope, projectPath) => ({ id: ID(name), version, scope, projectPath });
+
+test('GIVEN outdated, current, stuck, orphaned, gone and foreign installs WHEN the updater runs THEN it calls only list, refresh and update, and every fact is exact', t => {
+  const fx = fixture(t, { rows: f => [
+    user('brewcode', '6.10.0'), at('brewcode', '6.9.0', 'project', f.proj), at('brewcode', '6.9.0', 'project', f.other), at('brewcode', '6.9.0', 'local', f.gone),
+    user('gamma', '6.9.0'), user('brewtools', '6.9.6'), user('delta', '1.0.0'),
+    user('oldplug', '6.9.0'), at('oldplug', '6.9.0', 'project', f.gone), { ...user('oldmanaged', '6.9.0'), scope: 'managed' },
+    { id: 'other@mkt', version: '1.0.0', scope: 'user' }, { id: 'cc-plugin-x@builtin', version: 'unknown', scope: 'user' }] });
+  const row = (name, scope, projectPath, before, after, latest, status) => ({ name, scope, projectPath, before, after, latest, status });
+  const uninstallGone = (id, scope) => `(mkdir -p "${fx.gone}" && cd "${fx.gone}" && claude plugin uninstall ${id} --scope ${scope})`;
+  const stuck = `update ${ID('brewcode')} --scope project`;
+  assert.deepEqual(run(fx, { fail: [`update ${ID('gamma')}`], warn: ['list', 'update'], stuck: [stuck] }), { rc: 0, calls: [
+    'proj $ list --json', 'proj $ marketplace update claude-brewcode', `other $ ${stuck}`, `proj $ ${stuck}`, `proj $ update ${ID('gamma')} --scope user`,
+    `proj $ update ${ID('brewtools')} --scope user`, `proj $ update ${ID('delta')} --scope user`, 'proj $ list --json',
+  ], json: {
+    rows: [
+      row('brewcode', 'user', null, '6.10.0', '6.10.0', '6.10.0', 'current'),
+      row('brewcode', 'project', fx.other, '6.9.0', '6.9.0', '6.10.0', 'failed'), row('brewcode', 'project', fx.proj, '6.9.0', '6.9.0', '6.10.0', 'failed'),
+      { ...row('brewcode', 'local', fx.gone, '6.9.0', '6.9.0', '6.10.0', 'orphan'), command: uninstallGone(ID('brewcode'), 'local') },
+      row('gamma', 'user', null, '6.9.0', '6.9.0', '6.10.0', 'failed'), row('brewtools', 'user', null, '6.9.6', '6.10.0', '6.10.0', 'updated'),
+      row('delta', 'user', null, '1.0.0', '1.0.0', null, 'unknown'),
     ],
-    rows: ['brewcode user 6.9.6->6.10.0 updated', 'brewcode project 6.9.6->6.10.0 updated', 'brewtools user 6.10.0->6.10.0 current'],
-    gone: [{ name: 'oldplug', commands: ['claude plugin uninstall oldplug@claude-brewcode'] }],
-    available: ['claude plugin install newplug@claude-brewcode'],
-    next: { reload: true, setupUpgrade: { version: '6.10.0', others: [] } }, error: undefined,
-    removed: '✅ scratch removed OK\n', scratch: false,
-  }, 'never install, uninstall or prune; the project row updates from its projectPath; the scratch dir is removed');
+    changes: [{ from: '6.9.6', to: '6.10.0', names: ['brewtools'], requirement: null, migration: [], removed: [], versions: [{ version: '6.10.0', bullets: ['a', 'b'] }], hidden: 0, missing: false }],
+    gone: [{ name: 'oldmanaged', commands: [] }, { name: 'oldplug', commands: [`claude plugin uninstall ${ID('oldplug')}`, uninstallGone(ID('oldplug'), 'project')] }],
+    available: [{ name: 'newplug', description: 'brand new', command: `claude plugin install ${ID('newplug')}` }],
+    reload: true, otherProjects: [fx.other], setupStatus: null,
+    failed: [{ command: `claude plugin update ${ID('gamma')} --scope user`, error: `✘ no update ${ID('gamma')}` }], warnings: ['⚠ old npm'],
+    autoUpdate: false, notesUrl: NOTES_URL,
+  } }, 'project rows run in their own folder; a gone, foreign, orphaned or current row is never updated; rc 0 without a new version is a failed row; one warning is kept once');
 });
 
-test('GIVEN a failing list or a project row WHEN Step 1 or a project-scope line runs THEN no scratch dir stays and claude runs in projectPath', t => {
-  const fx = fixture(t);
-  const failed = fence(fx, 'Step 1', 'list', {}, { STUB_FAIL_LIST: '1' });
-  const vars = { '<id>': ID('brewcode'), '<scope>': 'project', '<projectPath>': fx.proj };
-  const lines = COMMANDS.split('\n').filter(l => l.startsWith('(cd "<projectPath>"'));
-  for (const l of lines) fence(fx, 'ref', 'line', vars, {}, l);
-  assert.deepEqual({ failed, tmp: readdirSync(join(fx.base, 'tmp')), calls: readFileSync(fx.log, 'utf8').trim().split('\n').map(l => JSON.parse(l)) }, {
-    failed: '❌ list FAILED\n', tmp: [],
-    calls: [{ cwd: fx.session, args: ['plugin', 'list', '--json'] }, { cwd: fx.proj, args: ['plugin', 'update', ID('brewcode'), '--scope', 'project'] }],
-  }, 'a failed list creates no scratch dir; the update-commands.md project line never runs from the session cwd');
+test('GIVEN something unreadable or failing WHEN the updater runs THEN the error names it, nothing is guessed and nothing runs without an inventory', t => {
+  const rows = f => [user('brewcode', '6.10.0'), at('brewtools', '6.9.0', 'project', f.proj), user('oldplug', '6.9.0')];
+  const refresh = 'proj $ marketplace update claude-brewcode', list = 'proj $ list --json', tools = `proj $ update ${ID('brewtools')} --scope project`;
+  const CASES = [
+    { name: 'list fails', stub: { fail: ['list'] }, want: { rc: 1, error: 'no-inventory', calls: [list], rows: [], gone: 0, available: 0, reload: false, failed: ['claude plugin list --json'] } },
+    { name: 'list is no JSON', stub: { garbage: 1 }, want: { rc: 1, error: 'no-inventory', calls: [list], rows: [], gone: 0, available: 0, reload: false, failed: [] } },
+    { name: 'second list is no JSON', stub: { garbage: 2 }, want: { rc: 1, error: 'after-unreadable', calls: [list, refresh, tools, list],
+      rows: ['brewcode 6.10.0 current', 'brewtools 6.9.0 unknown'], gone: 1, available: 3, reload: true, failed: [] } },
+    { name: 'no catalog', catalog: false, stub: {}, want: { rc: 1, error: 'no-catalog', calls: [list, refresh, `proj $ update ${ID('brewcode')} --scope user`, tools, `proj $ update ${ID('oldplug')} --scope user`, list],
+      rows: ['brewcode 6.10.0 unknown', 'brewtools 6.10.0 updated', 'oldplug 6.9.0 unknown'], gone: 0, available: 0, reload: true, failed: [] } },
+    { name: 'refresh and a project update fail', stub: { fail: ['marketplace', 'update'] }, want: { rc: 0, error: undefined, calls: [list, refresh, tools, list],
+      rows: ['brewcode 6.10.0 current', 'brewtools 6.9.0 failed'], gone: 1, available: 3, reload: false,
+      failed: ['claude plugin marketplace update claude-brewcode', `(cd "<proj>" && claude plugin update ${ID('brewtools')} --scope project)`] } },
+  ];
+  assert.deepEqual(CASES.map(c => {
+    const fx = fixture(t, { rows, catalog: c.catalog }), { rc, calls, json } = run(fx, c.stub);
+    return { name: c.name, rc, error: json.error, calls, rows: json.rows.map(r => `${r.name} ${r.after} ${r.status}`), gone: json.gone.length,
+      available: json.available.length, reload: json.reload, failed: json.failed.map(f => f.command.replace(fx.proj, '<proj>')) };
+  }), CASES.map(c => ({ name: c.name, ...c.want })), 'an unreadable catalog claims no gone or available plugin; a failed step never stops the next one');
+});
+
+test('GIVEN brewcode installs WHEN the update is done THEN the setups table comes from the copy that serves this project, or is null', t => {
+  const say = (word, rc = 0) => `console.log(${JSON.stringify(word)}, process.argv.slice(2).join(' ')); process.exitCode = ${rc};`;
+  const CASES = [
+    { name: 'project copy wins', scripts: { user: say('user'), project: say('project') }, want: { rc: 0, text: 'project --project <proj> --todo' } },
+    { name: 'user copy', scripts: { user: say('user') }, want: { rc: 0, text: 'user --project <proj> --todo' } },
+    { name: 'not checked', scripts: { user: say('ERROR settings.json:', 1) }, want: { rc: 1, text: 'ERROR settings.json: --project <proj> --todo' } },
+    { name: 'crash', scripts: { user: 'throw new Error("x")' }, want: null },
+    { name: 'no script in that release', scripts: { user: null }, want: null },
+    { name: 'only in another project', scripts: { other: say('other') }, want: null },
+    { name: 'no .claude folder', claudeDir: false, scripts: { user: say('user') }, want: null },
+    { name: 'brewcode absent', scripts: {}, want: null },
+  ];
+  assert.deepEqual(CASES.map(c => {
+    const fx = fixture(t, { claudeDir: c.claudeDir, rows: f => Object.keys(c.scripts).map(k => ({ ...user('brewcode', '6.10.0', { installPath: join(f.base, k) }),
+      ...(k === 'user' ? {} : { scope: 'project', projectPath: k === 'other' ? f.other : f.proj }) })) });
+    for (const [k, body] of Object.entries(c.scripts)) if (body) put(join(fx.base, k, STATUS), body);
+    const got = run(fx).json.setupStatus;
+    return [c.name, got && { ...got, text: got.text.replace(fx.proj, '<proj>') }];
+  }), CASES.map(c => [c.name, c.want]), 'the status script gets --project and --todo; its own error is passed on, silence is null');
+  const real = fixture(t, { rows: f => [user('brewcode', '6.10.0', { installPath: join(f.base, 'cache/claude-brewcode/brewcode/6.10.0') })] });
+  const root = join(real.base, 'cache/claude-brewcode/brewcode/6.10.0');
+  put(join(root, '.claude-plugin/plugin.json'), { name: 'brewcode', version: '6.10.0' });
+  mkdirSync(dirname(join(root, STATUS)), { recursive: true });
+  cpSync(REAL_STATUS, join(root, STATUS));
+  const got = run(real).json.setupStatus;
+  assert.deepEqual({ rc: got?.rc, line: got?.text.split('\n')[1] }, { rc: 0, line: 'No setup here needs work.' }, 'the shipped setup-status.mjs accepts the call');
+});
+
+test('GIVEN bad arguments WHEN the CLI runs THEN it exits 2, prints nothing on stdout and never calls claude', t => {
+  const fx = fixture(t, { rows: () => [] });
+  const cases = [['nope'], ['--project'], ['--project', join(fx.base, 'missing')], ['--project', fx.proj, 'extra']];
+  assert.deepEqual(cases.map(a => run(fx, {}, a)), cases.map(() => ({ rc: 2, calls: [], json: null })), 'usage errors never print JSON a caller could mistake for facts');
 });
