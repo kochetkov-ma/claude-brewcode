@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Emitted scripts/verify.sh (source references/verify.sh): quick-level selection, per-file checks, bounds, last-sync state.
+// Emitted scripts/verify.sh (source references/verify.sh): selection, per-file checks, bounds, lost facts, stale docs, last-sync state.
 // VERIFY_SH=<path> runs another copy (pre-fix falsification); every case = own mkdtemp git repo.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, existsSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, renameSync, realpathSync, existsSync, symlinkSync } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VERIFY = process.env.VERIFY_SH || join(HERE, '..', 'references', 'verify.sh');
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'memory-sync-verify-')));
-const ENV = { ...process.env, TMPDIR: BASE, TZ: 'UTC' };
+// The host's git config (a global ignore of CLAUDE.md, for one) and live profile never reach a fixture.
+const ENV = { ...process.env, TMPDIR: BASE, TZ: 'UTC', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', CLAUDE_CONFIG_DIR: join(BASE, 'cfg') };
 const TODAY = new Date().toISOString().slice(0, 10);
 
 let passed = 0, failed = 0, n = 0;
@@ -23,7 +24,8 @@ function check(name, actual, expected) {
 
 const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); };
 const place = (p, body) => (body === null ? rmSync(p) : write(p, body));
-const git = (root, ...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+const git = (root, ...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', env: ENV });
+const commit = root => { git(root, 'add', '-A'); git(root, 'commit', '-qm', 'c'); };
 const v = (root, args, env = {}, input) => {
   const r = spawnSync('bash', [VERIFY, ...args], { cwd: root, encoding: 'utf8', env: { ...ENV, ...env }, input });
   return { code: r.status, out: r.stdout.trim(), lines: `${r.stdout}${r.stderr}`.split('\n').filter(Boolean) };
@@ -39,7 +41,7 @@ function fixture(files, batches) {
   git(root, 'init', '-q');
   git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't');
   Object.entries(files).forEach(([p, body]) => write(join(root, p), body));
-  git(root, 'add', '-A'); git(root, 'commit', '-qm', 'init');
+  commit(root);
   const run = runDir(v(root, ['init']));
   write(join(run, 'batches.tsv'), batches.map(b => b.join('\t')).join('\n') + '\n');
   return { root, run };
@@ -158,46 +160,169 @@ for (const c of BOUNDS) {
   check(c.name, [r.code, r.lines], c.want);
 }
 
-// ── 5. last-sync state: NO-STATE -> mark -> changed since the mark ─────────────
-{
-  const { root, run } = fixture({ 'CLAUDE.md': 'a\n', 'src/x.ts': 'x\n' }, [['root', 'CLAUDE.md']]);
+// ── 5. lost facts: two batches that each delete their own copy (`check` and `bounds` pass) ──
+const FACT = 'Deploys go through `deploy/ship.sh`, never by hand.\n';
+const LOST = [
+  { name: 'GIVEN two batches that each drop one copy WHEN lost THEN it names the token, rc 1',
+    edit: { 'CLAUDE.md': '# Root\n', '.claude/rules/ops.md': '# Ops\n' },
+    want: [1, ['LOST\tdeploy/ship.sh\tCLAUDE.md:2', 'LOST-CHECK\ttokens=2\tlost=1']] },
+  { name: 'GIVEN one copy left WHEN lost THEN nothing is lost', edit: { 'CLAUDE.md': '# Root\n' },
+    want: [0, ['LOST-CHECK\ttokens=2\tlost=0']] },
+  { name: 'GIVEN the token survives without backticks WHEN lost THEN nothing is lost',
+    edit: { 'CLAUDE.md': '# Root\nship: deploy/ship.sh\n', '.claude/rules/ops.md': '# Ops\n' },
+    want: [0, ['LOST-CHECK\ttokens=2\tlost=0']] },
+  { name: 'GIVEN a row moved into a new memory-home file WHEN bounds and lost THEN nothing is lost',
+    edit: { 'mem/x.md': null, 'mem/new.md': 'see `X_ENV`\n' }, want: [0, ['LOST-CHECK\ttokens=2\tlost=0']] },
+  { name: 'GIVEN a baseline copy that cannot be read WHEN lost THEN rc 2 and no LOST-CHECK line', edit: {}, breakBase: true,
+    want: [2, ['❌ FAILED: lost-fact scan failed (rc 3)']] },
+];
+for (const c of LOST) {
+  const { root, run } = fixture({ 'CLAUDE.md': `# Root\n${FACT}`, '.claude/rules/ops.md': `# Ops\n${FACT}`, 'mem/x.md': 'see `X_ENV`\n' },
+    [['root', 'CLAUDE.md'], ['rules', '.claude/rules/ops.md'], ['mem', 'mem/x.md', 'nosplit']]);
   v(root, ['snapshot', run]);
-  const first = v(root, ['changed', run]);
-  const markFull = v(root, ['mark', '', 'full']);
-  const state = join(root, '.git', 'memory-sync.state');
-  existsSync(state) && utimesSync(state, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-  write(join(root, 'src/x.ts'), 'y\n'); git(root, 'commit', '-qam', 'src');
-  write(join(root, 'CLAUDE.md'), 'b\n');
-  const afterFull = v(root, ['changed', run]);
-  v(root, ['mark', '', 'quick']);
-  const markedRun = v(root, ['mark', run, 'quick']);
-  check('GIVEN no state, a full mark, a commit and a memory edit WHEN changed THEN NO-STATE first, then both paths and no AUDIT-DUE',
-    [first.lines, markFull.lines, afterFull.lines, markedRun.lines, existsSync(run)],
-    [['NO-STATE'], ['MARKED\t.git/memory-sync.state\tlevel=full'], ['CHANGED\tCLAUDE.md', 'CHANGED\tsrc/x.ts'],
-      ['MARKED\t.git/memory-sync.state\tlevel=quick'], false]);
-}
-{
-  const { root, run } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
-  v(root, ['mark', '', 'quick']);
-  const r = v(root, ['changed', run]);
-  check('GIVEN only quick marks (no full audit yet) WHEN changed THEN AUDIT-DUE', r.lines, ['AUDIT-DUE']);
+  Object.entries(c.edit).forEach(([p, body]) => place(join(root, p), body));
+  const passed = [v(root, ['check', run, 'CLAUDE.md', '.claude/rules/ops.md']).code, v(root, ['bounds', run]).code];
+  if (c.breakBase) rmSync(join(run, 'base/CLAUDE.md'));
+  const r = v(root, ['lost', run]);
+  check(c.name, [passed, r.code, r.lines], [[0, 0], ...c.want]);
 }
 
-// ── 6. RUN is an absolute existing dir; inventory owns Phase 1 in one call ─────
+// ── 6. last-sync state: when a run may stop early, which files `full` reads ────
+const SURFACE = { 'CLAUDE.md': 'a\nb\n', '.claude/rules/a.md': 'cites `src/x.ts`\n', '.claude/rules/b.md': 'plain\n' };
+const ENUM = "find CLAUDE.md .claude/rules -name '*.md' | sort | sed 's/^/all\t/'\n";
+const STATE = '.git/memory-sync.state';
+const editState = (root, re, to) => write(join(root, STATE), readFileSync(join(root, STATE), 'utf8').replace(re, to));
+// A first run that edits one surface file, is marked, then committed together with its own edits.
+function synced(mark = ['full', 'NORMAL'], env = {}) {
+  const { root } = fixture({ ...SURFACE, 'src/x.ts': 'x\n', 'src/y.ts': 'y\n' }, []);
+  const run = v(root, ['inventory', ...mark], env, ENUM).lines[0].slice(4);
+  v(root, ['select', run, '--full']);
+  write(join(root, 'CLAUDE.md'), 'a\n');
+  const marked = v(root, ['mark', run, ...mark]);
+  commit(root);
+  return { root, run, marked };
+}
+const FRESH = 'FRESH\tlevel=full\tdepth=NORMAL\tdays=0';
+const ALL = ['.claude/rules/a.md', '.claude/rules/b.md', 'CLAUDE.md'];
+const whole = [...ALL.map(f => `HIT\tall\t${f}\tlevel full`), `SPAWN\tall#1\t3\t${ALL.join('\t')}`];
+const skip = (...f) => f.map(x => `SKIP\t${x}\tin sync at these bytes`);
+const RUNS = [
+  { name: 'nothing else moved', ask: ['quick', 'NORMAL'], state: [FRESH], full: skip(...ALL) },
+  { name: 'a body emitted earlier passes no level or depth', mark: ['full'], ask: [], state: [FRESH], full: skip(...ALL) },
+  { name: 'depth HARD is asked after NORMAL', ask: ['full', 'HARD'], state: [], full: whole },
+  { name: 'the last mark was quick and full is asked', then: r => v(r, ['mark', '', 'quick']), ask: ['full', 'NORMAL'], state: [], full: whole },
+  { name: 'the last full audit is too old', then: r => editState(r, /full_audit_epoch=.*/, 'full_audit_epoch=1'), ask: ['quick', 'NORMAL'],
+    state: ['AUDIT-DUE'], full: whole },
+  { name: 'the recorded commit is gone', then: r => editState(r, /commit=.*/, `commit=${'0'.repeat(40)}`), ask: ['quick', 'NORMAL'],
+    state: ['NO-STATE'], full: whole },
+  { name: 'a rule changed', then: r => write(join(r, '.claude/rules/b.md'), 'other\n'), ask: ['quick', 'NORMAL'],
+    state: ['CHANGED\t.claude/rules/b.md'],
+    full: ['HIT\tall\t.claude/rules/b.md\tchanged', ...skip('.claude/rules/a.md', 'CLAUDE.md'), 'SPAWN\tall#1\t1\t.claude/rules/b.md'] },
+  { name: 'a cited source file was renamed', then: r => { renameSync(join(r, 'src/x.ts'), join(r, 'src/z.ts')); commit(r); }, ask: ['quick', 'NORMAL'],
+    state: ['CHANGED\tsrc/x.ts', 'CHANGED\tsrc/z.ts'],
+    full: ['HIT\tall\t.claude/rules/a.md\tterm: src/x.ts', ...skip('.claude/rules/b.md', 'CLAUDE.md'), 'SPAWN\tall#1\t1\t.claude/rules/a.md'] },
+];
+for (const c of RUNS) {
+  const { root } = synced(c.mark);
+  c.then?.(root);
+  const inv = v(root, ['inventory', ...c.ask], {}, ENUM);
+  const sel = v(root, ['select', inv.lines[0].slice(4), '--full']);
+  check(`GIVEN a full mark and a commit of its own edits WHEN ${c.name} THEN the state rows and the files of select --full`,
+    [inv.code, inv.lines.filter(l => !/^(RUN=|SNAPSHOT|BROKEN)/.test(l)), sel.code, sel.lines], [0, c.state, 0, c.full]);
+}
+{
+  const { root, run, marked } = synced();
+  editState(root, /full_audit_epoch=.*/, `full_audit_epoch=${Math.floor(Date.now() / 1000) - 86400}`);
+  const audit = () => readFileSync(join(root, STATE), 'utf8').match(/full_audit_epoch=.*/)[0];
+  const before = audit();
+  const next = v(root, ['inventory', 'full', 'NORMAL'], {}, ENUM).lines[0].slice(4);
+  v(root, ['select', next, '--full']);
+  v(root, ['mark', next, 'full', 'NORMAL']);
+  check('GIVEN a full run that skipped files in sync WHEN mark THEN the audit date stays, RUN is removed, the row names level and depth',
+    [marked.lines, existsSync(run), existsSync(next), audit()], [[`MARKED\t${STATE}\tlevel=full\tdepth=NORMAL`], false, false, before]);
+}
+{
+  const { root } = fixture({}, []);
+  rmSync(join(root, '.git'), { recursive: true });
+  write(join(root, 'CLAUDE.md'), 'a\n');
+  const one = "printf 'root\\tCLAUDE.md\\n'\n";
+  const run = v(root, ['inventory', 'full'], {}, one).lines[0].slice(4);
+  v(root, ['select', run, '--full']); v(root, ['mark', run, 'full']);
+  const again = v(root, ['inventory', 'quick'], {}, one);
+  check('GIVEN no Git repository and a full mark WHEN inventory THEN never FRESH: source changes are invisible there',
+    [again.code, again.lines.slice(1)], [0, ['SNAPSHOT\tfiles=1\tlines=1\tbatches=1']]);
+}
+
+// ── 7. stale documents, MEMORY.md size, dangling rule links ───────────────────
+{
+  const dated = (day, body) => `---\nlast_updated: "${day}"\n---\n${body}\n`;
+  const { root, run } = fixture({
+    '.claude/rules/a.md': dated('2001-01-01', 'see `src/é.ts:3` and `src/x.ts`'),
+    'docs/old é.md': dated('2001-01-01', 'see `src/é.ts`, `src/é.ts`, `docs/new.md` and `no/such.ts`'),
+    'docs/new.md': dated('2999-01-01', 'see `src/x.ts`'), 'docs/undated.md': 'see `src/x.ts`\n',
+    'src/é.ts': 'x\n', 'src/x.ts': 'x\n',
+  }, [['rules', '.claude/rules/a.md']]);
+  v(root, ['snapshot', run]); v(root, ['changed', run]);
+  rmSync(join(run, 'whole'), { force: true });
+  const docs = v(root, ['docs', run]);
+  const sel = v(root, ['select', run, '--full']);
+  check('GIVEN dated documents that cite files committed later WHEN docs and select --full THEN rows for both, the rule becomes a hit',
+    [docs.code, docs.lines, sel.lines], [0, [
+      `STALE-DOC\t.claude/rules/a.md\t2001-01-01\t2 cited files changed later, newest src/é.ts ${TODAY}`,
+      `STALE-DOC\tdocs/old é.md\t2001-01-01\t1 cited files changed later, newest src/é.ts ${TODAY}`,
+      'DOCS-CHECK\tdated=3\tstale=2',
+    ], ['HIT\trules\t.claude/rules/a.md\tstale doc', 'SPAWN\trules#1\t4\t.claude/rules/a.md']]);
+}
+{
+  const big = n => 'x\n'.repeat(n);
+  const { root, run } = fixture({ 'm1/MEMORY.md': big(200), 'm2/MEMORY.md': big(201), 'm3/MEMORY.md': `${'y'.repeat(25000)}\n`, 'm3/x.md': big(300) },
+    ['m1/MEMORY.md', 'm2/MEMORY.md', 'm3/MEMORY.md', 'm3/x.md'].map(p => ['mem', p, 'nosplit']));
+  const cfg = join(BASE, 'cfg-links');
+  mkdirSync(join(root, '.claude/rules'), { recursive: true }); mkdirSync(join(cfg, 'rules'), { recursive: true });
+  symlinkSync('gone.md', join(root, '.claude/rules/dead.md')); symlinkSync('../../m1/MEMORY.md', join(root, '.claude/rules/live.md'));
+  symlinkSync('/no/such/file', join(cfg, 'rules/dead.md'));
+  const r = v(root, ['snapshot', run], { CLAUDE_CONFIG_DIR: cfg });
+  check('GIVEN oversized MEMORY.md files and dangling rule links in the project and the profile WHEN snapshot THEN OVER and LINK rows',
+    [r.code, r.lines], [0, ['OVER\tm2/MEMORY.md\t201/402', 'OVER\tm3/MEMORY.md\t1/25001', 'LINK\t.claude/rules/dead.md',
+      `LINK\t${cfg}/rules/dead.md`, 'SNAPSHOT\tfiles=4\tlines=702\tbatches=1']]);
+}
+
+// ── 8. a crashed awk stops the run, it never reads as 0 lines ─────────────────
+{
+  const { root } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
+  const real = spawnSync('sh', ['-c', 'command -v awk'], { encoding: 'utf8' }).stdout.trim();
+  const bin = join(BASE, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'awk'), `#!/bin/sh\n[ "$1" != 'END { print NR }' ] || exit 2\nexec ${real} "$@"\n`, { mode: 0o755 });
+  const r = v(root, ['inventory'], { PATH: `${bin}:${process.env.PATH}` }, "printf 'root\\tCLAUDE.md\\n'\n");
+  check('GIVEN an awk that fails on the line count WHEN inventory THEN rc 2 and no SNAPSHOT row',
+    [r.code, r.lines.slice(1)], [2, ['❌ FAILED: cannot count the lines of CLAUDE.md']]);
+}
+
+// ── 9. the template calls only modes this script has ──────────────────────────
+{
+  const template = readFileSync(join(HERE, '..', 'references', 'SKILL.md.template'), 'utf8');
+  const modes = [...readFileSync(VERIFY, 'utf8').split('case "$MODE" in')[1].matchAll(/^ {2}([a-z]+)\)/gm)].map(m => m[1]);
+  const used = [...new Set([...template.matchAll(/(?:bash "\$V"|scripts\/verify\.sh) ([a-z]+)/g)].map(m => m[1]))].sort();
+  check('GIVEN the emitted template WHEN its verify.sh calls are read THEN each is a mode of the script',
+    [used, used.filter(m => !modes.includes(m))], [['bounds', 'check', 'docs', 'drop', 'inventory', 'lost', 'mark', 'select'], []]);
+}
+
+// ── 10. RUN is an absolute existing dir; inventory owns Phase 1 in one call ─────
 {
   const { root } = fixture({ 'CLAUDE.md': 'a\n' }, [['root', 'CLAUDE.md']]);
   write(join(root, 'rel/batches.tsv'), 'root\tCLAUDE.md\n');
   const errDir = 'bash: /x/verify.sh: No such file or directory';
   write(join(root, errDir, 'batches.tsv'), 'root\tCLAUDE.md\n');
-  const RUNS = [
+  const BAD_RUNS = [
     { name: 'GIVEN a relative RUN WHEN snapshot THEN refused rc 2', args: ['snapshot', 'rel'],
       want: [2, ["❌ FAILED: RUN must be an absolute dir holding batches.tsv: 'rel'"]] },
     { name: 'GIVEN a captured error message as RUN WHEN snapshot THEN refused rc 2', args: ['snapshot', errDir],
       want: [2, [`❌ FAILED: RUN must be an absolute dir holding batches.tsv: '${errDir}'`]] },
     { name: 'GIVEN a relative RUN WHEN mark THEN state written and the dir kept', args: ['mark', 'rel', 'quick'],
-      want: [0, ['MARKED\t.git/memory-sync.state\tlevel=quick']] },
+      want: [0, ['MARKED\t.git/memory-sync.state\tlevel=quick\tdepth=NORMAL']] },
   ];
-  for (const c of RUNS) {
+  for (const c of BAD_RUNS) {
     const r = v(root, c.args);
     check(c.name, [r.code, r.lines], c.want);
   }

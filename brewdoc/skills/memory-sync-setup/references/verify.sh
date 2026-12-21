@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# /memory-sync deterministic checks (Phase 1 inventory + batch selection, Phase 3 per-file checks); run from repo root.
-# Modes: inventory <enum-block-on-stdin> | init | snapshot RUN | changed RUN | select RUN [--all] | check RUN FILE... | bounds RUN | mark RUN quick|full
+# /memory-sync mechanical checks, run from the repo root. Known limit: `lost` sees backticked tokens only; the one-writer rule covers plain prose.
+# Modes: inventory [quick|full] [NORMAL|HARD] < enum-block | init | snapshot RUN | changed RUN [LEVEL] [DEPTH] | docs RUN | select RUN [--full|--all] | check RUN FILE... | bounds RUN | lost RUN | mark RUN [LEVEL] [DEPTH] | drop RUN
 set -euo pipefail
+export LC_ALL=C
 
 MODE="${1:-}"
 [ "$#" -gt 0 ] && shift
@@ -14,27 +15,34 @@ TAB="$(printf '\t')"
 SECRET_RE='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|(password|passwd|secret|token|api[_-]?key)[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9/+_-]{12,}'
 
 die() { echo "❌ FAILED: $*" >&2; exit 2; }
-lines() { awk 'END { print NR }' "$1" 2>/dev/null || echo 0; }
+# A crashed tool stops the run, it never reads as a result: callers in `||` context add their own `|| exit 2`.
+lines() { awk 'END { print NR }' "$1" || die "cannot count the lines of $1"; }
+in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
+g() { git -c core.quotePath=false "$@"; }
 # RUN = an absolute, existing dir: a captured error message or a relative path never becomes a work dir.
 is_run() { case "${1:-}" in /*) [ -d "$1" ] ;; *) return 1 ;; esac; }
 need_run() { if ! is_run "${1:-}" || [ ! -f "$1/batches.tsv" ]; then die "RUN must be an absolute dir holding batches.tsv: '${1:-}'"; fi; }
+drop_run() { is_run "${1:-}" || return 0; case "$1" in "$TMPROOT"/memory-sync.*) rm -rf -- "$1" ;; esac; }
 # Batch paths in table order; $2 = 1 drops VERIFY-ONLY (`verify` flag) rows.
 paths() { awk -F'\t' -v ev="${2:-0}" '$2 != "" && !(ev && $3 ~ /verify/) { print $2 }' "$1/batches.tsv"; }
 
-state_file() {
-  if git rev-parse --git-dir >/dev/null 2>&1; then git rev-parse --git-path memory-sync.state
-  else echo "${SELF}.sync-state"; fi
-}
+state_file() { if in_git; then git rev-parse --git-path memory-sync.state; else echo "${SELF}.sync-state"; fi; }
 state_get() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -1 || true; }
+
+# crc:size<TAB>path of each existing file named on stdin.
+sums() {
+  while IFS= read -r p; do if [ -f "$p" ]; then printf '%s\0' "$p"; fi; done | xargs -0 cksum \
+    | awk 'NF > 2 { c = $1 ":" $2; sub(/^[0-9]+ [0-9]+ /, ""); print c "\t" $0 }'
+}
 
 # path<TAB>cksum of every dirty or untracked (non-ignored) file: the edit-boundary fingerprint.
 dirty() {
-  git rev-parse --git-dir >/dev/null 2>&1 || return 0
-  { git status --porcelain=v1 -uall 2>/dev/null || true; } | sed -e 's/^...//' -e 's/.* -> //' -e 's/^"//' -e 's/"$//' \
+  in_git || return 0
+  g status --porcelain=v1 -uall | sed -e 's/^...//' -e 's/.* -> //' -e 's/^"//' -e 's/"$//' \
     | while IFS= read -r p; do
         [ -n "$p" ] || continue
         if [ -f "$p" ]; then printf '%s\t%s\n' "$p" "$(cksum < "$p" | cut -d' ' -f1)"; else printf '%s\tGONE\n' "$p"; fi
-      done | LC_ALL=C sort
+      done | sort
 }
 
 # Backticked path-like tokens (last segment has a dot, or ends in /) that resolve neither from root nor the file's dir.
@@ -54,83 +62,147 @@ do_init() {
   printf '%s\n' "$_r"
 }
 
-# Phase 1 in one call: RUN, the Inventory block (stdin) -> batches.tsv, snapshot, changed. Prints RUN= first.
+# Phase 1 in one call: RUN, the enumeration block (stdin, fence lines dropped) -> batches.tsv, snapshot, changed. Prints RUN= first.
 do_inventory() {
   run=$(do_init) || exit 2
-  cat > "$run/enum.sh" || die "cannot write $run/enum.sh"
+  sed '/^```/d' > "$run/enum.sh" || die "cannot write $run/enum.sh"
   echo "RUN=$run"
   bash "$run/enum.sh" > "$run/batches.tsv" || die "Inventory block failed (rc $?) - see $run/enum.sh"
   rc=0; do_snapshot "$run" || rc=$?
-  do_changed "$run"
+  do_changed "$run" "${1:-}" "${2:-}"
   return "$rc"
 }
 
 do_snapshot() {
   run="$1"; need_run "$run"; rc=0
-  dups=$(paths "$run" | LC_ALL=C sort | uniq -d)
-  [ -z "$dups" ] || { printf '%s\n' "$dups" | sed 's/^/DUP\t/'; rc=1; }
+  paths "$run" > "$run/paths.txt" || die "cannot read $run/batches.tsv"
+  dups=$(sort "$run/paths.txt" | uniq -d) || exit 2
+  [ -z "$dups" ] || { printf '%s\n' "$dups" | sed "s/^/DUP$TAB/"; rc=1; }
+  awk '!seen[$0]++' "$run/paths.txt" > "$run/files.txt" || die "cannot list the batch files"
   : > "$run/baseline.tsv"; n=0; total=0
   while IFS= read -r p; do
     if [ ! -f "$p" ]; then printf 'GONE\t%s\n' "$p"; continue; fi
-    mkdir -p "$run/base/$(dirname "$p")"; cp "$p" "$run/base/$p"
-    l=$(lines "$p"); printf '%s\t%s\n' "$p" "$l" >> "$run/baseline.tsv"
-    n=$((n + 1)); total=$((total + l))
-    broken_refs "$p"
-  done < <(paths "$run" | awk '!seen[$0]++')
-  dirty > "$run/dirty0.tsv"
+    { mkdir -p "$run/base/$(dirname "$p")" && cp "$p" "$run/base/$p"; } || die "cannot copy $p into $run/base"
+    l=$(lines "$p") || exit 2
+    printf '%s\t%s\n' "$p" "$l" >> "$run/baseline.tsv"; n=$((n + 1)); total=$((total + l))
+    # Claude Code warns at start-up above these two MEMORY.md limits.
+    case "$p" in MEMORY.md|*/MEMORY.md)
+      c=$(wc -c < "$p" | tr -d ' ')
+      if [ "$l" -gt 200 ] || [ "$c" -gt 25000 ]; then printf 'OVER\t%s\t%s/%s\n' "$p" "$l" "$c"; fi ;;
+    esac
+    broken_refs "$p" || die "broken-ref scan failed on $p"
+  done < "$run/files.txt"
+  for d in .claude/rules "${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/rules"; do
+    if [ -e "$d" ] || [ -L "$d" ]; then find -H "$d" -type l ! -exec test -e {} \; -print | sed "s/^/LINK$TAB/"; fi
+  done
+  dirty > "$run/dirty0.tsv" || die "git status failed"
   printf 'SNAPSHOT\tfiles=%s\tlines=%s\tbatches=%s\n' "$n" "$total" "$(cut -f1 "$run/batches.tsv" | sort -u | grep -c . || true)"
   return "$rc"
 }
 
+# changed.txt = what moved since the last mark, files still at their synced bytes left out; `whole` = level full covers every file.
 do_changed() {
-  run="$1"; need_run "$run"; sf=$(state_file)
-  if [ ! -f "$sf" ]; then echo "NO-STATE"; : > "$run/changed.txt"; return 0; fi
-  commit=$(state_get "$sf" commit); fa=$(state_get "$sf" full_audit_epoch)
-  { if [ -n "$commit" ] && [ "$commit" != none ] && git rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1; then
-      git diff --name-only "$commit" HEAD 2>/dev/null || true
-    fi
-    if git rev-parse --git-dir >/dev/null 2>&1; then
-      git diff --name-only HEAD 2>/dev/null || true
-      git ls-files --others --exclude-standard 2>/dev/null || true
-    fi
-    paths "$run" | while IFS= read -r p; do [ -f "$p" ] && [ "$p" -nt "$sf" ] && echo "$p"; done || true
-  } | awk 'NF && !seen[$0]++' | LC_ALL=C sort > "$run/changed.txt"
-  sed 's/^/CHANGED\t/' "$run/changed.txt"
-  now=$(date +%s)
-  if [ -z "$fa" ] || [ $((now - fa)) -gt $((AUDIT_DAYS * 86400)) ]; then echo "AUDIT-DUE"; fi
+  run="$1"; need_run "$run"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file)
+  : > "$run/changed.txt"; : > "$run/same.tsv"; : > "$run/whole"
+  commit=$(state_get "$sf" commit)
+  # No state, or its commit is gone (rebase, gc): what moved is unknowable.
+  if [ ! -f "$sf" ] || { in_git && ! git rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1; }; then echo "NO-STATE"; return 0; fi
+  last=$(state_get "$sf" level); sd=$(state_get "$sf" depth); fa=$(state_get "$sf" full_audit_epoch); now=$(date +%s)
+  { ! in_git || { g diff --no-renames --name-only "$commit" HEAD && g diff --no-renames --name-only HEAD && g ls-files --others --exclude-standard; }; } \
+    > "$run/moved.txt" || die "git cannot list the changes since $commit"
+  paths "$run" | sort -u > "$run/paths.txt" || die "cannot read $run/batches.tsv"
+  while IFS= read -r p; do if [ -f "$p" ] && [ "$p" -nt "$sf" ]; then echo "$p"; fi; done < "$run/paths.txt" >> "$run/moved.txt"
+  if [ -f "$sf.files" ]; then sort "$sf.files"; fi > "$run/was.tsv"
+  cut -f2- "$run/was.tsv" | sums | sort > "$run/is.tsv" || die "cannot checksum the synced files"
+  comm -12 "$run/was.tsv" "$run/is.tsv" > "$run/same.tsv"
+  for t in was same; do cut -f2- "$run/$t.tsv" | sort > "$run/$t.txt"; done
+  # Recorded with other bytes = moved; after a full mark so is a surface file nobody recorded.
+  { sort -u "$run/moved.txt" | comm -23 - "$run/same.txt"; comm -23 "$run/was.txt" "$run/same.txt"
+    if [ "$last" = full ] && [ -s "$run/was.txt" ]; then comm -23 "$run/paths.txt" "$run/was.txt"; fi
+  } | sort -u > "$run/changed.txt" || die "cannot compare with the last sync"
+  sed "s/^/CHANGED$TAB/" "$run/changed.txt"
+  if [ -z "$fa" ] || [ $((now - fa)) -gt $((AUDIT_DAYS * 86400)) ]; then echo "AUDIT-DUE"; return 0; fi
+  if [ "$dep" = HARD ] && [ "$sd" != HARD ]; then return 0; fi
+  if [ "$last" = full ]; then rm -f "$run/whole"; elif [ "$lvl" = full ]; then return 0; fi
+  # Outside git a source change is invisible, so nothing there is ever called fresh.
+  if [ -s "$run/changed.txt" ] || ! in_git; then return 0; fi
+  printf 'FRESH\tlevel=%s\tdepth=%s\tdays=%s\n' "$last" "${sd:-NORMAL}" "$(( (now - $(state_get "$sf" sync_epoch)) / 86400 ))"
+}
+
+# Tracked .md with `last_updated:` whose backticked non-.md tracked paths were committed later. Surface files -> stale.txt (hits), others top 20.
+do_docs() {
+  run="$1"; need_run "$run"; : > "$run/tracked.txt"; : > "$run/log.txt"
+  if in_git && git rev-parse -q --verify HEAD >/dev/null; then
+    g ls-files > "$run/tracked.txt"
+    g log --since='400 days ago' --no-merges --format='@%cs' --name-only > "$run/log.txt"
+  fi
+  awk '
+    FILENAME == ARGV[1] { tracked[$0] = 1; if ($0 ~ /\.md$/) doc[++nd] = $0; next }
+    /^@[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { day = substr($0, 2); next }
+    $0 != "" && day > at[$0] { at[$0] = day }
+    END {
+      for (i = 1; i <= nd; i++) {
+        f = doc[i]; upd = top = ""; nr = n = 0; split("", seen)
+        while ((getline s < f) > 0) {
+          if (upd == "") {
+            if (++nr == 1 ? s !~ /^---/ : s ~ /^---/) break
+            if (s ~ /^last_updated:/ && match(s, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/)) { upd = substr(s, RSTART, 10); dated++ }
+            continue
+          }
+          while (match(s, /`[^`]+`/)) {
+            p = substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH); sub(/^\.\//, "", p); sub(/:[0-9].*$/, "", p)
+            if (p ~ /\.md$/ || !(p in tracked) || (p in seen) || at[p] <= upd) continue
+            seen[p] = 1; n++; if (top == "" || at[p] > at[top]) top = p
+          }
+        }
+        close(f)
+        if (n) { stale++; print "STALE-DOC\t" f "\t" upd "\t" n " cited files changed later, newest " top " " at[top] }
+      }
+      printf "DOCS-CHECK\tdated=%d\tstale=%d\n", dated, stale
+    }' "$run/tracked.txt" "$run/log.txt" | sort -t "$TAB" -k4,4nr -k2,2 > "$run/docs.tsv"
+  : > "$run/stale.txt"
+  awk -F'\t' -v hits="$run/stale.txt" '
+    FILENAME == ARGV[1] { surface[$1] = 1; next }
+    $2 in surface { print; print $2 > hits; next }
+    $1 == "DOCS-CHECK" || ++shown <= 20' "$run/baseline.tsv" "$run/docs.tsv"
 }
 
 # Terms = coordinator fact terms (terms.txt) + changed paths + their distinctive basenames; >= 3 chars.
 build_terms() {
-  { [ -f "$1/terms.txt" ] && cat "$1/terms.txt"; [ -f "$1/changed.txt" ] && cat "$1/changed.txt"
-    [ -f "$1/changed.txt" ] && awk -F/ 'NF > 1 { print $NF }' "$1/changed.txt" \
-      | grep -vE '^(README\.md|CLAUDE\.md|AGENTS\.md|index\.[a-z]+|package(-lock)?\.json|.*\.lock)$' || true
+  { [ ! -f "$1/terms.txt" ] || cat "$1/terms.txt"
+    [ ! -f "$1/changed.txt" ] || { cat "$1/changed.txt"; awk -F/ 'NF > 1 { print $NF }' "$1/changed.txt" \
+      | grep -vE '^((README|CLAUDE|AGENTS|SKILL|MEMORY)\.md|index\.[a-z]+|package(-lock)?\.json|.*\.lock)$' || true; }
   } | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | awk 'length($0) >= 3 && !seen[$0]++'
 }
 
 do_select() {
-  run="$1"; need_run "$run"; all=0; [ "${2:-}" = "--all" ] && all=1
+  run="$1"; need_run "$run"; how=quick
+  case "${2:-}" in
+    '') ;;
+    --all) how=all; : > "$run/whole" ;;
+    --full) how=full; if [ -f "$run/whole" ] || [ ! -f "$run/changed.txt" ]; then how=all; fi ;;
+    *) die "select takes --full or --all: '$2'" ;;
+  esac
   build_terms "$run" > "$run/terms.all"
-  : > "$run/hits.tsv"
   while IFS="$TAB" read -r b p _f; do
     [ -n "$p" ] || continue
-    if [ "$all" -eq 1 ]; then printf '%s\t%s\tlevel full\n' "$b" "$p"
+    if [ "$how" = all ]; then printf '%s\t%s\tlevel full\n' "$b" "$p"
     elif [ -f "$run/changed.txt" ] && grep -qxF -- "$p" "$run/changed.txt"; then printf '%s\t%s\tchanged\n' "$b" "$p"
+    elif [ -f "$run/stale.txt" ] && grep -qxF -- "$p" "$run/stale.txt"; then printf '%s\t%s\tstale doc\n' "$b" "$p"
     elif [ -s "$run/terms.all" ] && [ -f "$p" ]; then
-      t=$({ grep -oF -f "$run/terms.all" -- "$p" 2>/dev/null || true; } | head -1)
-      [ -z "$t" ] || printf '%s\t%s\tterm: %s\n' "$b" "$p" "$t"
+      rc=0; t=$(grep -oF -f "$run/terms.all" -- "$p") || rc=$?
+      [ "$rc" -le 1 ] || die "term search failed on $p"
+      [ -z "$t" ] || printf '%s\t%s\tterm: %s\n' "$b" "$p" "${t%%$'\n'*}"
     fi
-  done < "$run/batches.tsv" >> "$run/hits.tsv"
-  sed 's/^/HIT\t/' "$run/hits.tsv"
-  cut -f1 "$run/batches.tsv" | awk 'NF && !seen[$0]++' | while IFS= read -r b; do
-    cut -f1 "$run/hits.tsv" | grep -qxF -- "$b" || printf 'SKIP\t%s\tno fact hit\n' "$b"
-  done
+  done < "$run/batches.tsv" > "$run/hits.tsv"
+  sed "s/^/HIT$TAB/" "$run/hits.tsv"
   # Spawns: hit files (every file at --all; whole `nosplit` batch) in table order, split at SPAWN_LINES lines / SPAWN_FILES files.
-  awk -F'\t' -v ml="$SPAWN_LINES" -v mf="$SPAWN_FILES" -v all="$all" '
+  awk -F'\t' -v how="$how" -v ml="$SPAWN_LINES" -v mf="$SPAWN_FILES" '
     FILENAME == ARGV[1] { hit[$1] = 1; hf[$1, $2] = 1; next }
     FILENAME == ARGV[2] { ln[$1] = $2; next }
-    !($1 in hit) || $2 == "" { next }
-    !all && $3 !~ /nosplit/ && !(($1, $2) in hf) { next }
+    $2 == "" { next }
+    how == "quick" && !($1 in hit) { if (!skip[$1]++) print "SKIP\t" $1 "\tno fact hit"; next }
+    !($1 in hit) || ($3 !~ /nosplit/ && !(($1, $2) in hf)) { if (how == "full") print "SKIP\t" $2 "\tin sync at these bytes"; next }
     {
       if (!($1 in seen)) { seen[$1] = 1; order[++nb] = $1 }
       if ($3 ~ /nosplit/) ns[$1] = 1
@@ -146,7 +218,8 @@ do_select() {
         }
         if (cf > 0) printf "SPAWN\t%s#%d\t%d\t%s\n", b, ++k, cl, list
       }
-    }' "$run/hits.tsv" "$run/baseline.tsv" "$run/batches.tsv"
+    }' "$run/hits.tsv" "$run/baseline.tsv" "$run/batches.tsv" > "$run/spawns.tsv"
+  cat "$run/spawns.tsv"
 }
 
 # Table rows `| <int> | ...`: ids strictly increase per contiguous table; a row body moved to another id = renumbered.
@@ -180,32 +253,35 @@ do_check() {
     lu=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && /^---/ { exit } /^last_updated:/ { sub(/^last_updated:[[:space:]]*/, ""); print; exit }' "$f")
     if [ -n "$lu" ]; then case "$lu" in *"$today"*) ;; *) printf 'FAIL\t%s\tlast_updated %s != %s\n' "$f" "$lu" "$today"; bad=1 ;; esac; fi
     [ "$(grep -c '\[DICT:' "$f" || true)" -ge "$(grep -c '\[DICT:' "$base" || true)" ] || { printf 'FAIL\t%s\t[DICT:] header lost\n' "$f"; bad=1; }
-    while IFS= read -r m; do [ -n "$m" ] && { printf 'FAIL\t%s\t%s\n' "$f" "$m"; bad=1; }; done < <(id_problems "$base" "$f")
+    id_problems "$base" "$f" > "$run/ids.tmp"
+    while IFS= read -r m; do printf 'FAIL\t%s\t%s\n' "$f" "$m"; bad=1; done < "$run/ids.tmp"
     added "$base" "$f" > "$run/added.tmp"
-    while IFS="$TAB" read -r ln _; do printf 'FAIL\t%s:%s\tsecret-shaped value added (value not printed)\n' "$f" "$ln"; bad=1
-    done < <(grep -E -- "$SECRET_RE" "$run/added.tmp" || true)
+    s=0; grep -E -- "$SECRET_RE" "$run/added.tmp" > "$run/secret.tmp" || s=$?
+    [ "$s" -le 1 ] || die "secret scan failed on $f"
+    while IFS="$TAB" read -r ln _; do printf 'FAIL\t%s:%s\tsecret-shaped value added (value not printed)\n' "$f" "$ln"; bad=1; done < "$run/secret.tmp"
     if command -v perl >/dev/null 2>&1; then
       F="$f" perl -CSD -ne 'chomp; my ($n, $t) = split /\t/, $_, 2; next unless defined $t; my @w = $t =~ /(\S*(?![\x00-\x7F])\p{L}\S*)/g; print "LANG\t$ENV{F}:$n\t" . join(" ", @w[0 .. ($#w < 2 ? $#w : 2)]) . "\n" if @w' "$run/added.tmp"
+    else printf 'NOTE\t%s\tno perl: read the added lines for the language policy yourself\n' "$f"
     fi
-    [ "$bad" -eq 0 ] && printf 'OK\t%s\t%s->%s\n' "$f" "$a" "$b"
-    [ "$bad" -eq 0 ] || rc=1
+    if [ "$bad" -eq 0 ]; then printf 'OK\t%s\t%s->%s\n' "$f" "$a" "$b"; else rc=1; fi
   done
   return "$rc"
 }
 
 do_bounds() {
   run="$1"; need_run "$run"; rc=0; before=0; after=0
-  paths "$run" 1 | LC_ALL=C sort -u > "$run/allowed.txt"; cut -f1 "$run/baseline.tsv" > "$run/members.txt"
+  paths "$run" 1 | sort -u > "$run/allowed.txt"; cut -f1 "$run/baseline.tsv" > "$run/members.txt"
   # A new file inside a memory-home (`nosplit`) dir is an allowed write: a merged/salvaged row may land in a new file.
-  awk -F'\t' '$3 ~ /nosplit/ { d = $2; if (sub(/\/[^\/]*$/, "/", d)) print d }' "$run/batches.tsv" | LC_ALL=C sort -u > "$run/homes.txt"
+  awk -F'\t' '$3 ~ /nosplit/ { d = $2; if (sub(/\/[^\/]*$/, "/", d)) print d }' "$run/batches.tsv" | sort -u > "$run/homes.txt"
   while IFS="$TAB" read -r p l; do
-    before=$((before + l)); [ -f "$p" ] && after=$((after + $(lines "$p")))
+    before=$((before + l)); if [ -f "$p" ]; then l=$(lines "$p"); after=$((after + l)); fi
     if ! cmp -s "$run/base/$p" "$p" 2>/dev/null && ! grep -qxF -- "$p" "$run/allowed.txt"; then
       printf 'OUTSIDE\t%s\tVERIFY-ONLY member changed\n' "$p"; rc=1
     fi
   done < "$run/baseline.tsv"
   : > "$run/new.txt"
-  dirty | LC_ALL=C comm -13 "$run/dirty0.tsv" - | cut -f1 | while IFS= read -r p; do
+  dirty > "$run/dirty1.tsv"
+  comm -13 "$run/dirty0.tsv" "$run/dirty1.tsv" | cut -f1 | while IFS= read -r p; do
     case "$p" in "$SELF"*) continue ;; esac
     grep -qxF -- "$p" "$run/members.txt" && continue
     if [ -s "$run/homes.txt" ] && printf '%s\n' "${p%/*}/" | grep -qxF -f "$run/homes.txt"; then
@@ -215,31 +291,73 @@ do_bounds() {
   done > "$run/outside.txt"
   [ -s "$run/outside.txt" ] && { cat "$run/outside.txt"; rc=1; }
   # Allowed new memory-home files hold moved rows: their lines count too.
-  while IFS= read -r p; do after=$((after + $(lines "$p"))); done < "$run/new.txt"
+  while IFS= read -r p; do l=$(lines "$p"); after=$((after + l)); done < "$run/new.txt"
   printf 'TOTAL\t%s\t%s\t%+d\n' "$before" "$after" $((after - before))
   [ "$after" -le "$before" ] || rc=1
   return "$rc"
 }
 
+# Backticked baseline tokens that no surface file holds any more; run after `bounds` (new.txt). The closing line proves it finished.
+do_lost() {
+  run="$1"; need_run "$run"
+  { cut -f1 "$run/baseline.tsv"; [ ! -f "$run/new.txt" ] || cat "$run/new.txt"; } > "$run/surface.txt"
+  while IFS= read -r p; do if [ -f "$p" ]; then cat -- "$p"; echo; fi; done < "$run/surface.txt" > "$run/after.txt"
+  B="$run/base/" awk '
+    FILENAME == ARGV[1] {
+      cur[++nc] = $0; s = $0
+      while (match(s, /`[^`]+`/)) { have[substr(s, RSTART + 1, RLENGTH - 2)] = 1; s = substr(s, RSTART + RLENGTH) }
+      next
+    }
+    {
+      p = $0; sub(/\t[0-9]+$/, "", p); f = ENVIRON["B"] p; nr = 0
+      while ((got = (getline s < f)) > 0) {
+        nr++
+        while (match(s, /`[^`]+`/)) {
+          t = substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH)
+          if (t in seen) continue
+          seen[t] = 1; n++; found = (t in have)
+          for (i = 1; !found && i <= nc; i++) found = index(cur[i], t)
+          if (!found) { lost++; print "LOST\t" t "\t" p ":" nr }
+        }
+      }
+      if (got < 0) { bad = 1; exit }
+      close(f)
+    }
+    END { if (bad) exit 3; printf "LOST-CHECK\ttokens=%d\tlost=%d\n", n, lost; exit lost > 0 }
+  ' "$run/after.txt" "$run/baseline.tsv" || { rc=$?; [ "$rc" -eq 1 ] || die "lost-fact scan failed (rc $rc)"; return 1; }
+}
+
+# State + <state>.files = crc:size<TAB>path of files synced at these bytes: what this run spawned, plus older entries that still matched.
 do_mark() {
-  run="${1:-}"; lvl="${2:-quick}"; sf=$(state_file); now=$(date +%s)
-  fa=$(state_get "$sf" full_audit_epoch); [ "$lvl" = full ] && fa="$now"
-  commit=$(git rev-parse HEAD 2>/dev/null || echo none)
+  run="${1:-}"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file); now=$(date +%s)
+  case "$lvl/$dep" in quick/NORMAL|quick/HARD|full/NORMAL|full/HARD) ;; *) die "mark takes quick|full and NORMAL|HARD: '$lvl' '$dep'" ;; esac
+  # A full run that skipped in-sync files keeps the old audit date: every file is read again after AUDIT_DAYS.
+  fa=$(state_get "$sf" full_audit_epoch)
+  if [ "$lvl" = full ] && { ! is_run "$run" || [ -f "$run/whole" ]; }; then fa="$now"; fi
+  commit=$(git rev-parse -q --verify HEAD 2>/dev/null || echo none)
   mkdir -p "$(dirname "$sf")"
-  printf 'commit=%s\nsync_epoch=%s\nlevel=%s\nfull_audit_epoch=%s\n' "$commit" "$now" "$lvl" "$fa" > "$sf"
-  printf 'MARKED\t%s\tlevel=%s\n' "$sf" "$lvl"
-  is_run "$run" || return 0
-  case "$run" in "$TMPROOT"/memory-sync.*) rm -rf -- "$run" ;; esac
+  if is_run "$run" && [ -f "$run/batches.tsv" ]; then
+    { if [ -f "$run/spawns.tsv" ]; then sed -n 's/^SPAWN//p' "$run/spawns.tsv" | cut -f4- | tr '\t' '\n'; elif [ "$lvl" = full ]; then paths "$run"; fi
+      if [ -d "$SELF" ]; then find "$SELF" -type f ! -name '.sync-state*'; fi; } | sums > "$run/new.tsv"
+    if [ -f "$run/same.tsv" ]; then cat "$run/same.tsv"; fi | awk -F'\t' '!seen[$2]++' "$run/new.tsv" - > "$run/files.tsv"
+    cp "$run/files.tsv" "$sf.files"
+  fi
+  printf 'commit=%s\nsync_epoch=%s\nlevel=%s\ndepth=%s\nfull_audit_epoch=%s\n' "$commit" "$now" "$lvl" "$dep" "$fa" > "$sf"
+  printf 'MARKED\t%s\tlevel=%s\tdepth=%s\n' "$sf" "$lvl" "$dep"
+  drop_run "$run"
 }
 
 case "$MODE" in
-  inventory) do_inventory ;;
+  inventory) do_inventory "$@" ;;
   init)     do_init ;;
   snapshot) do_snapshot "${1:-}" ;;
-  changed)  do_changed "${1:-}" ;;
+  changed)  do_changed "${1:-}" "${2:-}" "${3:-}" ;;
+  docs)     do_docs "${1:-}" ;;
   select)   do_select "${1:-}" "${2:-}" ;;
   check)    do_check "$@" ;;
   bounds)   do_bounds "${1:-}" ;;
-  mark)     do_mark "${1:-}" "${2:-}" ;;
+  lost)     do_lost "${1:-}" ;;
+  mark)     do_mark "${1:-}" "${2:-}" "${3:-}" ;;
+  drop)     drop_run "${1:-}" ;;
   *) sed -n '2,3p' "$0" | sed 's/^# //'; exit 2 ;;
 esac

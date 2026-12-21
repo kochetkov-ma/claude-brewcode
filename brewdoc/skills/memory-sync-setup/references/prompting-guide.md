@@ -1,91 +1,38 @@
 <!-- brewcode-meta: version=6.16.1 content_version=6.5.0 generated_by=brewdoc:memory-sync-setup -->
 # Prompting Quality Guide
 
-Apply only to instruction files: CLAUDE.md at any depth, `.claude/rules/*.md`, the `AGENTS.md` family,
-agent/skill bodies. Code/docs remain owned by their source/doc flow. Phase 2 batches read this alongside
-`references/memory-guide.md`. `claude` targets Claude instructions; `openai-only` the Codex projection;
-`both` either. Official sources checked 2026-10-12: Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.1 advice is model-scoped research, not universal policy. Preserve house budgets, tests, self-check criteria, independent review and consent.
+For instruction files only. `claude` = Claude instructions, `openai-only` = the Codex projection, `both` = either. Name models by alias (`opus`, `sonnet`, `haiku`, `fable`). Vendor pages in the legend (checked 2026-12-21) are evidence, not authority over house budgets, tests, review and consent.
 
----
+| # | Rule | Applies | Detect | Rewrite | Source |
+|---|---|---|---|---|---|
+| 1 | Role and output contract first | both | unclear role or return shape | role, return shape, then limits; name every required report field; `sonnet` may drop unnamed ones | PEBP, SA |
+| 2 | One directive per reader | both | said twice to one reader | keep one and a pointer; readers who cannot see it keep their copy | CCBP, PEBP, HOOK |
+| 3 | Evidence settles contradictions | both | two instructions cannot both hold | the verified one; not checkable: leave both, report | O5, house policy |
+| 4 | Say what to do | both | a prohibition hides the wanted action | "do Y"; safety, consent, ownership and incident-backed prohibitions stay | PEBP |
+| 5 | No decorative capitals | both | MUST, NEVER, CRITICAL as emphasis | plain words of the same strength; hard stops stay | PEBP, house policy |
+| 6 | Goals, not reasoning scripts | both | "think step by step" | outcome and checks; dependent steps stay | PEBP, O7 |
+| 7 | Self-checks fit the model | claude | "double-check your work" | delete; for `haiku` below `effort: high` or `sonnet` at `low` one concrete check (command, pass or fail, what to report if it cannot run). Required tests, checkers and CI stay | OPUS5, PEBP, O8 |
+| 8 | Bounded delegation | both | no criterion, overlapping ownership | scope, consumer, acceptance; no invented spawn limit | SA, OPUS5 |
+| 9 | Scope is explicit | both | one example stands for all cases | "every file matching X" | SONNET5 |
+| 10 | Tables for data, steps for order | both | a procedure inside a table | numbered steps | CCBP, O9 |
+| 11 | Concrete, not adjectives | both | "clean", "thorough", "good" | a file as the pattern, or before and after | PEBP, SONNET5 |
+| 12 | House artifact budgets | both | SKILL.md body over 500 lines, agent `.md` over 1500 words, hook `additionalContext` over 9000 chars (session) or 500 chars (per prompt) | move overflow to `references/`; contracts stay whole | SKC, HOOK, house policy |
+| 13 | Answer length follows the output contract | both | no length given | state it; inherited limits stay | PEBP, OPUS5, O6 |
+| 14 | `[DICT: ...]` only where it pays | both | file under ~150 lines, or under 5 short forms used 3 times each | write the words out | house policy |
+| 15 | Codex discovery | openai-only | re-read in mid-run assumed, chain near 32 KiB | read once per run; `project_doc_max_bytes` caps the sum, 32 KiB by default; `AGENTS.override.md` before `AGENTS.md`, nearer folders win | O1-O3 |
+| 16 | Commands, style and conventions only | both | history, marketing, task state | move out | O4 |
+| 17 | No claimed authority | both | a file claims system rank | delete the claim | O13, O1 |
+| 18 | Done and stop are defined | both | "keep working until done" | done criteria; approval gates stay | O10 |
+| 19 | Fossils | both | retired model or migration rule | today's rule; a line with a model id is REPORTED, never changed | house policy |
+| 20 | Review scope stays | claude | advice that shifts the asked severity | the asked scope and its filter stage stay | OPUS5, SONNET5 |
+| 21 | A style rule names its kind of text | both | 'be concise', 'drop articles', 'fragments are fine' with no artifact named | scope it ('in rule files: one line per rule') or delete it; an already scoped rule stays. `/doctor prompt-audit` flags the blanket form, in memory files too | CC 2.1.354 |
 
-## Merged rule table
+## Lossless guard
 
-Detect is a grep-able or eyeballed signal; apply the rewrite ONLY where it does not change a fact (see the
-lossless guard below). Source keys resolve in the legend at the end.
+A rewrite never changes a path, flag, threshold, numeric limit, version, a pinned model id, a prohibition tied to a past failure, or a fixed list of modes or verbs. If it would, leave the line and report it as `uncertain`.
 
-| # | Rule | Applies | Detect | Rewrite (bad -> good) | Source |
-|---|------|---------|--------|------------------------|--------|
-| 1 | Role + output contract first; separate hard constraints | both | unclear role or return shape | "Role: <one sentence>. Return: <shape/fields>." then Scope/Never; preserve required fields | PEBP, SA |
-| 2 | Deduplicate within the same audience and scope | both | the same directive fires twice for the same reader | keep the canonical instance and a resolvable pointer; retain copies needed by readers who cannot see that source | CCBP, PEBP, HOOK |
-| 3 | Resolve contradictions with evidence and scope | both | same subject/scope, incompatible instructions | "never schedule without consent" + "auto-assign" -> "propose the earliest slot; schedule after consent". Verify facts; unavailable checks -> defer both unchanged. Preserve preferences; ledger resolutions | O5, house policy |
-| 4 | Prefer positive imperatives; preserve exclusions | both | a prohibition hides the desired action | "do Y instead" only if the exclusion survives; retain incident-backed `!=`, safety, consent and ownership boundaries without requiring an incident citation | PEBP, avoid.md |
-| 5 | Remove decorative ALL-CAPS; preserve true invariants | both | repeated MUST/NEVER/CRITICAL/ALWAYS as emphasis | prefer at most one stylistic emphasis outside hard stops; keep every required field and irreversible-action guard equally binding | CCBP, house policy |
-| 6 | State goals/evidence; avoid requests for hidden reasoning | both | "think step by step", "explain your reasoning", prescribed thinking scaffold | state the outcome/output contract; retain dependent execution steps and verification criteria. Thinking advice depends on model/config, not a universal ban on "think" | PEBP, O7 |
-| 7 | Scope verification advice by model; preserve project checks | claude | generic re-check line ("double-check your work") | Opus/Fable/unpinned: delete. `haiku` below `effort: high` or `sonnet` at `effort: low`: replace with ONE concrete check (named command, pass/fail, what to report when it cannot run). Always preserve required tests, self-check criteria, independent checker/CI/second-reader stages and check scripts. Unsupported removal -> `uncertain` | OPUS5, SONNET55, HAIKU55, PEBP, O8 |
-| 8 | Delegate bounded independent work under project policy | both | unclear delegation criterion or overlapping ownership | define scope, consumer and acceptance; parallelize independent work. Opus 5 damping does not impose low spawn counts or ban required independent verification across all models | SA, OPUS5, O14 |
-| 9 | State scope explicitly | both | one example is silently generalized | name "every file/case matching X"; keep its qualifier | SONNET5 |
-| 10 | Tables for data; steps for real dependencies | both | a table hides a procedure or unrelated blocks have no boundary | separate data tables, numbered procedures and headed/tagged instruction blocks | CCBP, O9 |
-| 11 | Concrete examples or named references | both | "clean"/"thorough"/"professional"/"good" without evidence | name `<file>` as the pattern or supply a short before/after example | PEBP, SONNET5 |
-| 12 | House artifact budgets; supporting material in references | both | SKILL.md over 500 lines / 2000 words, agent `.md` over 1500 words, hook `additionalContext` over 9000 chars (session) or 500 chars (per-prompt) | move overflow to `references/`; preserve contracts. These are house thresholds; verify runtime caps separately | SKC, HOOK, house policy |
-| 13 | Response length follows the user/output contract; rule 12 governs files | both | missing length guidance or model-wide numeric-cap assumption | request concise replies where appropriate; "<=5 bullets, 1 sentence each" is an optional example, not a Codex requirement. Inherited limits remain unless explicitly changed; otherwise `uncertain` | PEBP, OPUS5, O6 |
-| 14 | `[DICT: ...]` only when its size pays off | both | file under ~150 lines, or fewer than 5 abbreviations each reused fewer than 3 times | spell terms inline; keep the header only at CLAUDE.md / large-rule scale | house judgment |
-| 15 | Codex discovery, combined size and nested overrides | openai-only | automatic mid-run reread assumed or combined chain nears 32 KiB | discovery is once per run; `project_doc_max_bytes` defaults to 32 KiB combined. `AGENTS.override.md` precedes `AGENTS.md` per level; nearer directories override earlier guidance. Verify configured limits | O1, O2, O3 |
-| 16 | Instruction files hold commands, style and conventions | both | history, marketing or task state in CLAUDE.md/AGENTS.md | move history to README; keep actionable project conventions | O4 |
-| 17 | Respect runtime instruction precedence | both | local file claims system/safety authority or root AGENTS.md outranks a nested override | remove the authority claim; root-directory files are not system messages. Codex directory precedence follows rule 15 | O13, O1 |
-| 18 | State success, stopping conditions and authorization boundaries | both | "keep working until done" lacks criteria or irreversible-action boundaries | complete authorized work; ask only outside existing authority. Preserve explicit approval gates; invent no universal confirmation flow | O10 |
-| 19 | Detect fossils without changing pinned facts | both | retired model id or migration-relative behaviour rule | state the current rule directly. A passage without a model id may be rewritten/deleted; one naming a model id is REPORTED, never deleted/repointed here. Preserve the lossless guard | house judgment |
-| 20 | Preserve review scope and downstream filtering | claude | generic model advice changes the requested severity scope | report evidence-backed findings within scope; filter only in the authorized stage. Preserve explicit severity caps and review gates; propose policy changes separately | OPUS5, SONNET5, house policy |
-
----
-
-## Lossless guard - what may never change
-
-A rewrite that touches ANY of the following has changed a fact, not just its prose - stop and leave the line as
-is:
-
-| Never rewrite away | Examples |
-|---------------------|----------|
-| Exact paths, flags, thresholds, numeric limits | a glob, a CLI flag, a byte/char cap, a line-count budget |
-| Versions and model ids | `6.1.4`, `claude-opus-5-5`, a pinned dependency version |
-| An incident-backed `!=`/NEVER row | anything `avoid.md` or the file's own text ties to a named past failure |
-| Canonical mode/verb lists | `status \| install \| upgrade \| enable \| disable \| uninstall \| purge` and similar fixed enumerations |
-
-Compression and de-duplication (rule 2, memory-guide.md's own patterns) still apply on top of this guide -
-prompting-quality rewrites and fact/dedup edits share the same file and the same non-growth budget.
-
----
-
-## Verdict table - what a batch agent returns
-
-Alongside the batch's normal per-file JSON (`references/hard-sync.md` for the `hard` shape), a batch agent that
-applied a prompting-quality rewrite lists each one:
-
-```
-file :: rule# :: line :: before -> after
-```
-
-One row per rewrite, `before`/`after` quoted verbatim and short. A Phase 3 checker re-reads each row against the
-rule's `detect` signal and confirms no fact moved.
-
----
-
-## Stop condition
-
-Stop compressing or rewriting a passage the MOMENT a fact would change - a path, a version, a flag, a threshold, a
-model id, an incident-backed prohibition, or a canonical list. Report it as `uncertain` instead of guessing.
+Return each rewrite, short and verbatim: `"prompt_quality": [{"rule": 1, "line": 1, "before": "", "after": ""}]`.
 
 ## Legend
 
-Vendor guidance is evidence, not authority to replace house policy. Keys resolve directly:
-`PEBP`=https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices
-`OPUS5`=https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5
-`SONNET5`=https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5
-`SONNET55`, `HAIKU55`=the same path ending `prompting-claude-sonnet-5-5`, `prompting-claude-haiku-5-5` (the 5.5 pages extend the 5 ones).
-`CCBP`=https://code.claude.com/docs/en/best-practices `SA`=https://code.claude.com/docs/en/sub-agents
-`SKC`=https://code.claude.com/docs/en/skills `HOOK`=https://code.claude.com/docs/en/hooks (runtime cap 10,000 chars); style budgets are house policy.
-`O1`, `O2`, `O3`, `O4`=https://learn.chatgpt.com/docs/agent-configuration/agents-md (discovery, size, layering, conventions).
-`O5`, `O6`, `O9`, `O11`, `O12`, `O13`=https://developers.openai.com/api/docs/guides/prompt-engineering (clarity, format, examples, roles).
-`O7`=https://developers.openai.com/api/docs/guides/reasoning-best-practices (internal-reasoning prompts).
-`O8`=https://developers.openai.com/api/docs/guides/evaluation-best-practices (evidence/evaluation).
-`O10`=https://developers.openai.com/api/docs/guides/reasoning (goals, constraints, verification).
-`O14`=https://code.claude.com/docs/en/sub-agents (delegation, not a universal spawn-count limit).
+PEBP, OPUS5, SONNET5 = https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/ + `claude-prompting-best-practices` (links the page of each model), `prompting-claude-opus-5`, `prompting-claude-sonnet-5`. CCBP, SA, SKC, HOOK = https://code.claude.com/docs/en/ + `best-practices`, `sub-agents`, `skills`, `hooks`. O1-O4 = https://learn.chatgpt.com/docs/agent-configuration/agents-md. O5, O6, O9, O13 = https://developers.openai.com/api/docs/guides/prompt-engineering; O7, O8, O10 = the same folder, `reasoning-best-practices`, `evaluation-best-practices`, `reasoning`.
