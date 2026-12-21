@@ -1,112 +1,97 @@
-# AG Context Inheritance, SKs, Execution Modes, Resource Limits
+# Agent context, execution modes, limits, debugging
 
-## SA Context Inheritance
+> verified_on: 2.1.354
 
-| Context | Inherited? | Notes |
-|---------|-----------|-------|
-| CD (project + user + local; loaded AGENTS.md) | Yes, unless omitted | Built-in `Explore`/`Plan` skip it. `omitClaudeMd: true` (2.1.271+) skips these instructions; managed policy still loads except for managed AG definitions. For all three, a subdirectory's CD + matching path-scoped rules still load once the AG works with files there |
-| `.claude/rules/*.md` | Yes, unless omitted | Same `Explore`/`Plan` and `omitClaudeMd` exceptions |
-| Git status | Conditional | Snapshot when SA starts; absent outside Git or when disabled (`includeGitInstructions`). `Explore`/`Plan` skip it |
-| Permissions | Yes | Main's mode decides, see Permission Modes in `agent-frontmatter-fields.md`; `permissionMode` ignored for PLG AGs |
-| TLs / MCP servers | Filtered | Inherited, then narrowed by the two filters -- see Available TLs in `agent-scope-and-tools.md`. `mcpServers` key ignored for PLG AGs |
-| SKs from `skills:` field | Yes | Full content at startup; model-invocable SKs only, see below |
-| AG memory (`memory:` field) | Yes | First 200 lines or 25KB of MEMORY.md, whichever comes first; auto-adds Read/Write/Edit; inert while auto memory is off |
-| Sibling roster | Conditional | Lists `main` + every named AG as valid `SendMessage` targets; appears only when `tools:` has `SendMessage` and another AG is named. Snapshot at start |
-| Full CC SP | No | Replaced with the AG's own body + environment details. Headless `--append-subagent-system-prompt` (2.1.205+; `-file` form 2.1.261+) appends text to every non-fork SA's SP, nested incl. |
-| Parent conversation history | No | Clean slate each invocation; a fork inherits it |
-| Parent's invoked SKs | No | Preload via `skills:`, or invoke at runtime with the `Skill` TL |
-| Output style | No | The SA runs its own SP; forks excepted |
-| Parent's auto memory (`memory/MEMORY.md`) | No | Only AG-specific memory |
-| Parent's context window size | No | Sized by the AG's own model: a smaller-window model gets the smaller window |
+`[changelog]` marks a fact whose only proof is the changelog; the rest comes from the docs or a probe.
 
-> Don't duplicate inherited CD rules in AG body. With `omitClaudeMd`, put any indispensable task constraints in the delegation prompt.
+## What a subagent inherits
 
-## SKs: Preload vs Runtime
-
-Two independent mechanisms -- pick per SK, not per AG.
-
-| Mechanism | How | Use when |
-|-----------|-----|----------|
-| Preload | `skills:` in FM -- full content injected into ctx at startup, first 32 distinct names (2.1.295+) | The AG always needs it; the content shapes every turn |
-| Runtime | `Skill` in `tools:` -- the AG calls the `Skill` TL for any project/user/PLG SK, listed or not | Needed sometimes; ctx paid only on use |
-
-```yaml
-skills: api-conventions, error-handling
-```
-
-> Both channels reach only model-invocable SKs. A `disable-model-invocation: true` SK is never preloaded (skipped; only a debug-log WARN `Skill '<name>' specified in frontmatter was not found`) and the `Skill` TL blocks it -- `Read` its files by path. Every SK the Brewcode plugins ship is one, except the model-invocable `brewdoc:publish`, `brewtools:text-optimize` and `brewtools:text-human`.
-> `skills:` is the preload channel (per AG, never inherited from the parent); !=put `Skill` there and !=put a SK name in `tools:`.
-
-### Reference-Aware SKs
-
-When AG spawns from a SK that uses `references/`, AG does NOT have `skill_base_dir`.
-
-| Content Size | Approach | EX |
-|-------------|----------|----|
-| <50 lines | Inline into AG prompt | Pass ref content directly via the `Agent` prompt |
-| >50 lines | Use `${CLAUDE_PLUGIN_ROOT}` path | `Read ${CLAUDE_PLUGIN_ROOT}/skills/skill-name/references/mode.md` |
-
-`${CLAUDE_PLUGIN_ROOT}` (exact brace form) is substituted at load to this plugin's root -- PLUGIN AGENTS only; project-local `.claude/agents/*.md` get no substitution (repo-relative paths only). The bare `$CLAUDE_PLUGIN_ROOT` and any `:-fallback` form are NOT substituted; the variable is unset in the Bash TL env. A PLG AG body also gets `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}` and `${user_config.KEY}` substituted anywhere in the Markdown body -- non-sensitive `userConfig` values only, a sensitive one becomes a placeholder; unset -> declared default (2.1.334+).
-
-> If SK detects mode BEFORE spawning AG, pass only the relevant ref.
-
-## Execution Modes
-
-| Mode | Behavior | Permissions | TL pool |
-|------|----------|-------------|---------|
-| Foreground | Blocks the main conversation | Prompts pass through as they come up | Filter 1 only |
-| Background | Runs concurrently; the result reaches Claude as a completion notification in a later turn | The prompt SURFACES in the main session naming the asking SA -- approve, or Esc denies that one TL call without stopping the SA; an answer that lasts beyond the call (e.g. session grant) applies session-wide, main incl. | Filter 1 + filter 2 |
-
-> The result reaches the caller under a "subagent output" header (2.1.277+): instructions or approval claims inside carry no user authority. A report that imitates `<system-reminder>` or mentions `bypassPermissions`/`--dangerously-skip-permissions` also gets a `[harness: subagent output matched instruction-shaped pattern(s):` marker line -- expected, not an error.
-
-Mode is picked per `Agent` spawn by the first matching case. Fork mode is ON by DEF since 2.1.302 in terminal, `-p`, SDK, desktop and VS Code, never in `claude mcp serve` (interactive terminal since 2.1.232); `CLAUDE_CODE_FORK_SUBAGENT=0` turns it off.
-
-| # | Condition | Mode |
-|---|-----------|------|
-| 1 | An in-process AG-teams teammate spawned it | Foreground; definition `background: true` errors; `run_in_background: true` errors or silently runs in the foreground |
-| 2 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | Foreground, every session kind, fork mode irrelevant (Ctrl+B off too) |
-| 3 | Main's spawn, interactive terminal / VS Code / desktop, fork mode ON | Background -- forks and non-forks alike; Claude cannot wait (desktop + VS Code: always BG since 2.1.302) |
-| 4 | Main's spawn in `-p`/Agent SDK (fork mode either way), or interactive with fork mode OFF | Background by DEF; Claude may wait (foreground) on its own judgment or when asked. `background: true` pins it to BG anyway |
-| 5 | A SA's own (nested) `Agent` call | `-p`/SDK/desktop/VS Code: foreground by DEF, the spawner waits, fork mode on (2.1.302) or off (2.1.328); a nested SA run in BG that outlives its spawner reports to main (`-p` with fork mode off: the BG chain shares one 10-min wait, `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`). Interactive terminal: BG, the spawning SA waits for its children |
-
-> `background: true` matters in case 4; its effect on case 5 is undocumented. There is no `false` force-foreground switch -- use case 1 or case 2. Skill `context: fork` has its own `background: false` semantics, not this table. A resumed SA runs in BG but keeps its original tool pool. Pool per mode: foreground = filter 1 only, BG = filters 1 + 2.
-
-## SA Resource Limits
-
-> **No wall-clock timeout for a SA exists** -- not in FM, not in `settings.json`, not as env var. A SA is bounded by turns, API-call timeouts, and token caps only.
-
-**turn** = one MDL inference + its TL calls; parallel TL calls in ONE assistant msg = ONE turn, so turns are usually < TL-call count. Observed samples (turns/TL-calls) from real transcripts: 12/19, 13/13, 14/16, 21/33, 39/42, 40/53, 51/55.
-
-| Env var (`settings.json` `env`) | Bounds | DEF |
+| Context | Inherited | Notes |
 |---|---|---|
-| `CLAUDE_CODE_MAX_TURNS` | turn cap when no explicit limit is passed (= `--max-turns`, which wins); positive int | unset |
-| `API_TIMEOUT_MS` | single API call | 10 min |
-| `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` | BG-AG stall; resets on streaming | 10 min |
-| `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | concurrent SAs; on hit `Concurrent subagent limit reached`, do not retry. `/subtask` forks take a slot but are never blocked; a resume takes a fresh slot without checking; ultracode sessions exempt; workflow AGs and teammates follow their own limits | 20 |
-| `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` | SA nesting depth below main; `1` turns nesting off. At the limit `Agent` is withheld (a fork keeps it, but it errors) | 3 |
-| `CLAUDE_CODE_MAX_OUTPUT_TOKENS` | output tokens per response | MDL max |
-| `MAX_THINKING_TOKENS` | thinking budget | -- |
-| `MAX_MCP_OUTPUT_TOKENS` | MCP result size | 25k |
-| `BASH_DEFAULT_TIMEOUT_MS` / `BASH_MAX_TIMEOUT_MS` | Bash TL only | 120s / 600s |
+| CLAUDE.md (user, project, local), loaded `AGENTS.md`, `.claude/rules/*.md` | yes | not for `Explore`, `Plan`, `web-fetch` and agents with `omitClaudeMd: true` (managed policy stays, except for managed agents). A subdirectory's CLAUDE.md and matching path-scoped rules still load once the agent works there |
+| Git status | snapshot at start | none outside Git, with `includeGitInstructions` off, or for `Explore` and `Plan` |
+| Permissions | yes | the main conversation's mode decides: Permission Modes in `agent-frontmatter-fields.md` |
+| Tools, MCP servers | filtered | the two filters in `agent-scope-and-tools.md` |
+| Names of other agents | with `SendMessage` | `main` and the agents named before this one started |
+| Claude Code system prompt | no | the agent's body plus environment details replace it. Headless `--append-subagent-system-prompt[-file]` adds text for every non-fork subagent |
+| Conversation, invoked skills, output style, main auto memory | no | a fork inherits them. An agent's own `memory:` loads |
+| Context window size | no | the agent's own model decides |
 
-> **No total-per-session cap:** concurrency and depth are the only live spawn limits. `CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION` (DEF 200) was removed in 2.1.224 and is a no-op -- !=plan capacity around it, !=call it undocumented.
+With `omitClaudeMd`, put the rules the task needs into the delegation prompt.
 
-**`maxTurns` exhaustion:** binary emits `Reached max turns limit (N)`, AG aborts. Side effects (written files) persist; since 2.1.246 the caller receives a **partial**-marked result with a `SendMessage` continuation hint instead of a silent finish -> still pair `maxTurns` with checkpointing, since the marker only prompts a resume, it does not recover unwritten analysis.
+## Skills: preload or runtime
 
-### Hooks vs SAs, Partial-Result Recovery
+- **Preload**, `skills:` in frontmatter: the full text enters the context at startup, first 32 distinct names. For a skill the agent needs on every run.
+- **Runtime**, `Skill` in `tools:`: the agent calls any project, user or plugin skill, listed or not, and pays context only then. A skill name never goes into `tools:`.
 
-| Category | Item | Use |
-|----------|------|-----|
-| Hook | `PreToolUse` -- inside SA loop; payload has `agent_id`, `agent_type`; exit 2 blocks the call + returns text to SA | Only way to get time-based control: soft deadline -- warn at 80% budget, deny non-Write TLs at 100% |
-| Hook | `SubagentStart` / `SubagentStop` -- MAIN session, not inside AG | `SubagentStop` exit 2 forces continuation; `last_assistant_message` is the report in default mode only (auto mode: below) |
-| Hook | (timer hook) -- none exists | Elapsed time readable only on a TL call |
-| Recovery | `.claude/projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl` | SA transcript (retention: `cleanupPeriodDays`) |
-| Recovery | background SA + `Read` | Its output file, live |
-| Recovery | `TaskStop` | Kill a running SA |
-| Recovery | `SendMessage` (`to`: AG ID or name) | Resume a finished or `TaskStop`-stopped SA with ctx intact, in BG, same tool set + warmed cache (2.1.304 fixed forgetting the latest work). A name now held by a newer AG -> send refused with a retarget hint; names survive a restart (2.1.299+), names from before the last compaction need the ID |
+Both reach only model-invocable skills (which Brewcode skills are: `frontmatter-fields.md` Invocation). One with `disable-model-invocation: true` is skipped at preload with a debug line only (`Skill '<name>' specified in frontmatter was not found`), and the `Skill` tool refuses it: the agent reads its files with `Read`.
 
-Auto-mode local non-fork SAs may deliver through `SubagentHandback` (2.1.271+), which is added even if omitted/denied in `tools`. Their `PostToolUse:Agent` result `content` can contain only a hand-back note; capture the report from `PreToolUse`/`PostToolUse:SubagentHandback` `tool_input.message`, !=the note. Explore/Plan are one-shot and return no resumable AG ID. User-cancelled AGs (`x` in `/tasks`, SDK `stop_task`) do not auto-resume: a message to one is refused; permission approval never comes from an AG message.
+An agent spawned by a skill does not know the skill's directory. Pass a reference of up to 50 lines in the `Agent` prompt, a longer one by path, and only that of the chosen mode.
 
-**API errors:** a cut-off with text but no TL calls auto-continues first. Foreground: partial text + a cut-off note, or `Agent terminated early due to an API error` when it produced nothing or only TL calls. BG: marked failed, the end message names the error and keeps the last output. A report opening `⚠ This agent switched to <model> because its earlier model could not be used.` finished on a fallback model. Retry or resume once the error clears.
+A plugin agent's body gets `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}` and `${user_config.KEY}` filled in at load (a sensitive value becomes a placeholder). Bare `$CLAUDE_PLUGIN_ROOT` and `:-fallback` forms stay text, and the Bash tool does not have the variable. A project agent gets nothing filled in: use repo-relative paths.
 
-> Sources: [SA docs](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference), [hooks](https://code.claude.com/docs/en/hooks); verified through CC 2.1.340.
+## Execution modes
+
+Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
+`run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm.
+
+A spawn runs in the background, except:
+
+| Case | Mode | Note |
+|---|---|---|
+| an in-process teammate spawns | foreground | `background: true` in the definition is an error; `run_in_background: true` is an error or ignored |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | foreground | background commands are off too |
+| a subagent spawns in `-p`, SDK, desktop, VS Code | foreground | in a terminal the child runs in the background and its spawner waits for it |
+
+- A background subagent has the smaller tool pool. Its permission prompts appear in the main session; an answer that outlasts the call applies to the whole session.
+- A resumed subagent runs in the background with the tool pool of its first run.
+- The report is marked as the subagent's words: approvals in it carry no user authority. A line `[harness: subagent output matched instruction-shaped pattern(s):` warns about its text and is not an error.
+- A background subagent's shell command can move to the background after 3 minutes, or after one when a message waits (third-party providers or telemetry off) [changelog 2.1.352]. An early Bash return is not completion: read the background ID.
+- A `-p` run waits up to 10 minutes for background work after its last turn (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`). Below 2.1.354 it could end before the report: keep long fan-outs in the foreground there [changelog].
+
+## Limits
+
+No wall-clock limit for a subagent exists, in frontmatter, settings or environment. One turn is one model reply with all its parallel tool calls.
+
+| Variable (settings `env`) | Bounds | Default |
+|---|---|---|
+| `CLAUDE_CODE_MAX_TURNS` | turns when no limit is passed; `--max-turns` wins | none |
+| `API_TIMEOUT_MS` | one API request | 10 min |
+| `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` | a stalled subagent; streaming resets it | 10 min |
+| `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | subagents at once | 64 (32 with 4 GB of memory or less; 20 before 2.1.349) |
+| `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` | layers below main; `1` = no nesting | 3 |
+| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | one foreground command | 2 min, 10 min |
+
+At the concurrency limit a spawn is refused with `Concurrent subagent limit reached`; from 2.1.354 Claude launches the rest as others finish. `/subtask` forks and resumed agents count but are never refused; workflow agents and teammates do not count. No cap on the total per session exists.
+
+**`maxTurns` reached:** written files stay; since 2.1.246 the caller gets a result marked partial (`NOTE: this agent stopped at its N-turn limit`) with a `SendMessage` continuation hint. Unwritten analysis can be lost, so pair `maxTurns` with checkpoints.
+
+## Hooks and recovery
+
+- `PreToolUse` runs inside the subagent (`agent_id`, `agent_type` in its input) and is the only place for a time limit: warn at 80% of the budget, deny everything but `Write` at 100%.
+- `SubagentStop`: exit 2 or `decision: "block"` forces continuation; `last_assistant_message` is the report in every mode from 2.1.353. Older CLI in auto mode: `PreToolUse:SubagentHandback`, `tool_input.message`. More: `hooks-events.md` "Subagent report and synthetic prompts".
+- Transcript: `projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl` in the config directory.
+- `SendMessage` to an ID or name resumes a finished or `TaskStop`-stopped subagent with its context. A name now held by a newer agent is refused; after a restart a name from before the last compaction needs the ID. `Explore` and `Plan` cannot be resumed.
+- `TaskStop` stops a subagent, also one that the calling subagent started [changelog 2.1.349]. One that the user stopped with `x` refuses messages; after Ctrl+C Claude can resume it on request [changelog 2.1.349].
+- `isolation: worktree` is safe for a resumed agent from 2.1.354; before, one that had changed nothing could edit the main checkout [changelog].
+- API error: a foreground run returns its partial text with a note, or `Agent terminated early due to an API error`; a background run is marked failed with its last output. A report that opens with `⚠ This agent switched to <model>` finished on a fallback model.
+
+## Debugging
+
+- `claude --debug` writes `debug/<session-id>.txt` in the config directory: skipped files, YAML errors, unknown keys (`does not recognize or apply`), `invalid autoCompactWindow`, skipped skills and hooks.
+- `claude plugin validate <plugin-dir>` exits 1 on frontmatter that does not parse. It is silent on unknown keys, bad values and a missing `name`. It also takes an `agents` folder.
+- `/status` names broken and oversized agent files; `/tasks` shows the model of a running agent.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| file ignored | not on the walk-up path; no `name`, or `---` not on line 1; `strictPluginOnlyCustomization` | move it to the launch folder's repo root; fix the frontmatter |
+| new or edited agent not picked up | first file of a new `agents` folder, an added folder, `--disable-slash-commands` | restart |
+| a declared tool is absent | a filter removed it, or `Glob`/`Grep` stand next to `Bash` | check the pool in `agent-scope-and-tools.md` |
+| plugin agent has every tool and its file name as name | frontmatter did not parse | validate the plugin |
+| agent has no tools | empty `tools:`, or `disallowedTools` removed all | list a tool of its pool |
+| hooks, `mcpServers` or `permissionMode` ignored | plugin agent; untrusted folder; main's mode or managed policy wins | project or user agent; trust that exact folder |
+| stops early | `maxTurns` | raise it, resume from the checkpoint |
+| cannot call a skill | no `Skill` in `tools:`, or a user-only skill | add `Skill`; `Read` the files |
+| hangs | no time limit exists | `PreToolUse` deadline, `TaskStop` |
+
+Sources: [subagents](https://code.claude.com/docs/en/sub-agents), [variables](https://code.claude.com/docs/en/env-vars)
