@@ -1,426 +1,237 @@
 ---
 name: superreview
-description: "Deep {PROJECT_NAME} code review the MODEL or the USER can invoke: routes changed files to domain-expert agents, runs the mechanical gates, checks correctness + architecture + reuse + version pins + scope discipline (blast radius vs the sanctioned task/issue) against the project rules, reverse-validates every finding, writes one merged report. Triggers: review code, deep review, superreview, super review, validate changes, check architecture, check standards, check reuse, check scope, blast radius, scope creep, quick review, did I build what was asked, drift check."
+description: "Reviews {{PROJECT_NAME}} changes and writes one merged report; changes no project file. Quick: mechanical gates and an asked-versus-delivered check. Deep: also domain experts, scope discipline (blast radius against the sanctioned task or issue) and validation of every finding. Triggers: review code, deep review, superreview, super review, quick review, validate changes, check architecture, check standards, check reuse, check scope, blast radius, scope creep, drift check, did I build what was asked."
 user-invocable: true
-argument-hint: "[prompt] [scope: commit|branch|folder]"
-allowed-tools: Read, Agent, Bash, Write, AskUserQuestion
+argument-hint: "[prompt] [quick|deep] [commit|branch|folder]"
+allowed-tools: Read, Bash, Agent, AskUserQuestion
 doc_type: llm
-version: "{PLUGIN_VERSION}"
-content_version: "{CONTENT_VERSION}"
-generated_by: "{GENERATED_BY}"
-last_updated: "{LAST_UPDATED}"
+version: "{{PLUGIN_VERSION}}"
+content_version: "{{CONTENT_VERSION}}"
+generated_by: "{{GENERATED_BY}}"
+last_updated: "{{LAST_UPDATED}}"
 ---
 
-# Super Review ({PROJECT_NAME})
+# Super Review ({{PROJECT_NAME}})
 
-**ROLE:** deep-review coordinator. **OUTPUT:** ONE merged, de-duplicated, P0-P3 sorted, validated report.
-
-Main-session coordination only. Invoked inside a subagent whose `tools:` does not grant `Agent`, return the
-review request to the main orchestrator instead. Review workers never re-delegate or edit files; the coordinator
-writes the report and runs the scoped self-sync.
-
----
+You coordinate one review and hand over one report: findings without duplicates, sorted P0 to P3, each with a verdict. The review is read-only: nobody edits project files, the board, an issue or a PR, and reviewers spawn no agents. If you run inside a subagent without the `Agent` tool, return the request to the main session.
 
 ## Prompt contract
 
-`$ARGUMENTS` is one free-form RU/EN prompt. Two orthogonal axes resolve from it: `{MODE}` (WHAT is reviewed —
-deterministic, by git state + explicit scope tokens, never keyword-scored) and `{DEPTH}` (HOW THOROUGH — from the
-keywords below).
+`$ARGUMENTS` is a free-form prompt in any language; mode words and flags may stand anywhere in it.
+A mode named as a command wins; else choose by meaning; else `QUICK`. The rest is input: take targets and options from it.
 
-| Depth | EN keywords | RU keywords | Mutates? |
-|-------|-------------|-------------|----------|
-| `EXTENDED` | `deep`, `go deep`, `thorough`, `properly`, `full review`, `full audit`, `audit`, `expert review`, `review everything`, `all the experts`, `before release`, `before merge`, `pre-merge review`, `serious review` | `глубоко`, `глубокий`, `по полной`, `тщательно`, `полный ревью`, `аудит`, `перед релизом` | no (read-only review) |
-| `QUICK` | `quick`, `quick look`, `fast`, `just check`, `sanity check`, `did I do what was asked`, `am I on track` | `быстро`, `по-быстрому`, `просто проверь`, `то ли я сделал` | no (read-only review) |
+| Mode | What it does | Mutates? |
+|---|---|---|
+| `QUICK` | mechanical gates and the intent pass, one agent | only the report folder |
+| `EXTENDED` | also domain experts, one scope pass and validation of every finding. For a request that asks for depth: deep, thorough, audit, all experts, before merge or release | only the report folder |
 
-1. `{MODE}`: resolves first, per Mode Detection — never from these keywords.
-2. `{DEPTH}`: the most distinct whole-word/whole-phrase hits in the table above; tie, zero or empty -> `QUICK`.
-   There is NO flag, NO `--fast`, NO CLI token for depth; never invent one or tell the user to pass one.
-3. Scope: depth words are consumed first; remaining prose that is not a mode/scope token is `{FOCUS}`
-   ("deep review, focus on auth" -> `EXTENDED` + focus `auth`).
-4. Ask: neither axis is ever asked about; both are computed. The only questions this skill may ask are the
-   `EXTENDED` >50-file narrowing (Phase 0) and the scope gate (Phase 3) — never both in one run: when the
-   narrowing question was asked, the scope gate falls back to its non-interactive rule.
+- The mode is depth only. There is no flag for it, and nobody is asked about it. A risky diff does not raise it: recommend a "deep review" at the end.
+- What the prompt says about neither depth nor the scope to review is `{FOCUS}`.
+- A run asks at most one question: the narrowing in step 1, or else the scope gate in step 4. Each stands alone and last in the reply. Nobody to ask (`-p`, subagent): go on and report the open point.
 
-Print once, before any review work (Phase 0 step 4; labels literal, authored values English, INPUT verbatim;
-`{COUNT}` is exact, the file list may be truncated; include any `WARN missing` lines):
+Print once, at the start of step 3, values in the user's language:
 
 ```
-PLAN — {PROJECT_NAME} superreview
-INPUT:  {USER_REQUEST, or "(empty)"}
-MODE:   {MODE} — {which rule resolved it: whole-project request | explicit token | dirty tree | clean tree}
-        Depth: {DEPTH} ({depth request in the prompt | speed request | default})
-        {if QUICK: "intent + gates only, 1 agent — say 'deep review' to run the full expert fan-out"}
-        {if EXTENDED: "full fan-out: domain experts + scope pass + validation, plus the intent pass"}
-SCOPE:  Branch: {BRANCH}; Scope: {commit range | branch-vs-main | folder | working-tree diff vs HEAD | full project}
-        Files: {COUNT} ({displayed list}); Focus: {resolved focus}
-DO:     Gates: run in background, parallel with the agents
-        Intent pass: intent-guard {will run | NOT RUN — agent file missing}
-        Scope baseline: task {T-ID|none} / issue {id|not reached|none} / {K} of {COUNT} files outside it | not run (QUICK)
-        Experts (derived from live roster): {group -> agent, ...}{, DEGRADED: <group> -> generic} | none (QUICK)
-        Preflight: {OK | "WARN missing: <files>"}
-RESULT: one merged, validated report + chat summary
+PLAN — superreview
+INPUT:  <prompt verbatim, or "(empty)">
+MODE:   <QUICK | EXTENDED> — <explicit | meaning | default>
+SCOPE:  <{MODE}, branch, range, exact {COUNT}, first files; focus>
+DO:     <gates; intent pass, or why it cannot run; experts as group -> agent, DEGRADED groups; scope baseline; every WARN line>
+RESULT: <one validated report in {REPORT_DIR}; at QUICK: "say 'deep review' for the expert pass">
 ```
-
----
 
 ## Steps by depth — the ONE place the QUICK/EXTENDED fork is defined
 
-| # | Step | Where | QUICK | EXTENDED |
-|---|------|-------|-------|----------|
-| 0 | Preflight, resolve MODE + DEPTH + FOCUS, ANNOUNCE | Phase 0 | yes | yes |
-| 1 | Scope baseline — `references/scope.md` section 1 | Phase 0 | — | yes |
-| 2 | Route changed-file groups to experts from the live roster | Phase 1 | — | yes |
-| 3 | ONE message: gates (background Bash) + `intent-guard` | Phase 2 | yes | yes |
-| 4 | Same message: domain experts + ONE scope pass + 0-2 general agents | Phase 2 | — | yes |
-| 5 | Per-finding validation (`references/validator.md`) + scope gate (`references/scope.md` section 5) | Phase 3 | — | yes |
-| 6 | Merge, rank, verdict — in-session | Phase 3 | yes | yes |
-| 7 | Report + chat summary | Phase 4, 5 | yes (compact) | yes |
-| 8 | Self-sync of this file + `references/scope.md` | Phase 4b | — | yes |
+| Step | QUICK | EXTENDED |
+|---|---|---|
+| 1 Scope of the review | yes | yes, with the scope baseline |
+| 2 Route file groups to experts | — | yes |
+| 3 PLAN, then gates and `intent-guard` in one message | yes | yes, with experts, one scope pass and up to two general agents |
+| 4 Validate every finding, scope gate | — | yes |
+| 5 Merge, verdict, report, summary | yes, compact | yes |
 
-QUICK runs steps 0, 3, 6, 7 only; a `—` step is skipped silently and its output fields read `not run (QUICK)`.
-A risky diff never upgrades the depth — tell the user to re-run with "deep review" instead.
+A `—` step is skipped, and its fields in the report read `not run (QUICK)`. A small change may skip the general agents, never the scope pass: an edit in someone else's area hides best in a small diff.
 
-**Spawns:** QUICK = 1 (`intent-guard`). EXTENDED = `intent-guard` + one per non-empty domain group (split per
-Delegation) + 1 scope pass + {0,1,2} general agents + 1-4 validator batches. A small single-domain change may skip
-the general agents, **never the scope pass**: a small diff is where an unnoticed foreign-surface edit hides.
+**Validation invariant.** No finding ships without one of three verdicts: `CONFIRM` (from a validator), `CONFIRMED-BY-EXECUTION` (only gate rows, with command and output) or `CONFIRMED-BY-EVIDENCE` (only `intent-guard` rows, with the quote of what was asked, its tier and the delivered path or count). A finding that could not be validated is `UNVALIDATED` and makes the run `INCOMPLETE`; report and summary give the number.
 
-**Single sources** — POINT at them, pass the PATH to subagents, never paste their prose:
+## Waiting for agents
 
-| File | Owns |
-|------|------|
-| `references/agent-prompt.md` | runtime expert selection, recon exclusions, domain-owner brief, focus dimensions, severity guide, test-bloat block |
-| `references/scope.md` | baseline resolution + precedence, ownership map, creep / delivery / closeout maps with their priorities, NOT-creep list, scope-pass procedure, scope gate |
-| `references/validator.md` | validator procedure, priority map, validator JSON |
-| `references/report-template.md` | report layout |
-| `references/{STACK_REF}` | {STACK_LABEL} stack facts |
-| `.claude/agents/intent-guard.md` | the intent pass: tiers, budget, drift classes, output |
+Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Give every `Agent` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere.
 
-Shell only: some builds ship no native `Grep`/`Glob`, so every command here is `git`, `rg`/`grep`; agents are
-told the same. All agents are project-local (`.claude/agents/`) or built-in (`Explore`/`Plan`/`general-purpose`);
-this skill invokes no sibling skill and no plugin cache.
+Notifications come one by one, in any order, and also for the gates. For each one keep its rows, print one line `<name> done, waiting for <names>`, and end the turn again while anything of this step is out. Do not poll, do not review in the meantime, and do not merge a part. The next step starts when the gates and every agent of this step have reported.
 
----
+An agent that failed, or whose result is marked partial, is started once more while the others run. After a second failure its part counts as not reviewed: name it, and the verdict gets `INCOMPLETE (<n> of <N> agents returned)`.
 
-## Mode Detection (deterministic — run FIRST)
-
-| # | Condition (checked in order) | `{MODE}` | Scope reviewed |
-|---|------------------------------|----------|----------------|
-| 1 | Prompt asks for the WHOLE project, any language ("whole project", "everything", "all the code") | `FULL_PROJECT` | the whole corpus matching `PATHSPEC` |
-| 2 | An explicit scope token (commit SHA, branch, folder or file path) | `EXPLICIT` | that commit / branch-vs-main / folder / file |
-| 3a | Default + `git status --porcelain` non-empty | `UNCOMMITTED` | working-tree diff vs `HEAD` |
-| 3b | Default + clean tree | `LAST_COMMITS` | `HEAD~2..HEAD`, else `HEAD~1..HEAD`, else the root commit |
-
-Scope-token test, this order: `[ -d "$TOK" ]` -> folder; `[ -f "$TOK" ]` -> single file;
-`git rev-parse -q --verify "$TOK^{commit}"` -> commit/branch; else `{FOCUS}`.
-
-**Corpus: IGNORED = OUT, everything else = IN.** Git-ignored paths (`.gitignore` AND `.git/info/exclude`) are
-never reviewed; tracked, staged, modified and untracked-but-not-ignored files are. `git ls-files --others
---exclude-standard` honours both ignore sources — never drop that flag. An ignored instruction file (`.claude/**`,
-`CLAUDE.md`) is AUTHORITY reviewers cite; the task board is the scope BASELINE input, never a target.
+## Step 1: scope of the review
 
 ```bash
-# leading * is REQUIRED on nested patterns: git pathspecs are root-anchored.
-PATHSPEC=({PATHSPEC_GLOBS})
-BRANCH=$(git rev-parse --abbrev-ref HEAD)
-PORCELAIN=$(git status --porcelain)
-MAIN=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null); MAIN=${MAIN##*/}; MAIN=${MAIN:-main}
-CORPUS() { { git ls-files -- "${PATHSPEC[@]}"; git ls-files --others --exclude-standard -- "${PATHSPEC[@]}"; } | sort -u; }
-
-# FULL_PROJECT (rule 1)
-FILES=$(CORPUS)
-# EXPLICIT commit (rule 2), root-commit safe:
-# FILES=$(git show --name-only --pretty="" "${TOK}" -- "${PATHSPEC[@]}")
-# EXPLICIT branch (rule 2) — the NAMED branch, never HEAD; remote ref first:
-# FILES=$(git diff --name-only "origin/${MAIN}...${TOK}" -- "${PATHSPEC[@]}" 2>/dev/null || git diff --name-only "${MAIN}...${TOK}" -- "${PATHSPEC[@]}")
-# EXPLICIT folder (rule 2): the corpus filtered, never raw find; single file: FILES="$TOK"
-# FILES=$(CORPUS | grep "^${TOK%/}/")
-# UNCOMMITTED (rule 3a): staged + unstaged + untracked-not-ignored
-# FILES=$( { git diff --name-only HEAD -- "${PATHSPEC[@]}"; git ls-files --others --exclude-standard -- "${PATHSPEC[@]}"; } | sort -u )
-# Dirty tree but FILES empty (only ignored/out-of-scope files) -> fall through to LAST_COMMITS.
-# LAST_COMMITS (rule 3b):
-# if git rev-parse --verify -q HEAD~2 >/dev/null; then FILES=$(git diff --name-only "HEAD~2..HEAD" -- "${PATHSPEC[@]}"); elif git rev-parse --verify -q HEAD~1 >/dev/null; then FILES=$(git diff --name-only "HEAD~1..HEAD" -- "${PATHSPEC[@]}"); else FILES=$(git show --name-only --pretty="" HEAD -- "${PATHSPEC[@]}"); fi
-# RANGE: re-set atop the references/scope.md section-1 call (no state survives calls); empty for FULL_PROJECT / UNCOMMITTED.
-# export RANGE="HEAD~2..HEAD" | "$TOK^!" | "origin/${MAIN}...${TOK}" | ""
-COUNT=$(printf '%s\n' "$FILES" | grep -c .)
-echo "$FILES" | head -50   # display only; COUNT stays exact
+bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" scope
 ```
 
-## Focus — the ONE focus order
+| The prompt names | Append | `MODE` |
+|---|---|---|
+| the whole project, in any language | `--all` | `FULL_PROJECT` |
+| a commit, branch, folder or file | that name as one quoted word | `EXPLICIT` |
+| nothing of this kind | nothing | `UNCOMMITTED`: working tree against `HEAD`; if nothing changed `LAST_COMMITS`: the last two commits |
 
-`{FOCUS}` = the user's focus directive (ranked first) + this table, highest first. Pass it verbatim to every
-expert and the validator; `references/agent-prompt.md` says what each dimension covers, never its rank.
+It prints `WARN` lines for missing parts (go on without that part and say so in the report), then `MODE`, `BRANCH`, `REF`, `RANGE`, the exact `COUNT`, `REPORT_DIR` and the first files; all of them are in `{REPORT_DIR}/files.txt`. Git-ignored files are never reviewed, all others are, untracked ones too. Ignored instructions (`.claude/**`, `CLAUDE.md`) stay an authority to cite. The task board is input for the baseline, never a target.
 
-{FOCUS_TABLE}
+- `COUNT` 0: run the gates of step 3, report failures, and end with "Nothing to review for {MODE}".
+- `EXTENDED`, `COUNT` above 50 and not `FULL_PROJECT`: ask once whether to narrow by folder or commit, or to go on. `FULL_PROJECT` goes on; say that it is a large pass.
+- `EXTENDED`: run `bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" baseline "{REPORT_DIR}"` and judge its lines by `${CLAUDE_SKILL_DIR}/references/scope.md` section 1. The scope baseline is then in `{REPORT_DIR}/baseline.txt`.
 
-> **Project emphasis:** {FOCUS_EMPHASIS}
+`{CHANGE}` in the briefs is `git diff {RANGE}`; for `UNCOMMITTED` it is `git diff HEAD` plus the untracked files; with range `none` otherwise it is "the files as they are".
 
-Scope discipline is not a focus rank: at `EXTENDED` the dedicated scope pass always runs, whatever the emphasis.
+Keep as `{USER_REQUEST}` the prompt verbatim, then every earlier message of the user in this session that ordered, corrected or approved the work under review, quoted in order. Subagents do not see this conversation, and the intent pass judges against these words first.
 
----
+## Focus
 
-## Domain experts — selected at RUNTIME from the live roster
+`{FOCUS}` from the prompt comes first, then this order. Give both to every expert and validator.
 
-At `EXTENDED`, READ `references/agent-prompt.md` and run "Dynamic expert selection". The tables below are the
-generation-time result; disagreement -> the **live roster wins**.
+{{FOCUS_TABLE}}
 
-| Guard | Rule |
-|-------|------|
-| Domain expert first | every non-empty group goes to the agent whose description claims that path MOST specifically; a generic agent on a domain surface is DEGRADED — say so in the report |
-| No confident match | built-in `Explore`; note the fallback |
-| Model / effort | pass no `model`; pass no `effort` except the validator's `effort: "high"` (Phase 3) |
+Scope discipline has no rank here: at `EXTENDED` the scope pass always runs.
 
-{DOMAIN_AGENTS_TABLE}
+## Project rules
 
-Up to two GENERAL cross-cutting agents, NOT auto-spawned — the model decides; each runs ONCE over the full set:
+Reviewers read the files for their area and cite the rule id, such as `avoid#N`. Never copy rule text into a brief.
 
-{GENERAL_AGENTS_TABLE}
+{{RULE_POINTER_TABLE}}
 
-## {PROJECT_NAME} rules — REFERENCE, never restate
+## Step 2: experts
 
-Every agent reads the files for its area and CITES the rule id it enforces (`avoid#N`, `architecture#N`, …).
-Phase 0 preflights that they exist. `CLAUDE.md` files auto-load.
+Run `bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" roster` and choose the agents by `${CLAUDE_SKILL_DIR}/references/agent-prompt.md` section 1. This table is the result at install time; where they differ, the live roster wins.
 
-{RULE_POINTER_TABLE}
+{{FILE_GROUP_MAP}}
 
-## Delegation
+- Only groups with changed files get an agent. One agent takes at most about 20 files or 800 changed lines; split a larger group into disjoint parts in the same message.
+- A group without its own expert goes to `Explore` and is `DEGRADED` in the report.
+- Up to two general agents may look at all files, if you find it useful: `{{ARBITER_AGENT}}` when the change crosses module borders or shared contracts, and a project reviewer for a second look at correctness.
+- Pass no `model`, and `effort` only where step 4 says so.
 
-One subagent = one file group of at most ~20 files or ~800 changed lines; split a bigger group into disjoint
-spawns in the SAME message. Every brief carries six labeled fields — GOAL, ROLE (owns / must not touch), SCOPE
-(paths in/out), CONTEXT (what ran, who runs in parallel), CONSUMER (who uses the result + its shape), DONE
-(acceptance, verdict first, bounded) — filled from `references/agent-prompt.md` for experts, `references/scope.md`
-section 6 for the scope pass and `references/validator.md` for the validator.
+## Step 3: gates and reviewers
 
----
+Start all calls of this step in one message and print the filled PLAN block: before the calls, or at the latest as the text that ends this turn. The user checks scope and depth there while the agents work.
 
-## Execution
-
-**Validation invariant.** No finding ships without a verdict: `CONFIRM` (Phase 3 validator),
-`CONFIRMED-BY-EXECUTION` (a gate row, citing command + output) or `CONFIRMED-BY-EVIDENCE` (an `intent-guard` row,
-citing the verbatim ASKED quote, its tier and the delivered path/count). Nothing else may use the last two. A
-finding that could not be validated is `UNVALIDATED` and makes the run `INCOMPLETE`; the unvalidated count appears
-in the report AND the chat summary.
-
-### Phase 0 — Preflight, MODE, baseline, ANNOUNCE (steps 0-1)
-
-1. **PREFLIGHT** — WARN per missing file, degrade, never hard-fail:
+**Gates:** one Bash call with `run_in_background: true`, so that they run beside the agents. Its last line is `GATES done`; the output is also in `{REPORT_DIR}/gates.txt`.
 
 ```bash
-S=".claude/skills/superreview"
-for f in "$S/references/agent-prompt.md" "$S/references/scope.md" "$S/references/validator.md" \
-         "$S/references/{STACK_REF}" "$S/references/report-template.md"; do
-  [ -f "$f" ] || echo "WARN missing EXECUTED asset: $f (the phase that uses it degrades — say so in the report)"
-done
-# An empty / frontmatter-less agent is as broken as a missing one.
-{ [ -s .claude/agents/intent-guard.md ] && grep -q '^name:[[:space:]]*intent-guard[[:space:]]*$' .claude/agents/intent-guard.md; } \
-  || echo "WARN missing or unusable intent-guard agent: .claude/agents/intent-guard.md (intent pass = 'not run'; at QUICK depth this run reports GATES ONLY — regenerate with /brewcode:superreview-setup)"
-{RULE_PREFLIGHT_LIST}
-TIMESTAMP=$(date +"%Y%m%d-%H%M%S"); echo "TIMESTAMP=$TIMESTAMP"   # Phase 4 reuses this literal
+bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" gates "{REPORT_DIR}"
 ```
 
-2. **Resolve** `{MODE}`, `{DEPTH}`, `{FOCUS}` (Prompt contract + Mode Detection). Run the mode commands for
-   `{BRANCH}`, `FILES`, exact `COUNT`, `RANGE`. Keep the prompt VERBATIM as `{USER_REQUEST}` —
-   `intent-guard`'s tier-1/tier-5 source.
-3. **Scope baseline (step 1).** READ `references/scope.md` and run section 1 -> `{SCOPE_BASELINE}`,
-   `{OWNERSHIP}` (section 2) and `{PR_ISSUE_JSON}` (raw issue/PR data, fetched ONCE here, or `none` /
-   `not reached`). Read-only on the tracker. No task + no issue -> `UNKNOWN` and the section-1 cap; never invent.
-   `FULL_PROJECT` -> the scope axis is INFORMATIONAL (scope.md section 6).
-4. **ANNOUNCE** the PLAN block from the Prompt contract.
-5. `COUNT == 0` -> run the gate block once in the foreground, report any failure, then exit "Nothing to
-   deep-review for {MODE} / {SCOPE}." at both depths.
-6. `COUNT > 50` and `{MODE}` != `FULL_PROJECT`, `EXTENDED` only -> ONE `AskUserQuestion`: narrow (per folder /
-   per commit) or proceed. `FULL_PROJECT`: proceed, warn it is a large pass.
+- Only `GATE <name> OK` is a pass. `not run (<what> missing)` is neither pass nor failure. Never infer a result.
+- A failed gate on a hard rule or module border is P0, any other failed build, lint, type or test is P1. Each failure is a finding with `source: gate`, verdict `CONFIRMED-BY-EXECUTION`, its command and output line.
+- A failure in a file outside `{REPORT_DIR}/files.txt` goes under "Pre-existing gate failures" and is still reported.
 
-### Phase 1 — Route changed files to domain owners (step 2)
-
-Group `{FILE_LIST}` by path; enable ONLY groups whose files changed — one targeted spawn per group (split per
-Delegation), never a quorum per group. `intent-guard` is never part of this map.
-
-{FILE_GROUP_MAP}
-
-A non-empty `tests` group also carries the test-bloat block of `references/agent-prompt.md`.
-
-### Phase 2 — ONE parallel message (steps 3-4)
-
-Send ONE message containing every call below. In an interactive session spawns and the background Bash run in the
-background: Phase 3 starts only after the gate run and EVERY spawn has reported back — count returned, failed and
-partial-marked results.
-
-**Gates — one background Bash call** (`run_in_background: true`; captured exit codes, a subshell for any `cd`, a
-guard that SKIPS when the toolchain is missing):
-
-```bash
-{GATE_COMMANDS}
-```
-
-| Rule | Detail |
-|------|--------|
-| Priority | a hard-rule / boundary error = **P0**; other build/lint/type/test failures = **P1** |
-| Exit code only | OK only on an explicit `GATE <g> OK`; missing deps -> `Gates: not run (<reason>)`; never invent results |
-| Attribution | a failure in a file outside `FILES` goes under "Pre-existing gate failures", still reported |
-| Rows | each failure enters the pool with `source: gate`, verdict `CONFIRMED-BY-EXECUTION`, command + output line cited |
-
-**Intent pass — `intent-guard`, unconditional** (skip only when the preflight said the file is unusable). Its own
-file defines procedure, budget, drift classes and output; the brief passes context only:
+**Intent pass**, at both depths, unless a `WARN` called the agent unusable:
 
 ```
-Agent(subagent_type="intent-guard", prompt="
-## superreview — INTENT pass: asked vs delivered ({PROJECT_NAME})
-
-GOAL: is the DELIVERED work the work that was ASKED for, for this change set?
-ROLE: exactly the role your agent file defines — read it and follow it. Read-only. Not code quality,
-correctness, security or style: other passes own those, or deliberately do not run at QUICK.
-SCOPE: {MODE} / {SCOPE}, depth {DEPTH}.
-**The request, VERBATIM:** {USER_REQUEST}
-**Files changed ({COUNT}):** {FILE_LIST}
-**Diff range:** {SCOPE}  (empty for FULL_PROJECT / UNCOMMITTED)
-**Sanctioned baseline:** {SCOPE_BASELINE}  (`not run (QUICK)` -> resolve your own tiers)
-CONTEXT: gates run in parallel — never run a build or a test. At EXTENDED, domain owners and a scope pass run
-beside you; do not duplicate them and do not soften your verdict because they exist.
-CONSUMER: the coordinator puts your verdict line at the top of the summary and the report, and merges your JSON
-rows unchanged; nobody re-litigates them, so each row's evidence must stand on its own.
-DONE: the output your agent file specifies, nothing after the JSON object.
+Agent(subagent_type="intent-guard", description="intent pass", prompt="
+GOAL: tell whether the DELIVERED work is the work that was ASKED for.
+ROLE: exactly the one in your agent file. Read-only. Correctness, security and style are not yours.
+SCOPE: {MODE}, {CHANGE}; {COUNT} files, listed in {REPORT_DIR}/files.txt. The report folder itself is not a delivery.
+The request, VERBATIM: {USER_REQUEST}
+CONTEXT: depth {QUICK | EXTENDED}. Sanctioned baseline: {QUICK: not collected, resolve your own tiers | EXTENDED: {REPORT_DIR}/baseline.txt}. Gates run now: run no build and no test. Do not soften your verdict because other passes exist.
+CONSUMER: the coordinator copies your verdict and rows unchanged, so each row must prove itself.
+DONE: the output of your agent file, nothing after the JSON object.
 ")
 ```
 
-**`EXTENDED` only — in the SAME message:**
-
-- **Domain experts:** one `Agent` per non-empty group, brief = the `references/agent-prompt.md` template with EVERY
-  placeholder substituted (`{FILE_LIST}` scoped to that group, `{FOCUS}`, `references/{STACK_REF}` path), so no
-  literal brace text reaches an agent.
-- **General agents** (0-2, the model's call): the same template over the full `{FILE_LIST}`.
-- **ONE scope pass** — owner `{SCOPE_AGENT_A}` (tracker owner, else `Explore`, noting the downgrade):
+**At `EXTENDED`** also one call per file group, and one per general agent with all files, and one scope pass.
 
 ```
-Agent(subagent_type="{SCOPE_AGENT_A}", prompt="
-## superreview — SCOPE pass ({MODE})
-READ .claude/skills/superreview/references/scope.md and follow section 6 (the scope-pass procedure) with its
-sections 2-4b. Read-only: never edit a file, the board, an issue or a PR; never re-fetch tracker data.
-**Sanctioned baseline:** {SCOPE_BASELINE}
-**Ownership signals:** {OWNERSHIP}
-**Issue + PR data (fetched once in Phase 0 — your whole tracker context):** {PR_ISSUE_JSON}
-**Files changed:** {FILE_LIST}
-**Diff range:** {SCOPE}
+Agent(subagent_type=<agent of the group>, description="review: <group>", prompt="
+GOAL: one deep review of this {{PROJECT_NAME}} change ({MODE}, {CHANGE}); each owner judges the code it knows.
+ROLE: you own the group <group>. Read-only. Read ${CLAUDE_SKILL_DIR}/references/agent-prompt.md section 2 and follow it. <tests group: Follow section 3 too.>
+SCOPE: <the files of this group, one per line>. All other files belong to other reviewers.
+CONTEXT: focus {FOCUS}, then <the focus order>. Rules for your area: <files from the rule table>. In parallel run the gates, the other owners and a scope pass.
+CONSUMER: a validator tries to refute each finding, then the coordinator merges them.
+DONE: only the JSON object of section 2.
 ")
 ```
 
-Every finding enters the pool `{CANDIDATES}` tagged with its producing agent as `source`. Gate and intent rows
-carry their verdicts already and never go to the validator.
-
-### Phase 3 — Validate, gate, merge, verdict (steps 5-6)
-
-**`EXTENDED`, before spawning:** mechanically de-duplicate `{CANDIDATES}` (same file +/-5 lines + same category =
-one row; keep the most detailed, highest severity, union sources) and drop any candidate that restates a gate row.
-Empty -> skip to the merge. Otherwise split by file locality into batches of <=15 candidates (max 4; more -> grow
-the batch), spawn all batches in ONE message:
-
 ```
-Agent(subagent_type=<first agent of the chain below that owns no group in this batch>, effort="high", prompt="
-## superreview — VALIDATION batch {N} ({MODE} / {SCOPE})
-READ .claude/skills/superreview/references/validator.md and follow it exactly; return its JSON only.
-**Your own Phase 2 findings in this batch:** <ids | none> — hold them to the stricter bar.
-**Focus:** {FOCUS}
-**Sanctioned baseline:** {SCOPE_BASELINE}
-**Ownership signals:** {OWNERSHIP}
-**Stack guide:** .claude/skills/superreview/references/{STACK_REF}
-**Candidates:** <this batch's rows>
-**Files under review:** {FILE_LIST}
+Agent(subagent_type="{{SCOPE_AGENT}}", description="scope pass", prompt="
+GOAL: find what this change does beyond its sanctioned scope, and what it leaves undone.
+ROLE: read-only scope reviewer. Read ${CLAUDE_SKILL_DIR}/references/scope.md and follow section 6.
+SCOPE: {MODE}, {CHANGE}; files listed in {REPORT_DIR}/files.txt.
+CONTEXT: {REPORT_DIR}/baseline.txt holds task, issue, PR, commits and owners. Do not fetch tracker data again. The request, VERBATIM: {USER_REQUEST}
+CONSUMER: a validator tries to refute each finding, then the coordinator merges them.
+DONE: only the JSON object of section 6.
 ")
 ```
 
-Validator chain: `{VALIDATOR_AGENT}` -> `{ARBITER_AGENT}` -> a domain expert with no findings in the batch ->
-`general-purpose` -> `Explore`. Ownership is the only disqualifier; a generic pick is a downgrade noted in the
-report. `intent-guard` is never in the chain. A failed or partial-marked batch: retry once on the next agent in the
-chain, then its rows ship `UNVALIDATED` (named + counted), never quietly dropped.
+Fill every `{...}` and `<...>` before you send a brief. Tag every finding with its agent as `source`.
 
-**Scope gate (`EXTENDED`):** per `references/scope.md` section 5 — ONE `AskUserQuestion`, only when its trigger
-fires; it rewrites priorities of existing rows only and never touches intent rows.
+## Step 4: validation and scope gate
 
-**Merge (both depths, in-session) -> `{MERGED}`:** validator survivors + gate rows + intent rows (each tagged
-`verdict: CONFIRMED-BY-EVIDENCE`; an intent row without quote/tier/evidence is dropped as `not-actionable`). Merge
-again across batches and sources (same file +/-5 + category; an intent row beats a scope-creep row saying the same).
-Rank gate rows per the Phase 2 table, intent rows blocker->P0, critical->P1, major->P2, minor->P3 (no baseline cap
-applies to them), the rest as the validator ranked them. Sort P0 -> P3. Stats: `candidates = confirmed +
-confirmedByExecution + confirmedByEvidence + unvalidated + dropped` — rebalance before reporting.
+Merge duplicates first: same file, at most 5 lines apart, same category is one row with the most detailed text, the highest severity and all sources. Drop a finding that repeats a gate row. Gate and intent rows have their verdict and are not validated again. Nothing left: go to step 5.
 
-**Verdict rule (the one home):** REWORK if any P0; CONDITIONAL if any P1/P2; APPROVED if only P3 or none. Append
-` - INCOMPLETE` whenever a row is `UNVALIDATED`, the intent pass did not run, its baseline was unavailable, or an
-agent failed — an INCOMPLETE run never reads as a plain APPROVED. APPROVED on an empty pool also requires >=1
-agent returned and intent assessed against a readable baseline.
+Split the rest by file into batches of at most 15, one validator each, at most 4 validators; with more findings the batches grow. Start all in one message, then wait for all of them:
 
-### Phase 4 — Write the report (step 7)
+```
+Agent(subagent_type=<validator>, effort="high", description="validate <k>/<n>", prompt="
+GOAL: no false finding reaches the report. Confirm or reject every candidate against the real code.
+ROLE: adversarial validator, read-only. Read ${CLAUDE_SKILL_DIR}/references/validator.md and follow it exactly.
+SCOPE: candidates <rows of this batch>. Files under review: {REPORT_DIR}/files.txt.
+CONTEXT: your own earlier findings in this batch: <ids | none>. Focus {FOCUS}, then <the focus order>. Baseline: {REPORT_DIR}/baseline.txt.
+CONSUMER: the coordinator merges the batches and ranks them.
+DONE: only the JSON object of validator.md.
+")
+```
+
+The validator is the first of these that owns no finding in the batch: `{{ARBITER_AGENT}}`, a domain expert, `general-purpose`, `Explore`. Name a generic one in the report. `intent-guard` never validates. A batch that fails is started again with the next agent of the list; if that fails too, its findings ship as `UNVALIDATED`, named and counted.
+
+**Scope gate:** when all batches are back, follow `references/scope.md` section 5. It may ask one question and changes only the priority of existing scope rows.
+
+## Step 5: merge, verdict, report
+
+1. Put together validated findings, gate rows and intent rows. An intent row without quote, tier or evidence is dropped as `not-actionable`. Merge duplicates across batches and sources as in step 4. An intent row and a scope row that say the same become one row with the text and verdict of the intent row and the higher priority of the two.
+2. Rank: gate rows as in step 3; intent rows blocker P0, critical P1, major P2, minor P3, without the cap of an unknown baseline; all others as the validator ranked them. Sort P0 to P3.
+3. The numbers must add up: `candidates = confirmed + confirmedByExecution + confirmedByEvidence + unvalidated + dropped`.
+4. Verdict: `REWORK` with any P0; `CONDITIONAL` with any P1 or P2; `APPROVED` with only P3 or nothing. Add ` - INCOMPLETE (<reason>)` when a row is `UNVALIDATED`, the intent pass did not run or had no baseline, or an agent failed. An incomplete run is never a plain `APPROVED`. Without findings, `APPROVED` also needs at least one agent that returned and an intent verdict against a readable baseline; if every agent failed, write "INCOMPLETE — review did not run".
+5. Write the report in the layout of `${CLAUDE_SKILL_DIR}/references/report-template.md`; at `QUICK` its compact form. Copy the intent verdict, and the question and answer of the scope gate, verbatim.
 
 ```bash
-ROOT=$(git rev-parse --show-toplevel) || exit 1
-TIMESTAMP=""   # paste the Phase 0 TIMESTAMP literal between the quotes
-: "${TIMESTAMP:?not pasted -- copy the Phase 0 TIMESTAMP literal into this block}"
-REPORT_DIR="${ROOT}/.claude/reports/${TIMESTAMP}_superreview"
-if mkdir -p "${REPORT_DIR}"; then echo "REPORT_DIR=${REPORT_DIR}"; else echo "MKDIR FAIL"; fi
+bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" report "{REPORT_DIR}" <<'SUPERREVIEW_REPORT'
+<the report>
+SUPERREVIEW_REPORT
 ```
 
-Write `${REPORT_DIR}/REPORT.md` per `references/report-template.md` (QUICK: its compact form). The Intent section
-carries `{INTENT_VERDICT}` VERBATIM; the Scope section records the scope-gate questions + answers verbatim.
+6. Collect setup drift. The review never edits its own files; it lists what the installed review gets wrong as `SETUP DRIFT: <fact> -> /brewcode:superreview-setup upgrade "<fact>"`: an agent that is new, renamed or gone; a `DEGRADED` group; a gate whose program is not installed or whose folder is gone (missing dependencies such as `node_modules` are no drift); a missing rule file; a task board or tracker elsewhere than the baseline command looks; a shared surface that `scope.md` does not list.
 
-### Phase 4b — SELF-SYNC (step 8: coordinator only, after the report, before the summary)
-
-Correct THIS file and `references/scope.md` from data ALREADY in context — no spawn, no read beyond `wc -l`. Never
-inside a spawned agent. These two files are the ONLY writable paths.
-
-| Step | When | Edit |
-|------|------|------|
-| Roster refresh | the live roster differs from the tables above | add the new agent; mark a vanished one `MISSING -> Explore` |
-| Gate repair | a gate was `not run` AND `command -v <bin>` proves the binary ABSENT (present = deps failure, leave it) | fix the row, else annotate `not available in this project` |
-| Scope baseline | step 1 resolved `UNKNOWN`, or the tracker found disagrees with `{TRACKER_LABEL}` | correct scope.md section 1 |
-| Shared surface | a scope finding named a surface absent from scope.md section 2 | append that row |
-
-Non-growth is MEASURED: `wc -l` both files before the first and after the last Edit; print `before -> after
-(delta)`; delta MUST be `<= 0` — revert what you cannot pay for and print it as a proposal. FACTS may be corrected;
-DECISIONS (depth semantics, corpus rule, the UNKNOWN cap, focus order, read-only invariant) only as proposals.
-Never written, only proposed: DEGRADED groups / missing experts (re-run `/brewcode:superreview-setup`) and new
-drift rows for `.claude/agents/intent-guard.md` (byte-untouchable).
-
-### Phase 5 — Chat summary (step 7) — the ONE user-facing output
+## Summary in the chat
 
 ```
-Super Review complete — MODE={MODE} / DEPTH={DEPTH} (branch {BRANCH}), {COUNT} files, {N} agents.
+Super Review: {QUICK | EXTENDED}, {MODE}, branch {BRANCH}, {COUNT} files, {N} agents
 
-DRIFT: {INTENT_VERDICT verbatim, including not run — intent baseline unavailable | not run — other recorded reason}
-       Sources: T1 {label|none} / T2 {…} / T3 {…} / T4 {…} / T5 transcript
-       {N} intent finding(s): {intent#class - one-line title, highest drift first, max 3 shown}
-
+DRIFT: {verdict of intent-guard, verbatim | not run — <reason>}
+       Sources: {its Sources line}
+       {N} intent findings: {rule - title, highest first, at most 3}
 VERDICT: {APPROVED | CONDITIONAL | REWORK}{ - INCOMPLETE (reason)}
-Gates: {gate} {OK|FAIL|not run} / ...
-Experts (live roster): {group -> agent, ...}{, DEGRADED: ...} | none (QUICK)
-Validation: {all {N} validated | {U} of {N} UNVALIDATED — INCOMPLETE} | not needed (QUICK)
-Scope: task {T-ID|none} / issue {id|none|not reached}; {K}/{COUNT} outside the sanctioned surface; delivery {D} gaps; gate {not triggered|answered|unavailable} | not run (QUICK)
-P0 {N} / P1 {N} / P2 {N} / P3 {N} — scope-creep {SC}, intent {N}, over-complexity {OC}; dropped by validation {N}
-Self-sync: {wc -l before -> after, delta {D} | no change | not run (QUICK)}{; PROPOSED: <rows>}
+Gates: {name OK | FAIL | not run (what)} / ...
+Experts: {group -> agent, ...}{, DEGRADED: ...} | none (QUICK)
+Validation: {all N validated | U of N UNVALIDATED} | not run (QUICK)
+Scope: task {id | none} / issue {id | none | not reached}; {K} of {COUNT} files outside; {D} delivery gaps; gate {not triggered | answered | unavailable} | not run (QUICK)
+P0 {N} / P1 {N} / P2 {N} / P3 {N}, of them scope {N}, intent {N}, over-complexity {N}; dropped {N}
+Report: {REPORT_DIR}/REPORT.md
+{SETUP DRIFT lines}
 
-Report: .claude/reports/{TIMESTAMP}_superreview/REPORT.md
-
-Recommendations / next steps (superreview is READ-ONLY — it does not apply fixes):
-{if QUICK: - QUICK run: intent + gates only. For the full pass say "deep review".}
-- To fix: new session in Manager mode (++m); delegate to {SIMPLIFY_AGENTS}; P0/P1 first.
-- Over-complexity: {OC} finding(s){if >0: — run the built-in /simplify, then re-run superreview}.
-- Optional: /code-review (built-in) for a focused correctness diff pass.
+Next (this review fixes nothing):
+{QUICK: This was gates and intent only. For the expert pass say "deep review".}
+- Fix P0 and P1 first, in a new session, with the experts of the routing table; then review again.
+{over-complexity above 0: - Run /simplify on the over-complex places.}
 ```
 
----
+## When something fails
 
-## Error Handling
+| Case | Action |
+|---|---|
+| `intent-guard` is unusable (`WARN`) or fails twice | `intent: not run (<reason>)`, `INCOMPLETE`; the other results stand, at `QUICK` that is the gates only |
+| `intent-guard` answers `not run — intent baseline unavailable` | copy that line, no intent rows, `INCOMPLETE` |
+| the live roster is empty | use the table of step 2 and say so in the report |
+| an expert is not available | `Explore` with the same brief, group `DEGRADED` |
+| nothing survives validation, or nothing was found | "No issues survived validation" or "No issues found"; the verdict rule still decides |
+| git asks for trust or refuses | the user trusts the top folder of the repository |
 
-| Condition | Action |
-|-----------|--------|
-| `intent-guard` fails or returns a partial-marked result (`maxTurns` hit) | Retry ONCE, then `intent: not run (agent failed)` -> INCOMPLETE; at EXTENDED the rest stands, flagged |
-| No readable governing intent baseline | Copy `not run — intent baseline unavailable` verbatim into the report and DRIFT line; empty intent rows; INCOMPLETE |
-| Gate command fails to start | Non-zero exit -> `GATE <g> FAIL`; script absent -> `not run` + reason; continue |
-| Live roster empty/unreadable | Use the generation-time tables; warn in the report |
-| A domain agent unavailable | `Explore` with the same brief; group DEGRADED |
-| An expert or scope agent fails / returns partial | Retry once; then that source is unavailable, the verdict gets INCOMPLETE ({n}/{N} agents returned) — that group was NOT reviewed |
-| Empty pool because every agent failed | Never APPROVED: `INCOMPLETE — review did not run` |
-| Validation rejects everything / all clean | "No issues survived validation" / "No issues found" — APPROVED only per the verdict rule |
-| Self-sync would grow the file | Do not write; `Self-sync: skipped (would grow +{N})` + what it wanted |
-| Prose instead of a scope token | Extract commit/branch/folder/focus from it; never treat the first word as the scope |
-| PLAN block missing, or printed after Phase 0 started | Defect — reprint it before continuing |
-
-<!-- SKILL NOTES: re-run /brewcode:superreview-setup upgrade on a new stack, service group / PATHSPEC, rewritten rules or CLAUDE.md invariants, DEGRADED groups, NEW or RENAMED agent in .claude/agents/ (routing refreshes only on EXTENDED runs).
-`generate.sh upgrade` keeps Phase 4b edits; .claude/agents/intent-guard.md stays yours (REUSED, never overwritten). -->
+<!-- Owned by this project after install. `/brewcode:superreview-setup upgrade` merges new template versions and keeps your edits. -->

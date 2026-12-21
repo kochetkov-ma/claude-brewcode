@@ -1,156 +1,77 @@
 ---
 doc_type: llm
-version: "{PLUGIN_VERSION}"
-content_version: "{CONTENT_VERSION}"
-generated_by: "{GENERATED_BY}"
-last_updated: "{LAST_UPDATED}"
+version: "{{PLUGIN_VERSION}}"
+content_version: "{{CONTENT_VERSION}}"
+generated_by: "{{GENERATED_BY}}"
+last_updated: "{{LAST_UPDATED}}"
 ---
 
-# Domain-Expert Agent Prompt Contract (superreview Phase 2 — {PROJECT_NAME})
+# Experts: selection and review procedure ({{PROJECT_NAME}})
 
-Single home of expert selection (roster command, recon exclusion), the domain-owner brief, the focus dimensions,
-the severity guide and the test-bloat block; `SKILL.md` points here.
+Section 1 is for the coordinator. Sections 2 and 3 are read by the reviewers themselves.
 
-Each changed-file group is routed to the domain expert selected at runtime from the live roster
-(`.claude/agents/**/*.md`); the group->agent map in `SKILL.md` is the expected result at generation time, not a frozen
-contract. A worker returns findings to the coordinator and neither re-delegates nor edits files. Sizing lives in
-`SKILL.md` Delegation.
+## 1. Expert selection, on every `EXTENDED` run
 
----
+`review.sh roster` prints the live agents as `path :: name :: description`, so an agent added since the install is found.
 
-## Dynamic expert selection (run BEFORE building any prompt)
+1. Group the changed files by path; the routing table of `SKILL.md` is the start. Every file goes to exactly one group: `tests` wins over a path group, a row that names the file wins over a pattern.
+2. For each group take the agent whose description claims these paths most specifically. Respect a hand-off in a description ("X, not Y").
+3. Never take an agent that inspects a live external system (cloud console, SaaS API, ticket tracker, database console, deploy target) for a review of source files, and never take one because it comes first in the list.
+4. No clear match, or the agent is not available: `Explore`, the only fallback. The group is then `DEGRADED`: this project has no expert for it.
+5. Write the resulting map into the report line `Agents run`.
 
-Derive the live mapping every run, so that a newly added agent is discovered instead of replaced by generic review.
+`intent-guard` owns no group and never makes one covered. An architecture agent that looks at everything is an extra pass and takes no files away from their owner.
 
-```bash
-# Live roster: name + description of every project agent
-find -H .claude/agents -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do
-  printf '%s :: %s :: %s\n' "$f" \
-    "$(grep -m1 '^name:' "$f" | sed 's/^name:[[:space:]]*//')" \
-    "$(grep -m1 '^description:' "$f" | sed 's/^description:[[:space:]]*//' | cut -c1-220)"
-done
-```
+## 2. Review procedure, for every expert and general agent
 
-Selection procedure per changed-file group:
+You review the files of your brief and report problems of standards, architecture and correctness. You edit nothing, start no agent, and report no praise.
 
-1. Group the changed files by owning path (the group map in `SKILL.md` is the starting point). Git-IGNORED paths
-   are outside the review corpus, never reach `FILES`, and never form a group — they stay the AUTHORITY you cite.
-2. For each group, pick the agent whose `description` claims that path/responsibility MOST specifically — honour
-   any explicit hand-off ("X, not Y") the descriptions declare.
-3. **Exclude READ-ONLY external-system recon agents** — agents that inspect a live external system (cloud console,
-   SaaS API, ticket tracker, DB console, deploy target) rather than source files. Never route source-file review to
-   them, and never pick one just because it sorts first alphabetically.
-4. No confident match, or the mapped agent is unavailable -> built-in `Explore` (read-only), the only allowed
-   fallback. Mark that group **DEGRADED** in the report: the project lacks a domain expert for that surface.
-5. Record the derived map in the report's `Agents run` line so the routing is auditable.
+- See the change with the `git diff` of your brief; untracked files are new as a whole. You review the files, not only the changed lines.
+- Read the real code at every line you cite. Read the rules and conventions named in the brief and cite their id in `rule`; do not repeat their text.
+- Run no build, lint or test. What a tool reports (compile, lint, type, failing test) belongs to the gates.
+- Scope discipline belongs to the scope pass, asked versus delivered to `intent-guard`: never use the categories `scope-creep` and `intent` or the rules `scope#*` and `intent#*`.
+- Git-ignored files are not reviewed. Ignored instructions (`.claude/**`, `CLAUDE.md`) may be cited, but get no finding.
+- Search before any claim about a duplicate or missed reuse: look with `rg` or `grep` through the shared, util, common, domain and adapter folders, tracked files and untracked ones (`git ls-files --others --exclude-standard`), and check the imports. No search, no finding.
 
-> **`intent-guard` is outside this procedure.** It is not a domain expert, owns no file group, and is never the
-> answer to steps 2-4 — do not pick it for a group, count it as an owner, or mark a group covered because it
-> exists. Exclude it from the roster output before you match anything.
+What to look at; the order of importance is the focus in your brief:
 
-> Route every file to exactly one exclusive group. Tie-breaks: `tests` wins over any path group; a row naming an
-> explicit file wins over a row with a glob. A cross-cutting arbiter is an overlay (an extra pass), not a group —
-> it never takes files away from their owner.
+- Functional correctness: logic, edge cases, race conditions.
+- Architecture: module and service borders, seams, layers, idempotency.
+- Reuse: standard library, existing project modules, libraries already imported. Report duplicates and missed reuse.
+- Library versions: exact X.Y.Z, nothing floating or stale.
+- Business requirements.
+- Over-complexity (category `over-complexity`): code more complex than the requirement needs, such as speculative abstractions, parameters, config or methods "just in case", premature generalisation, needless indirection, duplicated logic. Suggest the simpler shape: delete the layer, inline the single caller, merge the duplicate, reuse what exists.
+- Security: only critical problems (a logged secret, missing auth on a public path, injection). Spend nothing on low and medium ones.
 
-```
-Agent(subagent_type="{AGENT}", prompt="
-## superreview — {GROUP} pass ({PROJECT_NAME})
+**Scale.** Judge harm by the real scale of this project. Harm that needs concurrency or load the system does not have is `minor` or no finding. A claim about a race states the traffic it assumes.
 
-GOAL: one deep review of the {MODE} change set in {PROJECT_NAME}, split by file group so each domain owner judges
-only the code it owns. The point is a single merged, validated report a human acts on — not a per-file opinion.
-ROLE: you own the {GROUP} group. Report standards, architecture and correctness issues in it. The review is
-read-only and every other group has its own owner: edit no file, review no file outside your list, cite project
-rules by id instead of restating them, and report issues only (no positives).
-SCOPE: in — the files below; read the actual code at every line you cite, plus `.claude/rules/*` +
-`.claude/convention/*` for your area and the stack guidelines you were passed. Out — every other file group,
-applying fixes, style-only churn, low/medium security.
+**Severity:** `blocker` = outage, security breach, data loss, or a broken border on a critical path. `critical` = a significant bug, a performance loss, a broken border. `major` = an important problem of maintainability or correctness, missed reuse, a floating version of a new or changed dependency. `minor` = style, naming, comments, small improvements.
 
-**Files:** {FILE_LIST}
-**Focus:** {FOCUS}
-**Stack guide (read it yourself):** .claude/skills/superreview/references/{STACK_REF}
-Mechanical gates run in parallel with you: never run a build, lint or test, and leave tool-reportable errors
-(compile, lint, type, failing test) to them — the coordinator merges their rows.
+A validator tries to refute every finding and rejects what is already fixed, misread or vague. A finding without exact file and lines is dropped. Return only this object:
 
-CONTEXT: Phase 0 resolved the mode + scope and announced the file list; Phase 1 grouped it. Sibling domain owners,
-one scope pass and up to two general agents run in parallel — do not widen your group to cover them; scope
-discipline (creep, delivery, closeout) belongs to the scope pass. Nothing you report is final: Phase 3
-reverse-validates every finding and rejects anything already fixed, misread, or vague.
-CONSUMER: the coordinator de-duplicates your findings with the siblings' (same file +/-5 lines + same category =
-one row) and sends them to the validator. A finding without exact file + lineStart/lineEnd cannot be validated and
-is dropped; the JSON below is the merge contract — emit that object and nothing else.
-DONE: JSON only, in the schema below; issues only; every finding with exact lines and an actionable suggestion.
-
-**SEARCH-FIRST (reuse-first):** before flagging a 'duplicate' or 'reuse' miss, grep the repo
-(Bash grep/find over the shared/util/common/domain/adapters dirs) and verify imports. An unverified reuse claim is
-rejected in Phase 3, so no verification -> no finding.
-NOTE: git-ignored = outside the review corpus. Where the instruction tree (`.claude/**`, `CLAUDE.md`) is ignored,
-you may read it as authority (cite a rule id) but never raise a finding on it. Untracked-but-not-ignored files are
-in scope — `git ls-files` alone misses them, so add `git ls-files --others --exclude-standard` to any reuse sweep.
-
-### Focus — spend effort in the order above (**Focus:**), on these dimensions
-  - Functional correctness — logic, edge cases, race conditions.
-  - Clean architecture / boundary compliance — module/service boundaries, seams, layering, idempotency.
-  - Reuse of existing code — stdlib/native, existing project modules, already-imported libs; flag duplication and
-    missed reuse (cite the project reuse-first rule).
-  - Library version pins — exact X.Y.Z, no floating/stale (cite the project pins rule).
-  - Business-requirements compliance.
-  Security: report only CRITICAL (P0) — logged secret, missing auth on a public path, injection; spend no effort on
-  low/medium security.
-  Scale calibration: judge harm against this project's real scale. Harm reachable only under concurrency/load the
-  system does not have -> P3 or omit; a race claim states its traffic assumption.
-
-### OVER-COMPLEXITY / over-engineering — report it as findings (category \"over-complexity\")
-Flag code more complex than the requirement needs: speculative abstractions, needless params/config/methods
-'just in case', premature generalization, indirection KISS/YAGNI would remove, duplicated logic that should be
-collapsed. Cite the project rule (do not restate it). Suggest the simpler shape (delete the layer, inline the
-one-caller, collapse the dup, reuse existing code).
-
-### Apply the canonical project rules — read them, do not assume; cite the rule # you enforce
-Read the files relevant to your area (the rule-pointer table in SKILL.md: `.claude/rules/*` + `.claude/convention/*`)
-and put the exact rule number in each finding's \"rule\" field (avoid#N, architecture#N, testing#N, …).
-
-**Output JSON ONLY:**
+```json
 {
-  \"findings\": [{
-    \"file\": \"path/to/file{SOURCE_GLOB}\",
-    \"lineStart\": 42,
-    \"lineEnd\": 45,
-    \"category\": \"boundary|architecture|reuse|over-complexity|security|logic|persistence|test-quality|pins|style\",
-    \"severity\": \"blocker|critical|major|minor\",
-    \"rule\": \"avoid#N|best-practices#N|architecture#N|... (project rule namespace, or null)\",
-    \"title\": \"Short summary (<=80 chars)\",
-    \"description\": \"What is wrong + which invariant/rule it breaks\",
-    \"suggestion\": \"Concrete fix / where code belongs / what to reuse\",
-    \"existing\": \"path/to/similar|null (for reuse/duplicate findings)\",
-    \"reuse\": \"REUSE|EXTEND|CONSIDER|KEEP_NEW|null\",
-    \"confidence\": 0.85
+  "findings": [{
+    "file": "path/to/file", "lineStart": 42, "lineEnd": 45,
+    "category": "boundary|architecture|reuse|over-complexity|security|logic|persistence|test-quality|pins|style",
+    "severity": "blocker|critical|major|minor",
+    "rule": "avoid#N|architecture#N|testing#N|... or null",
+    "title": "at most 80 characters",
+    "description": "what is wrong and which rule or invariant it breaks",
+    "suggestion": "concrete fix, where the code belongs, or what to reuse",
+    "existing": "path of the existing code, or null",
+    "reuse": "REUSE|EXTEND|CONSIDER|KEEP_NEW|null",
+    "confidence": 0.85
   }]
 }
-`category: \"intent\"` / `rule: \"intent#*\"` belong to intent-guard and `scope-creep` / `scope#*` to the scope
-pass: never emit them.
-
-**Severity guide** (the validator maps severity to P0-P3 via `references/validator.md`):
-- blocker: prod outage / security breach / data loss / boundary violation in a critical path.
-- critical: significant bug, perf degradation, boundary violation.
-- major: important maintainability/correctness issue, missed reuse, floating version pin on a NEW/CHANGED dep.
-- minor: style, naming, comment quality, minor improvement.
-")
 ```
 
-## test agent — also audit for TEST BLOAT / over-testing (tests group only)
+## 3. Test bloat, for the reviewer of the tests group
 
-When the `tests` group is non-empty, the test agent's prompt adds this block (cite the project `testing` rule, do
-not restate it). Use category `test-quality`; severity per impact.
+Models write too many tests. Look for these and report them as `test-quality`, with the id of the project's testing rule:
 
-```
-### Test bloat / over-proliferation audit (cite the project testing rule)
-LLMs over-write tests — hunt for and report:
-- Too many / redundant tests that should be deleted: duplicate coverage, trivial getters, internal-mock-only
-  'did we call X once' tests.
-- Tests to collapse/merge, or to parametrize via helper functions passing args (per the project test convention).
-- Over-granular micro-tests violating 'FEW targeted scenario tests over BIG user journeys'.
-Never trade quality for fewer tests: every remaining/merged test stays isolated, fast and real (fakes-over-mocks,
-testcontainers/real deps where needed), so do not recommend a merge that would make a test slow or non-isolated.
-A test that is already slow or non-isolated (shared mutable state, order-dependence, network/real-clock) is its
-own finding. Report all as category test-quality, citing the relevant project testing rule #.
-```
+- redundant tests to delete: double coverage, trivial getters, "was X called once" on internal mocks;
+- tests to merge, or to parametrize the way this project does it;
+- many tiny tests where a few scenario tests over whole user journeys would do.
+
+Never trade quality for fewer tests: what remains is isolated, fast and real (fakes over mocks, real dependencies where needed). Do not suggest a merge that makes a test slow or dependent. A test that is already slow or dependent (shared mutable state, order, network, real clock) is a finding of its own.

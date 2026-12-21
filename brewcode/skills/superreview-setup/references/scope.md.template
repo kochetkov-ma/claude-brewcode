@@ -1,246 +1,148 @@
 ---
 doc_type: llm
-version: "{PLUGIN_VERSION}"
-content_version: "{CONTENT_VERSION}"
-generated_by: "{GENERATED_BY}"
-last_updated: "{LAST_UPDATED}"
+version: "{{PLUGIN_VERSION}}"
+content_version: "{{CONTENT_VERSION}}"
+generated_by: "{{GENERATED_BY}}"
+last_updated: "{{LAST_UPDATED}}"
 ---
 
-# Scope Discipline Reference (superreview — {PROJECT_NAME})
+# Scope discipline ({{PROJECT_NAME}})
 
-SINGLE home of: sanctioned-scope resolution, sanction sources + precedence, the ownership map, the scope-creep
-taxonomy, DELIVERY and CLOSEOUT maps with their priorities, the "not creep" exclusion list, the scope-pass procedure
-and the scope gate. `SKILL.md` and `references/validator.md` POINT here (path only) and never restate any of it.
+The one home of the sanctioned scope, its sources, owners, scope findings and their priorities, the scope pass and the scope gate. Every file touched outside the sanctioned surface is a merge conflict, a contract changed under someone else, or work nobody agreed to. Here: {{TEAM_NOTE}}. A minimal blast radius is a hard principle of this project.
 
-**WHY this ranks as a principle, not a style note:** {TEAM_NOTE}. Every file touched outside the task's sanctioned
-surface is a merge conflict, a contract changed under someone else's feet, or work nobody agreed to.
-**Minimal blast radius is a hard project principle.**
+## 1. Sanctioned scope: the baseline (step 1 of the review, `EXTENDED`)
 
----
+`review.sh baseline` matches the task by the ids in the commit subjects and the branch, then by the issue number of a `<type>/<issue>-<slug>` branch, then by the branch name. It reads the issue and the PR, lists files with another recent author or another task's owner, prints `TASK`, `ISSUE`, `PR`, `OWNER` and `BASELINE` lines and stores everything in `{REPORT_DIR}/baseline.txt`. Everything is read-only.
 
-## 1. Resolve the SANCTIONED SCOPE baseline (Phase 0, before the fan-out)
+Requests are recorded in: {{TRACKER_LABEL}}. The script reads the task board and GitHub. For any other tracker read the ticket with a read-only tool of this session and append it to `baseline.txt`; without such a tool note `issue: not reached`. A task or issue that the user's request names is the baseline, whatever the script matched.
 
-Tracker for this project: **{TRACKER_LABEL}**.
+What sanctions a change, strongest first:
 
-`{RANGE}` = the commit range `SKILL.md` resolved for `{MODE}`. Set `RANGE` and `FILES` (the Phase 0 list) at the top
-of the SAME Bash call as this block: no variable survives from an earlier call. Unset, step `e`
-records "not read" rather than reading a range this run never chose. `FULL_PROJECT` / `UNCOMMITTED` have no range —
-leaving it empty is correct there.
+1. the user's request in this run;
+2. a recorded decision: task notes, issue comment;
+3. the issue body and the acceptance criteria of the task;
+4. a decision in the project documents: {{SPEC_LOCATION}}.
 
-{BASELINE_RESOLUTION_BASH}
+A PR body or a commit message sanctions nothing: it is the work under review.
 
-**Scope ids (only when the matched task file HAS them).** A task file may carry a `## Scope` table whose rows are
-`| id | block | in/out | status |` — ids `S1..Sn`, task-local, cited globally as `<TASK-ID>#S1`, never renumbered;
-`status` is exactly `not-started` | `in-progress` | `done`, and an `out` row carries `--`. When that section exists,
-the resolution block ALSO records every row into `{SCOPE_BASELINE}`: the `in` ids with their claimed status (the
-delivery surface the scope pass scores, section 3b) and the `out` ids (explicitly excluded — touching one is shape 2).
-**No `## Scope` section, no task file, no board at all -> record NOTHING and move on. Silent no-op: no WARN, no cap,
-no report line, no finding.** Most repos have no such board; their scope axis works exactly as before.
+| `baseline` prints, or you see | Then |
+|---|---|
+| `ISSUE <n> not reached` | the baseline is the task and the documents; record `issue: not reached` |
+| `BASELINE UNKNOWN`: no task and no issue | scope findings are at most **P2**, and the scope gate asks. The cap holds for the whole run: the gate may lower a finding, but never brings back P0 or P1 while the baseline is `UNKNOWN` |
+| `issue <n> from branch not in task links` | the branch number is unreliable: `UNKNOWN` |
+| `MENTION <task>` only | context, not a baseline: `UNKNOWN`, unless the issue text itself confirms the deliverable |
+| `BASELINE INFORMATIONAL` (`FULL_PROJECT`) | there is no single task: report shapes 3 and 4 only, as information; skip sections 3b and 4b |
 
-> `## Scope` statuses are EXECUTION state. The `## Scope coverage` table in a spec doc
-> (`covered` | `partial` | `uncovered`) is SPEC COVERAGE, a different axis: `covered` != `done`, `done` != `covered`.
-> !=conflate them, !=derive one from the other.
+Never invent a baseline, and never read a number elsewhere in a branch name as an issue: `fix/oauth2-login` is not issue 2.
 
-{SANCTION_PRECEDENCE_TABLE}
+**Scope ids.** A task may have a `## Scope` table `| id | block | in/out | status |` with ids `S1..Sn`, cited as `<TASK-ID>#S1`, and the status `not-started`, `in-progress` or `done`; an `out` row has `--`. Then the `in` ids are the delivery checklist of section 3b, and the `out` ids are explicitly excluded. Without this table or without a board, say nothing about it: no warning, no cap, no line in the report. A `## Scope coverage` table in a spec (`covered`, `partial`, `uncovered`) says what the spec covers, not what is done. Never derive one from the other.
 
-**Degradation (never invent a baseline):**
+## 2. Owners and shared surfaces
 
-| Condition | Action |
-|-----------|--------|
-| Issue tracker unreachable / unauthenticated / issue not found | baseline = local task + docs only; record `issue: not reached` |
-| No task file AND no issue resolvable | baseline = `UNKNOWN`; report scope findings at **P2 max** and raise the scope gate (section 5). The cap is PERMANENT for the run — the gate may lower a finding further but NEVER restores a pre-cap P0/P1 while the baseline is still `UNKNOWN` |
-| Branch carries no issue id in the agreed `<type>/<issue>-<slug>` position | match the task by branch NAME in the board; else `UNKNOWN`. Never take a digit run from elsewhere in the branch name (`fix/oauth2-login` -> 2 is the classic false match) |
-| Branch issue id disagrees with the matched task's recorded link | the branch id is unreliable -> baseline = `UNKNOWN`, recorded as `issue N from branch not in task links`. Cross-check ALWAYS |
-| Task matched by MENTION only (no explicit link) | usable as CONTEXT; treat the baseline as `UNKNOWN` for severity (P2 cap) unless the issue body independently confirms the deliverable |
-| MODE = `FULL_PROJECT` | scope axis is INFORMATIONAL only — a full-project sweep has no single task; report shapes 3/4 only and skip sections 3b + 4b: with no criteria and no single PR they have nothing to score |
+An `OWNER` line, the `owner:` of a task, the owner column of the board and the assignees of an issue tell who else is affected. A file that belongs to someone else, by recent authorship or by its task, is a foreign surface: shape 1, unless section 4 allows the overlap.
 
----
+These surfaces are shared by everyone, whoever changed them last:
 
-## 2. Ownership map (who else gets hit) — derived at RUNTIME, never hardcoded
+{{SHARED_SURFACES_TABLE}}
 
-Same call rule as section 1: `FILES` set at the top of this block's own Bash call.
+The instruction files (`.claude/rules/**`, `.claude/convention/**`, `.claude/agents/**`, `.claude/skills/**`, `CLAUDE.md`, `AGENTS.md`) are not on this list: they are the authority that reviewers cite. The task board is input and never a place for a finding.
 
-{OWNERSHIP_SIGNALS_BASH}
+## 3. Beyond the scope (category `scope-creep`, rules `scope#1` to `scope#6`)
 
-Owners come from: the board's owner column, the task file's `owner:` field, the issue `assignees`, and recent
-authorship. A file whose recent authorship, or whose owning task, belongs to someone else = **another owner's
-surface** -> shape 1 below, UNLESS the overlap is correctness-driven (section 4: not a finding when recorded,
-shape 6 when only unrecorded).
+| # | Shape | What it is | Severity, priority |
+|---|---|---|---|
+| 1 | foreign-surface | a shared contract, schema, migration, design token, registry, CI or lint config changed although task and issue never mention it; or a file of another task that is not needed for correctness | `blocker`, **P0** |
+| 2 | unsanctioned-feature | behaviour beyond the acceptance criteria: an extra endpoint, role or flag, "while I was here" | `critical`, **P1** |
+| 3 | drive-by-refactor | unrelated rename, move or formatting in files the task did not need | `major`, P2 |
+| 4 | opportunistic-dependency | a dependency, config or tool the acceptance criteria do not require | `major`, P2 |
+| 5 | silent-doc-mutation | a document changed to match the code, instead of code that follows the document | `critical`, **P1** |
+| 6 | sanctioned-but-unrecorded | really needed, but the decision stands only in chat or a commit body, not in the issue or task notes | `minor`, P2, "record the decision" |
 
-**Always-shared surfaces** (touching them widens blast radius across the whole team regardless of authorship):
+Every scope finding names in `description` the baseline source it was checked against (issue, task or decision id, or `UNKNOWN`), its shape or rule id, and for shape 1 the other owner or the shared surface.
 
-{SHARED_SURFACES_TABLE}
+## 3b. Less than the scope (category `scope-creep`, rules `scope#D1` to `scope#D5`)
 
-> The instruction tree (`.claude/rules/**`, `.claude/convention/**`, `.claude/agents/**`, `.claude/skills/**`,
-> `CLAUDE.md`, `AGENTS.md`) is NOT on this list: it is the AUTHORITY reviewers cite. Whether it is a review target
-> at all is decided by the corpus rule in `SKILL.md` (git-IGNORED = OUT) — a path that is never reviewed cannot
-> carry a review severity. Task-board files are the baseline INPUT, likewise never a finding target.
+The whole sanctioned scope must be delivered. Only a real blocker that is recorded and named (task notes, issue comment) justifies less. Too little weighs more than too much.
 
----
+| Rule | Condition | Severity, priority |
+|---|---|---|
+| `scope#D1` | an acceptance criterion or done-when without any code | `blocker`, **P0** |
+| `scope#D2` | a criterion met in part, or only by a fixture or stub where the text says real | `critical`, **P1** |
+| `scope#D3` | a criterion met but not provable: no test, no evidence | `major`, P2 |
+| `scope#D4` | scope reduced without a recorded blocker; title `unrecorded scope reduction` | `blocker`, **P0** |
+| `scope#D5` | the status of a scope id is behind the code | `minor`, P3; P2 when that row is the only record of delivery |
 
-## 3. Scope-creep taxonomy (finding category `scope-creep`, rule ids `scope#1`..`scope#6`)
+A reduction with a recorded and named blocker is no finding. Report it as an accepted reduction and say where it is recorded.
 
-| # | Shape | Example | Default severity / priority |
-|---|-------|---------|-----------------------------|
-| 1 | **foreign-surface** | a shared contract / schema / migration / design token / registry / CI / lint config edited while task + issue never mention it, or a file owned by another task AND not needed for correctness | `blocker` / **P0** |
-| 2 | **unsanctioned-feature** | behaviour beyond the acceptance criteria — extra endpoint, extra role, extra flag, "while I was here" capability | `critical` / **P1** |
-| 3 | **drive-by-refactor** | unrelated rename / reorg / format churn in files the task did not need | `major` / P2 |
-| 4 | **opportunistic-dependency** | new dependency / config / tooling not required by the acceptance criteria | `major` / P2 |
-| 5 | **silent-doc-mutation** | documentation edited to MATCH the code instead of the code following the doc | `critical` / **P1** |
-| 6 | **sanctioned-but-unrecorded** | genuinely needed, but the decision exists only in chat or a commit body — not in the issue or the task notes | `minor` / P2 + "record the decision" |
+With a `## Scope` table, score every `in` id, next to the acceptance criteria:
 
-**Overlap is NOT automatically shape 1.** Scope MAY expand into a neighbouring task's surface where correctness
-requires it (section 4). Shape 1 fires only on an UNSANCTIONED, correctness-irrelevant touch. Correctness-driven
-overlap that is merely UNRECORDED is **shape 6**, P2 + "record the boundary" — never a shape-1 blocker.
+| Status in the table | In the code | Result |
+|---|---|---|
+| `done` | there | delivered, count it |
+| `done` | nothing, or only a stub | `scope#D1`, for a stub `scope#D2`; cite `<TASK-ID>#S<n>` and the false `done`. The proof of absence below still applies |
+| `not-started`, `in-progress` | there | `scope#D5`: the code is fine, the record is old |
+| `not-started`, `in-progress` | nothing | no finding: honestly unfinished, say so in the tally |
+| `--` (`out`) | there | shape 2: an excluded block was built |
 
-**Inverse:** under-delivery is equally reportable and gets its own severity map — section 3b.
+`S<n>` is cited in the text and never used as a rule: `scope#S*` does not exist. A finding points to a file and lines, and never to the board: D5 points to the code that proves the block landed and quotes the id with its status cell.
 
-Every scope finding MUST carry, in `description`: the baseline source it was checked against (issue id / task id /
-decision id, or `UNKNOWN`), the shape or rule id, and — for shape 1 — the other owner or shared surface hit.
+**Proof of absence, for D1 and D4.** They are the only P0 findings that rest on a negative, and a criterion delivered under another name looks the same as one never built. P0 needs both:
 
----
+- the criterion quoted verbatim, with its source;
+- the search command and its empty result, by concept and by synonym, over the sources and the tests, for example `rg -n 'readiness|Readiness|ready_at' src tests` with 0 hits. Reading the diff is no proof: older code may meet the criterion.
 
-## 3b. Full-scope DELIVERY (category `scope-creep`, rule ids `scope#D*`)
+If either is missing, the finding is **P2** with `"deliveryProofMissing": true`, and the scope gate asks. With both it stays P0 and is not asked about. D2, D3 and D5 also quote the criterion and name its source.
 
-Full sanctioned scope must be DELIVERED. Reducing it is legitimate ONLY against a real blocker, and only when that
-blocker is RECORDED and NAMED (task notes / issue comment). Under-delivery outranks over-delivery.
+## 4. Not scope creep: do not report
 
-| Rule | Condition | Default severity / priority |
-|------|-----------|-----------------------------|
-| `scope#D1` | acceptance criterion / issue done-when with NO corresponding code | `blocker` / **P0** |
-| `scope#D2` | criterion partially met, or met only by fixture/stub where the done-when says real | `critical` / **P1** |
-| `scope#D3` | criterion met but not provable — no test, no evidence cited | `major` / P2 |
-| `scope#D4` | scope reduced with NO recorded blocker — title `unrecorded scope reduction` | `blocker` / **P0** |
-| `scope#D5` | a `## Scope` row's claimed `status` disagrees with what landed — code for the id is in the corpus while the row still says `not-started`/`in-progress` (stale bookkeeping) | `minor` / P3 (P2 when the stale row is the task's only delivery record) |
-| — | scope reduced WITH the blocker recorded + named | NOT a finding — report as an **accepted reduction**, citing where it is recorded |
+- Files the acceptance criteria imply: a use case with its test, interface, wiring and route.
+- A fix without which the sanctioned change does not compile or pass the gates.
+- An expansion that a recorded decision covers: cite it.
+- Bookkeeping of this task on the board.
+- Anything the user asked for in this run.
+- A one-line fix in a file that is inside the sanctioned surface anyway.
+- An overlap with a neighbour's surface when (a) the deliverable cannot be correct without it and (b) the border is recorded: which part is ours, which stays theirs. Only (a): shape 6, P2, "record the border", never a blocker. Neither: shape 1.
 
-### Scope ids as the delivery keys (only when section 1 recorded a `## Scope` table)
+## 4b. Closeout: PR and issue comments (rules `scope#C1` to `scope#C4`)
 
-Walk EVERY `in` id and score it — the id list is the delivery checklist, alongside the acceptance criteria:
+Only when `baseline.txt` has a PR. Otherwise record `PR: none` and skip this. The next person must learn from these texts what shipped.
 
-| Claimed status | Reality in the corpus | Outcome |
-|----------------|-----------------------|---------|
-| `done` | the block is there | not a finding — count it toward the covered tally |
-| `done` | nothing implements it | **`scope#D1`** (or `D2` when only a stub/fixture exists), citing `<TASK-ID>#S<n>` and the false `done`. Full PROOF OF ABSENCE below still applies — a `done` claim is not proof either way |
-| `not-started` / `in-progress` | the block IS implemented | **`scope#D5`** — the code is fine, the record is stale |
-| `not-started` / `in-progress` | nothing implements it | not a finding — the task is honestly unfinished. Say so in the tally, never as a D1 |
-| `--` (`out` row) | the block was implemented anyway | NOT a delivery row — it is an explicitly excluded surface: shape **2** (`unsanctioned-feature`), section 3 |
+| Rule | Check | Priority |
+|---|---|---|
+| `scope#C1` | the PR body says what shipped, what was left out on purpose, and what others may rely on | P2 |
+| `scope#C2` | `Closes #n` only for an issue this work fully owns, `Refs #n` for a shared or partly delivered one. Closing an issue with other assignees is a finding | **P1** |
+| `scope#C3` | every issue the work touches has a closing comment: what landed, what remains | P2 |
+| `scope#C4` | no AI attribution in PR body, commit messages or issue comments | P2 |
 
-Every scope-id finding cites the id as `<TASK-ID>#S<n>` in `description`. `S<n>` is a scope-id CITATION, never a
-rule id: **`scope#S*` is RESERVED and emittable by NOBODY** — the emittable spaces are `scope#1`..`scope#6`,
-`scope#D*` and `scope#C*`, all from the scope pass; the validator drops a `scope#S*` row on sight.
+These texts are as short and clear as possible. Report an essay, repeated reasons, marketing tone, or a wall of text that hides the one needed fact; report as well a body too thin to tell what shipped. A text that would mislead a colleague, such as a wrong `Closes` or a claim the diff does not support, is **P1**.
 
-**Where a `scope#D5` finding is ANCHORED.** `file` + `lineStart`/`lineEnd` are MANDATORY on every finding, and the
-task board is INPUT, never a review subject — it may NOT be a finding location. So a D5 anchors on the
-**IMPLEMENTING code** for the id: the hunk that proves the block landed (the most representative one when several).
-The stale row is cited in the finding TEXT — `<TASK-ID>#S<n>` plus the `status` cell verbatim — never in `file`.
-A `done` id with NOTHING implementing it has no such anchor and is not a D5 at all: it is D1/D2, whose PROOF OF
-ABSENCE rules below govern both its evidence and where it points. !=guess a location, !=point at the board.
+## 5. Scope gate: one question after validation
 
-**Task file with no `## Scope` table -> this whole subsection is a silent no-op:** score the acceptance criteria as
-before, report no id tally, raise nothing. An absent board is the `PR: none` case (section 4b) — SKIP, invent nothing.
+**Asked when** a confirmed finding of shape 1, 2 or 5 has no sanction in section 1, or a D1 or D4 has `deliveryProofMissing: true`. Nothing else is asked: shapes 3, 4 and 6, all `scope#C*`, D5 and rows with proof are reported as they are.
 
-### PROOF OF ABSENCE — mandatory for D1 and D4 (the only P0s built on a negative)
+One `AskUserQuestion` call, alone and last in the reply, with one question per expansion and at most 4; the rest joins the largest. Each question names the files, the surface, who else owns it and the baseline that was checked. For a missing proof it quotes the criterion and asks whether it was delivered, perhaps under another name. Options, in this order:
 
-D1 and D4 assert that something is NOT there. A criterion delivered under a different NAME looks identical to a
-criterion never built, and the resulting false P0 flips the verdict to REWORK without anyone questioning it. So:
+1. `Not sanctioned — report as {P0|P1}` (recommended): the priority of the tables above, also for D1 and D4. While the baseline is `UNKNOWN` the P2 cap stays: the user confirmed the expansion, not the baseline.
+2. `Sanctioned — decision exists`: P3, "record the decision".
+3. `Intentional — accept for now`: P2, marked `accepted-scope`.
 
-| Requirement | Detail |
-|-------------|--------|
-| Quote | the criterion VERBATIM from the task acceptance list / issue done-when, plus its baseline source |
-| Search proof | the exact command run and its empty result — by CONCEPT and by SYNONYM, across the source tree AND the tests (e.g. `rg -n 'readiness\|Readiness\|ready_at' src` -> 0 hits). Reading the diff alone is NOT proof: the criterion may be met by code the diff never touched |
-| Missing either | you may NOT claim P0. Report at **P2** with `"deliveryProofMissing": true`; the scope gate (section 5) then asks the user, and a `Not sanctioned` answer restores P0 |
+If nobody can be asked, or this run already asked its one question (the narrowing in step 1), every finding keeps the priority it came with, the P2 cap included, and is marked `unconfirmed-sanction`. Never lower or raise it silently.
 
-With quote + search proof present, D1/D4 stay P0 and bypass the gate. Every other `scope#D*` finding still quotes
-the criterion verbatim and names the baseline source it came from.
+The gate changes only the priority of existing scope rows. It adds no finding, changes no verdict and never touches an intent row: nobody is asked to overrule their own request. Question and answer go verbatim into the report and the chat summary.
 
----
+## 6. The scope pass: procedure for the one scope reviewer
 
-## 4. NOT scope creep — do NOT flag
+You have the baseline, owners, issue, PR and commits in `baseline.txt`, and the changed files in `files.txt`. You edit nothing and fetch no tracker data. Correctness, architecture and style belong to others. Do not make up findings: section 4 is binding, an `UNKNOWN` baseline caps you at P2, and an absence without quote and search is never P0.
 
-- Files the acceptance criteria imply: a use-case + its test + its interface + its wiring + its route.
-- A fix REQUIRED to make the sanctioned change compile / pass the gates.
-- An expansion covered by a recorded decision (cite it — decision id, issue comment, docs section).
-- Board / task-file bookkeeping for THIS task.
-- Anything the user explicitly asked for in this run.
-- A trivial one-liner fix in a file already inside the baseline surface.
-- **Overlap into a neighbouring task's surface** when BOTH hold: (a) the sanctioned deliverable cannot be CORRECT
-  without it, and (b) the boundary is recorded — which part we own, which part stays theirs. Both hold -> not a
-  finding. (a) only -> **shape 6**, P2 + "record the boundary". Neither -> shape 1.
+**A. Every changed file** (`scope#1` to `scope#6`):
+1. Inside the surface the acceptance criteria imply: no finding.
+2. Else a recorded decision allows it (task notes, issue comment, project documents): cite it, no finding.
+3. Else take the shape of section 3 and name who else is hit (section 2).
 
----
+**B. Every acceptance criterion, done-when and `in` scope id** (`scope#D1` to `scope#D5`): search the whole code, not the diff, by concept and synonym in sources and tests (`rg`, `grep`, `git ls-files`) before you call something absent. With a scope table return the tally: done as claimed of all `in` ids, and the honestly unfinished ones. Without one say nothing about it.
 
-## 4b. Closeout artefacts — PR/MR body + issue comments (rule ids `scope#C*`)
+**C. Closeout** (`scope#C1` to `scope#C4`): only with a PR, else record `PR: none`.
 
-Runs ONLY when a PR/MR exists for the branch (read-only). No PR -> record `PR: none`, SKIP, invent nothing. What
-shipped must be DISCOVERABLE from these artefacts by the next person who touches the surface.
+`FULL_PROJECT`: only A, shapes 3 and 4, as information.
 
-| Rule | Check | Default priority |
-|------|-------|------------------|
-| `scope#C1` | PR body states what SHIPPED, what is deliberately NOT built, what consumers may rely on | P2 |
-| `scope#C2` | `Closes #nn` only for an issue we FULLY own; `Refs #nn` for a shared or partially delivered one. Closing a co-assigned issue is a finding | **P1** |
-| `scope#C3` | every issue this work touches carries a closeout comment — what landed, what remains | P2 |
-| `scope#C4` | AI attribution in a PR body, commit message or issue comment | P2 |
-
-**Quality bar for both artefacts: maximally short and clear.** Flag an essay-length body, restated rationale,
-marketing tone, or a wall that buries the one fact a reader needs — and equally the opposite, a body so thin a
-colleague cannot tell what shipped. **P1** instead of P2 whenever the artefact would actively MISLEAD a colleague
-(wrong `Closes`, or a claim the diff does not support).
-
----
-
-## 5. Scope gate (AskUserQuestion, Phase 3) — MANDATORY when triggered
-
-**Trigger:** >=1 CONFIRMED scope-creep of shape **1, 2 or 5** whose sanction could NOT be found in section 1, OR a
-`scope#D1` / `scope#D4` row carrying `deliveryProofMissing: true` (section 3b — an absence claim with no verbatim
-criterion and no cited search must be asked about before it can weigh as a P0).
-
-| Rule | Detail |
-|------|--------|
-| Batch | ONE `AskUserQuestion` call, one question per distinct expansion, max 4 (merge the rest into the largest) |
-| Question | name the FILES + the surface + who else owns it + the baseline checked; ask whether it is sanctioned. For a `deliveryProofMissing` row: quote the criterion and ask whether it was delivered (possibly under another name) |
-| Options | `Sanctioned — decision exists` (-> demote to P3 "record the decision") / `Not sanctioned — report as {P0\|P1}` (recommended, first) / `Intentional — accept for now` (-> P2, marked `accepted-scope`) |
-| Never ask | shapes 3, 4, 6, every `scope#C*` row, every `scope#D5` stale-status row, and any `scope#D*` row whose proof IS present — report those directly |
-| **Baseline UNKNOWN** | the P2 cap set in section 1 SURVIVES this gate. `Not sanctioned` restores the mapped P0/P1 **only when the baseline was known** — the user confirmed the expansion, not the baseline |
-| Non-interactive | gate unavailable -> report at the priority the finding ENTERED with (full severity when the baseline was known, the P2 cap when it was `UNKNOWN`), flagged `unconfirmed-sanction`. Never silently downgrade, never silently upgrade past a cap |
-| Record | the question and the user's answer go into the report VERBATIM, and into the chat summary |
-
-| Non-interactive also when | this run already asked its one question (the >50-file narrowing in Phase 0) |
-
-The gate runs AFTER validation (only survivors are worth asking about) and BEFORE the merge. It rewrites the
-priority of existing rows only — never adds a finding, never changes a row's verdict, never touches an intent row
-(sanctioning a drift would ask the user to overrule their own request). A `deliveryProofMissing` D1/D4 answered
-`Not sanctioned` returns to P0. superreview is READ-ONLY: the gate never edits the board, an issue, or a PR.
-
----
-
-## 6. The scope pass — procedure (one agent, `EXTENDED` only)
-
-Spawned by `SKILL.md` Phase 2 with the baseline, ownership signals, issue + PR data, file list and range in its
-brief. Read-only: never edit a file, the board, an issue or a PR, and never re-fetch tracker data. Other agents own
-correctness, architecture and style. Do not manufacture findings: section 4 is binding, a missing baseline caps you
-at P2, and an unquoted, unsearched absence is never P0.
-
-**A. Diff side — every changed file** (`scope#1`..`scope#6`):
-1. Inside the sanctioned surface implied by the acceptance criteria? -> no finding.
-2. Else a RECORDED decision sanctioning it (task notes / issue comment / docs decision log)? -> cite it, no finding.
-3. Else classify by section 3 shape and score it; name WHO ELSE is hit (other owner or shared surface, section 2).
-   Correctness-driven overlap into a neighbour's surface is shape 6 when only unrecorded — never a shape-1 blocker.
-
-**B. Baseline side — delivery** (`scope#D1`..`scope#D5`, section 3b): score every acceptance criterion / issue
-done-when, and every `in` scope id when the baseline carries a `## Scope` table (no table -> skip silently: no
-tally, no note, no finding). You SEARCH the codebase, not the diff: a criterion may be met by untouched code or
-under another NAME, so search by concept and synonym across source AND tests (`rg`, `grep`, `git ls-files`) before
-any absence claim. Report the id tally (done-as-claimed / total `in`, plus honestly unfinished ids) for the report.
-
-**C. Closeout** (`scope#C1`..`scope#C4`, section 4b): only when the data contains a PR, else record `PR: none`.
-
-`MODE = FULL_PROJECT`: run A only, shapes 3/4, INFORMATIONAL (section 1); skip B and C.
-
-**Output:** JSON only — the finding object of `references/agent-prompt.md` plus `scopeShape`, `impactedOwner` and
-`deliveryProofMissing`; category `"scope-creep"`, rule
-`scope#<shape>` | `scope#D<n>` | `scope#C<n>` only. Every `description` states the baseline source checked (task /
-issue / decision id or `UNKNOWN`), the shape or rule id and, for shape 1, the owner or surface hit; every
-`scope#D*` also quotes the criterion verbatim, and D1/D4 add the search command and its empty result (missing ->
-P2 + `"deliveryProofMissing": true`). `"suggestion"` = split out / revert / record the decision / deliver the
-criterion / fix the PR body or the Closes-Refs split / add the closeout comment.
+**Output:** only JSON, the object of `references/agent-prompt.md` section 2 plus `scopeShape`, `impactedOwner` and `deliveryProofMissing` per finding, and `"scopeTally"` and `"closeout"` beside `findings` when they apply. Category `"scope-creep"`; rules only `scope#<shape>`, `scope#D<n>`, `scope#C<n>`. `description` has what sections 3 and 3b demand. `suggestion` is one of: split out, revert, record the decision, deliver the criterion, correct the PR body or `Closes`/`Refs`, add the closing comment.
