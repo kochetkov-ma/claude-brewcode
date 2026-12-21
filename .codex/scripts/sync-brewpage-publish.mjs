@@ -37,6 +37,8 @@ function directory(path, optional = false) {
 function wrapper(text, openclaw, openclawUA) {
   text = replaceOne(text, 'name: publish\n', 'name: brewpage-publish\n');
   text = replaceOne(text, 'PLAN — brewdoc:publish', 'PLAN — brewpage-publish');
+  // Catalogs filter mixed-language descriptions: copies drop the Russian triggers BrewDoc keeps.
+  text = replaceOne(text, ', черновик BrewPage, опубликуй, обнови страницу."\n', '."\n');
   const header = text.split('---\n')[1];
   if (!openclaw) {
     const frontmatter = header.split('\n').filter(line => /^(name|description|license):/.test(line));

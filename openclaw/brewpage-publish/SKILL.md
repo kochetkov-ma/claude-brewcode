@@ -1,6 +1,6 @@
 ---
 name: brewpage-publish
-description: "Prepare BrewPage drafts, publish supplied content or a new page, and update a specific BrewPage publication. Supports HTML, Markdown, JSON, files, built sites, and forms with saved visitor answers. Keeps the private owner key of an anonymous publication so its owner can edit or delete it later: saves it to the workspace file brewpage-history.md, recovers it from a local receipt, and reconciles an interrupted create. Its bundled runner talks only to brewpage.app. Use for BrewPage, share this as a link, publish site, RSVP, poll, черновик BrewPage, опубликуй, обнови страницу."
+description: "Prepare BrewPage drafts, publish supplied content or a new page, and update a specific BrewPage publication. Supports HTML, Markdown, JSON, files, built sites, and forms with saved visitor answers. Keeps the private owner key of an anonymous publication so its owner can edit or delete it later: saves it to the workspace file brewpage-history.md, recovers it from a local receipt, and reconciles an interrupted create. Its bundled runner talks only to brewpage.app. Use for BrewPage, share this as a link, publish site, RSVP, poll."
 homepage: https://brewpage.app
 user-invocable: true
 license: MIT

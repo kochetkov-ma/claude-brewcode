@@ -13,7 +13,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../../..');
 const CANONICAL = join(HERE, '..');
 const REFERENCE_FILES = ['custom-domain.md', 'ownership.md', 'page-data.md', 'publishing.md'];
-const description = readFileSync(join(CANONICAL, 'SKILL.md'), 'utf8').match(/^description: .+$/m)[0];
+// Copies drop BrewDoc's Russian triggers: catalogs filter mixed-language descriptions.
+const description = readFileSync(join(CANONICAL, 'SKILL.md'), 'utf8').match(/^description: .+$/m)[0]
+  .replace(', черновик BrewPage, опубликуй, обнови страницу."', '."');
+assert.doesNotMatch(description, /[А-Яа-яЁё]/, 'standalone description must be English only');
 const COPIES = [
   { name: 'skills', dir: join(ROOT, 'skills/brewpage-publish'), token: '${CLAUDE_SKILL_DIR}', history: '.claude/brewpage-history.md' },
   { name: 'openclaw', dir: join(ROOT, 'openclaw/brewpage-publish'), token: '{baseDir}', history: 'brewpage-history.md' },
