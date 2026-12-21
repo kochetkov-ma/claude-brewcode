@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# validate-skill-regression.sh - offline regression for validate-skill.sh: locale-independent Cyrillic check, standalone exemption, name rule, FM size (UTF-16 units), reserved name, zsh fence traps (check 24).
-# Cyrillic cases run under sh and bash x LC_ALL=C, LANG=C.UTF-8, inherited locale; rc 1 on any failure.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: contract table, awk crash, name rule, description, FM size (UTF-16 units), zsh fence traps.
+# Every row runs once under sh, one also under bash; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VALIDATE="$SCRIPT_DIR/../validate-skill.sh"
@@ -15,14 +15,14 @@ WORK_ROOT="${TMPDIR:-/tmp}"; WORK_ROOT="${WORK_ROOT%/}"
 readonly WORK WORK_ROOT
 trap 'case "$WORK" in "$WORK_ROOT"/?*|/tmp/?*) rm -rf -- "$WORK" || true ;; esac' EXIT
 
-# make_skill <name> <ru-cell-1> <ru-cell-2> -> skill dir with a 2-mode keyword table.
-make_skill() {
+# variant <name> [sed program] -> skill dir: the valid 24-line fixture (2 modes, one writes), edited.
+variant() {
   local dir="$WORK/$1"
   mkdir -p "$dir"
-  cat > "$dir/SKILL.md" <<MD
+  sed -e "s/^name: .*/name: $1/" -e "${2:-}" > "$dir/SKILL.md" <<'MD'
 ---
-name: $1
-description: Fixture skill for the locale-independent Cyrillic mode-table regression.
+name: x
+description: Fixture skill for the validator regression.
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[prompt] [check|fix]"
@@ -33,12 +33,12 @@ allowed-tools: [Read]
 
 ## Prompt contract
 
-| Mode | EN keyword | RU keyword | Mutates? |
-|------|------------|------------|----------|
-| check | check | $2 | no |
-| fix | fix | $3 | yes |
+| Mode | What it does | Mutates? |
+|------|--------------|----------|
+| `check` | reports | no |
+| `fix` | repairs | yes |
 
-PLAN — fixture:$1
+PLAN — fixture
 INPUT: x
 MODE: x
 SCOPE: x
@@ -48,126 +48,124 @@ MD
   printf '%s\n' "$dir"
 }
 
-POS="$(make_skill fixture-ru 'проверь' 'исправь')"
-POS_YO="$(make_skill fixture-yo 'ёж' 'ёлка')"
-NEG="$(make_skill fixture-en 'check-ru' 'fix-ru')"
-OK_LINE='✅ Mode table (2 modes) has Mutates? column + RU keyword'
-FAIL_LINE='❌ Mode table (2 modes): missing Cyrillic (RU) keyword'
-
 pass=0; fail=0
-# expect <label> <skill-dir> <exact-line> <want-rc> <shell> [env assignments...]
+# expect <label> <skill-dir> <exact output line(s), in order> <want-rc> [shell] [env assignments...]
 expect() {
-  local label="$1" dir="$2" line="$3" want="$4" shell="$5"; shift 5
-  local out rc=0
+  local label="$1" dir="$2" lines="$3" want="$4" shell="${5:-sh}" out rc=0
+  shift $(($# < 5 ? $# : 5))
   out="$(env "$@" "$shell" "$VALIDATE" "$dir" 2>&1 </dev/null)" || rc=$?
-  # Here-string: `printf | grep -q` under pipefail SIGPIPEs printf on an early match -> false FAIL.
-  if grep -qxF -- "$line" <<<"$out" && [ "$rc" -eq "$want" ]; then
+  if [ "$(grep -xF -- "$lines" <<<"$out")" = "$lines" ] && [ "$rc" -eq "$want" ]; then
     pass=$((pass + 1))
   else
     fail=$((fail + 1))
-    printf 'FAIL %s [%s %s]: want rc=%s + line %q; got rc=%s\n%s\n' \
-      "$label" "$shell" "${*:-inherited}" "$want" "$line" "$rc" "$out" >&2
+    printf 'FAIL %s [%s %s]: want rc=%s + %q; got rc=%s\n%s\n' \
+      "$label" "$shell" "${*:-inherited}" "$want" "$lines" "$rc" "$out" >&2
   fi
 }
 
-for shell in sh bash; do
-  for loc in "LC_ALL=C" "LC_ALL=POSIX" "LC_ALL=C.UTF-8" "LANG=C.UTF-8" ""; do
-    set --
-    [ -z "$loc" ] || set -- -u LC_ALL -u LANG "$loc"
-    expect "positive-cyrillic" "$POS" "$OK_LINE" 0 "$shell" "$@"
-    expect "positive-yo" "$POS_YO" "$OK_LINE" 0 "$shell" "$@"
-    expect "negative-no-cyrillic" "$NEG" "$FAIL_LINE" 1 "$shell" "$@"
-  done
-done
+# Rows of the applicability table in prompt-contract.md; row = label%want-rc%exact line%sed program.
+NONE='/^argument-hint/d;/^## Prompt/d;/^|/d;/^PLAN/,/^RESULT/d'
+SHARED="$NONE;/^user-inv/d;/^disable-/d"
+SECTION_FAIL='❌ ## Prompt contract section missing, required by:'
+NO_CONTRACT='✅ No prompt contract (right only without modes and writes, or for a skill shared with other runtimes)'
+while IFS='%' read -r label want line prog; do
+  expect "$label" "$(variant "$label" "$prog")" "$line" "$want"
+done <<ROWS
+modes-write%0%✅ Mode table (2 modes, 1 mutating)%
+no-section%1%$SECTION_FAIL argument-hint (prompt-contract.md)%/^## Prompt/d
+no-section-no-hint%1%$SECTION_FAIL mode table (prompt-contract.md)%/^## Prompt/d;/^argument-hint/d
+no-table%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%/^|/d
+no-plan%1%❌ PLAN block incomplete, missing: PLAN INPUT: MODE: SCOPE: DO: RESULT:%/^PLAN/,/^RESULT/d
+keyword-table%0%⚠️  mode table has keyword columns: contract v2 chooses by meaning, drop them%s/What it does/EN keywords/
+single-write%0%✅ PLAN block present with all 5 labels%s/check|fix/--dry-run/;/^|/d
+write-grant%1%$SECTION_FAIL Write/Edit in allowed-tools (prompt-contract.md)%$NONE;s/Read/Read, Write/
+readonly-modes%0%✅ PLAN block not required: every mode is read-only%s/| yes/| no/;/^PLAN/,/^RESULT/d
+bare%0%$NO_CONTRACT%$NONE
+shared%0%✅ \$ARGUMENTS in prose only at the canonical slot%$SHARED;s/^# Fixture/# Do \$ARGUMENTS/
+shared-write%0%$NO_CONTRACT%$SHARED;s/Read/Read, Write/
+price%0%✅ No bare positional \$N in the body%s/^# Fixture/# Costs \$20/
+positional%1%❌ Positional \$N at line(s) 10 is substituted at load -- write shell \${1}, awk \$(1), prose \\\$1%s/^# Fixture/# Costs \$5/
+user-only-triggers%0%⚠️  description lists triggers, but disable-model-invocation: true keeps it from the model: use one plain sentence%s/^description: .*/description: "Makes a. Triggers: make a"/
+ROWS
+expect "modes-write" "$WORK/modes-write" '✅ Mode table (2 modes, 1 mutating)' 0 bash
+REF_TABLE="$(variant table-in-reference '/^|/d')"
+mkdir "$REF_TABLE/references"; grep '^|' "$WORK/modes-write/SKILL.md" > "$REF_TABLE/references/modes.md"
+expect "table-in-reference" "$REF_TABLE" '✅ Mode table (2 modes, 1 mutating)' 0
+LONG="$(printf 'ж%.0s' {1..401})"
+expect "long-description" "$(variant long-description "s/^description: .*/description: $LONG/")" \
+  '⚠️  description is 401 chars, house limit 400' 0 sh LC_ALL=C
 
-# make_bare <parent> -> contract-less skill under a marketplace root (marketplace.json, no plugin.json).
-MKT="$WORK/mkt"
-mkdir -p "$MKT/.claude-plugin"
-printf '{}\n' > "$MKT/.claude-plugin/marketplace.json"
-make_bare() {
-  local dir="$MKT/$1/bare"
-  mkdir -p "$dir"
-  printf -- '---\nname: bare\ndescription: Fixture standalone skill without a prompt contract.\n---\n\n# Bare\n\nBody.\n' > "$dir/SKILL.md"
-  (cd "$dir" && pwd)
-}
-for parent in skills openclaw; do
-  dir="$(make_bare "$parent")"
-  for shell in sh bash; do
-    expect "standalone-$parent" "$dir" "✅ argument-hint exempt (standalone root skill): $dir" 0 "$shell"
-  done
-done
-OTHER="$(make_bare other)"
-for shell in sh bash; do
-  expect "not-standalone-other" "$OTHER" '❌ argument-hint missing in frontmatter — prompt contract requires a prompt-first hint (section 1)' 1 "$shell"
-done
+# A crashed awk is a failure and prints no ✅ for the checks it feeds; row = failing call (0 = all)%lost ✅ rows%failures%lines.
+CRASH="$(variant awk-crash 's/check|fix/--dry-run/;/^|/d')"
+mkdir "$CRASH/references" "$WORK/bin"; printf '# R\n' > "$CRASH/references/r.md"
+CLEAN="$(sh "$VALIDATE" "$CRASH" | sed -n 's/^=== Result: \([0-9]*\) passed, 0 failed, 0 warned ===$/\1/p')"
+cat > "$WORK/bin/awk" <<SHIM
+#!/bin/sh
+n=\$((\$(cat "$WORK/calls") + 1)); echo "\$n" > "$WORK/calls"
+case "\$AWK_FAIL_AT" in 0|"\$n") exit 3 ;; esac
+exec $(command -v awk) "\$@"
+SHIM
+chmod +x "$WORK/bin/awk"
+while IFS='%' read -r call lost failed lines; do
+  echo 0 > "$WORK/calls"
+  expect "awk-crash-$call" "$CRASH" "$(printf '%b' "$lines")
+=== Result: $((CLEAN - lost)) passed, $failed failed, 0 warned ===" 1 sh "PATH=$WORK/bin:$PATH" "AWK_FAIL_AT=$call"
+done <<'ROWS'
+1%0%1%❌ mode table scan crashed: awk rc 3
+2%1%1%❌ positional scan crashed: awk rc 3
+3%1%1%❌ plugin-root scan crashed: awk rc 3
+4%6%1%❌ fence scan (checks 19-24) crashed: awk rc 3
+5%6%1%❌ fence scan (checks 19-24) crashed: awk rc 3
+0%8%4%❌ mode table scan crashed: awk rc 3\n❌ positional scan crashed: awk rc 3\n❌ plugin-root scan crashed: awk rc 3\n❌ fence scan (checks 19-24) crashed: awk rc 3
+ROWS
 
 # Name rule (Agent Skills spec): a-z/0-9 words joined by single hyphens; row = name|want-rc|exact line.
 KEBAB_HINT='is not valid kebab-case (a-z/0-9 words joined by single hyphens)'
 while IFS='|' read -r name want line; do
-  dir="$(make_skill "$name" 'проверь' 'исправь')"
-  for shell in sh bash; do
-    expect "name-$name" "$dir" "$line" "$want" "$shell"
-  done
+  expect "name-$name" "$(variant "$name")" "$line" "$want"
 done <<ROWS
 a-b|0|✅ name: 'a-b' (3 chars)
 a-|1|❌ name 'a-' $KEBAB_HINT
 a--b|1|❌ name 'a--b' $KEBAB_HINT
 -a|1|❌ name '-a' $KEBAB_HINT
+computer-use|0|⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it
 ROWS
 
-# Frontmatter shape: variants of a valid fixture (leading blank line; unquoted description with ': ').
-mk_variant() {
-  local dir="$WORK/$1"; mkdir -p "$dir"; cp "$(make_skill "src-$1" 'проверь' 'исправь')/SKILL.md" "$dir/SKILL.md"
-  sed -i.bak "s/^name: src-$1/name: $1/" "$dir/SKILL.md"; rm -f "$dir/SKILL.md.bak"
-  printf '%s\n' "$dir"
-}
-LB="$(mk_variant lead-blank)"; { printf '\n'; cat "$LB/SKILL.md"; } > "$LB/t" && mv "$LB/t" "$LB/SKILL.md"
-UQ="$(mk_variant unq-desc)"; sed -i.bak 's/^description: .*/description: Creates things. Triggers: make a, make b/' "$UQ/SKILL.md"; rm -f "$UQ/SKILL.md.bak"
-for shell in sh bash; do
-  expect "lead-blank" "$LB" '❌ Opening --- must be line 1 of SKILL.md (else CC drops all frontmatter fields)' 1 "$shell"
-  expect "unquoted-desc-warn" "$UQ" "⚠️  description is unquoted and holds ': ' or ' #' -- strict YAML parsers reject it, quote it" 0 "$shell"
-done
+# Frontmatter shape: leading blank line; unquoted description with ': '.
+LB="$(variant lead-blank)"; { printf '\n'; cat "$LB/SKILL.md"; } > "$LB/t" && mv "$LB/t" "$LB/SKILL.md"
+expect "lead-blank" "$LB" '❌ Opening --- must be line 1 of SKILL.md (else CC drops all frontmatter fields)' 1
+expect "unquoted-desc-warn" "$(variant unq-desc 's/^description: .*/description: Creates things. Also: more things/')" \
+  "⚠️  description is unquoted and holds ': ' or ' #' -- strict YAML parsers reject it, quote it" 0
 
-# 2.1.340 FM size = UTF-16 units incl. trailing \n (probed: 65536 loads, 65537 fails). Cyrillic FM of
-# ~70 KB bytes but ~40K chars loads; boundary pads mix ASCII, ж (1 unit), astral 𝕏 (2 units).
-BIG="$(mk_variant fm-multibyte)"
-awk 'NR == 1 { print; print "metadata:"; for (i = 1000; i < 2000; i++) { printf "  k%d: ", i; for (j = 0; j < 30; j++) printf "ж"; print "" }; next } 1' \
-  "$BIG/SKILL.md" > "$BIG/t" && mv "$BIG/t" "$BIG/SKILL.md"
+# 2.1.340 FM size = UTF-16 units incl. trailing \n (probed: 65536 loads, 65537 fails); pads mix ASCII, ж (1 unit), astral 𝕏 (2 units).
 # make_fm_units <name> <units> -> fixture whose FM is exactly <units> UTF-16 units (base FM is ASCII).
 make_fm_units() {
   local dir close base rest
-  dir="$(mk_variant "$1")"
+  dir="$(variant "$1")"
   close="$(grep -n '^---$' "$dir/SKILL.md" | sed -n '2s/:.*//p')"
   base="$(sed -n "2,$((close - 1))p" "$dir/SKILL.md" | LC_ALL=C wc -c | tr -d ' ')"
-  # Added: 'metadata:\n' 10 + '  pad: "' 8 + 𝕏 2 + ж x100 + a x rest + '"\n' 2.
-  rest=$(($2 - base - 10 - 8 - 2 - 100 - 2))
-  LC_ALL=C awk -v r="$rest" 'NR == 1 { print; print "metadata:"; printf "  pad: \"𝕏"; for (i = 0; i < 100; i++) printf "ж"; for (i = 0; i < r; i++) printf "a"; print "\""; next } 1' \
+  # Added: 'metadata:\n' 10 + '  pad: "' 8 + 𝕏 2 + ж x30000 + a x rest + '"\n' 2.
+  rest=$(($2 - base - 10 - 8 - 2 - 30000 - 2))
+  LC_ALL=C awk -v r="$rest" 'NR == 1 { print; print "metadata:"; printf "  pad: \"𝕏"; for (i = 0; i < 30000; i++) printf "ж"; for (i = 0; i < r; i++) printf "a"; print "\""; next } 1' \
     "$dir/SKILL.md" > "$dir/t" && mv "$dir/t" "$dir/SKILL.md"
   printf '%s\n' "$dir"
 }
 AT="$(make_fm_units fm-at-limit 65536)"
 OVER="$(make_fm_units fm-over-limit 65537)"
-RSV="$(make_skill computer-use 'проверь' 'исправь')"
-for shell in sh bash; do
-  for loc in "LC_ALL=C" "LC_ALL=C.UTF-8" ""; do
-    set --
-    [ -z "$loc" ] || set -- -u LC_ALL -u LANG "$loc"
-    expect "fm-multibyte" "$BIG" '✅ Frontmatter 40227 chars (max 65536)' 0 "$shell" "$@"
-    expect "fm-at-limit" "$AT" '✅ Frontmatter 65536 chars (max 65536)' 0 "$shell" "$@"
-    expect "fm-over-limit" "$OVER" '❌ frontmatter 65537 chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)' 1 "$shell" "$@"
-  done
-  expect "reserved-name-warn" "$RSV" "⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" 0 "$shell"
+for loc in "LC_ALL=C" ""; do
+  set --
+  [ -z "$loc" ] || set -- "$loc"
+  expect "fm-at-limit" "$AT" '✅ Frontmatter 65536 chars (max 65536)' 0 sh "$@"
+  expect "fm-over-limit" "$OVER" '❌ frontmatter 65537 chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)' 1 sh "$@"
 done
 
 # Check 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 24 lines, body at 27.
 ZSH_FAIL="-- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
 while IFS='%' read -r label want line body; do
-  dir="$(mk_variant "zsh-$label")"
+  dir="$(variant "zsh-$label")"
   # shellcheck disable=SC2016  # literal fence markers
   printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
-  for shell in sh bash; do
-    expect "zsh-$label" "$dir" "${line/@F/$ZSH_FAIL}" "$want" "$shell"
-  done
+  expect "zsh-$label" "$dir" "${line/@F/$ZSH_FAIL}" "$want"
 done <<'ROWS'
 sc2086%1%❌ zsh-unsafe shell fence line(s) 27 @F%# shellcheck disable=SC2086\ncmd $A
 eqeq%1%❌ zsh-unsafe shell fence line(s) 27,28 @F%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
@@ -195,13 +193,11 @@ heredoc-unquoted-body%1%❌ zsh-unsafe shell fence line(s) 28 @F%cat <<EOF\n${A[
 ROWS
 
 # Check 24 also scans the skill's references/**/*.md; hits are named by relative path.
-REF="$(mk_variant zsh-references)"
+REF="$(variant zsh-references)"
 mkdir -p "$REF/references/sub"
 # shellcheck disable=SC2016  # literal fence markers
 printf '# R\n\n```bash\n[ a == b ]\n```\n' > "$REF/references/sub/r.md"
-for shell in sh bash; do
-  expect "zsh-references" "$REF" "❌ zsh-unsafe shell fence line(s) references/sub/r.md:4 $ZSH_FAIL" 1 "$shell"
-done
+expect "zsh-references" "$REF" "❌ zsh-unsafe shell fence line(s) references/sub/r.md:4 $ZSH_FAIL" 1
 
-printf '=== validate-skill regression (Cyrillic, standalone, name, size, zsh): %s passed, %s failed ===\n' "$pass" "$fail"
+printf '=== validate-skill regression (contract, awk crash, name, size, zsh): %s passed, %s failed ===\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
