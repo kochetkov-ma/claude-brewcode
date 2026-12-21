@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { run } from '../hooks/remind.mjs'
-import { bodyOf, buildItem, calendar, classify, closedLabel, editText, expiredIds, formatWhen, itemName, matchId, parseItem, parseWhen, parseWhenNatural, patchBody, patchHeader, rangeOf, reopenPatch, sections, windowOf } from '../hooks/lib/items.mjs'
+import { bodyOf, buildItem, calendar, classify, closedLabel, editText, expiredIds, formatWhen, itemName, matchId, nextDue, parseEvery, parseItem, parseWhen, parseWhenNatural, patchBody, patchHeader, rangeOf, reopenPatch, sections, windowOf } from '../hooks/lib/items.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SCRIPT = join(HERE, '..', 'hooks', 'remind.mjs')
@@ -199,6 +199,29 @@ test('GIVEN weekday names WHEN parseWhenNatural runs THEN it picks the next such
 })
 test('GIVEN today/tomorrow wall times near the Lisbon DST end WHEN parseWhenNatural runs THEN the results are exact', () => {
   assert.deepEqual(natural.map(([, s, tz]) => parseWhenNatural(s, NAT_NOW, tz)), natural.map((r) => r[3]), 'natural rows')
+})
+
+// [every, now, normalised form, next occurrence]; Lisbon leaves summer time on 2026-10-25 and enters it on 2027-03-28.
+const repeats = [
+  ['Daily 9:00', '2026-10-21T14:00:00Z', 'daily 09:00', '2026-10-22T08:00:00Z'],
+  ['daily 23:30', '2026-10-21T14:00:00Z', 'daily 23:30', '2026-10-21T22:30:00Z'],
+  ['daily 09:00', '2026-10-21T08:00:00Z', 'daily 09:00', '2026-10-22T08:00:00Z'],
+  ['daily 09:00', '2026-10-24T14:00:00Z', 'daily 09:00', '2026-10-25T09:00:00Z'],
+  ['daily 09:00', '2027-03-27T14:00:00Z', 'daily 09:00', '2027-03-28T08:00:00Z'],
+  ['daily 01:30', '2027-03-27T14:00:00Z', 'daily 01:30', '2027-03-28T01:30:00Z'],
+  ['daily 01:30', '2027-03-28T01:30:00Z', 'daily 01:30', '2027-03-29T00:30:00Z'],
+  ['weekdays 09:00', '2026-10-23T14:00:00Z', 'weekdays 09:00', '2026-10-26T09:00:00Z'],
+  ['weekly mon 00:00', '2026-10-21T14:00:00Z', 'weekly mon 00:00', '2026-10-26T00:00:00Z'],
+  ['weekly wed 09:00', '2026-10-21T14:00:00Z', 'weekly wed 09:00', '2026-10-28T09:00:00Z'],
+  ['WEEKLY Wed 16:00', '2026-10-21T14:00:00Z', 'weekly wed 16:00', '2026-10-21T15:00:00Z'],
+]
+test('GIVEN repeat lines and nows around both Lisbon DST changes WHEN parseEvery and nextDue run THEN the wall time holds and unknown forms are refused', () => {
+  const got = repeats.map(([every, now]) => {
+    const rule = parseEvery(every)
+    return [rule.every, new Date(nextDue(rule, Date.parse(now), LIS)).toISOString().replace('.000', '')]
+  })
+  const refused = ['hourly', 'daily', 'daily 25:00', 'weekly 09:00', 'every day 9:00', '', undefined].map(parseEvery)
+  assert.deepEqual({ got, refused }, { got: repeats.map((r) => r.slice(2)), refused: refused.map(() => null) }, 'next occurrences and refused forms')
 })
 
 const cal = (today, next) => `Today is ${today}; next days: ${next}. Use these weekday/date pairs verbatim in options.`
@@ -396,6 +419,17 @@ for (const [name, env, steps] of cooldownRows) {
     assert.deepEqual(got, steps.map(([m, want]) => [m, want]), name)
   })
 }
+
+test('GIVEN a repeating item missed for three days WHEN remind.mjs runs THEN it is offered once with its lateness, its repeat and the by-hand rule for it', async (t) => {
+  const ctx = newCtx(t)
+  sched(ctx, '20261001-0800_prod.md', item('2026-10-19T08:00:00Z', 'pending\nevery: daily 09:00', 'Check prod.'))
+  const lines = (await call(ctx, {}, {})).text.split('\n')
+  const got = { rows: lines.filter((l) => l.startsWith('- ')), byHand: lines.filter((l) => l.startsWith('update_reminder unavailable')) }
+  assert.deepEqual(got, {
+    rows: [`- 20261001-0800_prod | due Mon 19 Oct 09:00 Lisbon (08:00 UTC), 3 d ago | OVERDUE by 3 d | every daily 09:00 | ▶ action | Check prod. | ${join(ctx.proj, '.claude', 'scheduled', '20261001-0800_prod.md')}`],
+    byHand: ['update_reminder unavailable -> edit the file header: `status: done` plus `done: <UTC now, YYYY-MM-DDTHH:MM:SSZ>` (cancel: `status: cancelled` plus `cancelled: <UTC>`); an item with an `every:` line keeps `status: pending`: set `due:` to its next time and `last_done: <UTC>`; never touch the body.'],
+  }, 'one row and the by-hand rule')
+})
 
 test('GIVEN a fired note and a fired action WHEN remind.mjs runs THEN the note text is in full and the model is told to close it', async (t) => {
   const ctx = newCtx(t)

@@ -4,8 +4,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import {
-  CLAIMS_DIR, HANDOFF_MARK, RUN_MARK, bodyOf, buildItem, calendar, claimJson, claimLive, claimName, classify, closedAt, closedLabel, datePatch, editText, formatWhen, isItemName, isoZ, itemKey, itemName, matchId,
-  parseClaim, parseConfig, parseItem, parseWhenNatural, patchHeader, rangeOf, relative, reopenPatch, sections, sessionStateJson, sessionStateName, slugOf, slugify, systemTz, tagOf, validSid, windowOf,
+  CLAIMS_DIR, HANDOFF_MARK, RUN_MARK, bodyOf, buildItem, calendar, claimJson, claimLive, claimName, classify, closedAt, closedLabel, datePatch, editText, everyTail, formatWhen, isItemName, isoZ, itemKey, itemName, matchId, nextDue,
+  parseClaim, parseConfig, parseEvery, parseItem, parseWhenNatural, patchHeader, rangeOf, relative, reopenPatch, sections, sessionStateJson, sessionStateName, slugOf, slugify, systemTz, tagOf, validSid, windowOf,
   type Claim, type Item, type State,
 } from './lib/items.mjs'
 import type { ReminderView } from '../types'
@@ -152,7 +152,7 @@ function listText(all: Entry[], now: number, tz: string, dirs: Dirs, q: Query): 
   const num = new Map(firedList(all).map((i, k) => [i.path, k + 1]))
   const whenOf = (i: Entry): string => whenLine(i, tz, now, `bad due "${i.dueRaw}" (UTC with Z needed)`)
   const running = (i: Entry): string => (i.state === 'running' ? ` | running in session ${i.claim?.session ?? '?'} since ${i.claim === null ? '?' : formatWhen(i.claim.at, tz, now)}` : '')
-  const row = (i: Entry): string => `- ${num.has(i.path) ? `${num.get(i.path)} ` : ''}${mark(i)} ${tagOf(i)} | ${whenOf(i)} | ${i.title}${running(i)}`
+  const row = (i: Entry): string => `- ${num.has(i.path) ? `${num.get(i.path)} ` : ''}${mark(i)} ${tagOf(i)} | ${whenOf(i)}${everyTail(i.every)} | ${i.title}${running(i)}`
   const histRow = (i: Entry): string => {
     const ms = closedAt(i)
     return `- ${i.status === 'cancelled' ? '✗' : '✓'} ${mark(i)} ${tagOf(i)} | ${closedLabel(i)} ${ms === null ? '?' : formatWhen(ms, tz, now)} | ${i.title}${i.result === '' ? '' : ` | ${i.result}`}`
@@ -236,12 +236,13 @@ async function claimTo(io: Io, e: Entry, sid: string, now: number): Promise<Out 
   return back !== null && back.session === sid ? null : fail(`${e.id} is running in session ${back?.session ?? '?'}; do not run it, tell the user`)
 }
 
-type Act = { id: string; action: string; until?: string; result?: string; scope?: string; fromScope?: string; text?: string; kind?: string; when?: string }
+type Act = { id: string; action: string; until?: string; result?: string; scope?: string; fromScope?: string; text?: string; kind?: string; when?: string; every?: string }
 type Ctx = { sid: string; now: number; tz: string; by: 'model' | 'user'; git: string }
 const ACTIONS = ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen']
 const SOMEDAY_RE = /^(none|someday)$/i
+const EVERY_FORMS = 'every is daily HH:MM, weekdays HH:MM or weekly <mon..sun> HH:MM'
 
-// edit: text/kind/when/scope in one write; a scope move writes the new file, then cancels the old one (a cancelled same-name file at the target is overwritten).
+// edit: text/kind/when/every/scope in one write; a scope move writes the new file, then cancels the old one (a cancelled same-name file at the target is overwritten).
 // Returns old and new lines, a one-line undo call and the old file.
 async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out> {
   const { now, tz } = c
@@ -253,13 +254,19 @@ async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out
     if (w !== null && !w.ok) return fail(w.error)
     dueMs = w === null ? null : w.ms
   }
+  // undefined = keep, null = `none` (stop repeating); a new repeat without a time starts at its next occurrence.
+  const said = (req.every ?? '').trim()
+  const rule = said === '' || /^none$/i.test(said) ? undefined : parseEvery(said)
+  if (rule === null) return fail(EVERY_FORMS)
+  const every = rule !== undefined ? rule.every : said !== '' && e.every !== '' ? null : undefined
+  if (rule !== undefined && dueMs === undefined && rule.every !== e.every) dueMs = nextDue(rule, now, tz)
   const body = req.text?.trim()
   if (body === '') return fail('text must not be empty')
   const here = e.global ? 'global' : 'project'
   const moveTo = req.scope !== undefined && req.scope !== here ? req.scope : undefined
-  if (req.kind === undefined && dueMs === undefined && body === undefined && moveTo === undefined) return fail('nothing to change: pass text, kind, when or scope')
+  if (req.kind === undefined && dueMs === undefined && every === undefined && body === undefined && moveTo === undefined) return fail('nothing to change: pass text, kind, when, every or scope')
   const old = await io.read(e.path)
-  const next = editText(old, { text: body, kind: req.kind, dueMs })
+  const next = editText(old, { text: body, kind: req.kind, dueMs, every })
   if (moveTo === undefined) await io.write(e.path, next)
   else {
     const dir = moveTo === 'global' ? dirs.global : dirs.project
@@ -284,13 +291,14 @@ async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out
     ...(body !== undefined && body !== bodyOf(old) ? { text: bodyOf(old) } : {}),
     ...(req.kind !== undefined && req.kind !== e.kind ? { kind: e.kind } : {}),
     ...(dueMs !== undefined && oldWhen !== null ? { when: oldWhen } : {}),
+    ...(every !== undefined && every !== e.every ? { every: e.every === '' ? 'none' : e.every } : {}),
     ...(moveTo === undefined ? {} : { scope: here }),
     from_scope: moveTo ?? here,
   }
   const lost = dueMs !== undefined && oldWhen === null ? ` (the old time ${e.dueRaw} has passed or is unreadable: ask for a new one)` : ''
   const undoLine = Object.keys(undo).length > 3 || lost !== '' ? `Undo, when the user asks: update_reminder ${JSON.stringify(undo)}${lost}` : 'Undo: nothing changed'
   return {
-    text: `${head}\n- ${mark(e)} ${here} | ${whenLine(e, tz, now)}  ${e.title}\n+ ${mark(after)} ${moveTo ?? here} | ${whenLine(after, tz, now)}  ${after.title}${git}\n${undoLine}\nOld file (${e.path}):\n${old.trimEnd()}`,
+    text: `${head}\n- ${mark(e)} ${here} | ${whenLine(e, tz, now)}${everyTail(e.every)}  ${e.title}\n+ ${mark(after)} ${moveTo ?? here} | ${whenLine(after, tz, now)}${everyTail(after.every)}  ${after.title}${git}\n${undoLine}\nOld file (${e.path}):\n${old.trimEnd()}`,
   }
 }
 
@@ -314,9 +322,18 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   if (req.action === 'edit') return edit(io, dirs, e, req, a)
   const text = await io.read(e.path)
   let patch: Record<string, string | null>
+  let next = ''
   if (req.action === 'done') {
     const result = oneLine(req.result ?? '', 400)
-    patch = { status: 'done', done: isoZ(now), ...(result === '' ? {} : { result }) }
+    if (e.every === '') patch = { status: 'done', done: isoZ(now), ...(result === '' ? {} : { result }) }
+    else {
+      const rule = parseEvery(e.every)
+      if (rule === null) return fail(`${e.id} has an unreadable every line; fix the header first`)
+      // Done before its time skips that occurrence: count from the later of now and `due`
+      const ms = nextDue(rule, Math.max(now, e.due ?? now), tz)
+      patch = { due: isoZ(ms), last_done: isoZ(now), result: result === '' ? null : result }
+      next = `; next ${formatWhen(ms, tz, now)}`
+    }
   } else if (req.action === 'cancel') patch = { status: 'cancelled', cancelled: isoZ(now) }
   else {
     const blank = (req.until ?? '').trim() === ''
@@ -332,13 +349,13 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   const label = nameOf(e)
   const dueTxt = (patch.due ?? e.dueRaw) === 'none' ? 'someday (no date)' : `due ${patch.due ?? e.dueRaw}`
   const said =
-    req.action === 'snooze' ? `snoozed: ${label} (${tagOf(e)}) until ${patch.due}` : req.action === 'reopen' ? `reopened: ${label} (${tagOf(e)}) ${dueTxt}` : `${req.action === 'done' ? 'done' : 'cancelled'}: ${label} (${tagOf(e)})`
+    req.action === 'snooze' ? `snoozed: ${label} (${tagOf(e)}) until ${patch.due}` : req.action === 'reopen' ? `reopened: ${label} (${tagOf(e)}) ${dueTxt}` : `${req.action === 'done' ? 'done' : 'cancelled'}: ${label} (${tagOf(e)})${next}`
   return { text: `${said}${gitNote(a.git, e)}` }
 }
 
-type Add = { scope?: string; when?: string; text?: string; slug?: string; tz?: string; kind?: string }
+type Add = { scope?: string; when?: string; text?: string; slug?: string; tz?: string; kind?: string; every?: string }
 
-// Saves at once: no preview, no confirm. when `someday`/`none` = no date (never fires).
+// Saves at once: no preview, no confirm. when `someday`/`none` = no date (never fires); with every, when may be missing.
 async function add(io: Io, dirs: Dirs, a: Add, now: number, localTz: string, git: string): Promise<Out> {
   if (a.scope !== 'project' && a.scope !== 'global') return fail('scope is required: project or global')
   const dir = a.scope === 'project' ? dirs.project : dirs.global
@@ -346,26 +363,30 @@ async function add(io: Io, dirs: Dirs, a: Add, now: number, localTz: string, git
   const text = (a.text ?? '').trim()
   if (text === '') return fail('text is required')
   const raw = (a.when ?? '').trim()
+  const rule = (a.every ?? '').trim() === '' ? undefined : parseEvery(a.every)
+  if (rule === null) return fail(EVERY_FORMS)
   const kind = a.kind === 'action' || a.kind === 'note' ? a.kind : null
-  if (raw === '' || kind === null) return fail([...(raw === '' ? [`when is required: nothing is saved without a trigger time. ${calendar(now, localTz)} ${WHEN_RULE}`] : []), ...(kind === null ? [KIND_RULE] : [])].join(' '))
+  const noTime = raw === '' && rule === undefined
+  if (noTime || kind === null) return fail([...(noTime ? [`when is required: nothing is saved without a trigger time. ${calendar(now, localTz)} ${WHEN_RULE}`] : []), ...(kind === null ? [KIND_RULE] : [])].join(' '))
   const tz = a.tz !== undefined && a.tz !== '' ? a.tz : localTz
   if (!validTz(tz)) return fail(`unknown time zone "${tz}"`)
-  const w = SOMEDAY_RE.test(raw) ? null : parseWhenNatural(raw, now, tz)
+  if (rule !== undefined && tz !== localTz) return fail('every uses your local time: leave tz out')
+  const w = raw === '' || SOMEDAY_RE.test(raw) ? null : parseWhenNatural(raw, now, tz)
   if (w !== null && !w.ok) return fail(w.error)
-  const dueMs = w === null ? null : w.ms
+  const dueMs = w !== null ? w.ms : raw === '' && rule !== undefined ? nextDue(rule, now, tz) : null
   const slug = slugify(a.slug !== undefined && a.slug !== '' ? a.slug : text)
   let name = itemName(dueMs, slug)
   for (let n = 2; n <= 99 && (await io.exists(`${dir}/${name}`)); n++) name = itemName(dueMs, `${slug.slice(0, 40 - `-${n}`.length)}-${n}`)
   if (await io.exists(`${dir}/${name}`)) return fail(`no free file name for "${slug}" at that time; use another slug`)
   const id = name.replace(/\.md$/, '')
   const path = `${dir}/${name}`
-  await io.write(path, buildItem({ dueMs, text, now, kind }))
+  await io.write(path, buildItem({ dueMs, text, now, kind, every: rule?.every }))
   const due = dueMs === null ? 'someday (no date)' : `due ${formatWhen(dueMs, tz, now)}`
-  return { text: `saved ${id} (${a.scope}) | ${MARK[kind]} ${kind} | ${due} | ${path}\nchange it by saying so · /remind cancel ${id}${gitNote(git, { global: a.scope === 'global', path })}` }
+  return { text: `saved ${id} (${a.scope}) | ${MARK[kind]} ${kind} | ${due}${everyTail(rule?.every)} | ${path}\nchange it by saying so · /remind cancel ${id}${gitNote(git, { global: a.scope === 'global', path })}` }
 }
 
 const WHEN_RULE =
-  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date.'
+  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date. A repeating request takes every (local time) instead of when; a repeat that fits this reminder, like "every Monday 09:00", may be one of the options.'
 const KIND_RULE =
   'kind is required: action (Claude does the work when the user runs it, e.g. "check the prod logs") or note (only tells the user, closes once shown, e.g. "reply to Ana"). Infer it from the request; ask only when it is unclear, as an extra question in the same single AskUserQuestion as the time.'
 
@@ -376,12 +397,12 @@ const HELP = (dirs: Dirs, hasTools: boolean, alert: string, p: string): string =
     '/remind all [project|global] [today|tomorrow|week|+Nd|+Nw|until YYYY-MM-DD]   Fired, Waiting and Someday; the window filters by trigger time (week = until Sunday 23:59, local)',
     '/remind history [filters]    = closed: done, shown notes, cancelled   |   /remind someday = only the undated ones   (show active|all|done and list still work)',
     '/remind run <N|id> [words]   Claude runs it (action) or shows it and closes it (note); N = number in /remind',
-    '/remind done|cancel [project|global] <N|id>   close without running (id = file name, slug or unique prefix; no Claude turn)',
+    '/remind done|cancel [project|global] <N|id>   close without running (id = file name, slug or unique prefix; no Claude turn); a repeating one: done = on to its next time, cancel = ends it',
     '/remind snooze [project|global] <N|id> <when>   +2h | +1d | tomorrow 9:00 | today 17:30 | fri 14:00 (next Friday) | 2026-10-22 09:00 (your local zone; a day without a time = 09:00; gives a someday item a date; no Claude turn)',
     '/remind reopen <id> [when]   bring a closed one back, with a new time if given   |   /remind edit <N|id> <change>   Claude changes text, kind, time or scope and shows old and new',
-    '/remind <words>              add or ask in your words: /remind check prod tomorrow 9:00',
+    '/remind <words>              add or ask in your words: /remind check prod tomorrow 9:00 | /remind every weekday 9:00 check prod',
     '/remind project|global <words>   same with the folder fixed (default project)',
-    `Items: ${dirs.project}/\`<YYYYMMDD-HHMM>_<slug>.md\` or \`someday_<slug>.md\` (project), ${dirs.global ?? '~/.claude/reminders'}/ (global); header due (UTC, Z, or none), status, kind (action|note), body = the task.`,
+    `Items: ${dirs.project}/\`<YYYYMMDD-HHMM>_<slug>.md\` or \`someday_<slug>.md\` (project), ${dirs.global ?? '~/.claude/reminders'}/ (global); header due (UTC, Z, or none), every (daily | weekdays | weekly mon, plus HH:MM local; optional), status, kind (action|note), body = the task.`,
     'A fired item is offered at your first prompt of a session, then at most once per cooldown (a newly fired one at once); nothing runs unasked.',
     `Desktop alert: ${alert}`,
     ...(hasTools ? [] : [NEEDS_TOOLS]),
@@ -414,7 +435,7 @@ const editHandoff = (e: Entry, change: string, now: number, tz: string): string 
     `${HANDOFF_MARK}edit ${e.id}: ${change}</request>`,
     stamp(now, tz),
     `Edit reminder ${e.id} (${e.title}, ${e.kind}, ${e.global ? 'global' : 'project'}): ${change}`,
-    `Call ${TOOL}update_reminder {id:"${e.id}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), scope (the folder to move it to; from_scope:"${e.global ? 'global' : 'project'}" is where it is now). Show me the old and new lines it returns.`,
+    `Call ${TOOL}update_reminder {id:"${e.id}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), every ("daily 09:00", "weekdays 09:00", "weekly mon 09:00", or "none"), scope (the folder to move it to; from_scope:"${e.global ? 'global' : 'project'}" is where it is now). Show me the old and new lines it returns.`,
   ].join('\n')
 
 const TOOLS = [
@@ -441,6 +462,7 @@ const TOOLS = [
         scope: { type: 'string', enum: ['project', 'global'], description: 'project unless the user says global or everywhere' },
         kind: { type: 'string', enum: ['action', 'note'], description: 'action: Claude does it when run; note: only shown' },
         when: { type: 'string', description: "'tomorrow 9:00', 'fri 14:00', +2h, ISO or 'someday'; omit if unnamed" },
+        every: { type: 'string', description: "repeat: 'daily 09:00', 'weekdays 09:00', 'weekly mon 09:00'" },
         text: { type: 'string', description: "what to do when due, user's words, self-contained" },
         slug: { type: 'string', description: '2-5 lowercase ASCII words' },
         tz: { type: 'string', description: 'IANA zone for a local time; default the user zone' },
@@ -456,12 +478,13 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string', description: 'file name, slug or unique prefix' },
-        action: { type: 'string', enum: ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen'] },
+        action: { type: 'string', enum: ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen'], description: 'repeating item: done moves it to its next time, cancel ends it' },
         until: { type: 'string', description: "snooze: new time (+2h, 'fri 14:00', ISO); reopen: optional" },
         result: { type: 'string', description: 'done only: one-line outcome' },
         text: { type: 'string', description: 'edit only: the new body' },
         kind: { type: 'string', enum: ['action', 'note'], description: 'edit only' },
         when: { type: 'string', description: "edit only: a time or 'someday'" },
+        every: { type: 'string', description: "edit only: repeat as in add_reminder, or 'none'" },
         scope: { type: 'string', enum: ['project', 'global'], description: 'edit: folder to move it to; else only if id in both' },
         from_scope: { type: 'string', enum: ['project', 'global'], description: 'only when the id exists in both' },
       },
@@ -800,9 +823,9 @@ export const register: Register = (on, options) => {
             ? fail(range.error)
             : { text: listText(await loadAll(io, dirs, now), now, tz, dirs, query(state, { scope: scope === 'project' || scope === 'global' ? scope : undefined, from: range.from, to: range.to })) }
     } else if (e.tool === `${TOOL}add_reminder`) {
-      out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind) }, now, tz, git)
+      out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind), every: str(input.every) }, now, tz, git)
     } else if (e.tool === `${TOOL}update_reminder`) {
-      const req = { id: str(input.id) ?? '', action: str(input.action) ?? '', until: str(input.until), result: str(input.result), scope: str(input.scope), fromScope: str(input.from_scope), text: str(input.text), kind: str(input.kind), when: str(input.when) }
+      const req = { id: str(input.id) ?? '', action: str(input.action) ?? '', until: str(input.until), result: str(input.result), scope: str(input.scope), fromScope: str(input.from_scope), text: str(input.text), kind: str(input.kind), when: str(input.when), every: str(input.every) }
       out = await act(io, dirs, { req, sid: await $.session.id(), now, tz, by: 'model', git })
     } else out = fail(`unknown tool ${e.tool}`)
     if (e.tool !== `${TOOL}list_reminders`) await refresh?.().catch(() => undefined)
