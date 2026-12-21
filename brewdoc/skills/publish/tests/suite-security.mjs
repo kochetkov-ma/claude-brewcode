@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, rmSync, statSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 const root = dirname(fileURLToPath(import.meta.url));
 const scripts = join(root, '../scripts');
@@ -215,7 +216,13 @@ setInterval(()=>{},1000);
     assert.deepEqual({ snapshot: existsSync(staged.snapshot), archive: existsSync(staged.out), temporary: readdirSync(temp), request: existsSync(request), success: result.status === 0 }, { snapshot: false, archive: false, temporary: [], request: false, success: false }, 'cancellation leaves no retained payload, partial artifact, upload or success');
   } finally {
     clearTimeout(timeout); clearInterval(poll);
-    try { process.kill(-child.pid, 'SIGTERM'); } catch (error) { assert.equal(error.code, 'ESRCH', 'only an already-exited owned process group may be absent'); }
+    // macOS answers EPERM while exited members are unreaped, so only ESRCH proves the owned group is gone.
+    let group;
+    for (const deadline = Date.now() + 10000; group !== 'ESRCH' && Date.now() < deadline;) {
+      try { process.kill(-child.pid, 'SIGTERM'); group = 'alive'; } catch (error) { group = error.code; }
+      if (group !== 'ESRCH') await delay(20);
+    }
+    assert.equal(group, 'ESRCH', 'the owned process group is gone within 10 s');
   }
 });
 
