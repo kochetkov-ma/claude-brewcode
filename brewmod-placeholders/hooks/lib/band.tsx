@@ -286,7 +286,7 @@ const ESCAPED_HEAD = '  placeholders off: this message is sent exactly as typed'
 const escapedFoot = (marker: string): Part[] => ['turn back on: ', { act: `delete ${marker}` }]
 const PLAN_HEAD = ' · plan mode'
 const PLAN_PLUS = ` ${PLAN_LABEL.plus}`
-// The band knows plan mode only after a prompt (state file), so the note says when the text is sent.
+// Outside plan mode the note says how much plan mode would add.
 const planNote = (plan: string): string => {
   const n = plan.split('\n').length
   return `not sent now · plan mode adds ${n} ${plural(n, 'line')}`

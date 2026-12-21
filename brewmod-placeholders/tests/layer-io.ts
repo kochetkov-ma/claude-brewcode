@@ -1,13 +1,11 @@
 import type { EngineInterface, Frozen, On, RenderElement, RenderInput } from 'claude-code'
-import { PLACEHOLDER_FILES, type GoldenVector } from './parity/golden.generated'
+import { PLACEHOLDER_FILES } from './parity/golden.generated'
 import { loadRegistry, newRegistryCache, type Io, type IoEntry, type Roots } from '../hooks/lib/defs'
 import type { CmdIo } from '../hooks/lib/command'
 
 export const PLUG = '/PLUG'
 export const ROOT = '/proj'
 export const CFG = '/cfg'
-export const SESSION = 'sess-1'
-export const STATE_FILE = `${PLUG}/.state/mode-${SESSION}.json`
 export const ROOTS: Roots = { pluginRoot: PLUG, root: ROOT, configDir: CFG }
 export const TOOL = 'mcp__brewmod-placeholders__'
 
@@ -58,14 +56,6 @@ export function memIo(tree: Tree): { io: Io; calls: Calls } {
 export const defaultsTree = (): Record<string, string> =>
   Object.fromEntries(Object.entries(PLACEHOLDER_FILES).map(([k, raw]) => [`${PLUG}/placeholders/${k}.md`, raw]))
 
-export const legacyPath = (layer: 'project' | 'global', legacy: string): string =>
-  layer === 'project' ? `${ROOT}/.claude/brewtools/manager/prompts/${legacy}.md` : `${CFG}/manager/prompts/${legacy}.md`
-
-export const vectorTree = (v: GoldenVector): Record<string, string> => ({
-  ...defaultsTree(),
-  ...Object.fromEntries(v.files.map((f) => [legacyPath(f.layer, f.legacy), f.raw])),
-})
-
 export type Wiring = { tree: Tree; env?: Record<string, string>; fail?: 'exists' | 'list' | 'read' | 'root' | 'env' }
 export type Wired = { calls: Calls; toasts: string[] }
 
@@ -75,7 +65,7 @@ export function wire(on: On, w: Wiring): Wired {
   const calls: Calls = { exists: [], list: [], read: [] }
   const toasts: string[] = []
   const vars = w.env ?? { HOME: '/home/u', CLAUDE_CONFIG_DIR: CFG }
-  const fix = (p: string): string => p.replace(/^.*\/brewmod-placeholders\/(placeholders|\.state)/, `${PLUG}/$1`)
+  const fix = (p: string): string => p.replace(/^.*\/brewmod-placeholders\/placeholders/, `${PLUG}/placeholders`)
   on('fs.exists', (_$, e) => {
     calls.exists.push(fix(e.path))
     return (w.fail === 'exists' ? { deny: 'EACCES' } : { value: fs.exists(fix(e.path)) }) as never
@@ -95,8 +85,12 @@ export function wire(on: On, w: Wiring): Wired {
     toasts.push(e.text)
     return { value: undefined } as never
   })
-  on('session.id', () => ({ value: SESSION }) as never)
   return { calls, toasts }
+}
+
+// The permission mode the engine answers; a getter, so a test may flip it between draws.
+export const engineMode = (on: On, mode: () => string): void => {
+  on('state.get', { plugin: 'engine', key: 'mode' }, () => ({ value: { value: mode(), version: 1 } }) as never)
 }
 
 // ---- command rigs: CmdIo for the tool functions, session bottoms for /placeholders and the tools

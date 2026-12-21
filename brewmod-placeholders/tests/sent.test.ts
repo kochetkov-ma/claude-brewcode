@@ -6,7 +6,7 @@ import type { Def } from '../hooks/lib/defs'
 import { compileDefs } from '../hooks/lib/compiled'
 import { PLAN_LABEL, assembleDraft, injectedContext, planParts, sentText } from '../hooks/lib/sent'
 
-// Sent texts from the frozen v6.7.0 spec with the reviewed 6.9.5 overlay, never from the parser under test.
+// Sent texts come from the golden vectors, never from the parser under test.
 const vec = (id: string): string => golden(id) ?? `NULL ${id}`
 const R_SENT = vec('spec-4')
 const RR_SENT = vec('spec-5')
@@ -275,7 +275,7 @@ test('GIVEN the plan-mode labels WHEN read THEN each is the literal the band and
 
 const boot = ($: any, on: On, tree: Tree) => bootBand($, on, { tree })
 
-test('GIVEN the literal ++r and ++rr band rows WHEN joined back THEN they are the frozen spec-4 and spec-5 texts line by line', async () => {
+test('GIVEN the literal ++r and ++rr band rows WHEN joined back THEN they are the golden spec-4 and spec-5 texts line by line', async () => {
   const joined = (rows: string[]): string => rows.map((l) => (l === ' ' ? '' : l)).join('\n')
 
   expect([joined(R_ROWS), joined(RR_ROWS)], 'rows vs spec-4, spec-5').toEqual([R_SENT, RR_SENT])

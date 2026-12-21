@@ -66,7 +66,7 @@ const SPACE = /\s/
 // Tokens our prompt.autocomplete hook answers: the literal matcher in register.ts (validate reads only a literal there).
 const ASKED_TOKEN = /^[^\w\s]{2}/
 
-// The engine's typeahead token: the word before the caret. A backward walk, not /\S*$/: that regex is quadratic on a long word (a pasted blob).
+// The engine's typeahead token: the word before the caret. A backward walk: /\S*$/ is quadratic on a long word (a pasted blob) in some JS engines, V8 among them.
 export function tokenAt(text: string, cursor: number): string {
   let i = cursor
   while (i > 0 && !SPACE.test(text.charAt(i - 1))) i--

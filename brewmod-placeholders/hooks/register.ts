@@ -8,7 +8,6 @@ import { caretFocus, heldFocus, highlight, isMenuOpen, sameFocus, sameView, sugg
 import { escapeMarkers, isEscaped, markerOf, validatePrefix, type PlaceholderView } from './lib/match'
 import { memoCompile, type Compiled } from './lib/compiled'
 import { FILES_GONE, PluginFilesGone, configDirOf, issuesMessage, loadRegistry, newRegistryCache, toEditorEntries, type Registry } from './lib/defs'
-import { modeStatePath, planFromState } from './lib/mode'
 import { bandRows, bandState, budgets, renderBand, treeRows } from './lib/band'
 import { assembleDraft, planParts } from './lib/sent'
 import { NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
@@ -18,6 +17,8 @@ import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type Submi
 // Atoms are declared in this file only (the scan reads this file); the band reads the same view atom.
 const viewAtom = atom({ plugin: 'brewmod-placeholders', key: 'view' } as const, { tokens: [] })
 const focusAtom = atom({ plugin: 'brewmod-placeholders', key: 'focus' } as const, { name: null, isQuery: false, isMenuOpen: false })
+// Permission mode as the engine holds it (2.1.333+)
+const engineMode = { plugin: 'engine', key: 'mode' } as const
 
 const REFRESH_MS = 1000
 // The engine drops a token's unanswered rows 150 ms after it asks (2.1.301): a hold outlasts that, then ends.
@@ -35,7 +36,6 @@ export const register: Register = (on, options) => {
   // Settles with hasTools once session.start's registration ends: a command typed right after launch waits for it.
   let toolsSettled: (v: boolean) => void = () => undefined
   const toolsReady = new Promise<boolean>((resolve) => (toolsSettled = resolve))
-  let isPlan = false // permission_mode of the last state file hooks/inject.mjs wrote for this session
   let compiled: Compiled | null = null
   let published: Registry | null = null
   let shown: PlaceholderView | null = null // last view written to viewAtom
@@ -110,28 +110,6 @@ export const register: Register = (on, options) => {
       const issues = issuesMessage(reg)
       if (issues !== null) $.ui.toast(issues)
     }
-    const wasPlan = isPlan
-    try {
-      const file = modeStatePath($.plugin.root, await $.session.id())
-      if (file !== null) isPlan = planFromState(await $.fs.read(file)) ?? isPlan
-    } catch {
-      // no state file yet: not in plan mode
-    }
-    // The band reads a module variable, not an atom: a flipped mode redraws it now, not at the next key.
-    if (isPlan !== wasPlan) $.ui.invalidate('ui.render')
-    return next(e)
-  })
-
-  // The command hook records the mode at each prompt and tool batch; a finished turn has seen both. No I/O in prompt.edit, so the band reads the module variable.
-  on('turn.complete', async ($, e, next) => {
-    const wasPlan = isPlan
-    try {
-      const file = modeStatePath($.plugin.root, await $.session.id())
-      if (file !== null) isPlan = planFromState(await $.fs.read(file)) ?? isPlan
-    } catch {
-      // keep the last known mode
-    }
-    if (isPlan !== wasPlan) $.ui.invalidate('ui.render')
     return next(e)
   })
 
@@ -314,6 +292,8 @@ export const register: Register = (on, options) => {
     const [view, focus] = atoms
     const mode = bandState({ hasSurvey: e.props.hasSurvey, draft, view, focus: focus.name })
     if (mode === 'hidden') return next(e)
+    // Reading the mode here makes the engine redraw the band on every mode change (2.1.333+; older builds: the normal-mode band).
+    const isPlan = (await $.state.get(engineMode).catch(() => undefined))?.value === 'plan'
     // The exact text per token, from the draft (terminal) or the token texts; before the first registry load the entries' bodies stand.
     const sent = compiled === null ? undefined : assembleDraft(draft ?? view.tokens.map((t) => t.text).join(' '), compiled, prefix, isPlan).tokens
     const defs = compiled?.defs
@@ -349,7 +329,10 @@ export const register: Register = (on, options) => {
     const dirs = shownDirs(roots, home)
     const one = oneLayer(reg, roots)
     if (act.kind === 'help') return { text: helpText(prefix, dirs, withTools) }
-    if (act.kind === 'list' || act.kind === 'show') return { text: fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan) }
+    if (act.kind === 'list' || act.kind === 'show') {
+      const isPlan = (await $.state.get(engineMode).catch(() => undefined))?.value === 'plan'
+      return { text: fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan) }
+    }
     const status = statusText(one, prefix, dirs, withTools)
     if (act.kind === 'status') return { text: status }
     if (!withTools) return { text: `${status}\n${NEEDS_NEW_CC}` }

@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { BAND, ENGINE_NODE, ROOT, STATE_FILE, bandProps, bandTexts, bootBand, onBandRender, box, textsOf, defaultsTree, typed, withTools, type Tree } from './layer-io'
+import { BAND, ENGINE_NODE, ROOT, bandProps, bandTexts, bootBand, onBandRender, box, textsOf, defaultsTree, engineMode, typed, withTools, type Tree } from './layer-io'
 import { autoBudget, bandBudget, bandRows, cells, clip, shareRows, treeRows } from '../hooks/lib/band'
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -214,86 +214,41 @@ test('GIVEN the same token typed twice in two cases WHEN the band mounts THEN it
   await ui.unmount()
 })
 
-const stateTree = (mode: unknown): Tree => ({ ...TREE, [STATE_FILE]: JSON.stringify({ mode, ts: 1 }) })
-const turnEnd = ($: any) => $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'end_turn' })
 const PLAN_TEXTS = ['placeholders 1', ' · plan mode', '++zz', '  Zed mode', ' · Claude receives these lines now:', 'ZZ BODY', foot('++zz')]
 const NOT_PLAN_TEXTS = ['placeholders 1', '++zz', '  Zed mode', ' · Claude receives these lines now:', 'ZZ BODY', foot('++zz')]
 
-test('GIVEN the state file says plan WHEN the session starts and the band mounts THEN the head says Claude receives the text now', async ($, on) => {
-  await boot($, on, '++zz', () => {}, stateTree('plan'))
+for (const [answer, stub, texts] of [
+  ['nothing (a build before 2.1.333)', () => {}, NOT_PLAN_TEXTS],
+  ['a refusal', (o: On) => o('state.get', { plugin: 'engine', key: 'mode' }, () => ({ deny: 'no' }) as never), NOT_PLAN_TEXTS],
+  ['default', (o: On) => engineMode(o, () => 'default'), NOT_PLAN_TEXTS],
+  ['acceptEdits', (o: On) => engineMode(o, () => 'acceptEdits'), NOT_PLAN_TEXTS],
+  ['plan', (o: On) => engineMode(o, () => 'plan'), PLAN_TEXTS],
+] as const) {
+  test(`GIVEN the engine answers ${answer} for the permission mode WHEN the band mounts THEN its head names plan mode only for plan`, async ($, on) => {
+    await boot($, on, '++zz', stub)
 
-  expect(await bandTexts($), 'texts').toEqual(PLAN_TEXTS)
-})
-
-test('GIVEN the state file says another mode WHEN the session starts THEN the head says Claude receives the text in plan mode', async ($, on) => {
-  await boot($, on, '++zz', () => {}, stateTree('default'))
-
-  expect(await bandTexts($), 'texts').toEqual(NOT_PLAN_TEXTS)
-})
-
-test('GIVEN no state file yet WHEN the session starts THEN the mode is not plan', async ($, on) => {
-  await boot($, on, '++zz')
-
-  expect(await bandTexts($), 'texts').toEqual(NOT_PLAN_TEXTS)
-})
-
-test('GIVEN the hook writes plan after the session start WHEN a turn completes THEN the band follows, and back to default on the next turn', async ($, on) => {
-  const tree: Tree = { ...TREE }
-  await boot($, on, '++zz', (o) => o('turn.complete', (_$, e) => ({ text: e.answer })), tree)
-  const before = await bandTexts($)
-  tree[STATE_FILE] = JSON.stringify({ mode: 'plan', ts: 2 })
-  await turnEnd($)
-  const planned = await bandTexts($)
-  tree[STATE_FILE] = JSON.stringify({ mode: 'acceptEdits', ts: 3 })
-  await turnEnd($)
-
-  expect([before, planned, await bandTexts($)], 'band texts per step').toEqual([NOT_PLAN_TEXTS, PLAN_TEXTS, NOT_PLAN_TEXTS])
-})
-
-for (const raw of ['{', '{"mode":5}', 'null', '']) {
-  test(`GIVEN an unusable state file ${JSON.stringify(raw)} after plan WHEN a turn completes THEN the last known mode stays`, async ($, on) => {
-    const tree: Tree = stateTree('plan')
-    await boot($, on, '++zz', (o) => o('turn.complete', (_$, e) => ({ text: e.answer })), tree)
-    tree[STATE_FILE] = raw
-    await turnEnd($)
-
-    expect(await bandTexts($), 'texts').toEqual(PLAN_TEXTS)
+    expect(await bandTexts($), 'texts').toEqual([...texts])
   })
 }
 
-// Records each $.ui.invalidate beneath the mod; the band is not mounted, so only mode flips can invalidate.
-const invalidateRecorder = (log: string[]) => (o: On) => {
+test('GIVEN the mode flips to plan and back with no prompt or turn between WHEN the band is drawn after each flip THEN it follows at once', async ($, on) => {
+  let mode = 'default'
+  await boot($, on, '++zz', (o) => engineMode(o, () => mode))
+  const drawn: string[][] = []
+  for (const next of ['default', 'plan', 'acceptEdits']) {
+    mode = next
+    drawn.push(await bandTexts($))
+  }
+
+  expect(drawn, 'band texts per mode').toEqual([NOT_PLAN_TEXTS, PLAN_TEXTS, NOT_PLAN_TEXTS])
+})
+
+// Records each $.ui.invalidate beneath the mod.
+const invalidateRecorder = (log: string[]) => (o: On) =>
   o('ui.invalidate', (_$, e) => {
     log.push(e.event)
     return { value: undefined } as never
   })
-  o('turn.complete', (_$, e) => ({ text: e.answer }) as never)
-}
-
-test('GIVEN isPlan flips between turns WHEN each turn completes THEN the band is invalidated once per flip and never for an unchanged mode', async ($, on) => {
-  const tree: Tree = { ...TREE }
-  const log: string[] = []
-  await boot($, on, '++zz', invalidateRecorder(log), tree)
-  const atStart = [...log]
-  const steps: string[][] = []
-  for (const mode of ['plan', 'plan', 'default']) {
-    log.length = 0
-    tree[STATE_FILE] = JSON.stringify({ mode, ts: 2 })
-    await turnEnd($)
-    steps.push([...log])
-  }
-
-  expect({ atStart, steps }, 'invalidations at start and per turn (plan, plan again, default)').toEqual({ atStart: [], steps: [['ui.render'], [], ['ui.render']] })
-})
-
-for (const [mode, expected] of [['plan', ['ui.render']], ['default', []]] as const) {
-  test(`GIVEN the state file says ${mode} WHEN the session starts THEN the band is invalidated ${expected.length} time(s)`, async ($, on) => {
-    const log: string[] = []
-    await boot($, on, '++zz', invalidateRecorder(log), stateTree(mode))
-
-    expect(log, `invalidations for a ${mode} state file at session.start`).toEqual([...expected])
-  })
-}
 
 test('GIVEN the mod tools register at session start WHEN it settles THEN the band is invalidated once, so a band drawn meanwhile gains the ++m? hand-off', async ($, on) => {
   const log: string[] = []
@@ -302,31 +257,27 @@ test('GIVEN the mod tools register at session start WHEN it settles THEN the ban
     withTools(o)
   })
 
-  expect(log, 'invalidations with tools and a default-mode start').toEqual(['ui.render'])
+  expect(log, 'invalidations at session start').toEqual(['ui.render'])
 })
 
 test('GIVEN the state read fails WHEN the band mounts THEN it fails open to the engine tree', async ($, on) => {
-  try {
-    const down = { value: false }
-    await boot($, on, '++yy', (o) => o('state.get', (_$, e, next) => (down.value ? ({ deny: 'state down' } as never) : next(e))))
-    const healthy = await $.ui.mount({ ...BAND, surface: 'terminal', props: bandProps() })
-    const keys = (await healthy.findAll({ type: 'Box' })).map((b) => b.key)
-    await healthy.unmount()
-    const held = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...bandProps(), hasSurvey: true } })
-    const core = bare(await held.drawn())
-    const coreBoxes = (await held.findAll({ type: 'Box' })).map((b) => b.key)
-    await held.unmount()
+  const down = { value: false }
+  await boot($, on, '++yy', (o) => o('state.get', (_$, e, next) => (down.value ? ({ deny: 'state down' } as never) : next(e))))
+  const healthy = await $.ui.mount({ ...BAND, surface: 'terminal', props: bandProps() })
+  const keys = (await healthy.findAll({ type: 'Box' })).map((b) => b.key)
+  await healthy.unmount()
+  const held = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...bandProps(), hasSurvey: true } })
+  const core = bare(await held.drawn())
+  const coreBoxes = (await held.findAll({ type: 'Box' })).map((b) => b.key)
+  await held.unmount()
 
-    down.value = true
-    const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: bandProps() })
+  down.value = true
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: bandProps() })
 
-    expect(keys, 'precondition: the band draws while the state is up').toEqual(['band', 'head', 'row:++yy', undefined, undefined])
-    expect({ type: core.type, coreBoxes }, 'precondition: a survey draws only the native core').toEqual({ type: 'engine', coreBoxes: [] })
-    expect(bare(await ui.drawn()), 'the exact native core tree survives the failed read').toEqual(core)
-    await ui.unmount()
-  } catch (error) {
-    throw new Error(`CORE_FALLBACK_BODY_FAILED: ${String(error)}`)
-  }
+  expect(keys, 'precondition: the band draws while the state is up').toEqual(['band', 'head', 'row:++yy', undefined, undefined])
+  expect({ type: core.type, coreBoxes }, 'precondition: a survey draws only the native core').toEqual({ type: 'engine', coreBoxes: [] })
+  expect(bare(await ui.drawn()), 'the exact native core tree survives the failed read').toEqual(core)
+  await ui.unmount()
 })
 
 test('GIVEN tokens and entries WHEN rows are built THEN they dedupe case-insensitively and take entry data for known tokens only', async () => {

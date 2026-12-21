@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Parity gate for hooks/inject.mjs: all frozen golden vectors, layer fixtures, state file, fail-open, and a differential check vs the TS lib. rc 0 ok, 1 fail.
+// Parity gate for hooks/inject.mjs: all golden vectors, layer fixtures, fail-open, and a differential check vs the TS lib. rc 0 ok, 1 fail.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,16 +15,13 @@ const INJECT = path.join(MOD, 'hooks', 'inject.mjs');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'inject-parity-'));
 const JOINER = '\n\n---\n\n';
 const CUT_NOTE = '\n...[truncated]';
-const { files: GOLDEN_FILES, vectors: VECTORS, frozen: FROZEN, breaks: BREAKS } = readGolden();
+const { files: GOLDEN_FILES, vectors: VECTORS } = readGolden();
 const vec = (id) => VECTORS.find((v) => v.id === id)?.expected ?? `MISSING ${id}`;
-// Deliberate breaks from v6.7.0: the reviewed 6.9.5 overlay (golden-read.mjs) and this one (6.9.2): the 9000 cap never splits a surrogate pair; the frozen vector keeps the old lone high surrogate.
-const SURROGATE_CUT = 'o29-cap-splits-surrogate';
-const expectedOf = (v) => (v.id === SURROGATE_CUT ? v.expected.slice(0, 8999) + CUT_NOTE : v.expected);
 
 let fails = 0;
 let passes = 0;
 // Jobs per group (name lead); the summary prints them, so the parts always add up to the total.
-const GROUP = /^(sent\.ts golden|fail open|plan parts|golden|layer|state|differential|escape|cap)\b/;
+const GROUP = /^(sent\.ts golden|fail open|plan parts|golden|layer|differential|escape|cap)\b/;
 const groups = new Map();
 const report = (name, err) => {
   const g = GROUP.exec(name)?.[1] ?? 'other';
@@ -76,16 +73,9 @@ job('golden: group counts', async () => {
   assert.deepEqual(counts, { spec: 8, edge: 16, extra: 29, override: 26, cap: 5, 'launch-dir': 3, 'custom-prefix': 11 }, 'vectors per group');
 });
 
-// The 6.9.5 overlay: exactly the reviewed ids, each one a real change with a reason.
-const BREAK_IDS = ['spec-2', 'spec-6', 'e14-punct-after-cron', 'e15-zwj-after-cron', 'e16-standalone-cron', 'spec-7', 'x18-cron-m-plan', 'x21-all-plan', 'p02-m-plan', 'p04-cron', 'p06-all-plan', 'spec-8', 'x07-cron-default', 'p08-cron-default', 'o03-empty-planmode', 'o04-empty-planmode-with-a', 'o07-empty-cron', 'o22-reference-planmode-raw', 'o23-reference-cron-raw', 'o30-cap-combined-plan'];
-job('golden: the 6.9.5 overlay holds the 20 reviewed ids, each changes its frozen text', async () => {
-  const rows = Object.entries(BREAKS).map(([id, b]) => [id, FROZEN.find((v) => v.id === id)?.expected !== b.expected, b.reason.length > 0]);
-  assert.deepEqual(rows, BREAK_IDS.map((id) => [id, true, true]), 'overlay id, differs from frozen, has a reason');
-});
-
 // ---- 1. Golden vectors (98): defaults from the real placeholders/, overrides from the vector
 
-// A vector's override files as legacy files in the sandbox, as brewtools v6.7.0 read them.
+// A vector's override files, written as legacy brewtools files into the sandbox.
 const putGolden = (d, v) => {
   for (const f of v.files) put(d, { [f.layer === 'project' ? `proj/.claude/brewtools/manager/prompts/${f.legacy}.md` : `cfg/manager/prompts/${f.legacy}.md`]: f.raw });
 };
@@ -110,19 +100,9 @@ for (const v of VECTORS.filter((x) => x.expected === null)) {
 for (const v of VECTORS.filter((x) => x.expected !== null)) {
   job(`golden ${v.id}`, async () => {
     const r = await runGolden(v);
-    assert.deepEqual([r.rc, r.stdout, v.expected.length], [0, ctx(expectedOf(v)), v.length], `${v.id}: rc, stdout, golden length`);
+    assert.deepEqual([r.rc, r.stdout], [0, ctx(v.expected)], `${v.id}: rc and stdout`);
   });
 }
-
-job('golden: the surrogate deviation drops only the lone high surrogate before the cut note', async () => {
-  const v = VECTORS.find((x) => x.id === SURROGATE_CUT);
-  const got = expectedOf(v);
-  assert.deepEqual(
-    [v.expected.slice(0, 8999), v.expected.charCodeAt(8999).toString(16), v.expected.slice(9000), got, got.isWellFormed()],
-    [got.slice(0, 8999), 'd83d', CUT_NOTE, v.expected.slice(0, 8999) + CUT_NOTE, true],
-    'frozen head kept, frozen lone surrogate at 8999, frozen note, deviation text, well-formed',
-  );
-});
 
 // ---- 2. Layer, mode and option fixtures: expected text, null = `{}`; last item builds env/cwd overrides from the sandbox
 
@@ -203,6 +183,15 @@ job('layer: an unreadable global placeholders dir -> defaults still inject', asy
 
 // ---- 3. Fail open
 
+// A plugin root of its own: only the hook, no definitions.
+const copyRoot = () => {
+  const root = fs.mkdtempSync(path.join(TMP, 'root-'));
+  fs.mkdirSync(path.join(root, 'hooks'));
+  fs.copyFileSync(INJECT, path.join(root, 'hooks', 'inject.mjs'));
+  return root;
+};
+const SID = '0f3a2b1c-aaaa-bbbb-cccc-1234567890ab';
+
 job('fail open: garbage and empty stdin', async () => {
   const out = [await run({ raw: 'not json', env: {} }), await run({ raw: '', env: {} })].map((r) => [r.rc, r.stdout]);
   assert.deepEqual(out, [[0, '{}'], [0, '{}']], 'rc and stdout');
@@ -210,9 +199,7 @@ job('fail open: garbage and empty stdin', async () => {
 
 job('fail open: unreadable default layer', async () => {
   assert.notEqual(process.getuid(), 0, 'precondition: chmod 000 is enforced for a non-root user');
-  const root = fs.mkdtempSync(path.join(TMP, 'noroot-'));
-  fs.mkdirSync(path.join(root, 'hooks'));
-  fs.copyFileSync(INJECT, path.join(root, 'hooks', 'inject.mjs'));
+  const root = copyRoot();
   fs.mkdirSync(path.join(root, 'placeholders', 'dir.md'), { recursive: true });
   fs.writeFileSync(path.join(root, 'placeholders', 'm.md'), 'M');
   fs.chmodSync(path.join(root, 'placeholders', 'm.md'), 0o000);
@@ -221,120 +208,13 @@ job('fail open: unreadable default layer', async () => {
   assert.deepEqual([r.rc, r.stdout], [0, '{}'], 'rc and stdout');
 });
 
-// ---- 4. State file
-
-const stateRoot = () => {
-  const root = fs.mkdtempSync(path.join(TMP, 'state-'));
-  fs.mkdirSync(path.join(root, 'hooks'));
-  fs.copyFileSync(INJECT, path.join(root, 'hooks', 'inject.mjs'));
-  return root;
-};
-const SID = '0f3a2b1c-aaaa-bbbb-cccc-1234567890ab';
-const readState = (root, sid) => JSON.parse(fs.readFileSync(path.join(root, '.state', `mode-${sid}.json`), 'utf8'));
-
-for (const event of ['UserPromptSubmit', 'PostToolBatch']) {
-  job(`state: ${event} records the mode`, async () => {
-    const root = stateRoot();
-    const r = await run({ root, input: { hook_event_name: event, session_id: SID, permission_mode: 'plan', ...(event === 'UserPromptSubmit' ? { prompt: 'plain' } : { tool_calls: [] }) }, env: {} });
-    const s = readState(root, SID);
-    assert.deepEqual([r.rc, r.stdout, Object.keys(s), s.mode, Number.isInteger(s.ts)], [0, '{}', ['mode', 'ts'], 'plan', true], 'rc, stdout, state shape (ts is an integer)');
-    assert.deepEqual(fs.readdirSync(path.join(root, '.state')), [`mode-${SID}.json`], 'no temp file left');
-  });
-}
-
-job('state: subagent payload, bad session id and non-string mode write nothing', async () => {
-  const root = stateRoot();
-  for (const extra of [{ agent_id: 'a1', session_id: SID, permission_mode: 'plan' }, { session_id: '../x', permission_mode: 'plan' }, { session_id: SID, permission_mode: 5 }, { permission_mode: 'plan' }]) {
-    await run({ root, input: { hook_event_name: 'PostToolBatch', ...extra }, env: {} });
-  }
-  assert.equal(fs.existsSync(path.join(root, '.state')), false, 'no .state dir');
+job('fail open: a payload without a prompt', async () => {
+  const root = copyRoot();
+  const r = await run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: SID, permission_mode: 'plan' }, env: {} });
+  assert.deepEqual([r.rc, r.stdout, fs.readdirSync(root)], [0, '{}', ['hooks']], 'rc, stdout, nothing written (no .state)');
 });
 
-job('state: a later mode replaces the earlier one', async () => {
-  const root = stateRoot();
-  await run({ root, input: { hook_event_name: 'PostToolBatch', session_id: SID, permission_mode: 'plan' }, env: {} });
-  await run({ root, input: { hook_event_name: 'PostToolBatch', session_id: SID, permission_mode: 'default' }, env: {} });
-  assert.equal(readState(root, SID).mode, 'default', 'last mode');
-});
-
-job('state: a prompt prunes week-old mode files only', async () => {
-  const root = stateRoot();
-  const dir = path.join(root, '.state');
-  fs.mkdirSync(dir);
-  const old = new Date(Date.now() - 8 * 24 * 3600 * 1000);
-  for (const [name, date] of [['mode-old.json', old], ['mode-fresh.json', new Date()], ['notes.txt', old]]) {
-    fs.writeFileSync(path.join(dir, name), '{}');
-    fs.utimesSync(path.join(dir, name), date, date);
-  }
-  await run({ root, input: { hook_event_name: 'PostToolBatch', session_id: SID, permission_mode: 'plan' }, env: {} });
-  const afterBatch = fs.readdirSync(dir).sort();
-  await run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: SID, permission_mode: 'plan', prompt: 'x' }, env: {} });
-  assert.deepEqual([afterBatch, fs.readdirSync(dir).sort()], [[`mode-${SID}.json`, 'mode-fresh.json', 'mode-old.json', 'notes.txt'], [`mode-${SID}.json`, 'mode-fresh.json', 'notes.txt']], 'files after batch and after prompt');
-});
-
-const OLD = new Date(Date.now() - 8 * 24 * 3600 * 1000);
-const prompt = (root) => run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: SID, permission_mode: 'plan', prompt: 'x' }, env: {} });
-
-job('state: an orphan old temp file is pruned, a fresh one kept', async () => {
-  const root = stateRoot();
-  const dir = path.join(root, '.state');
-  fs.mkdirSync(dir);
-  for (const [name, date] of [['mode-gone.json.4242.tmp', OLD], ['mode-live.json.4343.tmp', new Date()], ['mode-x.json.tmp', OLD]]) {
-    fs.writeFileSync(path.join(dir, name), '{}');
-    fs.utimesSync(path.join(dir, name), date, date);
-  }
-  await prompt(root);
-  assert.deepEqual(fs.readdirSync(dir).sort(), [`mode-${SID}.json`, 'mode-live.json.4343.tmp', 'mode-x.json.tmp'], 'old numbered tmp gone; fresh tmp and non-matching name kept');
-});
-
-job('state: a directory named mode-dir.json does not stop pruning of old files', async () => {
-  const root = stateRoot();
-  const dir = path.join(root, '.state');
-  fs.mkdirSync(path.join(dir, 'mode-dir.json'), { recursive: true });
-  fs.utimesSync(path.join(dir, 'mode-dir.json'), OLD, OLD);
-  for (const name of ['mode-zold.json', 'mode-aold.json']) {
-    fs.writeFileSync(path.join(dir, name), '{}');
-    fs.utimesSync(path.join(dir, name), OLD, OLD);
-  }
-  await prompt(root);
-  assert.deepEqual(fs.readdirSync(dir).sort(), [`mode-${SID}.json`, 'mode-dir.json'], 'both old files pruned, the directory untouched');
-});
-
-job('state: an old symlink is not followed out of .state', async () => {
-  const root = stateRoot();
-  const dir = path.join(root, '.state');
-  const outside = path.join(root, 'outside.json');
-  fs.mkdirSync(dir);
-  fs.writeFileSync(outside, 'keep');
-  fs.utimesSync(outside, OLD, OLD);
-  fs.symlinkSync(outside, path.join(dir, 'mode-link.json'));
-  await prompt(root);
-  assert.deepEqual([fs.readFileSync(outside, 'utf8'), fs.readdirSync(dir).sort()], ['keep', [`mode-${SID}.json`, 'mode-link.json']], 'target intact, link left alone');
-});
-
-job('state: a failing state write does not stop the injection', async () => {
-  const root = fs.mkdtempSync(path.join(TMP, 'statefail-'));
-  fs.mkdirSync(path.join(root, 'hooks'));
-  fs.copyFileSync(INJECT, path.join(root, 'hooks', 'inject.mjs'));
-  fs.mkdirSync(path.join(root, 'placeholders'));
-  fs.writeFileSync(path.join(root, 'placeholders', 'm.md'), 'M');
-  fs.writeFileSync(path.join(root, '.state'), 'a file where the dir should be');
-  const d = sandbox();
-  const r = await run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: '++m', permission_mode: 'plan' }, env: { CLAUDE_PROJECT_DIR: path.join(d, 'proj'), CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } });
-  assert.deepEqual([r.rc, r.stdout], [0, ctx('M')], 'rc and stdout');
-});
-
-job('state: the prompt injection writes the state too', async () => {
-  const d = sandbox();
-  const root = stateRoot();
-  fs.cpSync(path.join(MOD, 'placeholders'), path.join(root, 'placeholders'), { recursive: true });
-  const sid = `parity-${process.pid}`;
-  const r = await run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: sid, prompt: '++r', permission_mode: 'plan' }, env: { CLAUDE_PROJECT_DIR: path.join(d, 'proj'), CLAUDE_CONFIG_DIR: path.join(d, 'cfg') } });
-  const mode = readState(root, sid).mode;
-  assert.deepEqual([r.stdout, mode], [ctx(vec('spec-4')), 'plan'], 'injected and recorded');
-});
-
-// ---- 5. Differential: the TS lib (band, command, typeahead) and inject.mjs must resolve the same definitions
+// ---- 4. Differential: the TS lib (band, command, typeahead) and inject.mjs must resolve the same definitions
 
 register(`data:text/javascript,${encodeURIComponent("export async function resolve(s, c, n) { if (/^\\.\\.?\\/[^.]*$/.test(s)) { try { return await n(s + '.ts', c); } catch {} } return n(s, c); }")}`);
 const inject = await import(pathToFileURL(INJECT).href);
@@ -384,7 +264,7 @@ job('differential: prefix validation and name kinds', async () => {
   assert.deepEqual(strip(inject.loadDefs(roots)), strip([...reg.defs]), 'loadDefs vs loadRegistry on disk');
 });
 
-// ---- 6. hooks/lib/sent.ts (band, show) against every golden vector: same defs as the hook would load, same prompt, prefix and mode
+// ---- 5. hooks/lib/sent.ts (band, show) against every golden vector: same defs as the hook would load, same prompt, prefix and mode
 
 const sent = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'sent.ts')).href);
 for (const v of VECTORS) {
@@ -394,12 +274,12 @@ for (const v of VECTORS) {
     const reg = await ts.loadRegistry(diskIo, { pluginRoot: MOD, root: path.join(d, 'proj'), configDir: path.join(d, 'cfg') }, ts.newRegistryCache());
     const prefix = tsMatch.validatePrefix(v.prefix).prefix;
     const draft = sent.assembleDraft(v.prompt, reg.defs, prefix, v.mode === 'plan');
-    const want = v.expected === null ? '' : expectedOf(v);
+    const want = v.expected ?? '';
     assert.deepEqual([sent.injectedContext(reg.defs, prefix, v.prompt, v.mode), draft.context], [want, want], `${v.id}: injectedContext and assembleDraft context`);
   });
 }
 
-// ---- 7. Escape (`P/`, `P\`): TS and mjs `isEscaped` agree; the hook injects nothing, still records the mode; `assemble` alone would inject
+// ---- 6. Escape (`P/`, `P\`): TS and mjs `isEscaped` agree; the hook injects nothing; `assemble` alone would inject
 // [prefix, text, mode, escaped, hook context vector id | null, unguarded `assemble` vector id | null]
 const ESCAPES = [
   ['++', '++/ ++m go', 'default', true, null, 'spec-1'],
@@ -418,15 +298,15 @@ const ESCAPES = [
 for (const [prefix, text, mode, escaped, hookId, bareId] of ESCAPES) {
   job(`escape ${prefix} ${JSON.stringify(text)} ${mode}`, async () => {
     const d = sandbox();
-    const root = stateRoot();
+    const root = copyRoot();
     fs.cpSync(path.join(MOD, 'placeholders'), path.join(root, 'placeholders'), { recursive: true });
     const env = { CLAUDE_PROJECT_DIR: path.join(d, 'proj'), CLAUDE_CONFIG_DIR: path.join(d, 'cfg'), CLAUDE_PLUGIN_OPTION_PREFIX: prefix };
     const r = await run({ root, input: { hook_event_name: 'UserPromptSubmit', session_id: SID, prompt: text, permission_mode: mode }, env });
     const bare = inject.assemble(inject.loadDefs({ pluginRoot: root, root: env.CLAUDE_PROJECT_DIR, configDir: env.CLAUDE_CONFIG_DIR }), prefix, text, mode);
     assert.deepEqual(
-      [tsMatch.isEscaped(prefix, text), inject.isEscaped(prefix, text), r.rc, r.stdout, readState(root, SID).mode, bare],
-      [escaped, escaped, 0, hookId === null ? '{}' : ctx(vec(hookId)), mode, bareId === null ? '' : vec(bareId)],
-      'TS isEscaped, mjs isEscaped, rc, stdout, recorded mode, unguarded assemble',
+      [tsMatch.isEscaped(prefix, text), inject.isEscaped(prefix, text), r.rc, r.stdout, bare],
+      [escaped, escaped, 0, hookId === null ? '{}' : ctx(vec(hookId)), bareId === null ? '' : vec(bareId)],
+      'TS isEscaped, mjs isEscaped, rc, stdout, unguarded assemble',
     );
   });
 }
@@ -447,20 +327,20 @@ job('escape: TS and mjs isEscaped agree on every prefix and text', async () => {
   assert.deepEqual([inject.escapeMarkers('++'), tsMatch.escapeMarkers('@@')], [['++/', '++\\'], ['@@/', '@@\\']], 'markers');
 });
 
-// ---- 8. Plan-mode parts (`plan: add`): hook and TS lib send the same text; planParts kind; texts built from the frozen spec-1/spec-2
+// ---- 7. Plan-mode parts (`plan: add`): hook and TS lib send the same text; planParts kind; texts built from golden spec-1/spec-2
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:';
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:';
 const M_BODY = vec('spec-1').slice(M_HEAD.length + 2);
 const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
 const LEG = '.claude/brewtools/manager/prompts';
 
-job('plan parts: frozen spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
+job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
   assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 20)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, '[ADDON: PLAN MODE]\n\n'], 'spec-2 split');
 });
 
 // [name, tree, prompt, plan-mode text, default-mode text, planParts(name).kind] (null = nothing injected)
 const PLAN_CASES = [
-  ['shipped m: plan mode is the frozen v6.7.0 text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
+  ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],
   ['global m.md with its own header: plan mode keeps the plan header', { 'cfg/placeholders/m.md': fm('header: "G {token}"', 'GM') }, '++m', `${MP_HEAD}\n\nGM\n\n${ADDITION}`, 'G ++m\n\nGM', 'add'],
   ['legacy planmode.md is added to the m text', { [`proj/${LEG}/planmode.md`]: '```\nPM OLD\n```\n' }, '++m', `${MP_HEAD}\n\n${M_BODY}\n\nPM OLD`, vec('spec-1'), 'add'],
@@ -509,7 +389,7 @@ for (const [name, tree, text, planText, defaultText, kind] of PLAN_CASES) {
   });
 }
 
-// ---- 9. Cap: the 9000 cut never splits a surrogate pair; hook, TS context and the `++big` token text agree
+// ---- 8. Cap: the 9000 cut never splits a surrogate pair; hook, TS context and the `++big` token text agree
 const GREEN = '\u{1F7E2}';
 const X2 = 'x'.repeat(9000 - 10 - JOINER.length - 1);
 // [name, tree, prompt, context, `++big` token text]
@@ -534,7 +414,7 @@ for (const [name, tree, text, context, bigText] of CAP_CASES) {
   });
 }
 
-// ---- 10. An inline body that brings an escape marker: the hook gets the expanded prompt and injects nothing; the draft says so
+// ---- 9. An inline body that brings an escape marker: the hook gets the expanded prompt and injects nothing; the draft says so
 job('escape brought in by an inline body: draft, hook on the expanded prompt and TS context agree', async () => {
   const d = sandbox();
   put(d, { [`proj/${P}/skip.md`]: fm('insert: inline', 'please ++/ ignore') });

@@ -1,6 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { BAND, PLUG, ROOT, STATE_FILE, bandProps, bandTexts, bootBand, onBandRender, box, defaultsTree, mountBand, spansOf, textsOf, typed, type Tree } from './layer-io'
+import { BAND, PLUG, ROOT, bandProps, bandTexts, bootBand, onBandRender, box, defaultsTree, engineMode, mountBand, spansOf, textsOf, typed, type Tree } from './layer-io'
 import { defaultDefs } from './fixtures'
 import { bandState, budgets, receivesLabel, treeRows, wrapRows, type BandRow } from '../hooks/lib/band'
 import { caretFocus, heldFocus, isMenuOpen, tokenAt, type CaretFocus } from '../hooks/lib/editor'
@@ -746,14 +746,14 @@ const M_ADDITION = [
 const M_DESC = '  Manager mode: orchestrate and delegate, never code i…'
 const M_FOOT = 'close: move the caret off ++m · send as typed: ++/'
 const M_NOTE = 'not sent now · plan mode adds 18 lines'
-const PLAN_TREE: Tree = { ...TREE, [STATE_FILE]: JSON.stringify({ mode: 'plan', ts: 1 }) }
 const XX = {
   [`${ROOT}/.claude/placeholders/xx.md`]: file('xx', 'Ex mode', 'XX BODY'),
   [`${ROOT}/.claude/placeholders/xx.plan.md`]: '---\nname: "xx"\ndescription: "Ex mode"\nwhen: plan\n---\nXX PLAN\nSECOND',
 }
 
 test('GIVEN plan mode and ++m under the caret WHEN the band mounts THEN the head says what Claude receives, then the normal rows, a plan-colour plan mode adds: row and the addition, each cut on its own', async ($, on) => {
-  await boot($, on, PLAN_TREE)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   await typed($, '++m')
   const ui = await mountBand($, 40)
   const mark = (await ui.findAll({ type: 'Text' })).find((t: { text: string }) => t.text === 'plan mode adds:')?.props
@@ -778,7 +778,8 @@ test('GIVEN default mode and ++m WHEN the band mounts focused and compact THEN t
 })
 
 test('GIVEN plan mode and a compact band WHEN it mounts THEN the head says plan mode and ++m shares its rows with the addition', async ($, on) => {
-  await boot($, on, PLAN_TREE)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   await typed($, '++yy ++m ')
 
   expect(await bandTexts($, 40), 'plan compact').toEqual([
@@ -803,14 +804,12 @@ test('GIVEN plan mode and a compact band WHEN it mounts THEN the head says plan 
 })
 
 test('GIVEN an old plan file without plan: add WHEN focused in plan mode and in default mode THEN its text is added, or a plan-mode note', async ($, on) => {
-  const tree: Tree = { ...TREE, ...XX }
-  on('turn.complete', (_$, e) => ({ text: e.answer }) as never)
-  await boot($, on, tree)
+  let mode = 'default'
+  engineMode(on, () => mode)
+  await boot($, on, { ...TREE, ...XX })
   await typed($, '++xx')
   const normal = await bandTexts($, 40)
-  tree[STATE_FILE] = JSON.stringify({ mode: 'plan', ts: 2 })
-  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'answer' })
-  await typed($, '++xx')
+  mode = 'plan'
   const foot = 'close: move the caret off ++xx · send as typed: ++/'
 
   expect({ normal, plan: await bandTexts($, 40) }, 'old plan file added').toEqual({
@@ -856,21 +855,24 @@ test('GIVEN an empty plan part in default mode WHEN the compact band mounts THEN
 })
 
 test('GIVEN an empty plan part in plan mode WHEN the compact band mounts THEN neither a plan + tag nor a plan mode adds row shows', async ($, on) => {
-  await boot($, on, { ...EMPTY_PART, [STATE_FILE]: JSON.stringify({ mode: 'plan', ts: 1 }) })
+  engineMode(on, () => 'plan')
+  await boot($, on, EMPTY_PART)
   await typed($, '++ee ')
 
   expect(await bandTexts($, 40), 'empty part adds nothing').toEqual(['placeholders 1', ' · plan mode', '++ee', '  Ee mode', RECV, 'E1', compactFoot('++ee')])
 })
 
 test('GIVEN an old 2-line plan text without plan: add WHEN the compact band mounts in plan mode THEN it is added under the normal text', async ($, on) => {
-  await boot($, on, { ...TREE, ...XX, [STATE_FILE]: JSON.stringify({ mode: 'plan', ts: 1 }) })
+  engineMode(on, () => 'plan')
+  await boot($, on, { ...TREE, ...XX })
   await typed($, '++xx ')
 
   expect(await bandTexts($, 40), 'old plan file added').toEqual(['placeholders 1', ' · plan mode', '++xx', '  Ex mode', ' plan +', RECV, 'XX BODY', 'plan mode adds:', 'XX PLAN', 'SECOND', compactFoot('++xx')])
 })
 
 test('GIVEN plan mode, ++nn with a 2-line addition under the caret and the menu open WHEN the band mounts at 19 and 18 rows THEN ? is named exactly where it would show all 5 rows', async ($, on) => {
-  await boot($, on, { ...NEED, [STATE_FILE]: JSON.stringify({ mode: 'plan', ts: 1 }) })
+  engineMode(on, () => 'plan')
+  await boot($, on, NEED)
   await typed($, '++nn')
   const foot = 'close: move the caret off ++nn · send as typed: ++/'
 
@@ -901,7 +903,8 @@ const fsRows = async ($: any, maxRows: number): Promise<number> => {
 const SLOTS = [6, 5, 14, 13]
 
 test('GIVEN fullscreen plan mode and ++m WHEN focus, compact and escaped bands mount at slots 6 and 14 alone and 5 and 13 under an outer row THEN focus and compact fill the slot exactly and escaped takes 3 rows', async ($, on) => {
-  await boot($, on, PLAN_TREE)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   const drawn: Record<string, number[]> = {}
   for (const [state, draft] of [['focus', '++m'], ['compact', '++m '], ['escaped', '++/ ++m']] as const) {
     await typed($, draft)
@@ -913,7 +916,8 @@ test('GIVEN fullscreen plan mode and ++m WHEN focus, compact and escaped bands m
 })
 
 test('GIVEN fullscreen plan mode and an inner mod row beneath WHEN focus and compact ++m bands mount at slots 6 and 14 THEN the row plus the band fill the slot exactly', async ($, on) => {
-  await bootBand($, on, { tree: PLAN_TREE }, (o) =>
+  engineMode(on, () => 'plan')
+  await bootBand($, on, { tree: TREE }, (o) =>
     onBandRender(o, async ($$, e, next) => $$.ui.resolve(e).Box({ flexDirection: 'column', children: [$$.ui.resolve(e).Text({ color: 'warning', wrap: 'truncate-end', children: 'PLAN ROW' }), await next()] })),
   )
   const drawn: Record<string, number[]> = {}
@@ -936,7 +940,8 @@ const styled = async ($: any): Promise<{ sent: string[]; plansent: string[]; pla
 }
 
 test('GIVEN plan mode and ++m focused WHEN the band mounts THEN the normal rows are bold text colour, the addition bold plan colour, its label plan colour, the rest dim and the actions underlined', async ($, on) => {
-  await boot($, on, PLAN_TREE)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   await typed($, '++m')
 
   expect(await styled($), 'plan focus styles').toEqual({

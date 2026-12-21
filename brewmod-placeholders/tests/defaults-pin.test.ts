@@ -2,7 +2,7 @@ import { test, expect } from 'claude-code/testing'
 import { PLACEHOLDER_FILES } from './parity/golden.generated'
 import { bodyOf, golden } from './fixtures'
 
-// Body sha256 + length of placeholders/*.md (v6.7.0 for a, m, r, rr; +, +.plan, m.plan since 6.9.5), front matter stripped; the kit cannot read the real files.
+// Body sha256 + length of placeholders/*.md, front matter stripped; the kit cannot read the real files.
 const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
   '+': { sha256: '51ffd63ee2d818336be1c548688f2e30a6aedd78ffaa689ba93cd374a14afa28', len: 1119 },
   '+.plan': { sha256: '7100163172f9685a1bb5c9ad8ce087caacf2e532050da0158f4219ef5ea8dec1', len: 283 },
@@ -26,13 +26,13 @@ test('GIVEN the seven default definitions WHEN their bodies are hashed THEN each
   expect(actual, 'default body sha256 and length per file').toEqual(SPEC_BODIES)
 })
 
-test('GIVEN the m body and the m.plan part WHEN joined under the plan header as plan mode sends them THEN the text equals vector spec-2 of the 6.9.5 overlay', async () => {
+test('GIVEN the m body and the m.plan part WHEN joined under the plan header as plan mode sends them THEN the text equals golden vector spec-2', async () => {
   const joined = `User typed \`++m\` — Manager + Plan Mode is active for this turn:\n\n${bodyOf('m')}\n\n${bodyOf('m.plan')}`
 
   expect(joined, 'plan-mode ++m text').toBe(golden('spec-2'))
 })
 
-test('GIVEN the + body and the +.plan part WHEN joined under the plan header as plan mode sends them THEN the text equals vector spec-6 of the 6.9.5 overlay', async () => {
+test('GIVEN the + body and the +.plan part WHEN joined under the plan header as plan mode sends them THEN the text equals golden vector spec-6', async () => {
   const joined = `User typed \`+++\` in Plan mode — plan the task anti-drift cron:\n\n${bodyOf('+')}\n\n${bodyOf('+.plan')}`
 
   expect(joined, 'plan-mode +++ text').toBe(golden('spec-6'))
