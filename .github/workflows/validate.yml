@@ -16,7 +16,7 @@ concurrency:
 
 env:
   PYTHONDONTWRITEBYTECODE: "1"
-  CLAUDE_CODE_VERSION: 2.1.340
+  CLAUDE_CODE_VERSION: 2.1.354
 
 jobs:
   plugins:

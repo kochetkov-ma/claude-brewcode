@@ -13,9 +13,9 @@ const allMods = ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminde
 
 const EXECUTE = 'Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:';
 const RELOAD = 'After all commands succeed, run `/reload-plugins`. If `/reload-plugins` is unavailable, tell me to type `exit` and run `claude` again.';
-const UPGRADE_SETUPS = 'Then, if brewcode is installed, tell me to run `/brewcode:setup-status upgrade` in this project and in each other project that uses brewcode. It upgrades the stale setups. Do not run it yourself: I type it.';
+const UPGRADE_SETUPS = 'Then, if brewcode is installed, tell me to run `/brewcode:setup-status` in this project and in each other project that has `.claude/` setups: it prints the command for each stale one.';
 const RUN_NOW = 'Run the commands now.';
-const VERSION_CHECK = 'First run `claude --version`. The mods need Claude Code 2.1.301 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.';
+const VERSION_CHECK = 'First run `claude --version`. The mods need Claude Code 2.1.333 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.';
 const NOT_INSTALLED = 'If a command fails because that plugin is not installed, say so, treat it as done and continue with the next one.';
 
 function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'install' | 'update'): string {
@@ -50,7 +50,6 @@ function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'i
 
 const isUpdate = mode === 'update';
 const title = isUpdate ? 'Update prompt' : 'Install prompt';
-const calloutType = isUpdate ? 'warning' : 'tip';
 const prompt = buildPrompt(plugin, mode);
 const icon = isUpdate
   ? 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
