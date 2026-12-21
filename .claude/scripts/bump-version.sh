@@ -201,8 +201,8 @@ strip_meta_for_diff() {
         END { if (held) print hold }'
 }
 
-# A marker SKILL.md's content_version tracks only what it EMITS into user projects. Declared skill: one line per
-# emitted unit `<SKILL.md>|<skill-relative path>|<heredoc opener or empty>`; an opener keeps opener..next `EOF` line.
+# What a marker SKILL.md emits: `<SKILL.md>|<skill-relative path>|<heredoc opener or empty>`; an opener keeps opener..next `EOF` line.
+# shellcheck disable=SC2016 # the opener is literal text
 EMITTED_SETS='brewcode/skills/convention-setup/SKILL.md|references/conventions-guide.md|
 brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF
 brewcode/skills/teams-setup/SKILL.md|references/framework-files.md|

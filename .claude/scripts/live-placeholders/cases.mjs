@@ -29,7 +29,7 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 18 = lines of the m.plan.md addition (plan: add); shown until the first prompt confirms plan mode (task #92).
+// planNote(m): 18 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
 const PLAN_NOTE = 'not sent now · plan mode adds 18 lines'
 // planNote(+): 3 = lines of the +.plan.md addition.
 const PLUS_NOTE = 'not sent now · plan mode adds 3 lines'
@@ -75,8 +75,8 @@ const STATUS_FULL = 'Caret on a token: the band shows up to 15 rows of what it s
 const HELP_CARET = 'Caret on a token (arrows, Home, End): the band shows up to 15 rows of what it sends; ? right after the token only makes room for those rows while the name menu is open.'
 const HELP_WHOLE = 'Whole text, printed in the chat, not sent to Claude: /placeholders show ++r (several: /placeholders show ++r ++m) · or ++r? alone in a message: Enter fills that command, Enter again prints it · all: /placeholders list.'
 // A model turn in the session debug log: inject.mjs ran for a submitted prompt.
-const SUBMITTED = /UserPromptSubmit \[node "[^"]*inject\.mjs"\]/
-const PROVIDED = /inject\.mjs"\) provided additionalContext/
+const SUBMITTED = /UserPromptSubmit \[[^\]]*inject\.mjs\]/
+const PROVIDED = /inject\.mjs\) provided additionalContext/
 const STRIKE = /\x1b\[(?:\d+;)*9(?:;\d+)*m/
 // 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 246); the default TUI splits dim runs per word, actions stay whole.
 const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -101,7 +101,7 @@ const BUSY = /…\s*\(\d+s/
 const TURN_MS = 120000
 
 // Shared tmux sessions; a case without `session` gets a fresh one. tui = pinned via --settings (default when absent);
-// warm = one model turn first (inject.mjs records the mode); isolate = the copy's global root is a scratch dir ({PCFG}, shown as {GDIR}).
+// warm = one model turn first; isolate = the copy's global root is a scratch dir ({PCFG}, shown as {GDIR}).
 export const SESSIONS = {
   d80: { size: '80x24', mode: 'default' },
   d80x30: { size: '80x30', mode: 'default' },
@@ -192,13 +192,13 @@ export const CASES = [
   { id: 'r-query-200', cp: 1, session: 'd200', title: '++r? at 200x60: whole text', steps: [t('++r?'), focusR([B(R_LAST)])] },
   { id: 'm-default-80', cp: 1, session: 'd80', title: 'default mode ++m at 80x24: cut, plan-part note', steps: [t('++m'), c([B(M_TOP), B(PLAN_NOTE), B(SHOW('m'))], [B(PLAN_ADDS)])] },
   { id: 'm-default-200', cp: 1, session: 'd200', title: 'default mode ++m at 200x60: cut at 15 rows, plan-part note', steps: [t('++m'), c([B(M_HEAD), B(PLAN_NOTE), B(SHOW('m'))], [B(PLAN_ADDS)])] },
-  // Plan mode, both TUIs: pc = launched in plan mode (band only has the note), pw = after one turn (inject.mjs recorded plan).
-  ...matrix('plan-m-cold', 1, 'launched in plan mode, no prompt yet, ++m: honest plan-part note, no plan mode adds', () => [c(['plan mode on']), t('++m'), c([B(M_HEAD), B(RECV('++m')), B(PLAN_NOTE)], [B(PLAN_ADDS)])], { fam: 'pc' }),
-  ...matrix('plan-head-cold', 1, 'launched in plan mode, no prompt yet, ++m ++r + space: no plan mode head yet, plan-part note', () => [t('++m ++r '), c([B('placeholders 2'), B(PLAN_NOTE)], [B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_ADDS)])], { fam: 'pc' }),
+  // Plan mode, both TUIs: pc = launched in plan mode, pw = after one turn; the band follows the engine's mode, no prompt needed.
+  ...matrix('plan-m-cold', 1, 'launched in plan mode, no prompt yet, ++m: plan mode adds', () => [c(['plan mode on']), t('++m'), c([B(PLAN_ADDS), B(M_ADDON), B(RECV('++m'))], [B(PLAN_NOTE), B(PLAN_PLUS)])], { fam: 'pc' }),
+  ...matrix('plan-head-cold', 1, 'launched in plan mode, no prompt yet, ++m ++r + space: head says plan mode', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`)], [B(PLAN_NOTE)])], { fam: 'pc' }),
   ...matrix('plan-m-warm', 1, 'plan mode after one turn, ++m: plan mode adds', () => [t('++m'), c([B(PLAN_ADDS), B(M_ADDON), B(RECV('++m'))], [B(PLAN_NOTE), B(PLAN_PLUS)])], { fam: 'pw' }),
   ...matrix('plan-head-warm', 1, 'plan mode after one turn, ++m ++r + space: head says plan mode', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`)])], { fam: 'pw' }),
   ...matrix('plan-plus-warm', 1, 'plan mode after one turn, +++: cron text, plan mode adds: and the plan addon', () => [t('+++ '), c([B(PLUS_NOW), B(PLAN_ADDS), B(PLUS_TOP), B(PLAN_HEAD)], [B('(plan only)'), B(PLUS_NOTE)])], { fam: 'pw' }),
-  ...matrix('plan-shifttab-m', 1, 'Shift+Tab x2 into plan mode, no prompt yet, ++m: honest plan-part note', () => [k('BTab', 2), c(['plan mode on']), t('++m'), c([B(PLAN_NOTE)], [B(PLAN_ADDS)])], { fam: null }),
+  ...matrix('plan-shifttab-m', 1, 'Shift+Tab x2 into plan mode, no prompt yet, ++m: plan mode adds', () => [k('BTab', 2), c(['plan mode on']), t('++m'), c([B(PLAN_ADDS)], [B(PLAN_NOTE)])], { fam: null }),
   { id: 'cmd-status-smoke', cp: 1, size: '120x40', mode: 'default', title: '/placeholders prints the status rows', steps: [t('/placeholders'), enter(), c([H('Two-phase review: review every significant change'), H('Anti-regression review: regression')], [H(HANDOFF)])] },
 
   // CP2: /placeholders status, help, list, show and P1 on Enter. Output renders markdown: inline backticks vanish, fenced text stays raw.

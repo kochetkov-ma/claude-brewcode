@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh [suite ...] - run every .claude/scripts tests/suite-*.mjs (bare or file names), sorted; rc 1 on any failure.
-# No network: suites sandbox HOME and stub `claude` on PATH. Example suite: `project-scope`.
+# No network: suites sandbox HOME and stub `claude` on PATH. Example suite: `update-plugin`.
 set -euo pipefail
 # Suites never see the live profile: always an empty temp CLAUDE_CONFIG_DIR, set or unset.
 CLAUDE_CONFIG_DIR="$(mktemp -d)"; export CLAUDE_CONFIG_DIR

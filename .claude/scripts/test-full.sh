@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-full.sh [docs-csp|security|help] - full local suite (CI is smoke only); check-shards.sh proves every suite is listed here.
-# Env: JOBS (default ncpu), PYTHON (venv base, default python3).
+# test-full.sh [docs-csp|security|shell|help] - full local suite (CI is smoke only); check-shards.sh proves every suite is listed here.
+# Env: JOBS (default: see run-parallel.sh), PYTHON (venv base, default python3).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 export PYTHONDONTWRITEBYTECODE=1
@@ -23,7 +23,7 @@ case "$MODE" in
     fail=0
     # Same image digests the removed Semgrep/Gitleaks workflows used; findings fail the run.
     docker run --rm -v "$PWD:/src:ro" \
-      semgrep/semgrep:1.182.1@sha256:451b3d875c00dac7ed5db5293e584a07de11449a409c10b3c2d2652f429630b6 \
+      semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 \
       semgrep scan --config p/javascript --config p/secrets --metrics=off --error || fail=1
     # Worktree: .git points into the common dir, so mount it at its own path; gitleaks exits 0 on a non-repo.
     common=$(git rev-parse --git-common-dir) && common=$(cd "$common" && pwd -P) || exit 1
@@ -34,8 +34,11 @@ case "$MODE" in
     cat "$log"
     grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" || { echo "gitleaks scanned no commits" >&2; fail=1; }
     exit "$fail" ;;
+  shell)
+    git ls-files -z '*.sh' ':!*/.codex/*' | xargs -0 -n 12 -P 4 shellcheck -S warning
+    exit ;;
   '') ;;
-  *) echo "Unsupported mode: $MODE (docs-csp|security|help)" >&2; exit 2 ;;
+  *) echo "Unsupported mode: $MODE (docs-csp|security|shell|help)" >&2; exit 2 ;;
 esac
 
 missing=""
@@ -60,14 +63,12 @@ if [ ! -f "$VENV/.ok" ] || ! "$VENV/bin/python" -I -c '' 2>/dev/null; then
     : > "$VENV/.ok"; } || { echo "venv build failed: $VENV" >&2; exit 1; }
 fi
 PATH="$VENV/bin:$PATH"; export PATH
-python3 -I -S brewcode/skills/teams-setup/scripts/prepare-tokenizer.py prepare || exit 1
 
 # Suites never see the live profile; EXIT deletes only this temp dir (pattern from tests/run.sh).
 CLAUDE_CONFIG_DIR="$(mktemp -d)"; export CLAUDE_CONFIG_DIR
 CFG_TMP_DIR="$CLAUDE_CONFIG_DIR"; CFG_TMP_ROOT="${TMPDIR:-/tmp}"; CFG_TMP_ROOT="${CFG_TMP_ROOT%/}"
 trap '[ -z "$CFG_TMP_ROOT" ] || case "$CFG_TMP_DIR" in "$CFG_TMP_ROOT"/?*) rm -rf -- "$CFG_TMP_DIR" || true ;; esac' EXIT
 
-JOBS="${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}"; export JOBS
 sha=$(git rev-parse HEAD)
 dirty=no; [ -z "$(git status --porcelain)" ] || dirty=yes
 
@@ -124,6 +125,7 @@ bash brewtools/skills/plugin-update/tests/run.sh
 bash .claude/scripts/tests/run.sh
 bash .claude/skills/docs/tests/run.sh
 bash .claude/scripts/check-skill-fences.sh
+bash .claude/scripts/test-full.sh shell
 node brewmod-placeholders/tests/check-defaults.mjs
 node brewmod-placeholders/tests/inject-parity.mjs
 node --test brewmod-plan-effort/tests/mode.test.mjs
