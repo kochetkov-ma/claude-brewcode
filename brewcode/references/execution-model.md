@@ -1,199 +1,76 @@
-# Execution Model — Context Modes, Spawning, Tools
+# Skill execution: context, pre-approval, substitutions
+
+> verified_on: 2.1.354
+
+Tags: (probe) = seen live, not in the docs; (changelog) = release note only; no tag = official docs.
 
 ## Context modes
 
-**Inline (default):** omit `context`. Runs in the main conversation with full history. Best for
-reference material, guidelines, background knowledge.
+**Inline** (no `context`) runs in the main conversation with its full history. Use it for guidelines and for every flow that needs the history, asks the user or spawns subagents. A long flow keeps its state in a file.
 
-**Skill fork (`context: fork`):** regular isolated SA, fresh context, no conversation access. It is
-NOT a conversation fork (`/subtask` / `subagent_type: fork`), which inherits history and skips tool
-filters. Background by default since v2.1.218; `background: false` waits for the result in the
-invoking turn (2.1.337+: also keeps any running SK in the conversation, no Desktop/cloud/RC "Run in background"). SKILL.md body = task prompt. CLAUDE.md loaded, EXCEPT with `agent: Explore` or
-`agent: Plan`. A fork with guidelines but no actionable task returns nothing useful.
+**Fork** (`context: fork`) starts a regular subagent with the body as its prompt: for a bounded task that stands alone, such as research over many files. It sees nothing of the conversation, so the body must be a complete task: guidelines alone return nothing useful. It is not a conversation fork (`/subtask`), and it cannot use `AskUserQuestion`. Agent type and the two failure notes: `agent` row in `frontmatter-fields.md`.
 
-Fork/background caveats — decide `background` on these, not on phase count:
+A fork runs in the background by default. Set `background: false` when it
+- writes files: `/rewind` does not undo the edits of a background fork, only Git does;
+- needs a tool outside the background pool (`agent-scope-and-tools.md`): there the tool is absent without an error.
 
-| Caveat | Consequence |
-|---|---|
-| Background forks get the **narrower background tool set** — the fork exemption does not widen it | A step needing a tool outside that pool silently has no tool -> set `background: false` |
-| A backgrounded fork's edits land **outside session checkpoints** — `/rewind` does not undo them, only git does | Fork that writes -> `background: false`, or state that git is the only undo |
-| CC waits anyway, whatever `background` says, in these cases: VS Code chat panel, `-p`/Agent SDK; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`; a second invocation while the first still runs; a session-scoped scheduled task firing the SK; a dynamic-workflow agent invoking it (2.1.295+: the result returns to that agent, not to main) | Never design a SK around "it returns immediately" |
+Do not build on "it returns at once": Claude Code waits anyway in `-p`, the SDK and the VS Code panel, with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, while an earlier run of the same skill is active, in a session-scoped scheduled task and inside a dynamic workflow.
 
-```yaml
----
-name: deep-research
-description: Research a topic thoroughly
-context: fork
-agent: Explore
----
-Research $ARGUMENTS:
-1. Find and read relevant files using Glob/Grep
-2. Summarize with file references
-```
+A skill that spawns subagents itself: `agent-context-and-execution.md` Execution modes, `agent-scope-and-tools.md` for tools and models.
 
-House decision matrix (heuristics; no platform contract guarantees the phase thresholds): needs
-conversation history -> inline (normal context limits/compaction apply). Standalone bounded task
-(1-4 phases) -> `context: fork`; simple research/analysis -> `context: fork` + `agent: Explore`.
-Longer orchestration (5+ phases may lose structure or skip steps) -> inline + hooks/external state
-(TASK.md, a progress log). Fork needs a tool outside the background pool, or writes files and
-`/rewind` must work -> `background: false`.
+## Tool pre-approval
 
-## SA spawning constraints
+`allowed-tools` approves the listed calls for the turn that invokes the skill; the next user message ends the grant, while the instructions stay. It restricts nothing: every other tool stays callable under the normal permissions, and deny and ask rules win. It applies even in `-p` in a folder nobody trusted. It does not reach background subagents (2.1.325, changelog), and in auto mode the classifier can still refuse a listed command.
 
-A SA CAN spawn SAs and CAN invoke skills. Default depth is **3** layers below the main conversation
-(env `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` overrides, `1` turns nesting off). Only AT the depth
-limit is `Agent` withheld — a fork keeps it listed but it errors instead of spawning. No
-per-session cap on total SAs — the 200-spawn cap added in 2.1.212 was removed in 2.1.224.
+- Only `Bash`, `Write`, `Edit`, `Skill`, `WebFetch` and `WebSearch` need a grant. `Read`, `Agent` and `AskUserQuestion` never prompt in the working directory. `Edit(/docs/**)` covers `Write` too.
+- A bare `Bash`, `Write` or `Edit` approves every call of the turn, destructive ones included.
+- To remove a tool use `disallowed-tools`; a skill that must never stop for input lists `AskUserQuestion` there. For a whole session or for all skills use permission rules in the settings.
+- The rule must match the command as it is typed, quotes included (probe): `Bash("${CLAUDE_SKILL_DIR}/scripts/run.sh" *)` approves only the quoted spelling, `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/run.sh *)` only the unquoted one. Use one spelling in the rule and in the body.
+- In a YAML list put single quotes around an entry with `${...}`; unquoted in `[...]` it is lost (probe).
+- Tell Claude to run one plain command under 10,000 characters with single-quoted values. In a chain or a pipe each part needs its own approval, and a `$(...)` or a longer command is refused (probe). Versions before 2.1.352 also ask about harmless forms such as `X=1; ls` (changelog).
+- `Bash(rm *)` and `Bash(sed *)` do not cover the command behind `xargs` (2.1.347, probe; the refusal says `but not through xargs`): loop, or pass the list to one call.
+- When Claude runs a skill that declares `allowed-tools` or `hooks`, that `Skill` call itself asks, and is refused in `-p`, unless `Skill(<name>)` is in `permissions.allow` (probe). Scheduled tasks and `/loop` ask too (2.1.325, changelog).
+- Managed `allowManagedPermissionRulesOnly` switches the field off for project and personal skills; `/status` lists them.
 
-Two filters narrow a regular SA's pool; only a conversation fork skips both. **`AskUserQuestion`
-is removed from regular SAs, even when listed in `tools:`** — a SK must put open questions in the
-SA's return. A background SA keeps the reduced built-in set, including `Skill`, `LSP` (2.1.280+),
-and `Agent` below the depth limit; see `agent-scope-and-tools.md` (same dir) for the full pool.
+## `!` injection
 
-House preference (not a platform limit): spawn from the main conversation.
+`` !`command` `` runs before Claude sees the body, and its output takes its place. It counts only at the start of a line or after whitespace (`` KEY=!`cmd` `` stays literal). Several lines: a fence opened with ` ```! `. The output is not scanned again.
 
-| Scenario | brewcode workflow | Why |
-|---|---|---|
-| SK with FORK from **main conversation** | Use this | Session binding + hook context injection intact |
-| FORK SK, inline SK (no `context`) or `Agent` tool from a **SA** | Avoid | Nested spawn bypasses both |
-| `Skill` tool from **SA** | Avoid in BC | Upstream supports runtime skills; BC distributed SKs use `DMI: true` (exceptions: `frontmatter-fields.md` Invocation Control) and cannot be model-invoked on their own initiative — `Read` the SKILL.md by path (`agent-scope-and-tools.md` Recommended patterns) or return to the caller. This is house policy, !=a platform ban |
-
-## Agent field
-
-With `context: fork`, `agent` selects the SA type.
-
-| Agent | Model | Tools | Use for |
-|---|---|---|---|
-| `Explore` | Main's model; with a Fable main: the `opus` alias on subscription/Console/`ANTHROPIC_BASE_URL` gateway, main's model on Bedrock/Agent Platform/Foundry/Claude Platform on AWS/apps gateway | Read-only | Analysis/file discovery; user/project definition or forced SA model can override |
-| `Plan` | Inherit | Read-only | Planning, structured research |
-| `general-purpose` | Inherit | All | Multi-step tasks (default), code changes |
-
-> Usual choices, !=the entire roster: upstream also supplies `claude` (catch-all, default agent of background sessions)
-> and specialized helpers. `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1` (2.1.198+) removes built-in Explore/Plan (same-name
-> custom agents stay); `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1` (`-p`/SDK) removes every built-in incl. `general-purpose`
-> (a call without `subagent_type` then fails). `developer`/`tester`/`reviewer` need custom discoverable definitions
-> (`.claude/agents/` / `~/.claude/agents/`, named as `agent: my-custom-agent`). Built-in `web-fetch`: in sessions that read
-> pages through it, main, forks and teammates have no `WebFetch` of their own; other Agent-tool SAs keep it; `permissions.deny: ["Agent(web-fetch)"]` turns it off.
-
-## Model selection
-
-| Model | Use case |
-|---|---|
-| `fable` | Mythos-class tier above Opus (alias -> `claude-fable-5-1`; Fable 5 in gateway sessions). Hardest reasoning/orchestration |
-| `opus` | Complex orchestration, multi-phase |
-| `sonnet` | Medium complexity, optimization |
-| `haiku` | Simple, fast, cleanup |
-| `inherit` | Runs on whatever model the session is already using |
-
-## Tool pre-approval vs restriction
-
-`allowed-tools` is a PERMISSION GRANT, not an allowlist. Upstream: it "does not restrict which
-tools are available: every tool remains callable"; the listed ones run "without prompting" for the
-invoking turn only, clearing on the next user message. Applies even in a `-p` run in a folder
-never trusted — "a skill can grant itself broad tool access".
-
-| Goal | Mechanism |
-|---|---|
-| Skip the prompt for the exact commands the SK runs | `allowed-tools`, scoped as narrowly as possible: `Bash(git status:*)`, `Bash(${CLAUDE_SKILL_DIR}/scripts/render.sh *)` — CSD/`${CLAUDE_PROJECT_DIR}`/BPR/`${CLAUDE_PLUGIN_DATA}` are substituted inside `allowed-tools` Bash rules too |
-| Remove a tool for this invoking turn | `disallowed-tools`; restriction clears on next user message |
-| Restrict for the whole session, or across all SKs | permission settings: allow rules for a session-wide grant, deny rules to block |
-
-Rules: only prompting tools gain from a grant (`Bash`, `Write`/`Edit`, `Skill`, `WebFetch`/`WebSearch`);
-`Read`/`Glob`/`Grep`/`Agent`/`AskUserQuestion` never prompt in the working dir. Fixed call set ->
-scoped rules (table above; `Edit(/docs/**)` also covers `Write`). Bare `Bash`/`Write`/`Edit`
-pre-approves every call that turn, destructive ones included: only for a `disable-model-invocation: true`
-SK with open-ended shell/write paths (orchestrators, generators); a model-invocable SK stays scoped.
-Script rule spelling (probed CC 2.1.296, `-p`, default mode; etalon `brewdoc/skills/publish`):
-single-quote a list entry holding `${…}` (`'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/run.sh *)'`: a bare
-`{` breaks YAML flow syntax and the entry is lost); the body runs that exact text: unquoted path, one
-command, no `;`/`&&`/`|`/`$(…)`, values as single-quoted args (multi-line fine), under 10,000 chars.
-A quoted path, a chain or a longer command is not matched. The model's own `Skill` call needs its own
-permission (`Skill(<plugin>:<name> *)`); `allowed-tools` applies only once the SK has loaded.
-Protected-path writes (`.claude/`, `.git/`) are never auto-approved outside `bypassPermissions`.
-Autonomous SK that must never stall on input -> `disallowed-tools: AskUserQuestion` (reapply next
-invocation). Pre-approve exact injected `` !`cmd` `` commands with `allowed-tools`; permission
-deny/ask rules still override the grant.
-
-## Dynamic context injection
-
-`` !`command` `` executes before content reaches Claude, e.g. `` - Diff: !`gh pr diff` `` inside a
-FORK body. Multi-line -> a fenced block opened with ` ```! `.
-
-| Rule | Detail |
-|---|---|
-| Failure ABORTS the whole invocation | Not just the placeholder — Claude never sees the SK content; shows `Shell command failed for pattern "..."` with the output |
-| Non-zero = failure | Carveout: exit 1 from search/comparison commands is normal, output still injected; exit >=2 fails even for those (`shell: powershell`: its own carveout set) |
-| Remedy | Append `\|\| true` to a command expected to exit non-zero |
-| Permission | Never prompts. A deny rule aborts (`Shell command permission check failed for pattern "..."`). Outside auto mode, any non-allow result aborts. In auto mode, a command needing approval can defer to Claude's actual shell call; still aborts for `context: fork` with explicit `agent`, or no shell tool. Deny/ask rules override `allowed-tools`. A `UserPromptSubmit` hook blocking a typed `/name` stops them (2.1.299+). `PreToolUse` does not fire for `!` commands; a `PreSkillShellCommand` hook (2.1.332) can block those that pass the permission check (`hooks-events.md`): a block skips that command, the SK loads without its output (no abort). A SK's own FM hook misses its first load in a session, loads inside a SA, and every `context: fork` load (its agent's FM hooks too) -> define it in settings or plugin `hooks.json` |
-| Output | bash merges stderr into the injected text; output past the Bash inline ceiling arrives as a file path + short preview |
-| Blocked | Raw control char (not tab/newline) in any `!` line -> `No shell command in <name> was run`, none runs. Setting `disableSkillShellExecution: true` -> each command becomes `[shell command execution disabled by policy]` (user/project/plugin/add-dir SKs) |
-| Shell | `shell` key picks the Bash or PowerShell tool (`frontmatter-fields.md` `shell` row) |
-| CWD | The session shell's, moves with `cd`. Use CSD/`${CLAUDE_PROJECT_DIR}` for anything that must resolve identically |
-| Timeout | Default 2 min; auto-backgrounded commands still render task/output-path info. Commands that cannot auto-background are killed, aborting invocation |
-| Inline form | `` ! `` recognized only at line start or after whitespace — `` KEY=!`cmd` `` stays literal |
-| Single pass | Substitution runs ONCE; injected output is not re-scanned |
+- **Failure.** Any non-zero exit aborts the whole skill with `Shell command failed for pattern "..."`; `claude -p` exits 1 (2.1.346, probe; before: 0, match that text). Exit 1 of a search or comparison command is normal. Append `|| true` where another failure is expected.
+- **Permission.** It never prompts: outside auto mode a command without an allow aborts the skill with `Shell command permission check failed for pattern "..."`. List the exact command in `allowed-tools`. In auto mode Claude runs it afterwards itself, except in a fork that sets `agent`.
+- **Piped arguments.** Arguments piped into `claude -p` beyond one plain word: the line is not run, the body gets `[shell command not run: it reads arguments that were piped in, ...]` (2.1.348, probe). Pass them in the prompt string.
+- **Switched off.** `disableSkillShellExecution: true` leaves `[shell command execution disabled by policy]`. `true` in user settings beats a project's `settings.json` (2.1.353, probe), not its `settings.local.json`.
+- **Control characters.** One in any `!` line stops all of them: `No shell command in <name> was run`.
+- **Environment.** The working directory is that of the session shell: build paths from the tokens below. stderr is part of the output, the timeout is 2 minutes, long output arrives as a file path and a preview.
+- **Hooks.** `PreToolUse` does not see these commands, `PreSkillShellCommand` does (`hooks-events.md`).
 
 ## String substitutions
 
-Complete set (table); nothing else is substituted. Each is TEXT spliced into the whole SKILL.md at load
-(prose, inline code, every fence), never a variable the Bash tool can read: all unset there, in main and SAs (the separate env var `CLAUDE_EFFORT` IS set in Bash and hooks).
-Hooks and agents have no CSD; hook-command path rules (exec form substitutes, shell form reads env): `frontmatter-fields.md` Hooks Paths row. In agent bodies use `${CLAUDE_PLUGIN_ROOT}`.
+Claude Code replaces these tokens as text in the whole `SKILL.md` when it loads: prose, inline code, fences; the path tokens also in the Bash rules of `allowed-tools`. As shell variables they are unset in the Bash tool, except `$CLAUDE_EFFORT` (probe), and files opened later (`references/*.md`) are not rewritten.
 
-| Variable | Description | Since |
+| Token | Becomes |
+|---|---|
+| `$ARGUMENTS` | the prompt as typed. If no placeholder receives an argument, it is appended as `ARGUMENTS: <value>` |
+| `$ARGUMENTS[N]`, `$0`-`$9` | argument by 0-based index, shell-style quoting, unfilled stays literal. `$N` is one digit (2.1.347, probe): `$10` and `$20` stay literal, the 11th argument is `$ARGUMENTS[10]` |
+| `$name` | argument declared in `arguments`; unfilled = empty |
+| `${CLAUDE_SKILL_DIR}`, `${CLAUDE_PROJECT_DIR}` | folder of this `SKILL.md`; folder the session started in |
+| `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` | plugin skills only, literal elsewhere: install folder; data folder that survives updates |
+| `${user_config.KEY}` | plugin skills only: a `userConfig` value, unset = its default; a sensitive one becomes a placeholder |
+| `${CLAUDE_SESSION_ID}`, `${CLAUDE_EFFORT}` | session ID; `low` to `max` |
+
+A `${CLAUDE_*}` token inside the user's prompt is expanded as well: treat the prompt as untrusted text.
+
+| Written | Result | Write instead |
 |---|---|---|
-| `$ARGUMENTS` | All args as typed. No placeholder RECEIVES an arg -> appended as `ARGUMENTS: <value>` (an unfilled `$2` doesn't count, a declared `$name` does) | -- |
-| `$ARGUMENTS[N]`, `$0`/`$1`/`$2` | Arg by 0-based index; shell-style quoting (`"it is"` = one arg); unfilled -> stays literal | -- |
-| `$name` | Named arg declared via `arguments` frontmatter key; unfilled -> empty; first 64 names x 64 chars only | 2.1.301 cap |
-| `${CLAUDE_SESSION_ID}` | Current session ID | -- |
-| `${CLAUDE_EFFORT}` | Active effort: `low\|medium\|high\|xhigh\|max` | -- |
-| CSD (`${CLAUDE_SKILL_DIR}`) | Dir containing SKILL.md; plugin SK -> the SK subdir, not the plugin root | v2.1.69 |
-| `${CLAUDE_PROJECT_DIR}` | Project root — same path hooks/MCP get | v2.1.196 |
-| BPR (`${CLAUDE_PLUGIN_ROOT}`) | Plugin install dir, plugin skills only | -- |
-| `${CLAUDE_PLUGIN_DATA}` | Plugin persistent data dir, survives updates, plugin skills only | -- |
-| `${user_config.KEY}` | A plugin `userConfig` value, in plugin SK + agent bodies; non-sensitive only (a sensitive one becomes a placeholder); unset -> the option's declared default (2.1.334+) | -- |
+| `$1` in a fence or a price | replaced once enough words are passed, also after lower case or three capitals (`xy$1`, `ABC$1`); one or two capitals protect it (`US$1`, 2.1.347, probe) | awk `$(1)`, shell `${1}`, prose `\$5`. `$NF`, `$@`, `$#` are safe |
+| `"$ARGUMENTS"` in a fence | the raw prompt becomes shell source: its quotes, `$(...)` and `;` run | the heredoc in `prompt-contract.md` |
+| `$CLAUDE_SKILL_DIR`, `${CLAUDE_SKILL_DIR:-x}` | not replaced and unset in Bash: an empty path | the exact braces |
+| a braced token in prose | replaced by the path, a backslash does not help | the name without dollar and braces: `CLAUDE_SKILL_DIR` |
 
-Arg text is inserted literally (a `$1`/`$ARGUMENTS` typed inside it stays), but a `${CLAUDE_*}` token
-inside it IS expanded afterwards: treat args as untrusted text. Synced (claude.ai) SK in a local
-non-Cowork session (2.1.228+): no `!` run, no `@` attach, `${CLAUDE_PROJECT_DIR}`/`${CLAUDE_SESSION_ID}`
-stay literal; a local SK's `@path` refs do attach. `ultrathink` anywhere in the content requests deeper reasoning.
+`@path` in the body attaches that file; the word `ultrathink` asks for deeper reasoning.
 
-Spelling decides what reaches the shell (observed on CC 2.1.296; zsh-safe fences: `design-patterns.md` Executable Bash):
+## Skill tool
 
-| Written in SKILL.md | Result | Write instead |
-|---|---|---|
-| `$1` in a fence (awk field, shell positional) | `$N` is replaced once >= N+1 arg words are passed (`$0` = first word): `awk '{print $1}'` -> `awk '{print beta}'`. Fewer -> stays literal; an unfilled `$name` -> empty | awk `$(1)`, shell `${1}`: never replaced. `$NF`, `$@`, `$#` are untouched. Prose: `\$1.00` (one backslash; never blocks a `${CLAUDE_*}` var) |
-| `"$ARGUMENTS"` in a fence | The raw prompt becomes shell source: its quotes, backticks, `$(...)` and `;` break out and run | The quoted heredoc below, then `"$ARGS"` |
-| `$CLAUDE_PLUGIN_ROOT`, `${CLAUDE_PLUGIN_ROOT:-x}` (any `CLAUDE_*` token) in a SKILL.md Bash fence | NOT substituted and unset in Bash -> empty path, or the fallback always wins | Exact braces: `${CLAUDE_PLUGIN_ROOT}` is substituted in plugin SK bodies, fences and `allowed-tools`. Project/personal SK: plugin tokens stay literal -> CSD, `${CLAUDE_PROJECT_DIR}` |
-| A braced token named in prose | Rewritten to the path; a backslash does not stop it | Name it without the dollar-brace: `CLAUDE_SKILL_DIR` |
+`Skill(skill: "<plugin>:<name>", args: "...")` needs no `allowed-tools` entry to be callable. It reaches `/init` and `/security-review`, not `/compact`. Permission rules: `Skill` = all, `Skill(name)` = exact, `Skill(name *)` = prefix. An allow rule matches only the skill's own name and the name used in the call. A deny rule also covers the bundled skill behind an alias and nested `apps/web:<name>`; `Skill(skill:<name>)` covers every name of the skill.
 
-```bash
-IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true
-$ARGUMENTS
-__SKILL_ARGS__
-ARGS=${ARGS%$'\n'}
-bash "${CLAUDE_SKILL_DIR}/scripts/run.sh" "$ARGS"
-```
-
-## Skill and Agent tools
-
-`Skill(skill="skill-name", args="...")` / `Skill(skill="plugin:skill", args="...")` — Claude Code
-runtime tool for skills using the agentskills.io format; !=a Codex/ChatGPT tool API. Needs no
-`allowed-tools` entry to be callable; survives both SA tool filters. Also reaches `/init`,
-`/security-review` (not `/compact`). Rules: `Skill` = all, `Skill(name)` exact, `Skill(name *)` prefix;
-allow matches only the SK's own and invoked name. Deny reach: an alias also covers its bundled target,
-an unqualified name the nested `apps/web:deploy` (2.1.260+), `Skill(skill:<name>)` every name of that SK.
-
-`Agent` delegates to SAs (`Task` is its pre-v2.1.63 name, still an alias in settings and agent
-definitions). Params: `description` (3-5 words), `prompt`, `subagent_type` (BC always explicit,
-not `agent`), `model`, `effort` (2.1.292+, non-fork SAs; overrides the agent's own `effort`),
-`run_in_background` (its schema under fork mode: unverified), `isolation`. Fork mode is ON by default since 2.1.302 everywhere (`-p`, SDK,
-desktop, VS Code; terminal since 2.1.232; `CLAUDE_CODE_FORK_SUBAGENT=0` = off): in terminal, desktop and
-VS Code main's spawns run in the background, Claude can't wait; in `-p`/SDK it can; a SA's own `Agent`
-calls in `-p`, SDK, desktop, VS Code run foreground by default (fork mode off too, 2.1.328). A `context: fork` SK follows Context modes. Continue a resumable SA with `SendMessage(to: <agent ID/name>, message: ...)`.
-
-Listing `Agent` in a SA's `tools:` lets it spawn; only a type list inside the parentheses is
-ignored. A read-only SA omits `Agent` from `tools:` or denies it with `disallowedTools`, so a
-delegate cannot bypass its tool restrictions. This alone does not make Bash/MCP read-only; do NOT
-assume nesting is off by default.
-
-> Sources: [skills](https://code.claude.com/docs/en/skills), [subagents](https://code.claude.com/docs/en/sub-agents), [tools](https://code.claude.com/docs/en/tools-reference); docs checked through CC 2.1.340 (spelling rows observed on 2.1.296).
+Sources: [skills](https://code.claude.com/docs/en/skills), [permissions](https://code.claude.com/docs/en/permissions).
