@@ -44,11 +44,7 @@ brewmod-*/.state/
 !**/.codex/
 !**/.codex/**
 !.agents/
-!.agents/plugins/
-!.agents/plugins/marketplace.json
 
-# brewcode:semble
-.claude/semble/
 .claude/reports/
 
 # Portable native instruction and skill discovery entry points.
@@ -65,24 +61,20 @@ brewmod-*/.state/
 !/.claude/rules/
 /.claude/rules/*
 !/.claude/rules/astro-avoid.md
-!/.claude/rules/astro-best-practice.md
 !/.claude/rules/brewpage-skill-distribution.md
-!/.claude/rules/web-accessibility.md
 !/.claude/rules/lessons.md
-!/.claude/rules/docker-avoid.md
+!/.claude/rules/authoring.md
+!/.claude/rules/docs.md
 !/.claude/scripts/
 /.claude/scripts/*
-!/.claude/scripts/clean-root-png.sh
 !/.claude/scripts/check-skill-fences.sh
-!/.claude/scripts/check-install-blocks.mjs
 !/.claude/scripts/bump-version.sh
-!/.claude/scripts/update-*.sh
+!/.claude/scripts/update-plugin.sh
 !/.claude/scripts/clean-plugin-cache.sh
 !/.claude/scripts/test-full.sh
 !/.claude/scripts/requirements-test.txt
 !/.claude/scripts/tests/
 !/.claude/scripts/live-placeholders/
-!/.claude/scripts/live-update-flow/
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/docs/

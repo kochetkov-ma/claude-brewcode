@@ -1,15 +1,15 @@
 ---
 paths:
-  - "web/**/*.astro"
-  - "web/**/*.ts"
-  - "web/**/*.mdx"
+  - "web/docs/src/**"
+  - "web/docs/tailwind.config.*"
 ---
 
 # Astro — Avoid
 
+Components cite row ids: never renumber.
+
 | # | Avoid | Instead | Why |
 |---|-------|---------|-----|
-| 1 | `astro:page-load` listeners without `dataset.initialized` guard | `if (el.dataset.initialized) return; el.dataset.initialized = 'true'` before all registrations | Listener stacking on every view-transition navigation |
 | 2 | Hardcoded domain in OG/Twitter meta tags | `new URL(path, Astro.site).toString()` for canonical, OG, Twitter (`BaseLayout.astro`) | Breaks on staging/prod domain changes |
 | 3 | Hardcoded hex in Pagefind CSS vars | `oklch(var(--p))`, `oklch(var(--bc))` DaisyUI tokens | Breaks dynamic theme switching |
 | 4 | `robots.txt` outside `public/` | `public/robots.txt` | Only `public/` copied verbatim to `dist/` |
@@ -23,3 +23,4 @@ paths:
 | 13 | USER RULING: any colour outside the site palette (palette = amber/yellow brand, orange incl. burnt orange `#D9531E` for caution, soft green), e.g. the cyan `#5CC8D7` once tried for mods, the rose `#cf6679` once used for caution | Accents from the palette only; mods use the existing `--mod`/`--mod-light` green tokens in `global.css` | User: off-style colour, rejected 2026-10-15 |
 | 14 | USER RULING: bare migration-history labels in docs (nav `tag: 'moved'`, "moved to mod", "formerly") | State what it is and where it lives now. Exception, also a user ruling: the ONE codewords migration notice (top `note` Callout titled as the user question "Looking for ++m, ++r or +++?": they come with `brewmod-placeholders` + docs link; the install command in a fenced block AFTER the Callout (on a mod page: a link to its #install section instead, no repeated command); no release-history text) ONLY on these carriers: `web/docs/src/content/docs/getting-started.mdx` (docs home), `brewmod-placeholders/README.md`, `web/docs/src/content/docs/mods/placeholders.mdx`, the brewcode.app `/mods/placeholders/` page (separate repo); never the repo `README.md` or brewtools pages | User 2026-10-15: a bare "moved" tells readers nothing; an actionable notice must tell people and LLMs how to get placeholders back |
 | 15 | USER RULING: a fenced code block (triple backticks) or `<pre>` inside `<Callout>` (`web/docs/src/components/mdx/Callout.astro`); long history paragraphs in a Callout | Callout = 1-2 short, friendly sentences + a link; inline `code` is fine. The command goes in a normal fenced block right AFTER `</Callout>`, or `<InstallPrompt plugin="...">` for an install command | Renders as a cramped dark strip with a scrollbar inside the coloured box: looks broken. User-reported 6.9.6 on `getting-started.mdx`, `mods/placeholders.mdx`, `brewtools/prompt-injection.mdx` |
+| 16 | Wrapping `<Card href>` in a link, or rewriting Card as one `<a>` around its content | Leave its stretched link (`Card.astro`); links inside the slot are fine | Nested links are invalid HTML |

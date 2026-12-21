@@ -1,205 +1,57 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { checkLink, SKILLS, validateSetup } from '../scripts/validate-setup.mjs';
+import { SKILLS, validateSetup } from '../scripts/validate-setup.mjs';
 
-const RULES = ['avoid', 'best-practice', 'docs-workflow', 'semble-first', 'astro-avoid', 'astro-best-practice', 'web-accessibility', 'docker-avoid', 'docker-best-practice'];
-const CONFIG = `[agents]
-enabled = true
-[features]
-plugins = false
-remote_plugin = false
-`;
-const ROLE = `name = "docs-writer"
-description = "Internal writer"
-model = "gpt-6.2-sol"
-model_reasoning_effort = "medium"
-developer_instructions = "Owned documentation work"
-`;
+// The fixture's own .gitignore decides, not the ignore file of whoever runs the test.
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' });
 
-function fixture(run) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-setup-test-')));
-  const put = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
-  try {
-    put('.codex/config.toml', CONFIG);
-    put('.codex/agents/docs-writer.toml', ROLE);
-    for (const path of ['.gitignore', '.codex/scripts/validate-setup.mjs', '.codex/scripts/check-setup-loader.py', '.claude/scripts/bump-version.sh']) put(path, 'Fixture source\n');
-    put('AGENTS.md', RULES.map(name => `[rule](.codex/rules/${name}.md)`).join('\n'));
-    for (const name of RULES) put(`.codex/rules/${name}.md`, 'Rule\n');
-    mkdirSync(join(root, '.agents/skills'), { recursive: true });
-    for (const name of SKILLS) {
-      put(`.codex/skills/${name}/SKILL.md`, `---\nname: ${name}\ndescription: Native contract\n---\n[reference](references/check.md)\n`);
-      put(`.codex/skills/${name}/references/check.md`, 'Owned reference\n');
-      symlinkSync(`../../.codex/skills/${name}`, join(root, '.agents/skills', name));
+const CONFIG = '[agents]\nenabled = true\n[features]\nplugins = false\nremote_plugin = false\n';
+const HIDDEN = '.claude/settings.local.json\n.claude/auth.json\n.claude/history.jsonl\n.claude/sessions/\n.env\n';
+const INDEX = '| Rule | Load when | Purpose |\n|---|---|---|\n| [a.md](.claude/rules/a.md) | any | x |\n| [lessons.md](.claude/rules/lessons.md) | any | x |\n';
+const skill = name => `---\nname: ${name}\ndescription: Does one thing.\n---\n[a](../../../.claude/rules/a.md#part)\n`;
+const alias = (f, name, target) => { rmSync(join(f.root, '.agents/skills', name), { force: true }); symlinkSync(target, join(f.root, '.agents/skills', name)); };
+
+const CASES = [
+  ['a complete setup', () => {}, []],
+  ['a model pinned for the workspace', f => f.put('.codex/config.toml', `model = "x"\n${CONFIG}`), ['.codex/config.toml: model belongs to the user\'s profile']],
+  ['CLAUDE.md as a fallback', f => f.put('.codex/config.toml', `project_doc_fallback_filenames = ["CLAUDE.md"]\n${CONFIG}`), ['.codex/config.toml: project_doc_fallback_filenames belongs to the user\'s profile']],
+  ['a default subagent model', f => f.put('.codex/config.toml', CONFIG.replace('[features]', 'default_subagent_model = "x"\n[features]')), ['.codex/config.toml: agents.default_subagent_model belongs to the user\'s profile']],
+  ['agents off and plugins on', f => f.put('.codex/config.toml', CONFIG.replace('true', 'false').replace('plugins = false', 'plugins = true')), ['.codex/config.toml: agents.enabled must be true', '.codex/config.toml: features.plugins must be false']],
+  ['broken TOML', f => f.put('.codex/config.toml', 'model = ['), ['.codex/config.toml: unreadable or invalid TOML']],
+  ['a rule without an index row', f => f.put('.claude/rules/b.md', 'x\n'), ['AGENTS.md: rule index [.claude/rules/a.md, .claude/rules/lessons.md] differs from the files [.claude/rules/a.md, .claude/rules/b.md, .claude/rules/lessons.md]']],
+  ['a skill nobody expects', f => f.put('.codex/skills/extra/SKILL.md', skill('extra')), ['.codex/skills: want docs, memory-sync, superreview, found docs, extra, memory-sync, superreview']],
+  ['a skill with another name', f => f.put('.codex/skills/docs/SKILL.md', skill('doc')), ['.codex/skills/docs/SKILL.md: missing, or no matching name and description']],
+  ['a discovery link to an absolute path', f => alias(f, 'docs', join(f.root, '.codex/skills/docs')), ['.agents/skills/docs: must link to ../../.codex/skills/docs']],
+  ['dead links and paths outside fences', f => f.put('.claude/rules/a.md', '[gone](gone.md) `bash web/gone.sh --x` `web/<slot>.sh` `brewtools/page.mdx`\n```\n[ok](nowhere.md) `web/no.sh`\n```\n'), ['.claude/rules/a.md: dead link gone.md', '.claude/rules/a.md: no such path web/gone.sh']],
+  ['a lesson about a deleted file', f => f.put('.claude/rules/lessons.md', '- `web/gone.sh` was wrong.\n'), []],
+  ['a rule Git does not show', f => f.put('.gitignore', `${HIDDEN}.claude/rules/a.md\n`), ['.gitignore: hides .claude/rules/a.md']],
+  ['private files Git would show', f => f.put('.gitignore', HIDDEN.replace('.env\n', '')), ['.gitignore: must hide .env']],
+];
+
+for (const [name, change, expected] of CASES) {
+  test(`GIVEN ${name} WHEN the setup is checked THEN exactly its errors are listed`, () => {
+    const root = mkdtempSync(join(tmpdir(), 'setup-test-'));
+    const put = (path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
+    try {
+      assert.equal(spawnSync('git', ['init', '-q', root]).status, 0, 'fixture needs a repository');
+      put('.gitignore', HIDDEN);
+      put('.codex/config.toml', CONFIG);
+      put('AGENTS.md', INDEX);
+      put('.claude/rules/a.md', 'Rule\n');
+      put('.claude/rules/lessons.md', 'Lesson\n');
+      mkdirSync(join(root, '.agents/skills'), { recursive: true });
+      for (const id of SKILLS) {
+        put(`.codex/skills/${id}/SKILL.md`, skill(id));
+        symlinkSync(`../../.codex/skills/${id}`, join(root, '.agents/skills', id));
+      }
+      change({ root, put });
+      assert.deepEqual(validateSetup(root), expected, 'error list');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-    put('unrelated.txt', 'Preserve exact bytes\n');
-    return run(root, put);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 }
-
-test('complete native setup passes without changing unrelated or config bytes', () => fixture(root => {
-  // GIVEN: complete setup and unrelated content.
-  const before = [readFileSync(join(root, 'unrelated.txt')), readFileSync(join(root, '.codex/config.toml'))];
-  // WHEN: read-only verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the setup passes and both byte sequences remain exact.
-  assert.deepEqual(result.errors, [], 'complete setup must pass');
-  assert.deepEqual([readFileSync(join(root, 'unrelated.txt')), readFileSync(join(root, '.codex/config.toml'))], before, 'validation must preserve unrelated and owned files');
-}));
-
-for (const [key, value] of [['model', 'gpt-6.3-astra'], ['model_reasoning_effort', 'medium'], ['review_model', 'gpt-6.3-astra']]) {
-  test(`native workspace rejects a ${key} override`, () => fixture((root, put) => {
-    // GIVEN: a project-level override.
-    put('.codex/config.toml', `${key} = "${value}"\n${CONFIG}`);
-    // WHEN: native verification runs.
-    const result = validateSetup(root, { checkIgnore: false });
-    // THEN: session settings must inherit.
-    assert.deepEqual(result.errors, [`workspace override: ${key}`], 'workspace override must fail');
-  }));
-}
-
-for (const [key, value] of [['default_subagent_model', 'gpt-6.2-astra'], ['default_subagent_reasoning_effort', 'medium']]) {
-  test(`native workspace rejects a supplied agents.${key}`, () => fixture((root, put) => {
-    // GIVEN: a valid workspace default for one setting inherited by unpinned subagents.
-    put('.codex/config.toml', CONFIG.replace('[features]', `${key} = "${value}"\n[features]`));
-    // WHEN: native verification runs.
-    const result = validateSetup(root, { checkIgnore: false });
-    // THEN: the supplied workspace default fails explicitly.
-    assert.deepEqual(result.errors, [`subagent default override: agents.${key}`], 'unpinned subagents must inherit the parent setting');
-  }));
-}
-
-test('missing source target reports the broken discovery link', () => fixture(root => {
-  // GIVEN: a discovery alias with a removed target.
-  rmSync(join(root, '.codex/skills/docs'), { recursive: true });
-  // WHEN: the link is checked.
-  // THEN: failure names the dangling alias.
-  assert.throws(() => checkLink(root, join(root, '.agents/skills/docs')), /broken symlink: \.agents\/skills\/docs/, 'dangling aliases must fail with their path');
-}));
-
-test('aliased project root produces the same canonical source closure', () => fixture(root => {
-  // GIVEN: a complete setup reachable through a directory alias.
-  const alias = join(root, 'project-alias');
-  symlinkSync('.', alias);
-  const expected = validateSetup(root, { checkIgnore: false });
-  assert.deepEqual(expected.errors, [], 'canonical setup must pass before comparing aliases');
-  // WHEN: verification starts from the aliased root.
-  const actual = validateSetup(alias, { checkIgnore: false });
-  // THEN: canonical paths preserve identical validation and source coverage.
-  assert.deepEqual(actual, expected, 'aliased root must preserve the complete canonical result');
-}));
-
-test('relative and absolute escaping links are rejected', () => fixture(root => {
-  // GIVEN: two unsafe links.
-  symlinkSync('../../../outside', join(root, '.agents/skills/escape'));
-  symlinkSync('/tmp', join(root, '.agents/skills/absolute'));
-  // WHEN: the links are checked.
-  // THEN: neither escape is accepted.
-  assert.throws(() => checkLink(root, join(root, '.agents/skills/escape')), /escaping symlink/, 'relative escapes must fail');
-  assert.throws(() => checkLink(root, join(root, '.agents/skills/absolute')), /absolute symlink/, 'absolute links must fail');
-}));
-
-test('malformed native role TOML fails independently of plugin SDK', () => fixture((root, put) => {
-  // GIVEN: a role with malformed TOML.
-  put('.codex/agents/docs-writer.toml', 'model = [');
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the role parser rejects that file.
-  assert.deepEqual(result.errors, [`invalid TOML: ${join(root, '.codex/agents/docs-writer.toml')}`], 'malformed role must fail through the TOML parser');
-}));
-
-test('incorrect native role model is rejected', () => fixture((root, put) => {
-  // GIVEN: a valid role pinned to the wrong model.
-  put('.codex/agents/docs-writer.toml', 'name = "docs-writer"\nmodel = "wrong"\ndeveloper_instructions = "Owned work"\n');
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the model mismatch fails exactly.
-  assert.deepEqual(result.errors, ['model mismatch: docs-writer'], 'role model drift must fail');
-}));
-
-test('missing rule index entry fails even when the rule file exists', () => fixture((root, put) => {
-  // GIVEN: a rule directory whose first rule is omitted from instructions.
-  put('AGENTS.md', RULES.slice(1).map(name => `[rule](.codex/rules/${name}.md)`).join('\n'));
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the omitted loading contract is named.
-  assert.deepEqual(result.errors, ['rule index missing: .codex/rules/avoid.md'], 'existing but unindexed rule must fail');
-}));
-
-test('missing skill reference target fails after valid frontmatter', () => fixture(root => {
-  // GIVEN: valid skill metadata with its reference removed.
-  unlinkSync(join(root, '.codex/skills/docs/references/check.md'));
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the missing contract resource is named.
-  assert.deepEqual(result.errors, ['missing skill reference: docs/references/check.md'], 'advertised local resources must exist');
-}));
-
-for (const [suffix, message] of [['approval_policy = "never"', 'approval_policy'], ['sandbox_mode = "danger-full-access"', 'sandbox_mode'], ['[permissions]', 'permissions']]) {
-  test(`native role rejects inherited permission override ${message}`, () => fixture((root, put) => {
-    // GIVEN: an otherwise valid role that changes inherited permissions.
-    put('.codex/agents/docs-writer.toml', `${ROLE}${suffix}\n`);
-    // WHEN: native verification runs.
-    const result = validateSetup(root, { checkIgnore: false });
-    // THEN: the override is rejected explicitly.
-    assert.deepEqual(result.errors, [`role permission override: ${message}`], 'role must inherit permission configuration');
-  }));
-}
-
-test('native role requires its loader description', () => fixture((root, put) => {
-  // GIVEN: a role without required loader metadata.
-  put('.codex/agents/docs-writer.toml', ROLE.replace('description = "Internal writer"\n', ''));
-  // WHEN: native verification runs.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: incomplete role metadata is rejected.
-  assert.deepEqual(result.errors, ['docs-writer description missing'], 'native role description must be present');
-}));
-
-test('root instructions reject missing linked native resources', () => fixture((root, put) => {
-  // GIVEN: root instructions linking an absent native resource.
-  put('AGENTS.md', `${readFileSync(join(root, 'AGENTS.md'), 'utf8')}\n[extra](.codex/missing.md)`);
-  // WHEN: native verification follows root links.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the absent linked resource is named.
-  assert.deepEqual(result.errors, ['missing native reference: AGENTS.md/.codex/missing.md'], 'root links must be checked');
-}));
-
-test('nested native references reject missing resources without scanning product prose', () => fixture((root, put) => {
-  // GIVEN: a native reference linking a product document and a missing native file.
-  put('sources/product.md', '[product-specific](missing-product.md)');
-  put('.codex/skills/docs/references/check.md', '[product](../../../../sources/product.md)\n[nested](missing.md)');
-  // WHEN: native verification follows authored native Markdown.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: only the native missing link is rejected.
-  assert.deepEqual(result.errors, ['missing native reference: .codex/skills/docs/references/check.md/missing.md'], 'nested native references must be checked without recursively scanning product documents');
-}));
-
-test('relative source chain rejects an absolute intermediate hop', () => fixture((root, put) => {
-  // GIVEN: a relative reference link whose next hop is an absolute internal link.
-  put('sources/owned.md', 'Owned source');
-  unlinkSync(join(root, '.codex/skills/docs/references/check.md'));
-  symlinkSync('../../../../sources/absolute-hop', join(root, '.codex/skills/docs/references/check.md'));
-  symlinkSync(join(root, 'sources/owned.md'), join(root, 'sources/absolute-hop'));
-  // WHEN: native verification follows every source hop.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: the nonportable intermediate link is rejected.
-  assert.deepEqual(result.errors, ['absolute symlink: sources/absolute-hop'], 'all hops must remain relative');
-}));
-
-test('portable source chains retain every intermediate hop in closure', () => fixture((root, put) => {
-  // GIVEN: a portable two-hop reference with a directory-link first hop.
-  put('sources/owned/check.md', 'Owned source');
-  mkdirSync(join(root, 'sources/aliases'));
-  symlinkSync('../owned', join(root, 'sources/aliases/directory'));
-  unlinkSync(join(root, '.codex/skills/docs/references/check.md'));
-  symlinkSync('../../../../sources/aliases/directory/check.md', join(root, '.codex/skills/docs/references/check.md'));
-  // WHEN: native verification collects the source closure.
-  const result = validateSetup(root, { checkIgnore: false });
-  // THEN: portable links pass and the directory hop stays visible to ignore checks.
-  assert.deepEqual(result.errors, [], 'portable directory-link chains must pass');
-  assert.deepEqual(result.closure.filter(path => path.startsWith('sources/')), ['sources/aliases/directory', 'sources/owned/check.md'], 'closure must include every link hop and final source');
-}));
