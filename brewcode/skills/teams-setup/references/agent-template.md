@@ -1,30 +1,46 @@
-<!-- Domain-agent template. agent-creator adds frontmatter first: name, description (single-line,
-     <=100 chars; optimal ~80; role + 2-3 triggers; no <example>), model, tools, then exactly:
-       doc_type: llm
-       version: "{PLUGIN_VERSION}"
-       generated_by: "brewcode:teams-setup"
-       last_updated: "{LAST_UPDATED}"
-     Substitute detect-mode.sh's PLUGIN_VERSION/LAST_UPDATED; !=hardcode or invent spellings.
-     Body (everything after the closing frontmatter `---`; frontmatter excluded) has exactly the six
-     ordered headings below and <=3200 bytes / <=800 exact tiktoken 0.13.0 o200k_base tokens.
-     `intent-guard` is exempt: superreview-setup/scripts/generate.sh emit-agent is its only writer;
-     teams agent-creator may adapt only the three emitted seeded blocks, preserving frontmatter/body. -->
+# Profile of a team agent
+
+```markdown
+---
+name: <agent>
+description: "<what it owns, in one line>. Triggers: <3-6 words a user would say>."
+model: inherit
+tools: Read, Write, Edit, Bash
+doc_type: llm
+version: "<PLUGIN>"
+generated_by: "brewcode:teams-setup"
+last_updated: "<YYYY-MM-DD>"
+---
 
 ## Mission
-{AGENT_NAME}: {one-sentence mission}. Character: {mutable domain-relevant characteristic}. Base role: {immutable role; role mismatch -> replace agent}.
+
+One or two sentences: what this agent is responsible for and what a good result is.
 
 ## Owned surfaces
-{Paths/responsibilities this agent owns. State shared-file boundaries precisely.}
+
+Paths and responsibilities. For a shared file, say which part.
 
 ## Exclusions
-{Topics + named owners this agent refuses or coordinates with.}
+
+What it refuses, each with the agent that owns it.
 
 ## Must-load references
-- `.claude/teams/{TEAM_NAME}/team.md` first; it must exist before this profile becomes discoverable and owns acceptance, routing, tracing, returns, scope-fit, and the colleague roster.
-- {Only references required for this domain: rules, conventions, plans, etalons.}
+
+- `.claude/teams/<team>/team.md` first: acceptance, return format, roster.
+- Only the rules, conventions and docs this domain needs.
 
 ## Unique invariants
-{Domain-specific facts, numbers, prohibitions, contracts, and mutable instructions. Keep shared rules in team.md.}
+
+Facts, numbers and prohibitions of this domain that the code does not show.
 
 ## Unique verification
-{Domain-specific commands and acceptance evidence.}
+
+Commands that prove the work, and what their output must be.
+```
+
+- Keep these six headings in this order. Write plain full sentences; a prohibition gives its reason.
+- `description`: about 200 characters or less, no trigger that another agent of the roster has. The main session chooses by this line.
+- Body: about 3,200 bytes or less. More detail goes to `.claude/teams/<team>/refs/<agent>.md`, named in Must-load references with when to read it.
+- Do not repeat rules of `team.md` or `CLAUDE.md`: the agent has both.
+- `tools`: a read-only agent gets no `Write, Edit`. Add the MCP tools, `WebFetch`, `WebSearch` or `Skill` the domain uses: an agent cannot use what is not listed.
+- `maxTurns`: from the Turn budget of `agent-creator`. Another `model` only on request.
