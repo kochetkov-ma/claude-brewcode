@@ -60,6 +60,8 @@ const ENTRY_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 /** Bound central-directory metadata and integrity-check output before processing. */
 const LIST_MAX_BUFFER = 1024 * 1024;
 const CHECK_TIMEOUT_MS = 10000;
+/** Site limits of brewpage.app: a video may be 20 MiB, any other file 5 MiB. */
+const VIDEO_RE = /\.(?:mp4|webm|mov|mkv|avi)$/i;
 
 // Bind reads to directory descriptors: a source rename must never redirect ZIP reads outside the selected tree.
 const SNAPSHOT = String.raw`
@@ -80,9 +82,10 @@ try:
         if [str(info.st_dev), str(info.st_ino)] != [data['dev'], data['ino']]:
             raise ValueError('source root changed')
         total = 0
-        if len(data['kept']) > 200:
+        if len(data['kept']) > 300:
             raise ValueError('file limit')
         for name, dev, ino in data['kept']:
+            limit = (20 if name.lower().endswith(('.mp4', '.webm', '.mov', '.mkv', '.avi')) else 5) * 1024 * 1024
             parts = name.split('/')
             if any(part in ('', '.', '..') for part in parts) or len(name.encode('utf-8')) > 900:
                 raise ValueError('invalid member')
@@ -95,7 +98,7 @@ try:
                 fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
                 with os.fdopen(fd, 'rb') as source:
                     info = os.fstat(source.fileno())
-                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or [str(info.st_dev), str(info.st_ino)] != [dev, ino] or info.st_size > 5 * 1024 * 1024:
+                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or [str(info.st_dev), str(info.st_ino)] != [dev, ino] or info.st_size > limit:
                         raise ValueError('invalid source file')
                     target = os.path.join(sys.argv[1], *parts)
                     os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
@@ -108,7 +111,7 @@ try:
                                 break
                             size += len(chunk)
                             total += len(chunk)
-                            if size > 5 * 1024 * 1024 or total > 40 * 1024 * 1024:
+                            if size > limit or total > 40 * 1024 * 1024:
                                 raise ValueError('byte limit')
                             dest.write(chunk)
                         dest.flush()
@@ -185,7 +188,7 @@ function archiveMembers(zipPath, reserved) {
   const size = data.readUInt32LE(end + 12);
   let position = data.readUInt32LE(end + 16);
   if (data.readUInt16LE(end + 4) || data.readUInt16LE(end + 6) || data.readUInt16LE(end + 8) !== count || count === 65535 || position + size !== end) return rejected('unsupported ZIP64 or split archive');
-  if (count > 400 || size > LIST_MAX_BUFFER) return rejected('archive exceeds local inspection limits');
+  if (count > 600 || size > LIST_MAX_BUFFER) return rejected('archive exceeds local inspection limits');
   const centralStart = position;
   const spans = [];
   const paths = new Set();
@@ -228,7 +231,7 @@ function archiveMembers(zipPath, reserved) {
     spans.push([local, memberEnd]);
     expanded += bytes;
     if (!directory) names.push(name);
-    if (bytes > 5 * 1024 * 1024 || expanded > 40 * 1024 * 1024 || names.length > 200 || length > 900) return rejected('archive exceeds local inspection limits');
+    if (bytes > (VIDEO_RE.test(name) ? 20 : 5) * 1024 * 1024 || expanded > 40 * 1024 * 1024 || names.length > 300 || length > 900) return rejected('archive exceeds local inspection limits');
     position = next;
   }
   if (position !== end) return rejected('archive central directory is malformed');

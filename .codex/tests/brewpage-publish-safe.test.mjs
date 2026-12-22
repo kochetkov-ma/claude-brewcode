@@ -306,6 +306,28 @@ test('Safe reviews exact archive metadata and rejects credential-like or opaque 
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 
+test('Safe takes a site of 300 files with folders and a large video and refuses one more', async () => {
+  // GIVEN a site at the BrewPage file limit where every page has its own folder and one file is a video over 5 MiB.
+  const f = fixture();
+  try {
+    const site = join(f.project, 'site'); mkdirSync(site);
+    const page = i => { mkdirSync(join(site, 'd' + i)); writeFileSync(join(site, 'd' + i, 'index.html'), 'Fixture page ' + i); };
+    for (let i = 0; i < 299; i++) page(i);
+    writeFileSync(join(site, 'clip.mp4'), Buffer.alloc(5 * 1024 * 1024 + 1));
+    const zip = join(f.project, 'site.zip');
+    assert.equal(spawnSync('zip', ['-q', '-r', zip, '.'], { cwd: site }).status, 0, 'the fixture archive holds folder entries too');
+    const receipt = JSON.stringify({ ...JSON.parse(f.env.SYNTHETIC_RECEIPT), ownerLink: 'https://brewpage.app/api/sites/fixture/Receipt001', fileCount: 300 });
+    const send = (type, path) => f.run(safe, ['publish', type, '--ns', 'fixture', '--password-file', '', '--path', path], { SYNTHETIC_RECEIPT: receipt });
+    // WHEN the folder and the ZIP are published, then the folder with one more file.
+    const sent = [await send('site-dir', site), await send('site-zip', zip)];
+    page(299);
+    const over = await send('site-dir', site);
+    // THEN both forms of the full site are sent and the larger one never is.
+    assert.deepEqual([sent.map(r => [r.status, /^OK /m.test(r.stdout)]), over.status, f.traffic().length], [[[0, true], [0, true]], 1, 2],
+      'local limits match the limit of the service');
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
 test('Safe verifies subdomain ownership before showing a reader or updating the bound item', async () => {
   // GIVEN an owned subdomain receipt, a different item on the same namespace, and a foreign merge.
   const f = fixture();
