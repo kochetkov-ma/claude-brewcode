@@ -372,7 +372,8 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       transcript: `- Own: ${w.file}`,
       finished: ['- a1 "Agent a1" finished: word of a1'],
       prompt: [
-        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT; after the last agent call again with a new file.',
+        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT.',
+        `When the last one is back, always call again with ${path.join(path.dirname(target), 'HANDOVER-FINAL.md')} and send that prompt, marked FINAL.`,
         '```text',
         `Read ${target} first: the hand-over of another session.`,
         `It was session ${OLD} in ${w.project}.`,
@@ -404,7 +405,7 @@ test('GIVEN no file, a file that exists, a name that is no .md and a session wit
   const before = fs.readdirSync(w.project, { recursive: true })
 
   const answers = [
-    [w.own([]), /^# Hand-over of session aaaaaaaa[\s\S]*\nWritten nowhere\.\n/],
+    [w.own([]), /^# Hand-over of session aaaaaaaa[\s\S]*\nWritten nowhere\.\nStill running: .*\nWhen the last one is back, always complete the hand-over and send its prompt again, marked FINAL\.\n```text\nRead <path of the hand-over> first:/],
     [w.own(['notes.md', '-'], 'new'), /^takeover: .*notes\.md exists and stays as it is/],
     [w.own(['notes.txt']), /^takeover: --own takes one new \.md file/],
     [w.own(['new.md'], '', ME), /^takeover: the running session is unknown/],

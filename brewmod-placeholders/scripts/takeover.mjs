@@ -563,11 +563,12 @@ function handOver(s, notes) {
 
 function promptOf(s, file, { atWork, must, project }) {
   const state = atWork.length > 0
-    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT; after the last agent call again with a new file.`
+    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT.
+When the last one is back, always ${file === '' ? 'complete the hand-over and send its prompt again' : `call again with ${path.join(path.dirname(file), 'HANDOVER-FINAL.md')} and send that prompt`}, marked FINAL.`
     : 'No agent is running: send this once, marked FINAL.'
   return `${state}
 \`\`\`text
-Read ${file} first: the hand-over of another session.
+Read ${file || '<path of the hand-over>'} first: the hand-over of another session.
 It was session ${s.id} in ${project}.
 ${must.length > 0 ? `Must read: ${must.join(', ')}\n` : ''}<further files: must read, then if needed>
 <2-3 notes that cannot wait: next step, traps, what not to touch>
@@ -596,7 +597,7 @@ async function own([name, dash, ...rest]) {
   const file = name === undefined ? '' : path.resolve(name)
   if (file !== '' && has(file)) throw new Error(`${file} exists and stays as it is: update it with your edit tool, or name a new file`)
   const facts = handOver(s, dash === '-' ? await input() : '')
-  if (file === '') return `${facts.text}\nWritten nowhere.\n${promptOf(s, '<path of the hand-over>', facts)}`
+  if (file === '') return `${facts.text}\nWritten nowhere.\n${promptOf(s, file, facts)}`
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, facts.text, { flag: 'wx' })
   return `Written: ${file}, ${bytes(facts.text)} bytes\n${promptOf(s, file, facts)}`
