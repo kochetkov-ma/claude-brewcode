@@ -18,7 +18,7 @@ prepares the value outside the conversation and the agent only ever pipes it to 
 | `echo $TOKEN` outside a pipe, `env`, `set`, `cat` on the token file | Leaks into transcript and logs |
 | Writing the token into a generated file, agent, or compose file | Persists the secret in the repo |
 
-Login changes a credential store: classify/gate it before execution (remote login is a remote mutation). Match the exact authorized host/registry/user/command and recheck preconditions. For a delegate only an `AUTHORIZED:` or `APPROVED:` line in its prompt is approval; tool availability never supplies it. Examples below are templates, not execution authorization. Run pipelines with `set -o pipefail`; suppress login output and surface only `OK login <registry>` / `FAILED login <registry>`, preserving failure exit status. Env tokens must exist before the session launches; otherwise use the private file, not chat.
+Login changes a credential store: classify/gate it before execution (remote login is a remote mutation). Match the exact authorized host/registry/user/command and recheck preconditions. For a delegate only an `AUTHORIZED:` or `APPROVED:` line from the session that spawned it is approval; tool availability never supplies it. Examples below are templates, not execution authorization. Run pipelines with `set -o pipefail`; suppress login output and surface only `OK login <registry>` / `FAILED login <registry>`, preserving failure exit status. Env tokens must exist before the session launches; otherwise use the private file, not chat.
 
 ## GHCR (GitHub Container Registry)
 

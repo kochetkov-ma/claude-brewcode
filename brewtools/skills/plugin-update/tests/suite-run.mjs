@@ -11,7 +11,7 @@ import { test } from 'node:test';
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FENCES = [...readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8').matchAll(/```bash\n([\s\S]*?)```/g)].map(m => m[1]);
 const STATUS = 'skills/setup-status/scripts/setup-status.mjs';
-const REAL_STATUS = join(SKILL_DIR, '..', '..', '..', 'brewcode', STATUS);
+const REAL_SKILLS = join(SKILL_DIR, '..', '..', '..', 'brewcode', 'skills');
 const ID = n => `${n}@claude-brewcode`;
 const NOTES_URL = 'https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md';
 // Logs cwd and arguments; `update` moves the matching row to the clone's version. STUB = {fail, warn, stuck, garbage}.
@@ -143,8 +143,8 @@ test('GIVEN brewcode installs WHEN the update is done THEN the setups table come
   const real = fixture(t, { rows: f => [user('brewcode', '6.10.0', { installPath: join(f.base, 'cache/claude-brewcode/brewcode/6.10.0') })] });
   const root = join(real.base, 'cache/claude-brewcode/brewcode/6.10.0');
   put(join(root, '.claude-plugin/plugin.json'), { name: 'brewcode', version: '6.10.0' });
-  mkdirSync(dirname(join(root, STATUS)), { recursive: true });
-  cpSync(REAL_STATUS, join(root, STATUS));
+  // All skills, as in an install: the script imports from its neighbours.
+  cpSync(REAL_SKILLS, join(root, 'skills'), { recursive: true, filter: (path) => !/\/tests$/.test(path) });
   const got = run(real).json.setupStatus;
   assert.deepEqual({ rc: got?.rc, line: got?.text.split('\n')[1] }, { rc: 0, line: 'No setup here needs work.' }, 'the shipped setup-status.mjs accepts the call');
 });

@@ -16,7 +16,6 @@ import {
   lstatSync,
   chmodSync,
   rmSync,
-  realpathSync,
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -39,7 +38,7 @@ const MAX_CONFIG_CLIMB = 16;
 const UID = typeof process.getuid === 'function' ? process.getuid() : null;
 
 // Over-budget allow-list: re-read notes, persist the artifact, close/hand over tasks, report
-// (SubagentHandback = the auto-mode report). AskUserQuestion and new work stay denied.
+// (SubagentHandback = the auto-mode report, StructuredOutput = the result of an agent with a schema). New work stays denied.
 const FINALIZE_TOOLS = new Set([
   'Read',
   'Write',
@@ -49,18 +48,18 @@ const FINALIZE_TOOLS = new Set([
   'TaskUpdate',
   'TaskCreate',
   'SubagentHandback',
+  'StructuredOutput',
 ]);
-// Advertised core set: TaskCreate is allowed but deliberately unlisted.
+// Advertised core set: TaskCreate and StructuredOutput are allowed but deliberately unlisted.
 const FINALIZE_LIST = 'Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback';
 
-// Second threshold: only raw persistence and the report call survive.
-const HARD_STOP_TOOLS = new Set(['Write', 'Edit', 'SubagentHandback']);
-const HARD_STOP_LIST = [...HARD_STOP_TOOLS].join(', ');
+// Second threshold: only raw persistence and the two report calls survive.
+const HARD_STOP_TOOLS = new Set(['Write', 'Edit', 'SubagentHandback', 'StructuredOutput']);
+const HARD_STOP_LIST = 'Write, Edit, SubagentHandback';
 
 // Agent types with no Write/Edit; override with config `readOnlyAgentTypes`.
 const DEFAULT_READ_ONLY_TYPES = ['Explore', 'Plan'];
 
-let configFile = null; // path of the config in force
 let brokenConfig = false; // a config file exists but holds no JSON object
 let stateRootOk; // per-process cache of the tmp-root safety check
 
@@ -97,10 +96,7 @@ function loadConfig(cwd) {
       const file = path.join(dir, '.claude', 'agent-deadline.json');
       const cfg = readJson(file);
       // An array is a JSON object to typeof, but can never carry `enabled`: skip it like broken JSON.
-      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) {
-        configFile = file;
-        return cfg;
-      }
+      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) return cfg;
       brokenConfig ||= existsSync(file);
       dir = path.dirname(dir);
     }
@@ -134,16 +130,6 @@ function isReadOnly(cfg, agentType) {
 function clockNow() {
   const v = Number(process.env.AGENT_DEADLINE_NOW);
   return Number.isFinite(v) && v > 0 ? v : Date.now();
-}
-
-// Symlink-free spelling of the governing config path; uninstall/purge match state on it.
-function canonicalPath(file) {
-  if (!file) return null;
-  try {
-    return path.join(realpathSync(path.dirname(file)), path.basename(file));
-  } catch {
-    return path.resolve(file);
-  }
 }
 
 /** Keep ids usable as path segments; reject anything that could escape. */
@@ -274,14 +260,12 @@ const BROKEN_CONFIG = 'agent-deadline: .claude/agent-deadline.json is not a JSON
 // Claude Code shows a systemMessage of a main-session call only, so the call that starts a subagent reports.
 const SPAWN_TOOLS = ['Agent', 'Workflow'];
 
-// Registered hook without a config: tell the user once per session. The marker names the config, so
-// uninstall finds it, and both hooks prune it by age like any state file.
-function noteMissing(cwd, sessionId) {
-  const config = path.join(process.env.CLAUDE_PROJECT_DIR || cwd || '.', '.claude', 'agent-deadline.json');
+// Registered hook without a config: tell the user once per session. Both hooks prune the marker by age.
+function noteMissing(sessionId) {
   if (!ensureStateRoot()) return {};
   try {
     mkdirSync(path.join(STATE_ROOT, sessionId), { recursive: true, mode: 0o700 });
-    writeFileSync(path.join(STATE_ROOT, sessionId, 'no-config'), JSON.stringify({ config: canonicalPath(config) }), { flag: 'wx', mode: 0o600 });
+    writeFileSync(path.join(STATE_ROOT, sessionId, 'no-config'), '', { flag: 'wx', mode: 0o600 });
     return { systemMessage: brokenConfig ? BROKEN_CONFIG : NO_CONFIG };
   } catch {
     return {}; // already told, or no place to remember it
@@ -304,7 +288,7 @@ function main() {
   const sessionId = safeSegment(input.session_id) || 'nosession';
   const cfg = loadConfig(input.cwd);
   if (!cfg) {
-    output(noteMissing(input.cwd, sessionId));
+    output(main ? noteMissing(sessionId) : {}); // a subagent's call must not use up the one notice
     return;
   }
   if (main || cfg.enabled !== true) {
@@ -337,7 +321,7 @@ function main() {
     if (ensureStateRoot()) {
       try {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const fresh = { start: now, warned: false, expired: false, config: canonicalPath(configFile) };
+        const fresh = { start: now, warned: false, expired: false };
         if (saveState(stateFile, fresh)) pruneStale(now);
       } catch {
         // cannot persist -> silently disable for this agent

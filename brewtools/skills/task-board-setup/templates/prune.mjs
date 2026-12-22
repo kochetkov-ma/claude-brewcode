@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Retention of closed tasks for the board in this folder; written by brewtools:task-board-setup. Rules: TRACKER.md 6.
-// Prints what the same command with --apply deletes; never touches a file that is not committed or that a living document names.
+// Prints what the same command with --apply deletes. Kept: files not committed, named by path in a document, or by id in an open task.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync, rmdirSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
@@ -54,7 +54,7 @@ function references(dir, closedEntries, candidates) {
   const paths = new Map(), patterns = new Map();
   const add = (map, key, file) => { if (!map.has(key)) map.set(key, file); };
   // Fixed strings only: a regular expression costs git grep 100 times the CPU, 50 s in a 3 GB repository.
-  const found = git(top, 'grep', '-IzlF', '--untracked', '--no-color', ...['closed/', 'specs/', ...entries].flatMap((s) => ['-e', s])).split('\0').filter(Boolean);
+  const found = git(top, 'grep', '-IzlF', '--untracked', '--no-color', ...['closed/', 'specs/', ...[...entries].map((e) => e.replace(/\.md$/, ''))].flatMap((s) => ['-e', s])).split('\0').filter(Boolean);
   // git grep skips ignored files; a global ignore of .claude/ must not hide an open task of this board.
   const board = walk(dir, '.').filter((f) => !f.link && isMd(f.path)).map((f) => prefix + posix.normalize(f.path));
   for (const file of new Set([...found, ...board])) {
@@ -68,8 +68,10 @@ function references(dir, closedEntries, candidates) {
       const name = posix.normalize(token.replace(/[*{]$/, '')), parts = name.replace(/[./]+$/, '').split('/');
       const start = /[*{]$/.test(token) && /(?:closed|specs)\/(.+)/.exec(name)?.[1];
       if (start) add(patterns, start, file);
-      const at = parts.findIndex((p) => entries.has(p));
-      if (at >= 0 && (/[./]/.test(parts.join('/')) || name.endsWith('/'))) add(paths, parts.slice(at).join('/'), file);
+      const at = parts.findIndex((p) => entries.has(p) || entries.has(`${p}.md`)), key = parts.slice(at).join('/');
+      if (at < 0 || !(/[./]/.test(parts.join('/')) || name.endsWith('/'))) continue;
+      add(paths, key, file);
+      if (!name.endsWith('/') && (parts[at - 1] === 'closed' || !entries.has(key))) add(paths, `${key}.md`, file);
     }
   }
   return ({ path, id }) => {
@@ -89,7 +91,8 @@ export function plan(dir, { keep: wanted = keepClosed(dir) } = {}) {
   const open = new Set(OPEN.flatMap(stems));
   const closed = new Set(stems('closed').filter((id) => !open.has(id) && cut(id)));
   const ids = [...new Set([...open, ...closed, ...read('board.md').split('\n').map(rowId).filter(Boolean)])].sort((a, b) => b.length - a.length);
-  const owner = (name) => ids.find((id) => name === id || (name.startsWith(id) && '-._'.includes(name[id.length])));
+  // A capital after the id belongs to another task, one without a file or a row: no owner, so its entry is never touched.
+  const owner = (name) => ids.find((id) => name === id || (name.startsWith(id) && /^[-._](?!\p{Lu})/u.test(name.slice(id.length))));
   const dated = [...closed].map((id) => ({ id, day: updatedOf(read(`closed/${id}.md`)) })).filter((t) => t.day)
     .sort((a, b) => (a.day === b.day ? (a.id < b.id ? -1 : 1) : a.day < b.day ? 1 : -1));
   const old = new Set(keep === 'all' ? [] : dated.slice(keep).map((t) => t.id));
@@ -112,7 +115,7 @@ export function plan(dir, { keep: wanted = keepClosed(dir) } = {}) {
     return openTexts.find(([, text]) => re.test(text))?.[0];
   };
   const namedBy = references(dir, new Set(mine.map((e) => e.name)), candidates);
-  const by = new Map(candidates.map((f) => [f, namedBy(f) ?? (f.path.startsWith('closed/') ? openNaming(f.id) : null)]));
+  const by = new Map(candidates.map((f) => [f, namedBy(f) ?? (f.list === 'old' ? openNaming(f.id) : null)]));
   // Last, right before a deletion: nothing slow may stand between this answer and the unlink.
   const safe = committed(dir);
   for (const f of candidates) {

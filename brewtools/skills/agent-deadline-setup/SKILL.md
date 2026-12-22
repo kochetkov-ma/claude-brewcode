@@ -44,7 +44,7 @@ RESULT: <what the user ends up holding>
 
 1. Run the block with `ARGS=(status)`. Mode `status`: report, stop.
 2. `install` without minutes: take `minutes=` of the status line; if it is `-`, ask once: 20 (recommended), 30, 45 or 60. Allowed: 1-600.
-3. Dry run: `ARGS=(<mode>)`, for install `ARGS=(install --minutes <n>)`. No `WILL` line -> say that nothing needs to change, stop.
+3. Dry run: `ARGS=(<mode>)`, for install `ARGS=(install --minutes <n>)`. No `WILL` line -> say that nothing needs to change, stop. A `delete` line that says `edited here` removes the user's own text: ask before `--apply`.
 4. Write the filled PLAN block as a message to the user. Only after it repeat the call with `--apply` added, then run `ARGS=(status)` again and report both.
 
 An old machine-wide install (`scope=profile`) still works, new ones are not offered. To remove it add `--profile` to `uninstall` or `purge`.
@@ -63,9 +63,9 @@ echo "RC=$RC"; [ "$RC" -eq 0 ] && echo "✅" || echo "❌ FAILED"
 In the user's language, from the script's lines only. Relay each `KEEP` and `WARN` line. After `install` or `upgrade` tell the user:
 
 - It is a soft limit, checked only at tool calls: one long `Bash` is not cut short (`BASH_MAX_TIMEOUT_MS` does that). The clock starts at the agent's first tool call. An agent resumed within 5 minutes goes on with its old clock, later it gets a new one.
-- Past 100% only `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback` pass, past 2x only `Write, Edit, SubagentHandback`. An error in the hook lets the call pass. The main session is never limited.
+- Past 100% only `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback` pass, past 2x only `Write, Edit, SubagentHandback`; a workflow agent can always return its result (`StructuredOutput`). An error in the hook lets the call pass. The main session is never limited.
 - Each tool call costs about 60 ms, in the main session too.
-- Changes apply at once, no restart. Commit the config, the hooks and `.claude/settings.json` together, or a clone runs without a limit.
+- Changes apply at once, no restart. Commit the config, the hooks and `.claude/settings.json` together, or a clone runs without a limit. `wired=local`: the handlers stand in `.claude/settings.local.json`, clones have no limit.
 
 `.claude/agent-deadline.json`:
 

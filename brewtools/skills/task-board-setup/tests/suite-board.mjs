@@ -92,12 +92,12 @@ for (const [name, files, message] of [
   assert.deepEqual([r.rc, r.out.at(-1).includes(message), tree(dir)], [1, true, before], r.out.at(-1));
 });
 
-test('GIVEN the profile folder itself WHEN install THEN it is refused', () => {
-  const dir = fresh(), was = process.env.CLAUDE_CONFIG_DIR;
+for (const [name, env] of [['the folder of the active profile', (dir) => ({ CLAUDE_CONFIG_DIR: join(dir, '.claude') })], ['HOME while another profile is active', (dir) => ({ HOME: dir, CLAUDE_CONFIG_DIR: TMP })]]) test(`GIVEN ${name} WHEN install THEN it is refused`, () => {
+  const dir = fresh(), was = { ...process.env };
   mkdirSync(join(dir, '.claude'));
-  process.env.CLAUDE_CONFIG_DIR = join(dir, '.claude');
+  Object.assign(process.env, env(dir));
   const r = run(['install', dir, '--vars', varsFile(VARS), '--apply']);
-  if (was === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = was;
+  for (const key of ['HOME', 'CLAUDE_CONFIG_DIR']) if (was[key] === undefined) delete process.env[key]; else process.env[key] = was[key];
   assert.deepEqual([r.rc, /is your Claude Code profile/.test(r.out.at(-1)), tree(dir)], [1, true, { '.claude/': '' }], r.out.at(-1));
 });
 
@@ -145,6 +145,32 @@ test('GIVEN a board WHEN disable, upgrade, enable THEN four files are parked, th
   const b = board(), before = tree(b.root), off = run(['disable', b.dir, '--apply']), parked = changed(before, tree(b.root)), up = run(['upgrade', b.dir, '--apply']), state = run(['status', b.dir]).out.slice(-2), on = run(['enable', b.dir, '--apply']);
   assert.deepEqual([off.rc, parked, up.rc, up.out.at(-1), state, on.rc, tree(b.root)],
     [0, ENTRIES.flatMap((p) => [`+${p}.disabled`, `-${p}`]).sort(), 1, 'ERROR the board is disabled: enable first, then upgrade', ['state=disabled', 'next: /brewtools:task-board-setup enable'], 0, before], 'parking');
+});
+
+for (const [name, prepare, next, up] of [
+  ['TRACKER.md is lost', ({ at }) => rmSync(at(TRACKER)), '/brewtools:task-board-setup upgrade --take features/TRACKER.md', 'Done.'],
+  ['board.md is lost', ({ at }) => rmSync(at(`${F}board.md`)), 'git checkout -- .claude/features/board.md', 'ERROR no board here (.claude/features/board.md is missing): get it back with git checkout -- .claude/features/board.md'],
+]) test(`GIVEN ${name} WHEN status and upgrade THEN the next command brings it back`, () => {
+  const b = board();
+  prepare(b);
+  assert.deepEqual([run(['status', b.dir]).out.at(-1), run(['upgrade', b.dir, '--apply']).out.at(-1)], [`next: ${next}`, up], name);
+});
+
+test('GIVEN the spec layer is switched off WHEN status and uninstall THEN its files are still named and an edited one is marked', () => {
+  const b = board(), spec = ['skills/task-spec/SKILL.md', `${F}specs/SPEC_TEMPLATE.md`, `${F}specs/DESIGN_TEMPLATE.md`], before = tree(b.root);
+  run(['upgrade', b.dir, '--vars', varsFile({ spec: false }), '--apply']);
+  const gone = changed(before, tree(b.root)).filter((p) => p.startsWith('-')), untouched = run(['uninstall', b.dir]).out.find((l) => l.includes(spec[0]));
+  edit(b.at(spec[0]), (t) => `${t}my line\n`);
+  assert.deepEqual([gone, run(['status', b.dir]).out.find((l) => l.startsWith('  legacy')), untouched, run(['uninstall', b.dir]).out.find((l) => l.includes(spec[0]))],
+    [[], `  legacy: ${spec.join(', ')}`, `delete ${spec[0]}`, `delete ${spec[0]} (yours)`], 'files of the former spec layer');
+});
+
+test('GIVEN one folder is read-only WHEN uninstall THEN rc 1 and nothing is deleted', { skip: process.getuid?.() === 0 && 'root ignores folder modes' }, () => {
+  const b = board(), before = tree(b.root);
+  chmodSync(b.at('rules'), 0o555);
+  const r = run(['uninstall', b.dir, '--apply']);
+  chmodSync(b.at('rules'), 0o755);
+  assert.deepEqual([r.rc, r.out.at(-1).startsWith('ERROR EACCES'), tree(b.root)], [1, true, before], r.out.at(-1));
 });
 
 for (const mode of ['enable', 'disable']) test(`GIVEN a live and a parked copy of one file WHEN ${mode} THEN rc 1 and nothing moves`, () => {
@@ -212,7 +238,11 @@ const ROWS = [
   { id: 'T-SPACE', specs: { '/Screen Shot.md': 'x' }, doc: 'specs/T-SPACE/Screen%20Shot.md', want: ['DELETE closed/T-SPACE.md', 'KEEP specs/T-SPACE/Screen Shot.md named by docs/T-SPACE.txt'] },
   { id: 'T-ENCODED', specs: { '-схема.md': 'x' }, doc: `(specs/${encodeURI('T-ENCODED-схема.md')})`, want: ['DELETE closed/T-ENCODED.md', 'KEEP specs/T-ENCODED-схема.md named by docs/T-ENCODED.txt'] },
   { id: 'T-SIBLING', specs: { '-spec.md': 'x' }, want: ['DELETE closed/T-SIBLING.md', 'KEEP specs/T-SIBLING-spec.md named by .claude/features/specs/T-OPEN-spec.md'] },
-  { id: 'T-NAMED', specs: { '-spec.md': 'x' }, want: ['DELETE specs/T-NAMED-spec.md', 'KEEP closed/T-NAMED.md named by progress/T-OPEN.md'] },
+  { id: 'T-NAMED', specs: { '-spec.md': 'x' }, want: ['KEEP closed/T-NAMED.md named by progress/T-OPEN.md', 'KEEP specs/T-NAMED-spec.md named by progress/T-OPEN.md'] },
+  { id: 'T-WIKI', doc: '[[closed/T-WIKI]]', want: ['KEEP closed/T-WIKI.md named by docs/T-WIKI.txt'] },
+  { id: 'T-WIKIOLD', doc: '[[progress/T-WIKIOLD]]', want: ['KEEP closed/T-WIKIOLD.md named by docs/T-WIKIOLD.txt'] },
+  { id: 'T-BARE', specs: { '-spec.md': 'x' }, doc: 'why: T-BARE, see specs/T-BARE-spec', want: ['DELETE closed/T-BARE.md', 'KEEP specs/T-BARE-spec.md named by docs/T-BARE.txt'] },
+  { id: 'T-OWNER', specs: { '-SPLIT-spec.md': 'x' }, want: ['DELETE closed/T-OWNER.md'] },
   { id: 'T-LISTED', want: ['DELETE closed/T-LISTED.md', 'ROW board.md:4 T-LISTED'] },
   { id: 'T-PRE', want: ['DELETE closed/T-PRE.md'] },
   { id: 'T-SECRET', specs: { '-spec.md': 'x' }, want: ['DELETE closed/T-SECRET.md', 'KEEP specs/T-SECRET-spec.md named by .claude/features/todo/T-PRIVATE.md'] },

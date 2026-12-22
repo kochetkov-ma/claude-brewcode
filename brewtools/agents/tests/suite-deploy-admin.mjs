@@ -44,8 +44,14 @@ function check(name, actual, expected, message) {
     PRIVILEGE: ['`gh secret set/delete`', 'branch protection', '`gh workflow disable`', '`gh repo edit`', '`sudo`', '`curl | bash`', 'firewall', 'users', 'sshd'],
     rule: ['Always an envelope, unless the authorization names that exact command: every DELETE and PRIVILEGE row, force-push, moving or deleting a tag, database writes, anything on a target that was not named. Emergency Stop outranks every authorization.'],
   }, 'an authorized release or deploy never covers one of these irreversible steps');
-  check('gates.authorization', rows(auth).map(([token]) => token), ['The spawn prompt carries', '`AUTHORIZED: release vX.Y.Z of OWNER/REPO from BRANCH`',
+  check('gates.authorization', rows(auth).map(([token]) => token), ['Its message carries', '`AUTHORIZED: release vX.Y.Z of OWNER/REPO from BRANCH`',
     '`AUTHORIZED: deploy SERVICE vX.Y.Z to HOST`', '`AUTHORIZED: <exact command> on HOST`', '`APPROVED: A1..An`'], 'the four forms of approval; each names its target or its envelopes');
+  // GIVEN each form of authorization THEN its precheck asks only what can be true for it: a deployed tag is never free.
+  check('gates.precheck', auth.split('\n').filter((l) => /^- (release|deploy|single command): /.test(l)).map((l) => l.split('; ')), [
+    ['- release: the `gh` account, repo and branch equal the authorization', '`git status --porcelain` shows only your `PATHS`', 'the tag is free locally and on origin', 'all version files agree.'],
+    ['- deploy: host and service equal the authorization', 'the image tag exists in the registry', 'the running tag (`none` on a first deploy) is in your checkpoint.'],
+    ['- single command: the host equals the authorization.'],
+  ], 'an authorized deploy or command can pass its own precheck');
   check('gates.one-round', rows(section('## Release Flow')).filter((c) => /^\d/.test(c[0])).map((c) => `${c[0]} ${c[2]}`),
     ['1. Bump version LOCAL', '2. Changelog LOCAL', '3-5. Release chain SERVICE', '6. Post-release hook SERVICE', '7. Verify CI READ', '8. Verify artifact READ'],
     'no release step is DELETE or PRIVILEGE, so `AUTHORIZED: release` covers the whole flow in one round');

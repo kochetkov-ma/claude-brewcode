@@ -3,8 +3,7 @@
 // rc 0 ok, 1 refused or failed (nothing written), 2 usage.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { committed, plan, total } from '../templates/prune.mjs';
@@ -30,12 +29,19 @@ const FILES = [
 ];
 const ENTRIES = FILES.filter((f) => f.entry).map((f) => f.path);
 const PARKED = '.disabled';
+const RESTORE = 'git checkout -- .claude/features/board.md';
 
 const refuse = (message) => { throw new Error(message); };
 const ifThere = (fn) => { try { return fn(); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
 const readText = (path) => ifThere(() => readFileSync(path, 'utf8'));
 const list = (dir) => ifThere(() => readdirSync(dir, { withFileTypes: true })) ?? [];
 const walk = (dir, rel) => list(join(dir, rel)).flatMap((e) => (e.isDirectory() ? walk(dir, `${rel}/${e.name}`) : [`${rel}/${e.name}`]));
+// Copied from hooks-env.md, "Canonical project-root resolution"; deadline.mjs of agent-deadline-setup holds the same copy.
+function isProfileParent(dir) {
+  const real = (p) => { try { return realpathSync(p); } catch { return ''; } };
+  const p = real(dir), home = process.env.HOME, cfg = process.env.CLAUDE_CONFIG_DIR;
+  return Boolean(p) && ((Boolean(home) && real(home) === p) || (Boolean(cfg) && real(cfg) === join(p, '.claude')));
+}
 const cell = (value) => String(value).replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim() || '--';
 
 // ---- rendering
@@ -124,14 +130,16 @@ function readRecord(root) {
   return json;
 }
 
-// One row per kit file: current, update, new, yours or removed. Without vars (old board) nothing can be `current`.
+// One row per kit file: current, update, new, yours, removed, or legacy: a spec file still here although the layer is off.
+// Without vars (old board) nothing can be `current`.
 function inspect(root, record, vars, stamp) {
   const at = (path) => readText(join(root, path)) ?? (ENTRIES.includes(path) ? readText(join(root, path + PARKED)) : null);
   const uninstalled = ENTRIES.every((p) => at(p) === null);
-  return FILES.filter((f) => !f.data && (!f.spec || (vars ? vars.spec : at(f.path) !== null))).map((f) => {
+  return FILES.filter((f) => !f.data && (!f.spec || vars?.spec || at(f.path) !== null)).map((f) => {
     const text = at(f.path), was = record?.files[f.path], next = vars && render(f, vars, stamp);
     let state;
     if (text === null) state = (record ? was === undefined : f.from === 'prune.mjs' || (f.entry && uninstalled)) ? 'new' : 'removed';
+    else if (f.spec && vars && !vars.spec) state = 'legacy';
     else if (next !== null && bare(text) === bare(next)) state = 'current';
     else state = was !== undefined && was === hash(text) ? 'update' : 'yours';
     return { ...f, text, was, next, state };
@@ -234,7 +242,7 @@ function install({ root, target, opts, say, stamp }) {
 }
 
 function upgrade({ root, target, opts, say, stamp }) {
-  if (!existsSync(join(root, 'features/board.md'))) refuse('no board here (.claude/features/board.md is missing): run install');
+  if (!existsSync(join(root, 'features/board.md'))) refuse('no board here (.claude/features/board.md is missing): ' + (existsSync(join(root, RECORD)) ? `get it back with ${RESTORE}` : 'run install'));
   if (ENTRIES.some((p) => existsSync(join(root, p + PARKED)))) refuse('the board is disabled: enable first, then upgrade');
   const record = readRecord(root);
   if (!record?.vars && !opts.vars) refuse(`no ${RECORD} with vars: pass --vars <file> (domains and exclusions stand in TRACKER.md 5 and agents/task-tracker.md)`);
@@ -247,13 +255,13 @@ function upgrade({ root, target, opts, say, stamp }) {
   const lost = unsaved(root, writes.filter((r) => r.text !== null).map((r) => r.path), record, null, stamp);
 
   const note = { current: () => '', update: (r) => ` (replace, ${differ(r.text, r.next)})`, new: () => ' (add)',
-    yours: (r) => ` (${r.take ? 'REPLACE your version' : 'kept'}, ${differ(r.text, r.next)})`, removed: (r) => (r.take ? ' (add again)' : ` (stays away; --take ${r.path} adds it)`) };
+    yours: (r) => ` (${r.take ? 'REPLACE your version' : 'kept'}, ${differ(r.text, r.next)})`, legacy: () => ' (the spec layer is off, stays)', removed: (r) => (r.take ? ' (add again)' : ` (stays away; --take ${r.path} adds it)`) };
   for (const r of rows) say(`${r.state.padEnd(8)}${r.path}${note[r.state](r)}`);
   for (const p of LEGACY.filter((l) => existsSync(join(root, l)))) say(`legacy  ${p} (no longer part of the kit, stays)`);
   const keep = opts.keep ?? record?.keepClosed ?? 'all';
   const files = Object.fromEntries(FILES.filter((f) => !f.data).map((f) => {
     const r = rows.find((x) => x.path === f.path);
-    if (!r) return [f.path, record?.files[f.path]];
+    if (!r || r.state === 'legacy') return [f.path, record?.files[f.path]];
     return [f.path, r.state === 'current' || writes.includes(r) ? hash(r.next) : r.state === 'removed' ? r.was ?? 'user' : 'user'];
   }).filter(([, v]) => v !== undefined));
   const text = recordText(stamp, keep, vars, files), stale = dateless(text) !== dateless(readText(join(root, RECORD)));
@@ -291,12 +299,12 @@ function remove({ root, target, mode, opts, say, stamp }) {
   noSymlink(root, [...entries, ...(mode === 'purge' || record ? [RECORD] : [])]);
   const features = mode === 'purge' ? walk(root, 'features') : [];
   if (!entries.length && !features.length) refuse(`nothing to ${mode} here`);
-  const states = new Map(inspect(root, record, vars, stamp).map((r) => [r.path, r.state]));
-  for (const p of entries) say(`delete ${p}${states.get(p.replace(/\.disabled$/, '')) === 'yours' ? ' (yours)' : ''}`);
+  const own = new Set(inspect(root, record, vars, stamp).filter((r) => r.state === 'yours' || (r.state === 'legacy' && r.was !== hash(r.text))).map((r) => r.path));
+  for (const p of entries) say(`delete ${p}${own.has(p.replace(/\.disabled$/, '')) ? ' (yours)' : ''}`);
   if (mode === 'purge') {
     const tasks = FOLDERS.slice(0, 4).map((d) => `${d} ${features.filter((p) => p.startsWith(`features/${d}/`) && basename(p) !== 'README.md').length}`);
     say(`delete features/ (${features.length} files; tasks: ${tasks.join(', ')})`);
-    for (const [p, s] of states) if (s === 'yours' && features.includes(p)) say(`       ${p} (yours)`);
+    for (const p of own) if (features.includes(p)) say(`       ${p} (yours)`);
   } else if (record) say(`write  ${RECORD} (without the deleted files)`);
   const lost = unsaved(root, [...entries, ...features], record, vars, stamp);
   if (lost.length) {
@@ -305,6 +313,9 @@ function remove({ root, target, mode, opts, say, stamp }) {
     say('--apply refuses until these files are committed or deleted by hand');
   }
   if (!opts.apply) return 0;
+  // Every folder on the way must be writable before the first file goes.
+  const folders = new Set([...entries, ...features, ...(mode === 'uninstall' && record ? [RECORD] : [])].flatMap((p) => p.split('/').map((_, i, parts) => join(root, ...parts.slice(0, i)))));
+  for (const d of folders) accessSync(d, constants.W_OK);
   for (const p of [...entries, ...features]) unlinkSync(join(root, p));
   const dirs = (rel) => [...list(join(root, rel)).filter((e) => e.isDirectory()).flatMap((e) => dirs(`${rel}/${e.name}`)), rel];
   for (const d of [...ENTRIES.filter((p) => p.startsWith('skills/')).map(dirname), ...(mode === 'purge' ? dirs('features') : [])]) {
@@ -341,14 +352,14 @@ function status({ root, opts, say, stamp }) {
     over = p.old?.length ?? 0;
     say(p.error ? `retention unknown: ${p.error}` : `retention keep=${p.keep} over=${p.keep === 'all' ? 0 : Math.max(0, p.closed - p.keep)} OLD ${total(p.old)}; ASSETS ${total(p.assets)} (only with --assets)`);
     say(`kit ${record?.content_version ?? 'no record'}, plugin ${stamp.content_version}`);
-    say(`files ${['current', 'update', 'new', 'yours', 'removed'].map((s) => `${s}=${count(s).length}`).join(' ')}`);
-    for (const s of ['update', 'new', 'yours', 'removed']) if (count(s).length) say(`  ${s}: ${count(s).map((r) => r.path).join(', ')}`);
+    say(`files ${['current', 'update', 'new', 'yours', 'removed', 'legacy'].map((s) => `${s}=${count(s).length}`).join(' ')}`);
+    for (const s of ['update', 'new', 'yours', 'removed', 'legacy']) if (count(s).length) say(`  ${s}: ${count(s).map((r) => r.path).join(', ')}`);
   }
   say(`state=${state}`);
   const behind = !record || record.content_version !== stamp.content_version || count('update').length + count('new').length > 0;
-  const boardless = !existsSync(join(root, 'features/board.md'));
-  say(state === 'none' ? command('install') : state === 'mixed' || state === 'disabled' ? command('enable') : boardless ? command('uninstall') : state === 'partial' || behind ? command('upgrade')
-    : over ? 'next: node .claude/features/prune.mjs' : 'next: nothing to do');
+  const boardless = !existsSync(join(root, 'features/board.md')), noRules = count('removed').some((r) => r.from === 'TRACKER.md');
+  say(boardless && record ? `next: ${RESTORE}` : state === 'none' ? command('install') : state === 'mixed' || state === 'disabled' ? command('enable') : boardless ? command('uninstall')
+    : noRules ? command('upgrade --take features/TRACKER.md') : state === 'partial' || behind ? command('upgrade') : over ? 'next: node .claude/features/prune.mjs' : 'next: nothing to do');
   return 0;
 }
 
@@ -398,8 +409,7 @@ export function run(argv) {
     const { mode, opts } = args;
     if (!ifThere(() => statSync(args.target))?.isDirectory()) refuse(`${args.target} is not a directory`);
     const target = realpathSync(args.target), root = join(target, '.claude');
-    const profile = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-    if (existsSync(root) && existsSync(profile) && realpathSync(root) === realpathSync(profile)) refuse(`${root} is your Claude Code profile, not a project`);
+    if (isProfileParent(target)) refuse(`${root} is your Claude Code profile, not a project`);
     if (opts.varsFile) try { opts.vars = JSON.parse(readFileSync(opts.varsFile, 'utf8')); } catch (e) { refuse(`--vars ${opts.varsFile}: ${e.message}`); }
     const handler = { detect, status, install, upgrade, diff, enable: toggle, disable: toggle, uninstall: remove, purge: remove }[mode];
     const rc = handler({ root, target, mode, opts, say, stamp: versions() });

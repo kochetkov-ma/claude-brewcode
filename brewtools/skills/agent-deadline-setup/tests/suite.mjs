@@ -110,7 +110,7 @@ describe('GIVEN a 20 minute budget WHEN a subagent calls a tool', PARALLEL, () =
   }
 
   test('THEN each phase lets through exactly its own tools', async () => {
-    const keep = ['Read', 'Write', 'Edit', 'NotebookEdit', 'TodoWrite', 'TaskUpdate', 'TaskCreate', 'SubagentHandback'], hard = ['Write', 'Edit', 'SubagentHandback'];
+    const keep = ['Read', 'Write', 'Edit', 'NotebookEdit', 'TodoWrite', 'TaskUpdate', 'TaskCreate', 'SubagentHandback', 'StructuredOutput'], hard = ['Write', 'Edit', 'SubagentHandback', 'StructuredOutput'];
     const tools = [...keep, 'Bash', 'Grep', 'WebFetch', 'AskUserQuestion', 'Agent', 'Skill', 'mcp__x__y'];
     const w = world();
     const at = async (used) => Object.fromEntries(await Promise.all(tools.map(async (tool) => {
@@ -156,10 +156,10 @@ describe('GIVEN configs in several places WHEN a subagent has used 9 minutes', P
     'broken one is skipped': [{ [`p/${CONFIG}`]: budget(10), [`p/sub/${CONFIG}`]: '{oops' }, 'p/sub', warn(9, 10)],
     'array is skipped': [{ [`p/${CONFIG}`]: budget(10), [`p/sub/${CONFIG}`]: '[]' }, 'p/sub', warn(9, 10)],
     '15 levels up': [{ [`p/${CONFIG}`]: budget(10) }, `p/${deep(15)}`, warn(9, 10)],
-    '16 levels up': [{ [`p/${CONFIG}`]: budget(10) }, `p/${deep(16)}`, MISSING],
+    '16 levels up': [{ [`p/${CONFIG}`]: budget(10) }, `p/${deep(16)}`, {}],
     'cwd outside the project': [{ [`p/${CONFIG}`]: budget(10), 'other/file': '' }, 'other', warn(9, 10), (base) => ({ CLAUDE_PROJECT_DIR: join(base, 'p') })],
-    'only in HOME, an old machine-wide one': [{ [`home/${CONFIG}`]: budget(10), 'home/work/file': '' }, 'home/work', MISSING],
-    'only in the active profile': [{ [`home/x/${CONFIG}`]: budget(10), 'home/x/work/file': '' }, 'home/x/work', MISSING, (base) => ({ CLAUDE_CONFIG_DIR: join(base, 'home/x/.claude') })],
+    'only in HOME, an old machine-wide one': [{ [`home/${CONFIG}`]: budget(10), 'home/work/file': '' }, 'home/work', {}],
+    'only in the active profile': [{ [`home/x/${CONFIG}`]: budget(10), 'home/x/work/file': '' }, 'home/x/work', {}, (base) => ({ CLAUDE_CONFIG_DIR: join(base, 'home/x/.claude') })],
     'own budget of the type': [{ [`p/${CONFIG}`]: budget(100, { byAgentType: { tester: 10 } }) }, 'p', warn(9, 10)],
     'budget of another type': [{ [`p/${CONFIG}`]: budget(10, { byAgentType: { other: 100 } }) }, 'p', warn(9, 10)],
     'unusable budget of the type': [{ [`p/${CONFIG}`]: budget(10, { byAgentType: { tester: '5' } }) }, 'p', warn(9, 10)],
@@ -185,15 +185,14 @@ describe('GIVEN the hook is registered but has no usable config', PARALLEL, () =
   const main = (tool, session_id) => ({ session_id, hook_event_name: 'PreToolUse', tool_name: tool, tool_input: {} });
   const rows = {
     'missing, the main session starts agents': [{}, [[main('Bash', 'S'), {}], [main('Agent', 'S'), MISSING], [main('Agent', 'S'), {}], [agentCall('Bash'), {}], [main('Workflow', 'S2'), MISSING]]],
-    'missing, a subagent calls first': [{}, [[agentCall('Bash'), MISSING], [agentCall('Bash', { agent_id: 'A2' }), {}], [main('Agent', 'S'), {}]]],
+    'missing, a subagent calls first': [{}, [[agentCall('Bash'), {}], [agentCall('Agent'), {}], [main('Agent', 'S'), MISSING]]],
     'broken JSON': [{ [`p/${CONFIG}`]: '{oops' }, [[main('Agent', 'S'), BROKEN], [main('Agent', 'S'), {}]]],
   };
   for (const [name, [tree, calls]] of Object.entries(rows)) {
-    test(`WHEN ${name} THEN one notice per session, and its marker names the config`, async () => {
+    test(`WHEN ${name} THEN the user gets one notice per session`, async () => {
       const w = world(tree), answers = [];
-      mkdirSync(join(w.cwd, '.claude'), { recursive: true });
       for (const [payload] of calls) answers.push(await run(w, GUARD, payload));
-      assert.deepEqual([answers, readFileSync(join(w.root, 'S/no-config'), 'utf8')], [calls.map(([, want]) => want), JSON.stringify({ config: join(w.cwd, CONFIG) })], name);
+      assert.deepEqual(answers, calls.map(([, want]) => want), name);
     });
   }
 });
@@ -203,9 +202,8 @@ describe('GIVEN the shared temp folder', PARALLEL, () => {
   test('WHEN a subagent calls for the first time THEN its clock starts, whatever its ids look like', async () => {
     const w = world(), ids = { plain: 'A1', numeric: 12345, traversal: '../../etc/passwd' };
     const outs = await Promise.all(Object.values(ids).map((agent_id) => run(w, GUARD, agentCall('Bash', { agent_id, session_id: '../S' }))));
-    const state = { start: NOW, ...FRESH, config: join(w.cwd, CONFIG) };
     assert.deepEqual({ outs, files: files(w), state: stateOf(w, '12345', '.._S'), outside: readdirSync(join(w.base, 'tmp')) },
-      { outs: [{}, {}, {}], files: ['.._S/.._.._etc_passwd.json', '.._S/12345.json', '.._S/A1.json'], state, outside: ['brewtools-agent-deadline'] }, 'one file per agent, all inside the state folder');
+      { outs: [{}, {}, {}], files: ['.._S/.._.._etc_passwd.json', '.._S/12345.json', '.._S/A1.json'], state: { start: NOW, ...FRESH }, outside: ['brewtools-agent-deadline'] }, 'one file per agent, all inside the state folder');
   });
 
   test('WHEN the start lies in the future THEN the clock is set to now', async () => {
@@ -252,11 +250,11 @@ describe('GIVEN a subagent that stopped', PARALLEL, () => {
     assert.deepEqual([seen, files(w)], [[[{}, { ...before, stopped: NOW }], [spentDeny(25), before], [{}, { ...before, stopped: NOW + 4000 }]], ['S/A1.json']], 'stop, call, stop');
   });
 
-  for (const [ago, answer, state] of [[5 * MIN - 1, farDeny(40), (w, start) => ({ start, ...FAR })], [5 * MIN, {}, (w) => ({ start: NOW, ...FRESH, config: join(w.cwd, CONFIG) })]]) {
+  for (const [ago, answer, state] of [[5 * MIN - 1, farDeny(40), (start) => ({ start, ...FAR })], [5 * MIN, {}, () => ({ start: NOW, ...FRESH })]]) {
     test(`WHEN it is resumed after ${ago} ms THEN ${verdict(answer)}`, async () => {
       const w = world(), start = NOW - 40 * MIN;
       seed(w, { start, ...SPENT, stopped: NOW - ago });
-      assert.deepEqual([await run(w, GUARD, agentCall('Bash')), stateOf(w)], [answer, state(w, start)], `${ago} ms after the stop`);
+      assert.deepEqual([await run(w, GUARD, agentCall('Bash')), stateOf(w)], [answer, state(start)], `${ago} ms after the stop`);
     });
   }
 
