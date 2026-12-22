@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
-import tailwind from '@astrojs/tailwind';
+import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import pagefind from 'astro-pagefind';
@@ -13,30 +13,33 @@ export default defineConfig({
   output: 'static',
   site: 'https://doc-claude.brewcode.app',
   integrations: [
-    // global.css carries the @tailwind directives; base styles on too -> a 2nd identical bundle.
-    tailwind({ applyBaseStyles: false }),
     mdx(),
     // `/` is a 301 to /getting-started/ (Caddy): keep redirects out of the sitemap.
     sitemap({ filter: (page) => new URL(page).pathname !== '/' }),
     pagefind(),
   ],
   // 0 = never inline assets or scripts, so the CSP needs no script 'unsafe-inline' or data: for scripts.
-  vite: { build: { assetsInlineLimit: 0 } },
+  // cssTarget: the first browsers with oklch(); without it Lightning CSS writes media ranges Safari < 16.4 cannot read.
+  vite: { build: { assetsInlineLimit: 0, cssTarget: ['chrome111', 'firefox113', 'safari15.4', 'ios15.4'] } },
+  // Astro 7 default 'jsx' drops line-break spaces between inline elements.
+  compressHTML: true,
   markdown: {
     shikiConfig: {
       theme: 'catppuccin-mocha',
       wrap: true,
       transformers: [transformerNotationDiff(), transformerNotationHighlight()],
     },
-    rehypePlugins: [
-      [
-        rehypeExternalLinks,
-        {
-          target: '_blank',
-          rel: ['noopener', 'noreferrer'],
-          test: (node) => /^https?:\/\//.test(node.properties?.href ?? ''),
-        },
+    processor: unified({
+      rehypePlugins: [
+        [
+          rehypeExternalLinks,
+          {
+            target: '_blank',
+            rel: ['noopener', 'noreferrer'],
+            test: (node) => /^https?:\/\//.test(node.properties?.href ?? ''),
+          },
+        ],
       ],
-    ],
+    }),
   },
 });
