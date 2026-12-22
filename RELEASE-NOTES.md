@@ -4,6 +4,23 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.2.0 (2026-12-22)
+
+> Docs: [End a session](https://doc-claude.brewcode.app/mods/placeholders/#end-a-session) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/)
+
+**What changed for you**
+
+- **Close a session before its limit does, with `++end`.** Claude starts nothing new and lets running agents finish; it never stops one. At once it writes a hand-over and gives you the prompt for the next session, in English and ready to paste. When the last agent is back, you get the prompt again as the final version. So even a session that stops halfway leaves something to go on with.
+- **The hand-over costs few tokens.** A script writes it from the records of the session: your messages word for word, open tasks and the last 10 finished ones, agents and commands still at work, branches and uncommitted files, plan, specs, and where to look in the transcripts. Claude adds the goal, the next step and the decisions. It is split into "must read" and "read if needed".
+- **It goes with `++take`.** `++end` is for a session that is still alive, `++take` for one that has already stopped. `++take` in front of the new prompt also brings back the old tasks.
+
+**Migration:**
+
+- **Words that end in `end` can now start placeholders:** `++mend` is `++m ++end`, `++amend` is `++a ++m ++end`. Put `++/` anywhere in the message to send it as typed. Your own `end.md` keeps its text; give it a `header` line of its own.
+- **All nine built-in placeholders in one plan-mode prompt** are longer than the limit of 9,000 characters: the last texts are cut, never `++end`.
+
+---
+
 ## v8.1.2 (2026-12-22)
 
 > Docs: [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/)
