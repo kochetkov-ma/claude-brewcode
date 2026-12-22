@@ -30,8 +30,7 @@ Besides the steps above:
 | Rule | Places | Compared by |
 |---|---|---|
 | Front matter and code fences of a definition | `hooks/inject.mjs`, `hooks/lib/defs.ts`; the reduced reader `.codex/scripts/mod-default.mjs` | `inject-parity.mjs` for the first two; the third is only used on the 12 shipped files |
-| Matching of tokens, prefix, escape `++/` | `hooks/inject.mjs`, `hooks/lib/match.ts` | `inject-parity.mjs` |
-| Scan of a draft with unknown tokens | `hooks/lib/match.ts` (`scanDraft`), `codex/bridge.mjs` (`scanDraft`) | nothing; `bridge.test.mjs` has own examples |
+| Matching of tokens, several names in one word, prefix, escape `++/` | `hooks/inject.mjs` (`scanTokens`, also used by `codex/bridge.mjs`), `hooks/lib/match.ts` (`scanDraft`) | `inject-parity.mjs` |
 | Expansion of `insert: inline` | `hooks/lib/inline.ts`, `codex/bridge.mjs` | nothing; `bridge.test.mjs` has own examples |
 | Assembly, order, groups, plan parts | `hooks/inject.mjs`, `hooks/lib/sent.ts` | `inject-parity.mjs` |
 | Limit of 9,000 characters for all texts of one message | `hooks/inject.mjs`, `hooks/lib/sent.ts`; the number also in the parity, bridge, sent, show and focus tests and on the docs page of the mod | `inject-parity.mjs` |

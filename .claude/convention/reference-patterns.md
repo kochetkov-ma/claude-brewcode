@@ -18,7 +18,7 @@ last_updated: "2026-12-22"
 | Slash command of a mod | `brewmod-plan-effort/hooks/register.ts::register` | One `command.run` hook per mod and none on `/plan`: a second one takes lines out of the prompt history |
 | Command that hands work to Claude | `brewmod-reminders/hooks/register.ts::HEADLESS` | Submit from `$.clock.after`, not inside `command.run`, where an SDK host refuses it; `$.prompt.fill` is the fallback |
 | Matching, layers or plan parts of placeholders | `brewmod-placeholders/hooks/inject.mjs::resolveDefs` | Each rule stands twice: here for the hook, in `brewmod-placeholders/hooks/lib/` for the band. Change both; `brewmod-placeholders/tests/inject-parity.mjs` compares them |
-| Token scanner or inline expansion | `brewmod-placeholders/hooks/lib/match.ts::scanDraft` | `brewmod-placeholders/codex/bridge.mjs::scanDraft` is a hand-kept copy for Codex, and the parity gate does not read it |
+| Token scanner or inline expansion | `brewmod-placeholders/hooks/lib/match.ts::scanDraft` | Scanner: its twin is `brewmod-placeholders/hooks/inject.mjs::scanTokens`, compared by the parity gate. Inline: `brewmod-placeholders/codex/bridge.mjs::inlineBodies` is a hand-kept copy that the gate does not read |
 | Text of a shipped placeholder | `brewmod-placeholders/tests/parity/golden.generated.ts::PLACEHOLDER_FILES` | No generator exists: edit the placeholder, its copy and the `expected` texts here, and the hash in `brewmod-placeholders/tests/defaults-pin.test.ts::SPEC_BODIES` |
 
 ## Setups and scripts

@@ -40,7 +40,7 @@ You own the mods: code that runs inside the user's Claude Code session, above th
 ## Unique invariants
 
 - The placeholder rules exist twice. The command hook `hooks/inject.mjs` sends the text to Claude; the TypeScript in `hooks/lib/` draws the band and `/placeholders show`. The hook must run on Node 14.13.1, which cannot read TypeScript. Change both sides together, else the band shows a text that Claude does not get.
-- `codex/bridge.mjs` imports the rules from `inject.mjs`, but keeps its own `scanDraft`, `inlineBodies` and pattern for deliveries from subagents. `inject-parity.mjs` does not read them, so a green parity run says nothing about Codex: compare these functions with `hooks/lib/match.ts`, `inline.ts` and `sent.ts` by hand and run `bridge.test.mjs`.
+- `codex/bridge.mjs` imports the rules and the scanner from `inject.mjs`, but keeps its own `inlineBodies` and pattern for deliveries from subagents. `inject-parity.mjs` checks for Codex only which names it finds: compare these two with `hooks/lib/inline.ts` and `sent.ts` by hand and run `bridge.test.mjs`.
 - The injection stays in a command hook. Claude Code skips module hooks of the kind `classic.*` on Team and Enterprise seats, so a text sent only from `register.ts` never reaches those users.
 - A hook fails open: on any error `inject.mjs` and `remind.mjs` answer `{}` with rc 0. An error must never block or change the message of the user.
 - `run-node.sh` is one file in three byte-equal copies, executable, in plain `sh`. Change all three in one commit. Without a usable Node it prints one notice per plugin and day and ends with rc 0.
