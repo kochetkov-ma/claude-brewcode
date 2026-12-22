@@ -66,12 +66,13 @@ Run it with `--apply` at once: it deletes no task, saves every edited file it re
 
 Pass on, with their paths, all lines but `current`, `new`, `update`, `write`, `move` and `links`; change none of the files they name. Offer:
 
-- for own rules in a `yours` file: `/task-board for all tasks: <rule>`; no upgrade touches these.
+- for each own rule you find in the saved copies of `yours`: `/task-board for all tasks: <rule>`; no upgrade touches these.
+- for `timers`: `/task-board for all tasks: when a task starts, set an hourly timer that compares the work with the goal`.
 - for `later`: `"archive": "all"` in `.claude/features/.kit.json` keeps every task.
 
 ## enable, disable, uninstall, purge
 
-`enable` and `disable` run with `--apply`, `uninstall` and `purge` first without. Ask once and name what goes: files marked `(yours)`, for `purge` also the task counts and the line `final`; offer `uninstall` instead. The mode word is no yes.
+`enable` and `disable` run with `--apply`, `uninstall` and `purge` first without. Ask once and name what goes: files marked `(yours)`, for `purge` the task counts and the lines `also` and `final`; offer `uninstall` instead. The mode word is no yes.
 
 ## Report
 

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { committed, readTasks, retain, writeBoard } from '../templates/tasks.mjs';
-import { cell, FOLDERS as OLD_FOLDERS, ifThere, isOldBoard, ls as list, OLD_NAMES, oldFiles, planMove, retired, some, walk } from './migrate.mjs';
+import { cell, FOLDERS as OLD_FOLDERS, ifThere, isOldBoard, ls as list, notOurs, OLD_NAMES, oldFiles, planMove, retired, some, walk } from './migrate.mjs';
 
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = 'brewtools:task-board-setup';
@@ -30,7 +30,7 @@ const FILES = [
 const ENTRIES = FILES.filter((f) => f.entry).map((f) => f.path);
 const PARKED = '.disabled';
 // One line per setup that was taken out on purpose; `/brewcode:setup-status apply` skips those.
-const OWN_LINE = /^task-board-setup\b.*(?:\r?\n|$)/gm;
+const OWN_LINE = /^task-board-setup(?!\S).*(?:\r?\n|$)/gm;
 
 const refuse = (message) => { throw new Error(message); };
 const readText = (path) => ifThere(() => readFileSync(path, 'utf8'));
@@ -77,10 +77,10 @@ function nameOf(target) {
   return basename(basename(common) === '.git' ? dirname(common) : target);
 }
 
-function checkVars(raw, target) {
-  const vars = shape(raw, { ...DEFAULTS, repoName: raw?.repoName === undefined ? nameOf(target) : '' }, 'vars'), bad = vars.domains.find((d) => !/^[A-Z][A-Z0-9]*$/.test(d));
-  if (bad !== undefined) refuse(`vars: domain "${bad}" is not [A-Z][A-Z0-9]*`);
-  vars.domainAgents = vars.domainAgents.map((row, i) => shape(row, AGENT_ROW, `vars.domainAgents[${i}]`));
+function checkVars(raw, target, where = `${RECORD}: vars`) {
+  const vars = shape(raw, { ...DEFAULTS, repoName: raw?.repoName === undefined ? nameOf(target) : '' }, where), bad = vars.domains.find((d) => !/^[A-Z][A-Z0-9]*$/.test(d));
+  if (bad !== undefined) refuse(`${where}: domain "${bad}" is not [A-Z][A-Z0-9]*`);
+  vars.domainAgents = vars.domainAgents.map((row, i) => shape(row, AGENT_ROW, `${where}.domainAgents[${i}]`));
   return vars;
 }
 
@@ -134,6 +134,9 @@ function readRecord(root) {
   return json;
 }
 
+// The limits as `tasks.mjs` reads them.
+const limitsOf = ({ cap, archive }) => ({ cap: Number.isInteger(cap) && cap > 0 ? cap : 30, archive: Number.isInteger(archive) && archive >= 0 ? archive : 'all' });
+
 // One row per kit file: current, update (kit text of an older version), new, or yours: edited, or of a kit that kept no record.
 function inspect(root, record, vars, stamp) {
   const at = (path) => readText(join(root, path)) ?? (ENTRIES.includes(path) ? readText(join(root, path + PARKED)) : null);
@@ -150,8 +153,8 @@ function look(root) {
   const traced = Boolean(at(RECORD)) || [BOARD, ...FILES.map((f) => f.path), ...both].some(stamped)
     || (board && ['features/TRACKER.md', 'features/TASK_TEMPLATE.md', ...both.filter((p) => !p.startsWith('rules/'))].some((p) => at(p)));
   const foreign = linked || (board && !traced);
-  // Without a board a file at an entry path is ours only with our stamp.
-  return { board, traced, foreign, entries: both.filter((p) => at(p) && ((board && !foreign) || stamped(p))) };
+  // Ours only with our stamp: a file at an entry path without a board, and always /task-spec, which old kits had only on request.
+  return { board, traced, foreign, entries: both.filter((p) => at(p) && ((board && !foreign && !p.startsWith(SPEC)) || stamped(p))) };
 }
 
 // Of these files: those Git would take but lacks, and those it never had. A Git that fails stops the run.
@@ -162,11 +165,18 @@ function outsideGit(root, paths) {
   return { lacking: open.filter((p) => !ignored.has(p)), never: open.filter((p) => ignored.has(p)) };
 }
 
+// Path -> rule, from what `check-ignore -v -z` says; a rule with `!` shows its path.
+function rulesIn(said, prefix = '') {
+  const cells = said?.split('\0') ?? [], found = new Map();
+  for (let i = 0; i + 3 < cells.length; i += 4) if (!cells[i + 2].startsWith('!')) found.set(cells[i + 3].slice(prefix.length), `\`${cells[i + 2]}\` in ${cells[i]}:${cells[i + 1]}`);
+  return found;
+}
+
 // Path -> rule for those of `paths` that Git ignores once the ignore files in `texts` stand there; all paths relative to target.
 // Asked in a shadow of the real ignore files, so the answer comes before the first write.
 function ignoredWith(target, paths, texts) {
-  const top = git(target, ['rev-parse', '--show-toplevel'])?.trimEnd(), found = new Map();
-  if (!top) return found;
+  const top = git(target, ['rev-parse', '--show-toplevel'])?.trimEnd();
+  if (!top) return new Map();
   const prefix = git(target, ['rev-parse', '--show-prefix']).trimEnd(), inner = `${prefix}.claude/features/`, shadow = mkdtempSync(join(tmpdir(), 'task-board-ignore-'));
   try {
     mkdirSync(join(shadow, inner), { recursive: true });
@@ -174,10 +184,7 @@ function ignoredWith(target, paths, texts) {
       const at = join(...parts.slice(0, i), '.gitignore'), text = texts[at.slice(prefix.length)] ?? readText(join(top, at));
       if (text !== null) writeFileSync(join(shadow, at), text);
     });
-    const said = git(shadow, [`--git-dir=${git(target, ['rev-parse', '--absolute-git-dir']).trimEnd()}`, `--work-tree=${shadow}`, 'check-ignore', '--no-index', '-v', '-z', '--stdin'], paths.map((p) => prefix + p).join('\0'));
-    const cells = said?.split('\0') ?? [];
-    for (let i = 0; i + 3 < cells.length; i += 4) if (!cells[i + 2].startsWith('!')) found.set(cells[i + 3].slice(prefix.length), `\`${cells[i + 2]}\` in ${cells[i]}:${cells[i + 1]}`);
-    return found;
+    return rulesIn(git(shadow, [`--git-dir=${git(target, ['rev-parse', '--absolute-git-dir']).trimEnd()}`, `--work-tree=${shadow}`, 'check-ignore', '--no-index', '-v', '-z', '--stdin'], paths.map((p) => prefix + p).join('\0')), prefix);
   } finally { rmSync(shadow, { recursive: true, force: true }); }
 }
 
@@ -197,6 +204,11 @@ function noSymlink(root, paths) {
       if (ifThere(() => lstatSync(at))?.isSymbolicLink()) refuse(`${at} is a symlink; the board never writes through one`);
     }
   }
+}
+
+// Every folder on the way must be writable before the first change.
+function writable(root, paths) {
+  for (const d of new Set(paths.flatMap((p) => p.split('/').map((_, i, parts) => join(root, ...parts.slice(0, i)))))) if (existsSync(d)) accessSync(d, constants.W_OK);
 }
 
 // All texts reach the disk as temp files before the first rename, so a full disk or a read-only folder changes nothing.
@@ -219,7 +231,8 @@ function write(root, texts) {
 
 // Deletes files, then the folders left empty in `folders` and below.
 function clear(root, files, folders) {
-  for (const p of files) unlinkSync(join(root, p));
+  // One can be gone: the temp file of a killed run, which the next write took.
+  for (const p of files) ifThere(() => unlinkSync(join(root, p)));
   const all = (rel) => [...list(join(root, rel)).filter((e) => e.isDirectory()).flatMap((e) => all(`${rel}/${e.name}`)), rel];
   for (const d of folders.flatMap(all)) {
     try { rmdirSync(join(root, d)); } catch (e) { if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e; }
@@ -251,9 +264,10 @@ function installedAbove(dir) {
 function stateOf(root, record) {
   const { board, traced, foreign, entries } = look(root), parked = entries.filter((p) => p.endsWith(PARKED)).length;
   if (foreign) return 'foreign';
-  if (!board) return traced ? 'partial' : 'none';
   if (parked && parked < entries.length) return 'mixed';
   if (parked) return 'disabled';
+  // `install` refuses every parked file, also one without our stamp.
+  if (!board) return !traced ? 'none' : ENTRIES.some((p) => existsSync(join(root, p + PARKED))) ? 'mixed' : 'partial';
   // `uninstall` takes the entry files out of the record first; a clone or a worktree without them still names them.
   if (!entries.length) return ENTRIES.some((p) => record?.files[p]) ? 'partial' : 'uninstalled';
   // Boards before 8.0 had the spec skill only on request.
@@ -268,7 +282,7 @@ function copyFolder(root, copies, stamp) {
   }
 }
 
-// Install and upgrade write in one order: copies of edited files, the kit, the entry files, the moved tasks, the record, board.md.
+// Install and upgrade write in one order: copies of edited files, the kit, the entry files, the moved tasks, the record, the skip line, board.md.
 // So a killed install has no board.md, a killed upgrade never lacks its entry files, and the same command finishes both.
 function setup({ root, target, mode, opts, say, stamp }) {
   const here = look(root), features = join(root, 'features');
@@ -281,14 +295,17 @@ function setup({ root, target, mode, opts, say, stamp }) {
   const parked = ENTRIES.map((p) => p + PARKED).filter((p) => existsSync(join(root, p)));
   if (parked.length) refuse(`the board is disabled (${parked.join(', ')}): enable first, then ${mode}`);
 
-  if (opts.varsFile) checkVars(opts.vars, target);
+  noSymlink(root, [RECORD, BOARD, SKIP]);
+  if (opts.varsFile) checkVars(opts.vars, target, 'vars');
   const record = readRecord(root), vars = checkVars({ ...record?.vars, ...opts.vars }, target), rows = inspect(root, record, vars, stamp);
   const olds = here.traced ? retired(features, record?.vars).map((p) => `features/${p}`) : [], raw = (p) => readFileSync(join(root, p)), kept = (r) => r.state === 'yours' && !r.unit;
   const edited = [...rows.filter((r) => r.state === 'yours' && r.unit).map((r) => r.path), ...olds.filter((p) => raw(p).length && record?.files[p] !== hash(raw(p).toString()))];
   if (here.board && isOldBoard(raw(BOARD).toString())) edited.push(BOARD);
   const copies = edited.map((p) => [p, raw(p)]), kit = copyFolder(root, copies, stamp);
   const fresh = template('board.md').replace('{{REPO_NAME}}', () => vars.repoName);
-  const move = here.traced ? planMove(features, { kit: kit.slice('features/'.length), template: fresh, vars: record?.vars }) : null;
+  // Rules of today for the files in old places; Git never names a tracked file here.
+  const before = here.traced ? oldFiles(features).map((p) => `features/${p}`) : [], ignoredNow = rulesIn(before.length ? git(root, ['check-ignore', '-v', '-z', '--stdin'], before.join('\0')) : null);
+  const move = here.traced ? planMove(features, { kit: kit.slice('features/'.length), template: fresh, vars: record?.vars, ignored: (p) => ignoredNow.has(`features/${p}`) }) : null;
 
   const ignore = ignoreText(root), tracked = existsSync(features) ? listed(git(features, ['ls-files', '-z', '--', '.'])) : [];
   // Git's view of the new places: the kit files, a task of each kind, and the files that move from a tracked place.
@@ -299,6 +316,11 @@ function setup({ root, target, mode, opts, say, stamp }) {
     refuse(`Git tracks this board, but would ignore new and moved files in .claude/features/ by ${rule}: other checkouts would lose the tasks. Nothing is changed.\n`
       + `${lines ? `Add at the end of ${file}, the rest of .claude/ stays as it is:\n${lines.join('\n')}` : `No line in ${file} undoes only that: change the rule.`}\nnext: /${SKILL} ${mode}`);
   }
+
+  const secret = [...copies.map(([p]) => [p, `${kit}/${p}`]), ...(move?.moves ?? []).map((pair) => pair.map((p) => `features/${p}`))].filter(([p]) => ignoredNow.has(p));
+  const still = secret.length ? ignoredWith(target, secret.map(([, to]) => `.claude/${to}`), texts) : hidden, shown = secret.filter(([, to]) => !still.has(`.claude/${to}`));
+  if (shown.length) refuse(`Git ignores ${shown.length} files that it would show at their new places: ${some(shown.map(([p, to]) => `${p} -> ${to}`), 5)}. Nothing is changed.\n`
+    + `They are hidden by ${[...new Set(shown.map(([p]) => ignoredNow.get(p)))].join(', ')}. Add a rule for the new places to ${target}/.gitignore, or commit these files first.\nnext: /${SKILL} ${mode}`);
 
   const tell = (word, paths, more = '') => { if (paths.length) say(`${word.padEnd(8)}${paths.join(', ')}${more}`); }, of = (state) => rows.filter((r) => r.state === state && !kept(r)).map((r) => r.path);
   if (of('current').length) say(`current ${of('current').length} of ${rows.length} kit files`);
@@ -311,7 +333,8 @@ function setup({ root, target, mode, opts, say, stamp }) {
 
   // Where Git has no copy, nothing is ever deleted: 30 only for a board Git tracks, or a new one it will take.
   const inGit = tracked.length > 0 || (!here.board && gitTop(target) && !hidden.size);
-  const limits = record && 'archive' in record ? { cap: record.cap, archive: record.archive } : { cap: 30, archive: record?.keepClosed === 'all' || !inGit ? 'all' : 30 };
+  const limits = limitsOf(record ?? {});
+  if (inGit && (!record || (!('archive' in record) && ![undefined, 'all'].includes(record.keepClosed)))) limits.archive = 30;
   const files = Object.fromEntries(rows.map((r) => [r.path, kept(r) ? 'user' : hash(r.next)]));
   const text = recordText({ ...stamp, ...limits, vars, files }), stale = dateless(text) !== dateless(readText(join(root, RECORD)));
   const boardText = here.board ? move?.board ?? null : fresh;
@@ -326,14 +349,15 @@ function setup({ root, target, mode, opts, say, stamp }) {
   if (hidden.size) say(`ignored Git ignores .claude/features/ by ${rule}: no task will be in Git, a deleted one cannot come back`);
   if (move) say(...mentions(target));
   if (mode === 'upgrade') say(...reviewLine(root));
-  noSymlink(root, [...writes.map(([p]) => p), ...deletes, RECORD, BOARD, SKIP]);
+  noSymlink(root, [...writes.map(([p]) => p), ...deletes]);
   if (!opts.apply) return 0;
 
-  if (skip !== skipped) { if (skip.trim()) write(root, [[SKIP, skip]]); else unlinkSync(join(root, SKIP)); }
+  writable(root, [...writes.map(([p]) => p), ...deletes, RECORD, ...(skip === skipped ? [] : [SKIP])]);
   write(root, writes);
   // Also without a move: a run killed here has left empty folders.
-  clear(root, deletes, here.traced ? OLD_FOLDERS.map((d) => `features/${d}`) : []);
+  clear(root, deletes, here.traced ? [...OLD_FOLDERS.map((d) => `features/${d}`), ...new Set(deletes.filter((p) => /^features\/(?:tasks|archive)\//.test(p)).map((p) => p.split('/').slice(0, 3).join('/')))] : []);
   if (stale) write(root, [[RECORD, text]]);
+  if (skip !== skipped) { if (skip.trim()) write(root, [[SKIP, skip]]); else unlinkSync(join(root, SKIP)); }
   if (boardText) write(root, [[BOARD, boardText]]);
   const { problem } = writeBoard(features), next = retain(features, { dryRun: true });
   if (problem) say(`PROBLEM ${problem}`);
@@ -385,22 +409,24 @@ function remove({ root, target, mode, opts, say, stamp }) {
   for (const p of entries) say(`delete ${p}${own.includes(p) ? ' (yours)' : ''}`);
   if (mode === 'purge') {
     say(`delete features/ (${features.length} files; tasks: ${counts(root)})`);
+    if (features.length && notOurs(join(root, 'features')).length) say(`also   ${some(notOurs(join(root, 'features')))}: not part of the kit, deleted with it`);
     if (never.length) say(`final  ${never.length} files, ${Math.ceil(never.reduce((n, p) => n + lstatSync(join(root, p)).size, 0) / 1024)} KB that Git never had: no way back`);
     say(`write  ${SKIP} (removed on purpose, so no setup run brings it back)`);
   } else if (record) say(`write  ${RECORD} (without the deleted files)`);
   const lost = mode === 'purge' ? lacking : [...lacking, ...never];
   if (lost.length) {
-    if (opts.apply) refuse(`not committed, ${lost.length} files would be lost: ${some(lost, 20)}. Commit them, or delete them by hand`);
-    say(`BLOCKED ${lost.length} files are not committed: ${some(lost, 20)}`, '--apply refuses until these files are committed or deleted by hand');
+    const way = `${mode === 'uninstall' ? 'Run upgrade first: it saves their text in features/archive/. Or commit' : 'Commit'} them, or delete them by hand`;
+    if (opts.apply) refuse(`not committed, ${lost.length} files would be lost: ${some(lost, 20)}. ${way}`);
+    say(`BLOCKED ${lost.length} files are not committed: ${some(lost, 20)}`, `--apply refuses until then. ${way}`);
   }
   if (!opts.apply) return 0;
-  // Every folder on the way must be writable before the first file goes.
-  for (const d of new Set([...all, RECORD].flatMap((p) => p.split('/').map((_, i, parts) => join(root, ...parts.slice(0, i)))))) if (existsSync(d)) accessSync(d, constants.W_OK);
-  // Before the first file goes, so a killed purge is remembered too.
+  writable(root, [...all, RECORD]);
+  // Both before the first file goes: the skip line remembers a killed purge, and by the record, deleted last, the next purge finds the rest.
   if (mode === 'purge') { const old = readText(join(root, SKIP)) ?? ''; if (!old.match(OWN_LINE)) write(root, [[SKIP, `${ended(old)}task-board-setup removed ${stamp.last_updated}\n`]]); }
+  if (features.length && !record) write(root, [[RECORD, recordText({ files: {} })]]);
   // First the record: a clone that lacks the entry files still names them there, an uninstalled board does not.
   if (mode === 'uninstall' && record) write(root, [[RECORD, recordText({ ...record, files: Object.fromEntries(Object.entries(record.files).filter(([p]) => !ENTRIES.includes(p))) })]]);
-  clear(root, all, [...ENTRIES.filter((p) => p.startsWith('skills/')).map(dirname), ...(mode === 'purge' ? ['features'] : [])]);
+  clear(root, [...all.filter((p) => p !== RECORD), ...(features.length ? [RECORD] : [])], [...ENTRIES.filter((p) => p.startsWith('skills/')).map(dirname), ...(mode === 'purge' ? ['features'] : [])]);
   return 0;
 }
 
@@ -418,8 +444,8 @@ function status({ root, target, say, stamp }) {
 
   const rows = inspect(root, record, checkVars(record?.vars ?? {}, target), stamp), of = (s) => rows.filter((r) => r.state === s), features = join(root, 'features');
   const olds = oldFiles(features).length, board = readText(join(root, BOARD)), old = olds > 0 || isOldBoard(board);
-  say(`tasks ${counts(root)}`, `kit ${record?.content_version ?? 'no record'}, plugin ${stamp.content_version}${record && 'archive' in record ? `, cap ${record.cap}, archive ${record.archive}` : ''}`);
-  if (old) say(`old layout: ${olds} files in status folders and beside them; upgrade moves them to tasks/<ID>/`);
+  say(`tasks ${counts(root)}`, `kit ${record?.content_version ?? 'no record'}, plugin ${stamp.content_version}${record && 'archive' in record ? `, cap ${limitsOf(record).cap}, archive ${limitsOf(record).archive}` : ''}`);
+  if (old) say(`old layout: ${olds} files in status folders, beside them or in the folder of another task; upgrade moves them to tasks/<ID>/`);
   say(`files ${['current', 'update', 'new', 'yours'].map((s) => `${s}=${of(s).length}`).join(' ')}`);
   for (const s of ['update', 'new', 'yours']) if (of(s).length) say(`  ${s}: ${of(s).map((r) => r.path).join(', ')}`);
   const behind = old || record?.content_version !== stamp.content_version || of('update').length + of('new').length > 0;
@@ -442,12 +468,9 @@ function detect({ root, target, say }) {
     return `  ${value('name') || e.name.slice(0, -3)}: ${value('description').slice(0, 140)}`;
   });
   say(`agents: ${agents.length || 'none'}`, ...agents.slice(0, 30), ...(agents.length > 30 ? [`  +${agents.length - 30} more`] : []));
-  show('last tags', listed(git(target, ['tag', '--sort=-creatordate'])), 5);
-  show('workflows', files.filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p)).map((p) => basename(p)), 15);
   // Also when Git ignores the two names, as many global ignore files do.
   show('instructions', withSize(['CLAUDE.md', 'AGENTS.md', ...files.filter((p) => /(^|\/)(CLAUDE|AGENTS)\.md$/.test(p))]), 12);
   show('old task documents', withSize(files.filter((p) => /^(TODO|BACKLOG|ROADMAP)\.md$/i.test(p) || /^docs\/(?:.*\/)?(todo|backlog|tasks)[^/]*(\/.*\.md)?$/i.test(p))), 12);
-  show('board files', [BOARD, RECORD, ...FILES.flatMap((f) => (f.entry ? [f.path, f.path + PARKED] : [f.path]))].filter((p) => existsSync(join(root, p))), 20);
   return 0;
 }
 

@@ -43,7 +43,7 @@ EOF
 - P1 now, P2 soon (default), P3 nice to have.
 - What the user did not say is an `Open:` line, never a guess.
 - Files and links the user gave: one `--ref <path or URL>` each. Pasted text: next `put <ID> local/<name>.md -`, word for word.
-- A raw idea: `--status backlog`, without `--spec`, in the user's words, untranslated.
+- A raw idea: `--status backlog`, without `--spec`; the body is the user's words, untranslated.
 
 ## Spec level
 
@@ -55,7 +55,7 @@ EOF
 
 ## Start, work, close
 
-- Start: `set <ID> --status progress --owner '<Git user name, or name of the agent>'`. Before the work read the files it prints and settle the `Open:` lines. Of several `METHOD` files the first wins. `ALREADY progress`: carry on; if it was changed minutes ago and not by this session, ask first, under `auto` leave it and report. Taking it over: `set <ID> --owner '<name>'`.
+- Start, also a task that is already in progress: first `set <ID> --status progress --owner '<Git user name, or name of the agent>'`, then read the files it prints and settle the `Open:` lines. Of several `METHOD` files the first wins. `ALREADY progress`: compare the printed time with `date`. Changed in the last 30 minutes, not by this session: someone is at work, even under the same owner; ask first, under `auto` only report. Else carry on. Take over: `set <ID> --owner '<name>'`.
 - Work: `put <ID> notes.md - --append` keeps what the next session needs. Other work you find goes to the backlog.
 - Park: `set <ID> --status todo --note '<why>'`.
 - Close: tick only what you saw proven. One command closes and commits:
@@ -85,7 +85,7 @@ Groom only when asked: `view backlog`, then per idea
 Only when the user asks.
 
 - Epic: `add EPIC-<SLUG> '<title>' --tasks <ID>,<ID> --body -`. Shared parts stand once, in its task file, `spec.md` or `notes.md`: the start of its tasks prints them.
-- Method: `METHODOLOGY.md` for all tasks (`put project METHODOLOGY.md - --append`), an epic or a task (`put <ID> METHODOLOGY.md - --append`). In the user's words, only what differs from the wider one.
+- Method: `put project METHODOLOGY.md - --append` for all tasks (in `commons/`), `put <ID> METHODOLOGY.md - --append` for an epic or a task; without `--append` the rules already there are lost. In the user's words, only what differs from the wider one.
 
 ## Limits
 

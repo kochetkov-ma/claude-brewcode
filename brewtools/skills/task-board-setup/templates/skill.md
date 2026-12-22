@@ -29,6 +29,6 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | `move` | starts, parks, closes, cancels, reopens or edits a task | yes |
 | `backlog` | one `add --status backlog` call in the user's words | yes |
 | `groom` | turns ideas into tasks, merges or drops them | yes |
-| `epic` | groups tasks, or writes a method for an epic or all tasks | yes |
+| `epic` | groups tasks; writes a standing rule ("for all tasks: ...", "in this epic always ...") into the method | yes |
 
 Only the move was asked for: stop after it. The user also wants the work: go on with it.
