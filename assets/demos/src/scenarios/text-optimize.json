@@ -1,0 +1,298 @@
+{
+ "name": "text-optimize",
+ "duration": 20,
+ "layout": {
+  "maxCols": 94
+ },
+ "forbid": [
+  "lossless",
+  "zero[- ]loss",
+  "guarantee",
+  "no facts? lost",
+  "auto-?fix"
+ ],
+ "forbidAllow": [],
+ "meta": {
+  "version": "2.1.354",
+  "model": "Opus 5.6",
+  "cwd": "~/claude-brewcode",
+  "footer": "  [[gold|⏵⏵ auto mode on]][[dim| (shift+tab to cycle)]]",
+  "rows": 30
+ },
+ "chapters": [
+  {
+   "at": 0,
+   "label": "copy"
+  },
+  {
+   "at": 5.5,
+   "label": "review"
+  },
+  {
+   "at": 10.4,
+   "label": "report"
+  }
+ ],
+ "captions": [
+  {
+   "at": 0,
+   "text": "An agent file costs tokens every time it is loaded"
+  },
+  {
+   "at": 2.6,
+   "text": "One agent shortens a copy, never the file itself"
+  },
+  {
+   "at": 5.6,
+   "text": "Then Claude reads the diff and puts back what went too far"
+  },
+  {
+   "at": 8.0,
+   "text": "Repeats go, the rule beside them stays"
+  },
+  {
+   "at": 10.5,
+   "text": "The report names every cut and two contradictions it found"
+  },
+  {
+   "at": 16.7,
+   "text": "10% smaller, the original stays in the run folder"
+  }
+ ],
+ "events": [
+  {
+   "type": "type",
+   "at": 0.3,
+   "text": "/brewtools:text-optimize brewcode/agents/architect.md",
+   "cps": 40
+  },
+  {
+   "type": "key",
+   "at": 1.73,
+   "glyph": "⏎",
+   "word": "enter · optimize"
+  },
+  {
+   "type": "submit",
+   "at": 1.88
+  },
+  {
+   "type": "print",
+   "at": 2.2,
+   "lines": [
+    "  [[dim|Ran 2 shell commands]]"
+   ]
+  },
+  {
+   "type": "agents",
+   "at": 2.6,
+   "items": [
+    {
+     "agent": "general-purpose",
+     "desc": "text-optimizer: 1/1 brewcode/agents/architect.md",
+     "secs": 45,
+     "tokens": 47789,
+     "doneAt": 5.3,
+     "now": [
+      [
+       4.6,
+       "Editing architect.md draft sections"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "type": "skip",
+   "at": 2.7,
+   "until": 5.3,
+   "factor": 17
+  },
+  {
+   "type": "print",
+   "at": 2.9,
+   "bullet": true,
+   "lines": [
+    "Waiting: 0 of 1 reported. RUN_DIR: [[code|~/claude-brewcode/.text-optimize/20261222-024340-wwhUiQ]]"
+   ]
+  },
+  {
+   "type": "print",
+   "at": 5.7,
+   "bullet": true,
+   "lines": [
+    "The diff holds up except for one line: the flow at L107 is the only place that says the",
+    "  repository goes straight to the DB, since the DAO is optional. I'm putting it back."
+   ]
+  },
+  {
+   "type": "hl",
+   "at": 6.2,
+   "hold": 1.4,
+   "match": "I'm putting it back."
+  },
+  {
+   "type": "print",
+   "at": 7.5,
+   "bullet": true,
+   "lines": [
+    "The only finding left is the removed Java example. It just illustrates the delegation rule",
+    "  in the table above it, so I'm accepting that cut and committing."
+   ]
+  },
+  {
+   "type": "print",
+   "at": 8.1,
+   "lines": [
+    "[[dim|     ...]]",
+    "[[dim|      35]]  ## Good vs Bad Patterns",
+    "[[dim|      36]]",
+    "[[dim|      37]]  | Area | ❌ Bad | ✅ Good |",
+    "[[dim|      38]]  |------|--------|---------|",
+    "[[dim|      39]]  | Naming | `DataManager`, `Helper` | `OrderRepository`, `PriceCalculator` |",
+    "[[err|      49 -| Reuse | Create new utility | Extend existing, use library |]]",
+    "[[err|      50 -| State | Mutable shared state | Immutable, stateless |]]",
+    "[[dim|      40]]  | Coupling | Direct deps everywhere | Interfaces, DI |",
+    "[[dim|      41]]  | Modules | Mega-module | Cohesive single-purpose |",
+    "[[dim|      42]]  | Inheritance | Deep hierarchy (>3) | Composition, delegation |",
+    "[[dim|     ...]]"
+   ]
+  },
+  {
+   "type": "clear",
+   "at": 10.4
+  },
+  {
+   "type": "print",
+   "at": 10.5,
+   "bullet": true,
+   "reveal": 0.05,
+   "lines": [
+    "deep (by meaning): [[code|brewcode/agents/architect.md]], no options",
+    "",
+    "  - [[b wt|Size:]] 10,661 -> 9,547 bytes (-10%). Written to the working tree, not committed to Git.",
+    "  - [[b wt|Dropped as repeats:]] the reuse checklist and \"Search existing solutions\" line, the Reuse",
+    "    and State pattern rows, the Single Responsibility and Stable Abstractions rows, the",
+    "    workflow arrow line, and the \"In\" column of Scope.",
+    "  - [[b wt|Dropped as example or default behavior:]] the Java delegation example (its rule stays in the",
+    "    table), and the [[code|Grep]], [[code|Glob]] and [[code|Read]] rows under Tools.",
+    "  - [[b wt|Put back in review:]] the [[code|Controller → Service → Repository → DB]] flow line, because nothing",
+    "    else says the repository can reach the DB directly.",
+    "  - [[b wt|Contradiction 1, left as is:]] [[code|architect.md:27]], [[code|:35]], [[code|:321]] say to use [[code|grepai_search]] first,",
+    "    but [[code|tools:]] at [[code|:6]] doesn't list it, so the agent may not be able to call it (original line",
+    "    numbers, here and below).",
+    "  - [[b wt|Contradiction 2, left as is:]] [[code|:48]] calls [[code|Helper]] a bad name, while [[code|:126]] lists [[code|*Helper]] as a",
+    "    valid suffix.",
+    "  - [[b wt|Possible saving, your decision:]] Hexagonal and Clean appear in both Architecture Styles",
+    "    ([[code|:202]]) and Structural Patterns ([[code|:209-210]]).",
+    "  - [[b wt|Largest sections worth moving to an on-demand file:]] Good vs Bad Patterns and",
+    "    Anti-Patterns, each roughly 560 bytes.",
+    "  - [[b wt|Run folder with the original:]] [[code|~/claude-brewcode/.text-optimize/20261222-024340-wwhUiQ]]",
+    "",
+    "[[dim|✻ Brewed for 1m 23s · done 2:44 AM]]"
+   ]
+  },
+  {
+   "type": "hl",
+   "at": 11.7,
+   "hold": 1.4,
+   "match": "10,661 -> 9,547 bytes (-10%)"
+  },
+  {
+   "type": "hl",
+   "at": 13.3,
+   "hold": 1.2,
+   "match": "Put back in review:"
+  },
+  {
+   "type": "hl",
+   "at": 14.7,
+   "hold": 1.4,
+   "match": "Contradiction 1, left as is:"
+  },
+  {
+   "type": "hl",
+   "at": 14.7,
+   "hold": 1.4,
+   "match": "Contradiction 2, left as is:"
+  },
+  {
+   "type": "card",
+   "at": 16.7,
+   "title": "✻ text-optimize · one agent file",
+   "tiles": [
+    {
+     "label": "Size",
+     "to": -10,
+     "suffix": "%",
+     "cls": "ok",
+     "sub": "10,661 -> 9,547 bytes"
+    },
+    {
+     "label": "Put back",
+     "to": 1,
+     "sub": "line, found in the review"
+    },
+    {
+     "label": "Contradictions",
+     "to": 2,
+     "cls": "warn",
+     "sub": "named, left as they are"
+    },
+    {
+     "label": "Time",
+     "text": "1m 23s",
+     "sub": "1 agent"
+    }
+   ],
+   "verdict": {
+    "label": "Original",
+    "text": "kept in the run folder",
+    "cls": "ok"
+   },
+   "note": "File: brewcode/agents/architect.md of this repository at v2.15.4"
+  },
+  {
+   "type": "clear",
+   "at": 19.4
+  }
+ ],
+ "facts": [
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "description: \"text-optimizer: {i}/{n} {first rel}\""
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "Waiting: {k} of {n} reported. RUN_DIR: {RUN_DIR}"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "Workers edit copies, you review the diff"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "A real loss -> put the original words back"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "contradictions as `path:line` pairs"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "the run folder with the originals"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/SKILL.md",
+   "has": "| `deep` |"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/scripts/text-guard.sh",
+   "has": "RUN_DIR: %s"
+  },
+  {
+   "src": "brewtools/skills/text-optimize/agents/text-optimizer.md",
+   "has": "Both sides of a contradiction"
+  }
+ ]
+}

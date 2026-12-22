@@ -1,34 +1,42 @@
-# Verbatim lines from a real Claude Code v2.1.300 tmux session (haiku, Explore agent); paths and ids redacted.
- ▐▛███▛█   Claude Code v2.1.300
-▝▜██████▀  Haiku 5.5 · Claude Max
- ▝▝   ▝▝   /private/tmp/<scratch>
-❯ Spawn an Explore agent in the foreground (run_in_background false, wait for it) to grep -rn beta
-⏺ Explore(Grep beta in scratch dir)
-  ⎿  Initializing…
-  ⎿  Bash(rg -n -uu beta /private/tmp/<scratch>; echo "rc=$?")
-     Running…
-⏺ Reading 1 file… (ctrl+o to expand)
-  ⎿  a.txt
-     (ctrl+b to run in background)
-✶ Frolicking… (2s · ↓ 97 tokens)
-✳ Frolicking… (5s · ↓ 364 tokens)
-  ⎿  Done (1 tool use · 15.4k tokens · 4s)
-  (ctrl+o to expand)
-  Read 1 file (ctrl+o to expand)
-⏺ Agent "Find files containing "beta"" finished · 23s
+# Verbatim lines from real Claude Code v2.1.354 tmux sessions (94 columns, Opus 5.6 and Haiku 5.5, auto mode); paths, plan and ids redacted.
+ ▐▛███▛█   Claude Code v2.1.354
+▝▜██████▀  Opus 5.6 · <plan>
+ ▝▝   ▝▝   /private/tmp/<scratch>/shop
+❯ /superreview deep review of feat/partial-refunds before the merge
+  Read 1 file, ran 3 shell commands
+⏺ 4 background agents launched (↓ to manage)
+   ├ intent-guard (intent pass)
+   ├ storage-expert (review: storage)
+   ├ orders-expert (review: orders)
+   └ Explore (scope pass)
+✻ Waiting for 4 background agents to finish
+⏺ Agent "intent pass" finished · 22s
+⏺ Agent(validate 1/1)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
 ✻ Waiting for 1 background agent to finish
-✻ Cogitated for 10s · done 4:47 PM
-────────────────────────────────────────────────────────────────────────────────────────────────────
+⏺ Agent "validate 1/1" finished · 1m 29s
+✻ Crunched for 3m 57s · done 2:56 AM
+──────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
-────────────────────────────────────────────────────────────────────────────────────────────────────
-  user@host /private/tmp/<scratch> [Haiku 5.5] high ctx:3% (34k/1000k) 5h 4% (2h2m) - wee…
-  ⏵⏵ bypass permissions on (shift+tab to cycle)
-# second session (default permission mode, 3 Read calls inside the agent)
-  ⎿  Read(a.txt)
-     Read(b.txt)
-     (ctrl+b to run in background)
-· Osmosing… (3s · ↓ 131 tokens)
-  ⎿  Done (3 tool uses · 13.7k tokens · 7s)
-✻ Brewed for 23s · done 4:52 PM
-  user@host /private/tmp/<scratch> [Haiku 5.5] high ctx:3% (31k/1000k)
-  ⏸ manual mode on
+──────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ↓ to manage
+
+  ⏺ main
+  ◯ intent-guard    intent pass                                         19s · ↓ 13.5k tokens
+  ◯ storage-expert  review: storage                                     19s · ↓ 14.7k tokens
+  ◯ orders-expert   Probing refund behaviour with probe.mjs             40s · ↓ 18.5k tokens
+# a turn in progress, an open question, several questions before sending
+✳ Julienning… (3s · ↓ 186 tokens)
+✢ Noodling… (44s · ↓ 4.1k tokens)
+  Ask · Shipping
+  ❯ 1. Not sanctioned — report as P0 (Recommended)
+    4. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel
+  Ask  Domains ✔   Spec layer ✔   Closed tasks ✔   TODO.md ✔   Submit
+  ❯ 1. Submit answers
+    2. Cancel
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+⏺ Answered Claude's questions:
+⏺ Skill(task-board)
+  ⎿  Loaded skill · 5 tools allowed
+  ⎿  Allowed by auto mode

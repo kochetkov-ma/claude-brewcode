@@ -94,6 +94,31 @@ Agents: name one in a prompt, or Claude picks it.
 | [`brewcode:skill-creator`](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/), [`agent-creator`](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/), [`hook-creator`](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/), [`mod-creator`](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/), [`bash-expert`](https://doc-claude.brewcode.app/brewcode/agents/bash-expert/) | build and check your own skills, agents, hooks, mods and shell scripts |
 | [`brewtools:deploy-admin`](https://doc-claude.brewcode.app/brewtools/agents/deploy-admin/) | GitHub releases, CI/CD, Docker deploys, Linux servers over SSH |
 
+### Three of them at work
+
+Each animation follows a real run; waiting time is shortened.
+
+[`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) gives the project a review: lint and tests pass, the deep review still finds five serious problems and asks about a lower free-shipping limit that no task wanted.
+
+<p align="center">
+  <a id="superreview-demo"></a><img src="assets/demos/superreview.gif" width="720" loading="lazy" alt="Claude Code: superreview-setup assigns two project agents as reviewers; /superreview deep review of a refund branch starts four agents and then a validator; it asks whether a lowered free-shipping limit was sanctioned; the report says REWORK with an SQL injection, the shipping change and possible over-refunds, each with file and line.">
+  <br><sub>Illustrative animation</sub>
+</p>
+
+[`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) turns a TODO list into a board of files; one plain sentence takes a bug from `todo/` to `closed/`.
+
+<p align="center">
+  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: task-board-setup asks four questions and moves a TODO file onto the board; the prompt take the free shipping bug, fix it and commit moves the task through progress to closed with a test and two commits; /task-board shows one task in todo, two closed and what comes next.">
+  <br><sub>Illustrative animation</sub>
+</p>
+
+[`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) shortens an agent file by 10%, puts one line back after its own review and names two contradictions in the text.
+
+<p align="center">
+  <a id="text-optimize-demo"></a><img src="assets/demos/text-optimize.gif" width="720" loading="lazy" alt="Claude Code: text-optimize runs one agent on a copy of brewcode/agents/architect.md; Claude reads the diff and puts one line back; the report shows 10,661 to 9,547 bytes, every dropped item, two contradictions left as they are, and the folder with the original.">
+  <br><sub>Illustrative animation</sub>
+</p>
+
 For other hosts there are standalone packages of the publishing skill: [`skills/brewpage-publish`](skills/brewpage-publish/), [`openclaw/brewpage-publish`](openclaw/brewpage-publish/), or the [BrewPage MCP server](mcp/brewpage/).
 
 ## Recommended flow
