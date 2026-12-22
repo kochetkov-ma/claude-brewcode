@@ -1,7 +1,14 @@
-# Convention Setup
+# Convention setup
 
-Extracts architecture, coding and testing conventions from your repository and installs
-reversible loading guidance, before you create project agents.
+Reads your repository and writes three short documents to `.claude/convention/`, so that later sessions copy the right code instead of guessing:
+
+| Document | Answers |
+|---|---|
+| `reference-patterns.md` | which file to copy for which work, and what not to copy |
+| `testing-conventions.md` | test bases, helpers, traps |
+| `project-architecture.md` | where things live, build, generated code, deliberate deviations |
+
+They hold only what a model would get wrong without them: no code copies, no general advice. Every row points to a real `path::symbol`.
 
 ## Install
 
@@ -10,59 +17,26 @@ claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
 claude plugin install brewcode@claude-brewcode
 ```
 
-Then `/reload-plugins`. Run after semantic search and before `/brewcode:teams-setup`.
-
-```text
-/brewcode:convention-setup install
-```
-
-A bare invocation defaults to `install`; use `status` for a read-only check.
-
 ## Usage
 
-Prefix each mode with `/brewcode:convention-setup`.
+```
+/brewcode:convention-setup install
+/brewcode:convention-setup install only src/billing, no rules
+/brewcode:convention-setup upgrade, read the code again
+```
 
-| Mode | Behavior |
-|------|----------|
-| `status` | Report installation state without writing |
-| `install` (default) | Extract conventions, validate documents, create or refresh loading guidance |
-| `upgrade` | Stamp-only refresh in seconds when templates are unchanged; else re-analyze changed layers and edit docs in place; preserve local wording and disabled state |
-| `enable` | Restore the parked loading rule with its body unchanged |
-| `disable` | Park only the loader as `.claude/rules/convention.md.disabled` |
-| `uninstall` | Remove the owned loader; keep convention documents |
-| `purge` | Remove the owned loader and the three owned generated documents |
+| Mode | What happens |
+|---|---|
+| `status` | which documents exist and what loads them; default once they exist |
+| `install` | a script picks the files by commits and imports, 1-3 workers write, a script checks every reference, one verifier checks every row |
+| `upgrade` | refreshes stamps and repairs rows whose file or symbol is gone. Your own wording stays; new rows are only added, and only if you ask to read the code again |
+| `enable`, `disable` | restores the loading rule or parks it as `convention.md.disabled` |
+| `uninstall`, `purge` | removes the loading rule; `purge` also deletes the three documents |
 
-Extraction modes: `full` (= `install`), `conventions` (documents only, no extra rules), `rules`
-(from existing documents), `paths src/a,src/b` (scoped evidence). Flags: `--optimize` (text-optimize
-the three docs), `--reextract` (`upgrade` re-analyzes changed layers). `argument-hint`:
-`[prompt] [status|install|upgrade|enable|disable|uninstall|purge|full|conventions|rules|paths <p1,p2>] [--optimize] [--reextract]`.
+Sessions load the documents through `.claude/rules/convention.md`. If your CLAUDE.md or AGENTS.md already names `.claude/convention/`, no rule is written. Rules that must always hold are offered once and go into your own `.claude/rules/`; no mode removes them.
 
-## Pipeline
+Run it before `/brewcode:teams-setup`. To shorten the documents later, use `/brewtools:text-optimize`.
 
-| Phase | Agents | Runs |
-|-------|--------|------|
-| P0 `setup` + `layers` (one scan, per-agent file lists) | 0 | seconds |
-| P2 layer analysis | only agents whose layers hold files, one message | parallel |
-| P4 three writers (sonnet), each picks its etalons | 3 | parallel |
-| P5 text-optimize | only with `--optimize` | opt-in |
-| P7 rules: one organizer worker per rule-file pair (haiku) | 1-2 | parallel |
-| P8 validate + loader | 0 | seconds |
+## Documentation
 
-`upgrade` runs `restamp` first: stamps only, in seconds, unless the emitted templates changed.
-
-## Installed artifacts
-
-| Path | Purpose |
-|------|---------|
-| `.claude/convention/reference-patterns.md` | Reference implementations, patterns, anti-patterns |
-| `.claude/convention/testing-conventions.md` | Test structure, data, assertions |
-| `.claude/convention/project-architecture.md` | Architecture, dependencies, layout |
-| `.claude/rules/convention.md` | Loader: read the relevant document before implementation or review |
-
-Disable, uninstall and purge never touch accepted project rules, CLAUDE.md or unrelated files.
-
-## Related
-
-- [Full documentation](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/)
-- [Setup Status](../setup-status/README.md)
-- [Skill source](SKILL.md)
+[convention-setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/)
