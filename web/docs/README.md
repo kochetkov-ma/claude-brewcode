@@ -1,6 +1,6 @@
 # Brewcode docs site
 
-Source of `https://doc-claude.brewcode.app`: Astro 5, Tailwind 3, DaisyUI 4, served by Caddy from a Docker image. Pages are in `src/content/docs/`, production files in `deploy/`.
+Source of `https://doc-claude.brewcode.app`: Astro 7, Tailwind 3 (through `postcss.config.mjs`), DaisyUI 4, served by Caddy from a Docker image. Pages are in `src/content/docs/`, production files in `deploy/`.
 
 ## Local development
 
