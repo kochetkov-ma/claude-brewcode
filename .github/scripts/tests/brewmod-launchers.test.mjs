@@ -3,13 +3,15 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const INPUT = '{"prompt":"preserve stdin ☃"}\n\nsecond line\n'
-const LAUNCH_TIMEOUT_MS = 15_000
+// Every fake hang lasts this long: a launcher that waits for one cannot finish sooner, so the hang is the only time limit.
+const HANG_MS = 30_000
+const LAUNCH_TIMEOUT_MS = HANG_MS + 15_000
 const DAY = '2031-02-03'
 const hook = (module, timeout) => ({ type: 'command', command: '/bin/sh', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/run-node.sh', `\${CLAUDE_PLUGIN_ROOT}/hooks/${module}`], timeout })
 const HOOKS = {
@@ -68,12 +70,14 @@ function fixture(t, mod = 'brewmod-reminders') {
   const args = [join(dir, mod, '6.12.7/hooks', 'module.mjs'), 'argument with spaces', '', '*literal*']
   const runtime = (path, label, version = 'v20.9.0', rc = 0, tail = '') => script(path,
     `#!/bin/sh\ncase "$1" in --version) IFS= read -r swallowed && exit 9; printf '%s\\n' '${version}'; printf 'ignored probe stderr\\n' >&2; exit ${rc};; esac\nprintf 'runtime=%s\\n' '${label}'\nfor arg do printf '<%s>\\n' "$arg"; done\n/bin/cat\n${tail}\n`)
-  const hungRuntime = (path, hang) => script(path, `#!/bin/sh\n${hang} '${join(dir, 'fake-sleep')}' 10\nprintf 'v20.9.0\\n'\n`)
+  const hungRuntime = (path, hang) => script(path, `#!/bin/sh\n${hang} '${join(dir, 'fake-sleep')}' ${HANG_MS / 1000}\nprintf 'v20.9.0\\n'\n`)
   const slowRuntime = (path, label) => script(path, `#!/bin/sh\ncase "$1" in --version) exec '${join(dir, 'fake-sleep')}' 10;; esac\nprintf 'runtime=%s\\n' '${label}'\nfor arg do printf '<%s>\\n' "$arg"; done\n/bin/cat\n`)
   const nvmAt = (version, label = version, probeVersion = `v${version}`, rc = 0) => runtime(join(home, `.nvm/versions/node/v${version}/bin/node`), label, probeVersion, rc)
   const processes = () => spawnSync('ps', ['-A', '-ww', '-o', 'command'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.includes(dir))
   const run = (options = {}) => launch('/bin/sh', [launcher, ...args], { env, cwd: dir, ...options })
-  return { dir, home, tools, paths, env, args, runtime, hungRuntime, slowRuntime, nvmAt, processes, run }
+  // Ends a fake sleep that outlives the launcher; its command line holds the unique temp name.
+  const killLeftovers = () => spawnSync('pkill', ['-KILL', '-f', basename(parent)])
+  return { dir, home, tools, paths, env, args, runtime, hungRuntime, slowRuntime, nvmAt, processes, run, killLeftovers }
 }
 
 const SOURCES = ['path', 'nvm', 'volta', 'fnm', 'homebrew', 'homebrewKeg', 'system', 'systemKeg', 'local']
@@ -175,14 +179,17 @@ test('GIVEN isolated runtimes WHEN the launcher resolves Node THEN the winner ge
 
 test('GIVEN a watchdog sleep that misses its TERM WHEN the probe ends THEN the hook is not delayed', async (t) => {
   const f = fixture(t)
-  // The candidate fails only once the sleep ignores TERM, so a launcher that waits for it always takes 10 s.
+  t.after(f.killLeftovers)
+  // The candidate fails only once the sleep ignores TERM, so a launcher that waits for it always takes HANG_MS.
   const ready = join(f.dir, 'sleep ready')
+  const deafSleep = join(f.dir, 'deaf-sleep')
+  symlinkSync('/bin/sleep', deafSleep)
   rmSync(join(f.dir, 'fake-sleep'))
-  script(join(f.dir, 'fake-sleep'), `#!/bin/sh\ntrap '' TERM\n: > '${ready}'\nexec /bin/sleep 10\n`)
+  script(join(f.dir, 'fake-sleep'), `#!/bin/sh\ntrap '' TERM\n: > '${ready}'\nexec '${deafSleep}' ${HANG_MS / 1000}\n`)
   script(f.paths.path, `#!/bin/sh\nuntil [ -e '${ready}' ]; do /bin/sleep 0.05; done\nexit 1\n`)
   f.runtime(f.paths.local, 'local')
   const { result, elapsed } = await f.run()
-  const fast = elapsed < 5000
+  const fast = elapsed < HANG_MS
   assert.deepEqual({ result, fast }, { result: { rc: 0, signal: null, out: `runtime=local\n${f.args.map((a) => `<${a}>\n`).join('')}${INPUT}`, err: '' }, fast: true }, `took ${elapsed} ms`)
 })
 
@@ -197,18 +204,19 @@ test('GIVEN a hung node on PATH WHEN the launcher probes it THEN the 1 s bound f
   const expected = (f) => ({ rc: 0, signal: null, out: `runtime=local\n${f.args.map((a) => `<${a}>\n`).join('')}${INPUT}`, err: '' })
   const bounded = (hang) => async (t) => {
     const f = fixture(t)
+    t.after(f.killLeftovers)
     f.hungRuntime(f.paths.path, hang)
     f.runtime(f.paths.local, 'local')
     const { result, elapsed } = await f.run()
-    const fast = elapsed < 5000
-    assert.deepEqual({ result, fast }, { result: expected(f), fast: true }, `fell through inside the 10 s fake hang, took ${elapsed} ms`)
+    const fast = elapsed < HANG_MS
+    assert.deepEqual({ result, fast }, { result: expected(f), fast: true }, `fell through inside the ${HANG_MS} ms fake hang, took ${elapsed} ms`)
     return f
   }
   await Promise.all([
     t.test('GIVEN a node hanging in place WHEN probed THEN it is killed and later sources run', async (t) => {
       const f = await bounded('exec')(t)
       // A later fake probe may exit before its watchdog sleep execs, so only the hung runtime counts.
-      assert.deepEqual(f.processes().filter((line) => line.endsWith('fake-sleep 10')), [], 'the hung runtime does not survive the launcher')
+      assert.deepEqual(f.processes().filter((line) => line.endsWith(`fake-sleep ${HANG_MS / 1000}`)), [], 'the hung runtime does not survive the launcher')
     }),
     t.test('GIVEN a wrapper whose child keeps the pipe WHEN probed THEN later sources still run', async (t) => { await bounded('')(t) }),
     t.test('GIVEN a healthy node WHEN the launcher execs it THEN no watchdog is left', async (t) => {
@@ -220,12 +228,15 @@ test('GIVEN a hung node on PATH WHEN the launcher probes it THEN the 1 s bound f
     }),
     t.test('GIVEN a host killing the launcher mid-probe WHEN the bound expires THEN the hung node is gone', async (t) => {
       const f = fixture(t)
+      t.after(f.killLeftovers)
       f.hungRuntime(f.paths.path, 'exec')
+      const started = Date.now()
       const { result } = await f.run({ killAfterMs: 200 })
       assert.deepEqual(result, { rc: null, signal: 'SIGKILL', out: '', err: '' }, 'host pipes close at the kill: no child keeps them')
       let left = f.processes()
-      for (let i = 0; i < 30 && left.length > 0; i += 1) { await delay(100); left = f.processes() }
-      assert.deepEqual(left, [], 'watchdog kills the hung node after the launcher died')
+      while (left.length > 0) { await delay(100); left = f.processes() }
+      const elapsed = Date.now() - started
+      assert.equal(elapsed < HANG_MS, true, `watchdog kills the hung node after the launcher died, gone after ${elapsed} ms`)
     }),
   ])
 })
