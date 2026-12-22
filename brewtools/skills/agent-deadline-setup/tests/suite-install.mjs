@@ -87,7 +87,8 @@ const KEYS = { enabled: false, defaultMinutes: 7, byAgentType: { Explore: 3 }, h
 const OLD = read(SKILL, 'tests/fixtures/agent-deadline-cleanup-6.4.0.mjs'); // the released text, byte for byte
 const noHeader = (body) => body.replace(/\/\/ SPDX[^\n]*\n\/\/ Copyright[^\n]*\n\n/, '').replace(/version=\S+/, 'version=0.0.1');
 // An old stamp must not make an edited hook look outdated.
-const edited = `${ASSET[GUARD].replace(/content_version=\S+/, 'content_version=1.0.0')}// mine\n`;
+const kept = `${ASSET[GUARD]}// mine\n`, edited = kept.replace(/content_version=\S+/, 'content_version=1.0.0');
+const KEEP = `KEEP ${GUARD} (edited here, 1 lines differ): to take the shipped file delete it and run upgrade`;
 const MIXED = { model: 'opus', hooks: { PreToolUse: [{ matcher: '.*', hooks: [node(GUARD, 5), own] }], SubagentStop: [{ hooks: [launch(CLEANUP)] }] } };
 const LEFT = { model: 'opus', hooks: { PreToolUse: [{ matcher: '.*', hooks: [own] }] } };
 const MACHINE = { '../cfg/hooks/agent-deadline-guard.mjs': ASSET[GUARD], '../cfg/hooks/agent-deadline-cleanup.mjs': OLD, '../cfg/agent-deadline.json': config(),
@@ -101,7 +102,9 @@ const modes = {
   'upgrade leaves other stamps and a missing license header alone': ['upgrade', { ...NEW, [CLEANUP]: noHeader(ASSET[CLEANUP]) }, {}, []],
   'install with the handlers in settings.local.json': ['install --minutes 45', { ...NEW, [SETTINGS]: null, [LOCAL]: WIRED }, { [CONFIG]: config({ defaultMinutes: 45 }) }, [`write ${CONFIG}`]],
   'upgrade with one handler there and one doubled here': ['upgrade', { ...NEW, [SETTINGS]: { hooks: { SubagentStop: [STOP, STOP] } }, [LOCAL]: { hooks: { PreToolUse: [PRE] } } }, { [SETTINGS]: { hooks: { SubagentStop: [STOP] } } }, [`write ${SETTINGS} (both hooks registered once)`]],
-  'upgrade keeps an edited hook': ['upgrade', { ...NEW, [GUARD]: edited }, {}, [], [`KEEP ${GUARD} (edited here, 1 lines differ): to take the shipped file delete it and run upgrade`]],
+  'upgrade moves only the version line of an edited hook': ['upgrade', { ...NEW, [GUARD]: edited }, { [GUARD]: kept }, [`stamp ${GUARD} (only its version line)`], [KEEP]],
+  'upgrade adds the version line that releases up to 5.0.0 lack': ['upgrade', { ...NEW, [GUARD]: kept.replace(/\/\/ brewcode-meta.*\n/, '') }, { [GUARD]: kept }, [`stamp ${GUARD} (only its version line)`], [KEEP]],
+  'upgrade leaves an edited hook with today\'s version line alone': ['upgrade', { ...NEW, [GUARD]: kept }, {}, [], [KEEP]],
   'disable': ['disable', { ...NEW, [CONFIG]: { ...KEYS, enabled: true } }, { [CONFIG]: KEYS }, [`write ${CONFIG}`]],
   'enable': ['enable', { ...NEW, [CONFIG]: KEYS }, { [CONFIG]: { ...KEYS, enabled: true } }, [`write ${CONFIG}`]],
   'disable twice': ['disable', { ...NEW, [CONFIG]: KEYS }, {}, []],
@@ -189,7 +192,8 @@ const reports = {
     [line('current', 'invalid', 'ok'), `next: fix ${SETTINGS}: hooks.PreToolUse[0] needs a "hooks" list and, if any, a text "matcher"; until then Claude Code loads nothing from this file`]],
   'switched off': [{ ...NEW, [CONFIG]: KEYS }, [line('current', 'yes', 'ok', false, 7), next('enable')]],
   'old hook': [{ ...NEW, [CLEANUP]: OLD }, [line('stale', 'yes', 'ok'), next('upgrade')]],
-  'edited hook': [{ ...NEW, [GUARD]: edited }, [line('edited', 'yes', 'ok'), 'next: nothing to do']],
+  'edited hook': [{ ...NEW, [GUARD]: kept }, [line('edited', 'yes', 'ok'), 'next: nothing to do']],
+  'edited hook with an old version line': [{ ...NEW, [GUARD]: edited }, [line('edited', 'yes', 'ok'), next('upgrade')]],
   'hook file lost': [{ ...NEW, [CLEANUP]: null }, [line('missing', 'yes', 'ok'), next('upgrade')]],
   'not registered': [{ ...NEW, [SETTINGS]: null }, [line('current', 'no', 'ok'), next('upgrade')]],
   'registered in settings.local.json': [{ ...NEW, [SETTINGS]: null, [LOCAL]: WIRED }, [line('current', 'local', 'ok'), 'next: nothing to do']],
@@ -216,6 +220,14 @@ describe('GIVEN a project WHEN asked for status', PARALLEL, () => {
     const warning = `WARN git ignores ${CONFIG} but not ${SETTINGS}: clones get the hook without it. Fix: git add -f ${CONFIG}`;
     assert.deepEqual(outs, [[line('current', 'yes', 'git-ignored'), warning, 'next: nothing to do'], [line('current', 'yes', 'ok'), 'next: nothing to do'], [line('current', 'yes', 'ok'), 'next: nothing to do']], 'only half of the install is shared');
   });
+});
+
+const STATUS = join(SKILL, '../../../brewcode/skills/setup-status/scripts/setup-status.mjs');
+test('GIVEN an edited hook with an old version line WHEN upgraded THEN setup-status calls it modified and offers nothing more', { skip: !existsSync(STATUS) && 'brewcode is not beside this plugin' }, async () => {
+  const base = world({ ...NEW, [GUARD]: edited }), env = { PATH: process.env.PATH, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg') };
+  const row = () => execFileSync(process.execPath, [STATUS, '--project', join(base, 'p'), 'agent-deadline-setup'], { env, encoding: 'utf8' }).split('\n').find((l) => l.startsWith('| agent-deadline')).split('|').map((c) => c.trim());
+  const before = row(), { rc } = await run(base, 'upgrade --apply'), after = row();
+  assert.deepEqual([before[2], before[6], rc, after[2], after[6]], ['🔵 stale', '`/brewtools:agent-deadline-setup upgrade`', 0, '⚪ modified', ''], after.join(' | '));
 });
 
 test('GIVEN every hook text ever released WHEN asked for status THEN none counts as edited', async (t) => {

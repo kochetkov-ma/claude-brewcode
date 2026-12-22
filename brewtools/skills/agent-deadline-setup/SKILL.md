@@ -35,7 +35,7 @@ RESULT: <what the user ends up holding>
 |---|---|---|
 | `status` | says what is installed and which command comes next | no |
 | `install` | sets the budget in minutes, also on an existing install; copies the hooks, registers them in `.claude/settings.json` | yes |
-| `upgrade` | replaces outdated hook files, repairs the registration; config and files edited here stay | yes |
+| `upgrade` | replaces outdated hook files, repairs the registration; the config and hooks edited here stay, such a hook only gets the new version line | yes |
 | `enable`, `disable` | switches the limit on or off, everything stays installed | yes |
 | `uninstall` | removes hooks and registration, keeps `.claude/agent-deadline.json` | yes, destructive |
 | `purge` | `uninstall` plus the config | yes, destructive |

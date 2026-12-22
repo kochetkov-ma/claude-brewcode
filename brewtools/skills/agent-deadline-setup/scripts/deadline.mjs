@@ -131,6 +131,15 @@ function wire(json, local, scope) {
 // Stamps and the license header are no content: installs up to 6.16 lack the header.
 const bodyOf = (text) => text.split(/\r?\n/).filter((line) => line.trim() && !/^\/\/ (brewcode-meta:|SPDX-License-Identifier:|Copyright \(c\))/.test(line));
 
+// An edited hook with today's version line, else `setup-status` offers `upgrade` for it for ever; '' = no need.
+const STAMP = /^\/\/ brewcode-meta:.*$/m, version = (text) => /content_version=([\d.]+)/.exec(STAMP.exec(text)?.[0])?.[1] ?? '';
+function restamp(have, want) {
+  // U+FFFD: not UTF-8, writing it back would change the user's bytes.
+  if (version(have).localeCompare(version(want), 'en', { numeric: true }) >= 0 || have.includes('\uFFFD')) return '';
+  const [line] = STAMP.exec(want);
+  return STAMP.test(have) ? have.replace(STAMP, () => line) : have.replace(/^(?:#!.*(\r?\n))?/, (first, eol = '\n') => first + line + eol);
+}
+
 function hookFile(dir, script) {
   const have = read(join(dir, 'hooks', script)), want = asset(script);
   if (have === null) return { script, want, state: 'missing' };
@@ -138,7 +147,7 @@ function hookFile(dir, script) {
   const lines = old.filter((line) => !next.includes(line)).length + next.filter((line) => !old.includes(line)).length;
   if (isDeepStrictEqual(old, next)) return { script, want, state: 'current' };
   const digest = createHash('sha256').update(old.join('\n')).digest('hex').slice(0, 16);
-  return { script, want, lines, state: RELEASED.includes(digest) ? 'stale' : 'edited' };
+  return RELEASED.includes(digest) ? { script, want, lines, state: 'stale' } : { script, lines, state: 'edited', stamped: restamp(have, want) };
 }
 
 // ── plan: every check happens here, so a refusal leaves the project as it was ──
@@ -180,10 +189,11 @@ function plan(mode, scope, minutes) {
   });
   const wired = wiring(settings.json, local, scope);
   if (mode === 'upgrade' && wired === 'no' && files.every(({ state }) => state === 'missing')) refuse('only the config is left here: run install <minutes>');
-  for (const { script, want, lines, state } of files) {
+  for (const { script, want, lines, state, stamped } of files) {
     const path = at(`hooks/${script}`);
     if (state === 'missing') write('copy', path, want);
     if (state === 'stale') write('replace', path, want, `${lines} lines differ`);
+    if (stamped) write('stamp', path, stamped, 'only its version line');
     if (state === 'edited') kept.push(`${show(path)} (edited here, ${lines} lines differ): to take the shipped file delete it and run upgrade`);
   }
   if (wired === 'no' || wired === 'legacy') {
@@ -230,7 +240,7 @@ function status(scope) {
   const { dir, profile, show } = scope, look = (name) => { try { return readObject(join(dir, name)).json; } catch { return undefined; } };
   const settings = look(SETTINGS), local = look(LOCAL), config = look(CONFIG);
   const [bad, why] = [[SETTINGS, settings], [LOCAL, local]].map(([name, json]) => [name, json === undefined ? 'it is not a JSON object' : malformed(json)]).find(([, text]) => text) ?? [];
-  const files = HOOKS.map(({ script }) => hookFile(dir, script).state);
+  const found = HOOKS.map(({ script }) => hookFile(dir, script)), files = found.map(({ state }) => state);
   const hooks = ['missing', 'stale', 'edited', 'current'].find((state) => files.includes(state));
   const wired = bad ? 'invalid' : wiring(settings, local, scope), lost = wired === 'local' ? [] : ignored(scope);
   if (profile && config === null && files.every((state) => state === 'missing') && ['no', 'invalid'].includes(wired)) return null;
@@ -242,7 +252,7 @@ function status(scope) {
   if (wired === 'invalid') return `fix ${show(join(dir, bad))}: ${why}`;
   if (state === 'invalid') return `fix or delete ${show(join(dir, CONFIG))}: it is not a JSON object`;
   if (!config || (hooks === 'missing' && wired === 'no')) return `/${ID} install ${minutes ?? '<minutes>'}`;
-  if (['missing', 'stale'].includes(hooks) || ['no', 'legacy'].includes(wired)) return `/${ID} upgrade`;
+  if (['missing', 'stale'].includes(hooks) || ['no', 'legacy'].includes(wired) || found.some(({ stamped }) => stamped)) return `/${ID} upgrade`;
   return config.enabled === true ? 'nothing to do' : `/${ID} enable`;
 }
 
