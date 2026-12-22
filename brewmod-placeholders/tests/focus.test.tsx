@@ -430,7 +430,7 @@ test('GIVEN an empty box WHEN a history recall puts fix ++m back (caret at its e
   await boot($, on)
   await changed($, 'fix ++m', { kind: 'history' })
 
-  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 24 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
+  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 25 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
 })
 
 test('GIVEN box changes from the engine, history, undo and a plugin fill WHEN prompt.change runs THEN the atoms follow every change and are written only when they change', async ($, on) => {
@@ -745,7 +745,7 @@ test('GIVEN ++r with its menu open and the focus write for the space after it re
 
 // ---- plan part: m.plan.md (`plan: add`) = an addition joined to the m.md body in plan mode (design-a2 sections 1-2)
 
-// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 35 rows, m.plan.md's addition 14.
+// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 36 rows, m.plan.md's addition 14.
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_BODY = [
@@ -787,7 +787,7 @@ test('GIVEN plan mode and ++m under the caret WHEN the band mounts THEN the head
   await ui.unmount()
 
   expect({ texts: await bandTexts($, 40), mark }, 'plan focus').toEqual({
-    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 31 more lines', 'plan mode adds:', ...M_ADDITION, '... 8 more lines · whole text: /placeholders show ++m', M_FOOT],
+    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 32 more lines', 'plan mode adds:', ...M_ADDITION, '... 8 more lines · whole text: /placeholders show ++m', M_FOOT],
     mark: { color: 'planMode', wrap: 'truncate-end' },
   })
 })
@@ -799,8 +799,8 @@ test('GIVEN default mode and ++m WHEN the band mounts focused and compact THEN t
   await typed($, '++m ')
 
   expect({ focused, compact: await bandTexts($, 40) }, 'default mode').toEqual({
-    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 24 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
-    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 27 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
+    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 25 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
+    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 28 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
   })
 })
 
@@ -822,7 +822,7 @@ test('GIVEN plan mode and a compact band WHEN it mounts THEN the head says plan 
     MP_HEAD,
     ' ',
     ...M_BODY.slice(0, 2),
-    '... 33 more lines',
+    '... 34 more lines',
     'plan mode adds:',
     ...M_ADDITION.slice(0, 3),
     '... 11 more lines · whole text: /placeholders show ++m',
@@ -983,7 +983,7 @@ test('GIVEN plan mode and ++m focused WHEN the band mounts THEN the normal rows 
     sent: [MP_HEAD, ' ', ...M_BODY.slice(0, 4)],
     plansent: M_ADDITION,
     plan: ['plan mode adds:'],
-    dim: [RECV, '... 31 more lines', '... 8 more lines · whole text: ', 'close: ', ' · send as typed: '],
+    dim: [RECV, '... 32 more lines', '... 8 more lines · whole text: ', 'close: ', ' · send as typed: '],
     act: ['/placeholders show ++m', 'move the caret off ++m', '++/'],
   })
 })

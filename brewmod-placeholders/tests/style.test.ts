@@ -24,7 +24,7 @@ test('GIVEN the caret on ++m in default mode and the mod tools WHEN the band mou
     other: [
       ['tok', '++m'],
       ['dim', ' · Claude receives these lines now:'],
-      ['dim', '... 24 more lines · whole text: '],
+      ['dim', '... 25 more lines · whole text: '],
       ['act', '/placeholders show ++m'],
       ['dim', ' or '],
       ['act', '++m?'],
@@ -50,7 +50,7 @@ test('GIVEN plan mode and the caret on ++m WHEN the band mounts THEN the additio
     other: [
       ['tok', '++m'],
       ['dim', ' · Claude receives these lines now:'],
-      ['dim', '... 31 more lines'],
+      ['dim', '... 32 more lines'],
       ['plan', 'plan mode adds:'],
       ['dim', '... 8 more lines · whole text: '],
       ['act', '/placeholders show ++m'],
@@ -132,7 +132,7 @@ test('GIVEN a build without the mod tools WHEN ++m is focused THEN the cut row n
   await typed($, '++m')
 
   expect((await spans($)).filter(([k]) => k !== 'sent').slice(2, 4), 'cut row without the hand-off').toEqual([
-    ['dim', '... 24 more lines · whole text: '],
+    ['dim', '... 25 more lines · whole text: '],
     ['act', '/placeholders show ++m'],
   ])
 })

@@ -359,7 +359,7 @@ export const CASES = [
     k('Down'), c([P('fix ++r'), B(COMPACT('++r'))], [P('/placeholders show ++m'), M(RR_MENU)]),
     k('End'), c([P('fix ++r'), B(RECV('++r')), B(R_HEAD), B(FOCUS('++r')), M(RR_MENU)], [B(COMPACT_ANY)]),
   ]),
-  ...hx('hx-m-cut', '++m (37 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
+  ...hx('hx-m-cut', '++m (38 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
   ...hx('hx-no-button', 'no Show text / Hide text / ctrl+x in compact (3 tokens), focus, escaped and unknown bands', () => [
     t('++a ++r ++rr '), c([B('placeholders 3'), B('(not sent: ++rr wins)')], NO_BUTTON),
     k('Left', 2), c([B(RECV('++rr')), B(FOCUS('++rr'))], NO_BUTTON),

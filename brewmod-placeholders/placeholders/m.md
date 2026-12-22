@@ -19,8 +19,9 @@ that; rerun a check only to verify a report.
    task, else general-purpose.
 4. Check and integrate every report. Completed means truly done. No loose ends
    unless told otherwise: every failure, finding from medium up and defect in
-   scope becomes a task of this graph now; skip silently what affects nothing and
-   lies outside. Finish only when nothing is open but what only the user can do.
+   touched code becomes a task of this graph now; skip silently what affects
+   nothing and lies outside. Finish only when nothing is open but what only the
+   user can do. This gives no right to push, deploy or delete.
 5. When all code is written, one task simplifies it and strips
    over-engineering, before any final review.
 Without Task tools keep the same numbered graph in the plan or in a temporary
