@@ -16,7 +16,7 @@ Seven setups prepare a project for work with Claude. None is required: take the 
 
 ## The order
 
-Later setups use what earlier ones wrote.
+Later setups use what earlier ones wrote. On a mid-size project `semble-setup`, `agent-deadline-setup` and `task-board-setup` take a minute or two, `teams-setup` up to about 25 minutes and the others up to about 15. Stay near: outside auto mode Claude Code asks for permissions in between.
 
 | # | Setup | Take it if | Example |
 |---|-------|------------|---------|
@@ -34,7 +34,7 @@ Everything is a file in your project. Commit it, and your team has the same setu
 
 | Setup | Files | What you use afterwards |
 |-------|-------|------------------------|
-| semble-setup | `.mcp.json`, `.claude/settings.json`, `.claude/rules/semble-first.md`, `.sembleignore` | nothing to type: Claude searches with it |
+| semble-setup | `.mcp.json`, `.claude/settings.json`, `.claude/rules/semble-first.md`, `.sembleignore`, two tool names in project agents that have a `tools:` list | nothing to type: Claude searches with it |
 | convention-setup | three documents in `.claude/convention/`, a rule that loads them if CLAUDE.md does not | nothing to type: new sessions read them |
 | teams-setup | `.claude/agents/`, `.claude/teams/<name>/` | describe a task, or name an agent |
 | agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |

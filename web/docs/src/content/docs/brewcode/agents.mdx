@@ -36,7 +36,7 @@ An agent cannot ask you anything while it works. A brief that names the goal, th
 
 All five run on the model of your session. The report starts with the verdict, has at most 30 lines, and lists the files, the checks with their results and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
 
-Files under `.claude/` are protected: in the modes `default` and `acceptEdits` Claude Code asks before each write, and in a headless run (`claude -p`) it refuses it.
+Files under `.claude/` are protected. In the modes `default` and `acceptEdits` Claude Code asks before a write until you allow the folder for the session, and before shell commands that write or move files there. A headless run (`claude -p`) in these modes refuses both.
 
 <Spoiler id="scope-guard" title="Scope guard: one deliverable per run">
 

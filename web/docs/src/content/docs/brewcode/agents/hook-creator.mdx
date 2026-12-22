@@ -54,7 +54,8 @@ The agent reads reference files of the plugin. When Claude Code asks about it, c
 | you, in this repository | `.claude/settings.local.json` |
 | everyone in the organization, not to be switched off | managed settings |
 | users of your plugin | `hooks/hooks.json` of the plugin |
-| only while a certain skill or project agent is in use | `hooks:` in its frontmatter |
+| whoever uses a certain skill: from its first use until exit, `/clear` or `/resume` | `hooks:` in the frontmatter of the skill |
+| whoever uses a certain project agent: only while it runs | `hooks:` in the frontmatter of the agent |
 
 If a hook is the wrong tool, the agent says so. A fixed text belongs in `CLAUDE.md`, a plain allow or deny in the permission rules, a change of the interface in a [mod](/brewcode/agents/mod-creator/).
 

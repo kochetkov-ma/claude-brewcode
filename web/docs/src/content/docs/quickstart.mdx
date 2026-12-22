@@ -28,27 +28,25 @@ You need the mods and plugins from the [Installation](/installation/) page and a
   <li>
     <div>
       <strong>Write down your conventions</strong>
-      <p>Claude reads the code and writes three short documents: what to copy, how to test, where things live. New sessions read them before they write code.</p>
+      <p>Claude reads the code and writes three short documents: what to copy, how to test, where things live. New sessions read them before they write code. This takes up to about 15 minutes on a mid-size project. Stay near: Claude may have a question, and outside auto mode Claude Code also asks for permissions.</p>
       <pre><code>/brewcode:convention-setup install</code></pre>
     </div>
   </li>
   <li>
     <div>
       <strong>Get a review command</strong>
-      <p>In a new session. It is made for this project: your agents, rules, build and test commands.</p>
+      <p>In a new session. It is made for this project: your agents, rules, build and test commands. This takes up to about 10 minutes.</p>
       <pre><code>/brewcode:superreview-setup install</code></pre>
     </div>
   </li>
   <li>
     <div>
       <strong>Use it</strong>
-      <p>The first line is a quick review, the second calls the experts as well.</p>
-      <pre><code>{"/superreview the refund flow\n/superreview deep review"}</code></pre>
+      <p>First read what the two setups wrote and commit it; then your team has it too. Name a folder, a branch or a commit to review. Without a name the review takes your uncommitted work, else the last two commits. The first line is a quick review, the second calls the experts as well.</p>
+      <pre><code>{"/superreview src/billing\n/superreview deep review of src/billing"}</code></pre>
     </div>
   </li>
 </Steps>
-
-Read what the setups wrote and commit it, so that your team has it too.
 
 ## What next
 
