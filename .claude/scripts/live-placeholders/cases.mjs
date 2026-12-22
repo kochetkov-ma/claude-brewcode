@@ -55,6 +55,7 @@ const A_HEAD = 'User typed `++a` — Architecture-first discipline is active for
 const A_PLAN_HEAD = 'User typed `++a` in Plan mode — the design is part of the plan:'
 const PLUS_PLAN_HEAD = 'User typed `+++` in Plan mode — plan the task anti-drift cron:'
 const GO_TOP = '[MODE: AUTONOMOUS]'
+const END_TOP = '[DIRECTIVE: END THE SESSION]'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = '[ADDON: ANTI-DRIFT CRON]'
 const PLUS_TOP = '[ADDON: ANTI-DRIFT CRON PLAN]'
@@ -71,9 +72,9 @@ const HANDOFF = 'asking Claude to help'
 const HANDOFF_SCOPE = (scope) => `Scope: ${scope} (I said it; skip only the Where question).`
 const ASK_FIRST = 'Ask first: no save_placeholder or remove_placeholder call before I answered your one AskUserQuestion'
 // show.ts: statusText, helpText, fullText heads (names in the order asked); queryDrop for P1.
-const STATUS_HEAD = '9 placeholders · type ++name anywhere in a prompt'
+const STATUS_HEAD = '10 placeholders · type ++name anywhere in a prompt'
 const HELP_HEAD = 'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt'
-const LIST_HEAD = '9 placeholders · full text as sent · plan mode off'
+const LIST_HEAD = '10 placeholders · full text as sent · plan mode off'
 const SHOW_HEAD = (names, plan = 'off') => `${names} · full text as sent · plan mode ${plan}`
 const DROPPED = 'Prompt dropped by a hook: '
 const NOT_SENT = 'not sent to Claude · press Enter to print it'
@@ -199,8 +200,8 @@ export const CASES = [
   },
 
   // Typeahead accept, recall and undo change the box without prompt.edit: prompt.change redraws the band at once (the box underline still waits for the next key).
-  ...matrix('acc-tab', 4, '++ then Down x6 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 6), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
-  ...matrix('acc-enter', 4, '++ then Down x6 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 6), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
+  ...matrix('acc-tab', 4, '++ then Down x7 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 7), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
+  ...matrix('acc-enter', 4, '++ then Down x7 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 7), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
   // Undo granularity varies live (empty box, hello, ++r seen): the box loses ++rr and the band must not name it any more.
   ...matrix('acc-undo', 4, 'hello ++r, Tab takes ++rr: band names ++rr at once; undo drops ++rr: band no longer names it', () => [t('hello '), c([P('hello')]), t('++r'), c([M('++rr')]), k('Tab'), c([P('hello ++rr'), B('placeholders 1'), B(COMPACT('++rr'))], [B(R_HEAD)]), k('C-_'), c([P(/^❯(?!.*\+\+rr)/m)], [B(COMPACT('++rr')), B(FOCUS('++rr')), B(RR_TOP)])]),
   // The recalled entry names ++r while the last edit saw ++m (then an empty box): a band of ++r can only come from the recall.
@@ -210,6 +211,7 @@ export const CASES = [
   ...matrix('acc-p1-typed', 4, '/placeholders show ++r + space typed by hand: compact ++r band', () => [t('/placeholders show ++r '), c([P('/placeholders show ++r'), B('placeholders 1'), B(COMPACT('++r'))], [B(FOCUS_ANY)])]),
 
   // CP1: band at sizes outside the matrix, default TUI.
+  { id: 'combo-mend', cp: 4, session: 'd80', title: '++mend at 80x24: rows ++m and ++end before Enter', steps: [t('++mend '), c([B('placeholders 2'), B(/^\+\+end {2}End the session/m), B(/^\+\+m {2}Manager mode/m)], [B('unknown placeholder')])] },
   { id: 'r-end-menu-80', cp: 1, session: 'd80', title: '++r at 80x24, typeahead open: capped; ? would not show it all, so the show hint', steps: [t('++r'), c([B(R_TOP), B(CUT('r')), M('++rr')], [B(R_LAST), B(QUERY_R), B(COMPACT_ANY)])] },
   { id: 'r-end-menu-q-80x30', cp: 4, session: 'd80x30', title: '++r at 80x30, typeahead open: capped; ? shows it all, so the ? hint', steps: [t('++r'), c([B(R_TOP), B(QUERY_R), M('++rr')], [B(R_LAST), B(SHOW('r'))])] },
   { id: 'r-query-80x30', cp: 4, session: 'd80x30', title: '++r? at 80x30: whole text', steps: [t('++r?'), focusR([B(R_LAST)])] },
@@ -397,6 +399,7 @@ export const CASES = [
   { id: 'e2e-r', cp: 1, kind: 'print', mode: 'default', title: '-p ++r: Claude quotes the r block', prompt: '++r Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [R_TOP], forbid: [], debugExpect: [PROVIDED] },
   { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "[REVIEW". If there is none, reply NONE.', expect: ['NONE'], forbid: ['REVIEW DISCIPLINE'], debugForbid: [PROVIDED] },
   { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
+  { id: 'e2e-end-m', cp: 1, kind: 'print', mode: 'default', title: '-p ++mend: Claude quotes the end block before the m block', prompt: '++mend Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [END_TOP, M_TOP], forbid: [GO_TOP], debugExpect: [PROVIDED] },
   // An empty normal m.md in the (scratch) global layer silences ++m in plan mode too: no block, so no plan addon.
   { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [GO_TOP, A_TOP, M_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
   { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "[". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_ADDON, M_TOP], debugForbid: [PROVIDED] },
