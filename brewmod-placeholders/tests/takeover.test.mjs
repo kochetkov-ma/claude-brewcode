@@ -401,7 +401,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       transcripts: [`- Own: ${w.file}`, `- The session before this one, up to /clear: ${path.join(w.dir, `${NEW}.jsonl`)}`],
       finished: ['- a1 "Agent a1" finished: word of a1', '- a7 "Agent a7" finished: word of a7'],
       prompt: [
-        'Timers would wake this session, and it would take the work up again. Delete each now with CronDelete: live. The hand-over keeps their text.',
+        'Timers still set, delete them with CronDelete: live. The hand-over keeps their text.',
         'Still running: a3 "Agent a3", a8 "Agent a8", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT.',
         `When the last one is back, always call again with ${path.join(path.dirname(target), 'HANDOVER-FINAL.md')} and send that prompt, marked FINAL.`,
         '```text',

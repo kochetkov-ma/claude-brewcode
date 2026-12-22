@@ -7,8 +7,9 @@ header: "User typed `{token}` — End this session and hand its work over:"
 ---
 Tokens are almost gone: hand the work over. This overrides every text here that
 starts agents or work.
-1. Start nothing new: no agents, no tasks. Never stop a running agent; tell a
-   slow one to finish its step, save and report.
+1. Start nothing new: no agents, no tasks. Delete this session's timers; the
+   hand-over keeps their text. Never stop a running agent; tell a slow one to
+   finish its step, save and report.
 2. At once, before you wait, run this. It adds my words, tasks, agents, Git,
    plan, specs, transcripts:
 sh "{plugin_root}/hooks/run-node.sh" "{plugin_root}/scripts/takeover.mjs" --own .claude/reports/<YYYYMMDD-HHMMSS>_handover/HANDOVER.md - <<'EOF'

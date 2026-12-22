@@ -632,7 +632,7 @@ function finalOf(file) {
 function promptOf(s, file, { atWork, timers, isBare, must, project }) {
   const first = [
     isBare && `MISSING: your notes. Goal and next step stand nowhere: write them ${file === '' ? 'into the hand-over yourself' : `below "## MUST READ" in ${file} with your edit tool`} before you send the prompt.`,
-    timers.length > 0 && `Timers would wake this session, and it would take the work up again. Delete each now with CronDelete: ${timers.map((t) => t.id).join(', ')}. The hand-over keeps their text.`,
+    timers.length > 0 && `Timers still set, delete them with CronDelete: ${timers.map((t) => t.id).join(', ')}. The hand-over keeps their text.`,
   ].filter(Boolean).map((l) => `${l}\n`).join('')
   const state = atWork.length > 0
     ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT.
