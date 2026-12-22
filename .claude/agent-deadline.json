@@ -1,5 +1,5 @@
 {
   "enabled": true,
-  "defaultMinutes": 20,
+  "defaultMinutes": 60,
   "byAgentType": {}
 }
