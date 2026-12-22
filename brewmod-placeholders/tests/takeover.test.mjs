@@ -303,3 +303,100 @@ test('GIVEN two worktrees, one named in the transcript, a successor that moved t
     sessions: [['bbbbbbbb', 'ended', 'NAMES THIS SESSION'], ['dddddddd', 'RUNNING']],
   }, out)
 })
+
+// ---- The hand-over of the running session
+
+// At work since minute 5: plan and spec, 12 finished tasks, agents of each state (a4 waits for its command, a5 was woken again), two commands in the background.
+function closing() {
+  const w = world()
+  const at = (name) => path.join(w.project, name)
+  const [plan, spec, notes] = ['docs/plan.md', 'docs/cart-spec.md', 'notes.md'].map(at)
+  for (const f of [plan, spec, notes]) w.put(f, 'x')
+  const file = w.write(OLD, [
+    user(0, 'Строй корзину. Push yes, deploy no.'),
+    said(1, tool('Read', { file_path: spec })),
+    said(2, tool('ExitPlanMode', { plan: '# P', planFilePath: plan })),
+    said(3, [{ type: 'tool_use', id: 'j1', name: 'Bash', input: { command: 'serve', description: 'Dev server', run_in_background: true } }]),
+    said(3, [{ type: 'tool_use', id: 'j2', name: 'Bash', input: { command: 'build', description: 'Long build', run_in_background: true } }]),
+    user(4, '<task-notification>\n<task-id>b2</task-id>\n<tool-use-id>j2</tool-use-id>\n<status>completed</status>\n</task-notification>', { origin: undefined }),
+    said(5, tool('Write', { file_path: notes, content: 'x' })),
+    ...[['a1', 'finished'], ['a4', 'is waiting on its own background work'], ['a5', 'finished']].map(([id, state]) =>
+      user(5, `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n<summary>Agent "Agent ${id}" ${state}</summary>\n</task-notification>`, { origin: undefined })),
+    user(6, '++end'),
+    ...Array.from({ length: 60 }, (_, i) => user(7, `ruling ${i} ${'x'.repeat(200)}`)),
+  ], 8)
+  Array.from({ length: 12 }, (_, i) => w.task(i + 1, 'completed', [], `done ${i + 1}`))
+  w.task(13, 'in_progress', ['12'], 'rounding', 'about rounding')
+  w.task(14, 'pending', ['13'], 'deploy', 'about deploy')
+  w.put(path.join(w.config, 'sessions', '1.json'), { pid: process.pid, sessionId: OLD, status: 'busy', startedAt: Date.parse(iso(5)) })
+  const ends = [['a1', { finished: true }, 5], ['a2', {}, 3], ['a3', {}, 7], ['a4', { finished: true }, 5], ['a5', { finished: true }, 6]]
+  for (const [id, meta, min] of ends) {
+    w.agent(id, { description: `Agent ${id}`, ...meta }, [said(min, text(`word of ${id}`))])
+    fs.utimesSync(path.join(w.dir, OLD, 'subagents', `agent-${id}.jsonl`), new Date(iso(min)), new Date(iso(min)))
+  }
+  const env = { PATH: process.env.PATH, HOME: w.home, USERPROFILE: w.home, TZ: 'UTC' }
+  const own = (args, input = '', id = OLD) => spawnSync(process.execPath, [SCRIPT, '--own', ...args], { cwd: w.project, encoding: 'utf8', input, env: id === '' ? env : { ...env, CLAUDE_CODE_SESSION_ID: id } })
+  return { ...w, file, plan, spec, notes, own }
+}
+const section = (out, head) => out.trimEnd().split(`### ${head}\n\n`)[1]?.split('\n\n')[0].split('\n')
+
+// Without the variable the record of the calling process names the session.
+for (const [name, id] of [['its variable', OLD], ['the record of the process above', '']]) {
+  test(`GIVEN a session at work, known by ${name} WHEN it writes its hand-over with notes THEN notes, words, tasks, agents, plan and transcripts stand in their part and the prompt names what to read`, () => {
+    const w = closing()
+    const target = path.join(w.project, '.claude', 'reports', 'x_handover', 'HANDOVER.md')
+
+    const r = w.own([path.relative(w.project, target), '-'], 'GOAL: корзина\n\n**READ IF NEEDED:**\nWhy no tax\n', id)
+
+    const out = fs.readFileSync(target, 'utf8')
+    const [must, later] = out.split('## READ IF NEEDED')
+    assert.deepEqual({
+      rc: r.status,
+      notes: [must.includes('## MUST READ\n\nGOAL: корзина\n\n###'), later.startsWith('\n\nWhy no tax\n\n###')],
+      words: section(must, 'What the user said, word for word').slice(0, 2),
+      tasks: section(must, 'Tasks').slice(1).map((l) => l.replace(/ completed:.*/, '')),
+      agents: section(must, 'Agents that had not finished'),
+      jobs: section(must, 'Commands and timers in the background, not known to have ended'),
+      plan: [section(must, 'Plan'), section(must, 'Specs and other plans'), section(later, 'Documents it wrote')],
+      transcript: section(later, 'Transcripts: never read one whole, search them')[0],
+      finished: section(later, 'What its finished agents reported'),
+      prompt: r.stdout.split('\n').slice(1),
+    }, {
+      rc: 0,
+      notes: [true, true],
+      words: ['- [2026-01-05 10:00, line 1] Строй корзину. Push yes, deploy no.', '(37 earlier left out)'],
+      tasks: ['- #13 in_progress: rounding | about rounding', '- #14 pending after #13: deploy | about deploy', ...Array.from({ length: 10 }, (_, i) => `- #${i + 3}`)],
+      agents: ['- a3 "Agent a3" RUNNING: word of a3', '- a5 "Agent a5" RUNNING: word of a5', '- a4 "Agent a4" RUNNING: word of a4', '- a2 "Agent a2" CUT OFF: word of a2'],
+      jobs: ['- Bash (line 4): Dev server'],
+      plan: [[`- ${w.plan}`], [`- ${w.spec}`], [`- ${w.notes}`]],
+      transcript: `- Own: ${w.file}`,
+      finished: ['- a1 "Agent a1" finished: word of a1'],
+      prompt: [
+        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now as DRAFT; the FINAL one follows after the last agent.',
+        '```text',
+        `Read ${target} first: the hand-over of another session.`,
+        `It was session ${OLD} in ${w.project}.`,
+        `Must read: ${w.plan}, ${w.spec}`,
+        '<further files: must read, then if needed>',
+        '<2-3 notes that cannot wait: next step, traps, what not to touch>',
+        'These are claims: check files and Git before you continue.',
+        '```',
+        '',
+      ],
+    }, r.stdout + r.stderr + out)
+  })
+}
+
+test('GIVEN no file, a file that exists, a name that is no .md and a session without a transcript WHEN the hand-over is asked for THEN the facts are printed or the reason, and nothing is written', () => {
+  const w = closing()
+  const before = fs.readdirSync(w.project, { recursive: true })
+
+  const answers = [
+    [w.own([]), /^# Hand-over of session aaaaaaaa[\s\S]*\nWritten nowhere\.\n/],
+    [w.own(['notes.md', '-'], 'new'), /^takeover: .*notes\.md exists and stays as it is/],
+    [w.own(['notes.txt']), /^takeover: --own takes one new \.md file/],
+    [w.own(['new.md'], '', ME), /^takeover: the running session is unknown/],
+  ].map(([r, want]) => [r.status, want.test(r.stdout)])
+
+  assert.deepEqual({ answers, files: fs.readdirSync(w.project, { recursive: true }), notes: fs.readFileSync(w.notes, 'utf8') }, { answers: [[0, true], [1, true], [1, true], [1, true]], files: before, notes: 'x' }, 'rc and sentence per call, files')
+})

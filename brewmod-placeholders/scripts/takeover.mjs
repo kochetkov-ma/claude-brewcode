@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Maksim Kochetkov
 
-// Finds a Claude Code session in any profile and prints a short brief for the session that takes its work over. Reads only.
+// Finds a Claude Code session in any profile and prints a short brief for the session that takes its work over.
+// --own: the same facts of the running session as a hand-over. Writes nothing but the one new file named there.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const USAGE = `usage: takeover.mjs [<session id or its start> | <file>.jsonl | "<phrase>" ...] [<line>]
-no argument = last session of this folder; phrases = short pieces of its screen; a folder = one more profile to search; <line> after a session = that row in full`
+no argument = last session of this folder; phrases = short pieces of its screen; a folder = one more profile to search; <line> after a session = that row in full
+       takeover.mjs --own [<new file>.md [-]]
+the hand-over of the session that calls: printed, or written to a new file; - = your notes from standard input go into it`
 // First line without phrases: a model that overlooked the pasted screen corrects itself.
 const BY_DEFAULT = 'Chosen without phrases: the last session of this folder. If the prompt holds a pasted screen, call again with phrases of it before anything else.'
 // Bytes: over about 30000 the Bash tool shows only a 2 KB preview.
@@ -216,8 +219,8 @@ function typed(o) {
 // The facts of all rows, oldest first.
 function digest(list) {
   const d = {
-    typed: [], texts: [], calls: [], docs: [], cwds: [], prs: [], from: [],
-    summary: null, plan: null, planFile: '', version: '', first: '', last: '', limit: '',
+    typed: [], texts: [], calls: [], docs: [], seen: [], cwds: [], prs: [], from: [], jobs: [],
+    summary: null, plan: null, planFile: '', home: '', version: '', first: '', last: '', limit: '',
   }
   // Each value once, at its latest place.
   const push = (key, v) => { d[key] = [...d[key].filter((x) => x !== v), v] }
@@ -225,8 +228,10 @@ function digest(list) {
     if (text) d.plan = { n, text }
     if (file) d.planFile = file
   }
-  const call = (n, at, { name, input }) => {
+  const call = (n, at, { id, name, input }) => {
     const i = input || {}
+    if (name === 'Read' && /\.md$/.test(i.file_path || '')) push('seen', i.file_path)
+    if (i.run_in_background === true ? name === 'Bash' : /^(?:CronCreate|Monitor|ScheduleWakeup)$/.test(name)) d.jobs.push({ n, id, name, what: i.description || i.command || i.prompt || i.reason || '' })
     if (name === 'ExitPlanMode') plan(n, i.plan, i.planFilePath)
     if (/^(?:Write|Edit)$/.test(name) && /\.md$/.test(i.file_path || '')) push('docs', i.file_path)
     const what = i.description || i.subject || i.file_path || i.command || i.prompt || JSON.stringify(i)
@@ -236,7 +241,7 @@ function digest(list) {
     const at = o.timestamp
     if (at) { d.first = d.first || at; d.last = at }
     if (o.version) d.version = o.version
-    if (o.cwd) push('cwds', o.cwd)
+    if (o.cwd) { d.home = d.home || o.cwd; push('cwds', o.cwd) }
     if (o.prUrl) push('prs', o.prUrl)
     if (o.type === 'derived-from') for (const x of o.sessions || []) if (x.via === 'clear') push('from', x.id)
     if (o.isCompactSummary) d.summary = { n, at, text: bare(textOf(o.message.content)) }
@@ -428,6 +433,173 @@ function rowText(s, line) {
   return (hit === undefined ? '' : fullOf(hit.o).trim()) || `line ${line}: nothing readable`
 }
 
+// ---- The hand-over of the session that calls
+
+// The environment names it; without that the record of the claude process above this one does.
+function ownId() {
+  if (process.env.CLAUDE_CODE_SESSION_ID) return process.env.CLAUDE_CODE_SESSION_ID
+  const byPid = new Map([...running.values()].map((o) => [String(o.pid), o.sessionId]))
+  let pid = String(process.ppid)
+  while (Number(pid) > 1 && !byPid.has(pid)) pid = read(() => execFileSync('ps', ['-o', 'ppid=', '-p', pid], QUIET).trim(), '')
+  return byPid.get(pid) || ''
+}
+
+function ownSession() {
+  const id = ownId()
+  const folders = configs.flatMap((c) => ls(path.join(c, 'projects')).map((p) => path.join(c, 'projects', p)))
+  const file = id === '' ? undefined : folders.map((f) => path.join(f, `${id}.jsonl`)).find(has)
+  if (file === undefined) throw new Error('the running session is unknown: no CLAUDE_CODE_SESSION_ID and no transcript; write the hand-over by hand')
+  return sessionAt(file)
+}
+
+// The latest message of each agent that came back: when, and whether it still waits for a command of its own.
+function returns(buf) {
+  const notes = new Map()
+  for (const { o } of rows(buf).list) {
+    const note = textOf((o.attachment && o.attachment.prompt) || (o.message && o.message.content))
+    const id = /^<task-notification>[\s\S]*?<task-id>([^<]+)</.exec(note)
+    if (id !== null && note.includes('<status>')) notes.set(id[1], { at: Date.parse(o.timestamp), isWaiting: /<summary>[^<]* is waiting on its own background work/.test(note) })
+  }
+  return notes
+}
+
+// Background commands, monitors and timers without a word that they ended.
+function openJobs(d, buf) {
+  const ended = new Set()
+  const started = new Map()
+  for (const { o } of rows(buf).list) {
+    const note = textOf((o.attachment && o.attachment.prompt) || (o.message && o.message.content))
+    if (/^<task-notification>/.test(note) && /<status>|Monitor expired/.test(note)) for (const m of note.matchAll(/<(?:task-id|tool-use-id)>([^<]+)</g)) ended.add(m[1])
+    for (const b of blocks(o)) {
+      if (b.type === 'tool_use' && /^(?:TaskStop|CronDelete)$/.test(b.name)) Object.values(b.input || {}).forEach((v) => ended.add(v))
+      if (b.type === 'tool_result') started.set(b.tool_use_id, textOf(b.content))
+    }
+  }
+  const isOver = (j) => ended.has(j.id) || [...ended].some((id) => (started.get(j.id) || '').includes(id))
+  const last = new Map(d.jobs.map((j) => [j.id, j]))
+  return [...last.values()].filter((j) => !isOver(j)).map((j) => `- ${j.name} (line ${j.n}): ${short(j.what, 160)}`)
+}
+
+function gitOf(top) {
+  const changed = (git(top, 'status', '--porcelain') || '').split('\n').filter(Boolean)
+  const ahead = git(top, 'rev-list', '--count', '@{upstream}..HEAD')
+  const pushed = ahead === null ? 'no upstream branch' : `${ahead} commits not pushed`
+  return [`- ${stateOf(top)}, ${pushed}, HEAD ${short(git(top, 'log', '-1', '--format=%h %s') || '(none)', 90)}`, ...changed.slice(0, 15).map((l) => `  - \`${l}\``), changed.length > 15 && `  - and ${changed.length - 15} more`].filter(Boolean)
+}
+
+function ownTasks(s) {
+  const dir = path.join(s.config, 'tasks', s.id)
+  const all = tasksOf(s)
+  const open = all.filter((t) => t.status !== 'completed')
+  const changed = (t) => read(() => fs.statSync(path.join(dir, `${t.id}.json`)).mtimeMs, 0)
+  const done = all.filter((t) => t.status === 'completed').sort((a, b) => changed(a) - changed(b) || a.id - b.id)
+  const openIds = new Set(open.map((t) => t.id))
+  const line = (t, max) => {
+    const by = (t.blockedBy || []).filter((id) => openIds.has(id))
+    const about = t.description && t.description !== t.subject ? ` | ${t.description}` : ''
+    return `- #${t.id} ${t.status}${by.length > 0 ? ` after #${by.join(' #')}` : ''}: ${short(t.subject + about, max)}`
+  }
+  const room = Math.min(500, Math.floor(6000 / Math.max(1, open.length)))
+  if (all.length === 0) return []
+  return [`${open.length} open, ${done.length} completed${done.length > 10 ? ', here the last 10 of them' : ''}. In full: ${dir}/<number>.json`, ...open.map((t) => line(t, room)), ...done.slice(-10).map((t) => line({ ...t, description: '' }, 120))]
+}
+
+const PLANS = /(?:^|[^a-z])(?:plan|spec|design|architecture|adr|rfc)/i
+// Notes may bring their own second part; without it all of them must be read.
+const LATER = /^[#*\s]*read if needed[:*\s]*$/im
+
+// The hand-over as Markdown, and what the prompt for the next session needs from it.
+function handOver(s, notes) {
+  const buf = fs.readFileSync(s.file)
+  const d = digest(rows(buf).list)
+  const agents = agentsOf(s)
+  const since = (processOf(s) || {}).startedAt || 0
+  const states = agents.map((a) => ({ a, ...lastWord(a) }))
+  const back = returns(buf)
+  // `finished` is also set while an agent waits for its own command, and stays set when a message wakes it again.
+  const isAtWork = (a) => {
+    const note = back.get(a.id)
+    return a.at >= since && (!a.isDone || (note !== undefined && (note.isWaiting || a.at > note.at + 5000)))
+  }
+  const atWork = states.filter((x) => isAtWork(x.a))
+  const cutOff = states.filter((x) => x.isCut && !atWork.includes(x)).slice(0, 10)
+  const over = states.filter((x) => !x.isCut && !atWork.includes(x)).slice(0, 20)
+  const plan = has(d.planFile) ? d.planFile : ''
+  const papers = [...new Set([...d.seen, ...d.docs])].filter((f) => has(f) && f !== plan)
+  const specs = papers.filter((f) => PLANS.test(path.basename(f)) && !/\/\.claude[^/]*\/(?:plugins|skills)\//.test(f)).slice(-8)
+  const [must, later] = notes.split(LATER)
+  const out = []
+  const add = (head, lines) => { if (lines.length > 0) out.push(`### ${head}\n\n${lines.join('\n')}`) }
+  const agent = (x, state) => `- ${x.a.id} "${short(x.a.what, 80)}" ${state}${x.a.tree ? `, worktree ${x.a.tree}` : ''}: ${short(x.text, 300)}`
+
+  out.push(`# Hand-over of session ${s.id}\n\nProject ${d.home || s.project}. Facts below were read from its records at ${time(Date.now())} local time.\n\n## MUST READ`)
+  if (must.trim() !== '') out.push(must.trim())
+  const [first, ...more] = d.typed.map((m, i) => `- [${time(m.at)}, line ${m.n}] ${short(m.text, i === 0 ? 3000 : 800)}`)
+  if (first) add('What the user said, word for word', [first, ...newest(more, 6000)])
+  add('Tasks', ownTasks(s))
+  add('Agents that had not finished', [...atWork.map((x) => agent(x, 'RUNNING')), ...cutOff.map((x) => agent(x, 'CUT OFF'))])
+  add('Commands and timers in the background, not known to have ended', openJobs(d, buf).slice(-10))
+  add('Git', [...worktrees(d, agents, buf).flatMap(gitOf), ...d.prs.slice(-5).map((p) => `- Pull request ${p}, check whether it is open`)])
+  if (plan !== '') add('Plan', [`- ${plan}`])
+  else if (d.plan !== null) add(`Plan (line ${d.plan.n}, no file holds it)`, [cut(d.plan.text, 8000, 0, d.plan.n)])
+  add('Specs and other plans', specs.map((f) => `- ${f}`))
+  out.push('## READ IF NEEDED')
+  if (later !== undefined && later.trim() !== '') out.push(later.trim())
+  add('Documents it wrote', newest(d.docs.filter((f) => has(f) && !specs.includes(f)).map((f) => `- ${f}`), 1500))
+  add('Transcripts: never read one whole, search them', [
+    `- Own: ${s.file}`,
+    `  - One row in full: \`node "${fs.realpathSync(process.argv[1])}" ${s.id} <line>\``,
+    d.typed.length > 0 && `  - The user's messages: the lines named above`,
+    d.summary !== null && `  - Its own summary of everything before ${time(d.summary.at)}: line ${d.summary.n}`,
+    d.plan !== null && `  - The plan: line ${d.plan.n}`,
+    d.texts.length > 0 && `  - Its last answers: lines ${d.texts.slice(-5).map((x) => x.n).join(', ')}`,
+    agents.length > 0 && `- Agents: ${path.join(s.file.replace(/\.jsonl$/, ''), 'subagents')}/agent-<id>.jsonl`,
+  ].filter(Boolean))
+  add('What its finished agents reported', over.reverse().map((x) => agent(x, 'finished')))
+  return { text: `${out.join('\n\n')}\n`, atWork, must: [plan, ...specs].filter(Boolean), project: d.home || s.project }
+}
+
+function promptOf(s, file, { atWork, must, project }) {
+  const state = atWork.length > 0
+    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now as DRAFT; the FINAL one follows after the last agent.`
+    : 'No agent is running: send this as FINAL.'
+  return `${state}
+\`\`\`text
+Read ${file} first: the hand-over of another session.
+It was session ${s.id} in ${project}.
+${must.length > 0 ? `Must read: ${must.join(', ')}\n` : ''}<further files: must read, then if needed>
+<2-3 notes that cannot wait: next step, traps, what not to touch>
+These are claims: check files and Git before you continue.
+\`\`\``
+}
+
+// Standard input can be a socket that never ends: ten silent seconds are its end.
+function input() {
+  return new Promise((resolve) => {
+    let all = ''
+    const end = () => { clearTimeout(timer); process.stdin.destroy(); resolve(all) }
+    let timer = setTimeout(end, 10000)
+    process.stdin.setEncoding('utf8')
+    process.stdin.on('data', (part) => { all += part; clearTimeout(timer); timer = setTimeout(end, 10000) })
+    process.stdin.on('end', end)
+    process.stdin.on('error', end)
+  })
+}
+
+async function own([name, dash, ...rest]) {
+  if (rest.length > 0 || (dash !== undefined && dash !== '-') || (name !== undefined && !name.endsWith('.md'))) throw new Error('--own takes one new .md file and, after it, -')
+  configs = profiles([])
+  running = runningIn(configs)
+  const s = ownSession()
+  const file = name === undefined ? '' : path.resolve(name)
+  if (file !== '' && has(file)) throw new Error(`${file} exists and stays as it is: update it with your edit tool, or name a new file`)
+  const facts = handOver(s, dash === '-' ? await input() : '')
+  if (file === '') return `${facts.text}\nWritten nowhere.\n${promptOf(s, '<path of the hand-over>', facts)}`
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, facts.text, { flag: 'wx' })
+  return `Written: ${file}, ${bytes(facts.text)} bytes\n${promptOf(s, file, facts)}`
+}
+
 // ---- Which session
 
 // Nobody said anything in it: opened and left, or only a setting changed. A large file is never empty.
@@ -504,9 +676,10 @@ function main(args) {
   return byPhrases(words, all)
 }
 
-try {
-  process.stdout.write(`${main(process.argv.slice(2))}\n`)
-} catch (e) {
+const args = process.argv.slice(2)
+Promise.resolve().then(() => (args[0] === '--own' ? own(args.slice(1)) : main(args))).then((text) => {
+  process.stdout.write(`${text}\n`)
+}).catch((e) => {
   process.stdout.write(`takeover: ${e.message}\n${USAGE}\n`)
   process.exitCode = 1
-}
+})
