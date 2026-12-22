@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart hooks: update notice, post-compact text, semble notice. No network: fetch is a stub in every row.
+// SessionStart hook "startup": update notice, semble notice. No network: fetch is a stub in every row.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -54,14 +54,6 @@ test('GIVEN the startup hook WHEN a session starts THEN the answer and the kept 
     assert.deepEqual({ rc: r.status, out: r.stdout, err: r.stderr, kept: cache.remote, today: Date.now() - cache.fetchedAtMs < DAY_MS },
       { rc: 0, out: `${JSON.stringify(message ? { systemMessage: message } : {})}\n`, err: '', kept, today: kept !== undefined }, name);
   });
-});
-
-test('GIVEN the shipped compact command WHEN run THEN stdout is the recall text', () => {
-  const { hooks } = JSON.parse(readFileSync(join(PLUGIN, 'hooks/hooks.json'), 'utf8'));
-  const { command, args } = hooks.SessionStart.find(({ matcher }) => matcher === 'compact').hooks[0];
-  const r = spawnSync(command, args.map((a) => a.replace('${CLAUDE_PLUGIN_ROOT}', PLUGIN)), { input: '{}', encoding: 'utf8' });
-  assert.deepEqual({ rc: r.status, out: r.stdout, err: r.stderr },
-    { rc: 0, out: readFileSync(join(PLUGIN, 'hooks/compact-recall.txt'), 'utf8'), err: '' }, 'plain stdout is the context Claude gets');
 });
 
 test('GIVEN a project WHEN semble is checked THEN only a broken install is named', async (t) => {

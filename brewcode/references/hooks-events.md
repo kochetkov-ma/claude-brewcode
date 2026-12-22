@@ -84,7 +84,7 @@ Compaction: PreCompact -> [summary] -> PCD, SS `compact`
 - **FileChanged**: the watcher starts only when a matcher or `watchPaths` (from SS, CwdChanged, FileChanged) names a file. Keep `watchPaths` narrow.
 - **DirectoryAdded**: not for `--add-dir` at startup (use SS), the `/permissions` tab or nested folders.
 - **WorktreeCreate**: replaces git, `.worktreeinclude` included: copy `.env` yourself. Fires for every worktree Claude Code makes itself, not for `git worktree add` in Bash (gate that with PTU); from a plugin not for `--worktree` with `--tmux`. An absolute path with `.`/`..`, or a path through a symlink inside the repo, is refused.
-- **WorktreeRemove**: not run for SA and workflow worktrees: remove them yourself. Exit 0 counts as removed, so the hook deletes the directory and its branch. Without a hook only worktrees git knows go.
+- **WorktreeRemove**: not run for SA and workflow worktrees: remove them yourself. Exit 0 counts as removed, so the hook deletes the directory and its branch, after its own check for uncommitted work and mounted disks: Claude Code looks for changes with git only. Without a hook only worktrees git knows go.
 - **PreModelSwitch**: only for changes a user or client requests; automatic fallback and resume reach PostModelSwitch alone, a fallback chain that serves one turn neither. A target without a canonical name runs every hook: check `to_model` in the handler.
 - **ElicitationResult**: skipped when an Elicitation hook answered. Also runs when the user declines or cancels, and its `action` replaces theirs: check input `action` before returning `accept`.
 - **MD**: `-p`/SDK: once per message (`index` 0, `final` true). The last `delta` can be empty: end on `final`.
@@ -111,7 +111,7 @@ PTU `tool_input` = the tool's own parameters: Bash/PowerShell `command`,`timeout
 |---|---|---|
 | auto mode, non-fork subagent: the report is its `SubagentHandback` tool call, text in `tool_input.message` (PTU/POT) | 2.1.353+: gate and read it on SubagentStop as in every other mode: `last_assistant_message` = the report, `decision:"block"` holds up to `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (8). Below 2.1.353 the block is ignored and the field holds closing text or null: gate on PTU `SubagentHandback` | probe 2.1.352/354; the docs still describe the old behaviour |
 | structured output (`--json-schema`, workflow schema) | SubagentStop can neither block nor read it: PTU on `StructuredOutput` | changelog 2.1.354 |
-| PTU `deny` on `SubagentHandback` | the subagent is told up to three times to send it again, then ends without a report: deny at most once per `agent_id` | docs |
+| PTU `deny` on `SubagentHandback` | the subagent is told up to three times to send it again, then ends without a report: deny at most once per `agent_id`. `ask` does not hold the report back | docs |
 | POT on `Agent` holds the report only when the call waited. Default launch: it fires at launch with `tool_response.status:"async_launched"`; the text `Async agent launched successfully` is only in Claude's result and PostToolBatch. Auto mode, call that waited: `content` is a short hand-back note | read the report on SubagentStop. The parent gets it later as a `<task-notification>` prompt | docs + probe |
 | default mode, and forks even in auto mode: no `SubagentHandback` call | never branch on `permission_mode`; below 2.1.353 guard both paths | probe |
 | `agent_id` stays the same on SubagentStart, PTU/POT, every SubagentStop, after a block and after a `SendMessage` resume | safe key for per-agent state | probe |
@@ -136,7 +136,7 @@ PTU `tool_input` = the tool's own parameters: Bash/PowerShell `command`,`timeout
 - No `matcher`, `"*"` or `""`: every occurrence. Case-sensitive. Silently ignored on events marked none.
 - Only letters, digits, `_`, `-`, space, `,` and `|`: an exact string, or a list of exact strings separated by `|` or `,`. Any other character makes it an unanchored JavaScript regex: `Edit.*` also matches `NotebookEdit`, `^Edit$` does not.
 - `FileChanged` and `StopFailure` have a narrower exact set (letters, digits, `_`, `|`): a hyphen, space or comma makes a regex, and only `|` separates.
-- `FileChanged` watches the literal basenames between `|` (`.envrc|.env`), never a regex or glob, `"*"` included. A group without a matcher runs for every watched file and adds none.
+- `FileChanged` watches the literal names between `|` (`.envrc|.env`) in the working directory only (elsewhere: `watchPaths`), never a regex or glob, `"*"` included. A group without a matcher runs for every watched file and adds none.
 - Shell inspection: `Bash|PowerShell`; Windows without Git Bash has no Bash tool.
 - MCP tools: `mcp__memory__.*`; without the trailing `.*` it matches nothing. From a plugin: `mcp__plugin_<plugin-name>_<server-name>__<tool>`, so `mcp__plugin_my-plugin_db__.*`; the bare server key never matches. `if` takes the same scoped name.
 - Agent types: `Explore`, `Plan`, `general-purpose`, the FM `name`; from a plugin `^my-plugin:reviewer$`. The spawn tool is `Agent`, never `Task` (probe).

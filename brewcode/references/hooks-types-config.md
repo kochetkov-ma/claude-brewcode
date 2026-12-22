@@ -59,7 +59,7 @@ Same shape in every settings file and a plugin's `hooks/hooks.json`; skill and a
 {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.mjs"],"onFailure":"block"}]}]}}
 ```
 
-`matcher`: `"*"`, `""` or omitted = all; case-sensitive; ignored without a message on an event that has none. Syntax and values: `hooks-events.md`.
+`matcher`: `hooks-events.md`, Matcher Patterns.
 
 | Field | Req | Description |
 |-------|:---:|-------------|
@@ -102,14 +102,14 @@ Hooks merge across user, project, local, plugin and frontmatter: no override cha
 |---|---|---|---|---|
 | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json`) | all your projects; cloud sessions do not read it | live | settings trust | all switches |
 | `.claude/settings.json` | project, committable; read only in the folder the session starts in, no parent fallback | live | settings trust | all switches, `--setting-sources user` |
-| `.claude/settings.local.json` | project, personal, gitignored; the one in `~` counts only for sessions started in `~` | live | settings trust | same |
-| `--settings <file-or-json>` | one session; for `disableAllHooks` above project and local, below managed | launch | - | `disableAllHooks`, `--safe-mode` |
+| `.claude/settings.local.json` | project, personal, gitignored; read from the git root, in a worktree the main checkout's; from the start folder outside git, on Windows or when HOME is the root. So its hooks also run in subfolders and worktrees, where `${CLAUDE_PROJECT_DIR}` is another folder: name the script by absolute path | live | settings trust | same |
+| `--settings <file-or-json>` | one session; for `disableAllHooks` above project and local, below managed | launch | - | `disableAllHooks`, `--safe-mode`, `--bare` |
 | managed settings: `managed-settings.json` + `managed-settings.d/`, MDM, server-managed | organization; only the highest-ranked source applies unless `managedSourcesBehavior:"merge"` | launch; a server-managed change waits for user approval | - | managed `disableAllHooks`; runs under `--safe-mode` |
 | plugin `hooks/hooks.json` + manifest `hooks` | while the plugin is enabled | session load; edits need `/reload-plugins` | project `@skills-dir` plugin: exact folder | all switches; plugins force-enabled in managed `enabledPlugins` are spared by the first two, and the third stops only skills-dir plugins |
-| skill or custom-command frontmatter `hooks:` | from the first use until you exit, `/clear` or `/resume` | first use, `/hooks` lists them only then | settings trust, `-p` included | `disableAllHooks`, `--bare`, `strictPluginOnlyCustomization` (spares plugin, bundled and managed-dir skills) |
+| skill or custom-command frontmatter `hooks:` | from the first use until you exit, `/clear` or `/resume` | first use, `/hooks` lists them only then | settings trust, `-p` included | `disableAllHooks`, `--bare`, `strictPluginOnlyCustomization` (spares plugin, bundled and managed-dir skills); `allowManagedHooksOnly`: docs silent |
 | subagent frontmatter `hooks:` | while that agent runs, also as main session (`--agent`); `Stop` becomes `SubagentStop` in a subagent | spawn | project agent: exact folder, a trusted parent and `-p` do not count; `~/.claude/agents/` and `--agents` are exempt | all switches; ignored in plugin agents (ship `hooks/hooks.json`) |
-| Agent SDK callbacks | in the embedding app | registration | - | spared by `disableAllHooks` and `allowManagedHooksOnly`; a timeout on PTU or UserPromptSubmit blocks |
-| mods: `modules` in `hooks/hooks.json` | plugin | plugin load | - | `disableAllHooks`, `allowManagedHooksOnly`, `allowManagedModsOnly`; `mods-*.md` |
+| Agent SDK callbacks | in the embedding app | registration | - | `--bare`; spared by `disableAllHooks` and `allowManagedHooksOnly`; a timeout on PTU or UserPromptSubmit blocks |
+| mods: `modules` in `hooks/hooks.json` | plugin | plugin load | - | `disableAllHooks`, `allowManagedHooksOnly`, `allowManagedModsOnly`, `--safe-mode`, `--bare`; `mods-*.md` |
 
 | Rule | Detail |
 |---|---|
@@ -121,7 +121,7 @@ Hooks merge across user, project, local, plugin and frontmatter: no override cha
 | marketplace entry `hooks` | inline object only. With a `plugin.json`: its matchers replace the manifest's per event; under `strict: false` the plugin fails to load (`has conflicting manifests`) |
 | plugin paths | a hook must not leave its plugin folder with `../`: only that folder is copied |
 | same-name plugins | one copy registers its hooks; the other shows `Its hooks.json hooks do not run` in `/plugin` |
-| unknown event name | in a settings file only that entry is dropped |
+| bad entry in a settings file | malformed (array `matcher`, wrong value or type, no inner `hooks`) under PTU, PR or PreSkillShellCommand: the whole file is off, permission rules included; `-p` only warns on stderr (probe). Malformed elsewhere, or an unknown event name: only that entry is off. `claude doctor` lists each under `Invalid settings` |
 | mods present | other PTU hooks run after the last mod calls `next`, a mod that answers `tool.call` skips them; managed PTU hooks run first. A gate that must survive a user's mod: managed hook or permission rule |
 | `-p` over a foreign repo | `--bare`, `--setting-sources user` or `--settings '{"disableAllHooks":true}'`; the user file alone still loses to a foreign `settings.local.json` |
 
@@ -132,7 +132,7 @@ Reload: settings files are watched; not in `/hooks` after a few seconds -> resta
 | Key | Effect |
 |-----|--------|
 | `disableAllHooks` | any file, value after settings precedence, except: from 2.1.353 `true` in user settings also beats `false` in a project's `.claude/settings.json`, not in `settings.local.json` (probe; the docs still state the old rule). Same exception: `disableSkillShellExecution`, `"skipWebFetchPreflight": false`. Managed `true`: everything off but SDK callbacks. Elsewhere: managed, SDK and force-enabled plugin hooks still run |
-| `allowManagedHooksOnly` | managed only: runs managed and SDK hooks and plugins force-enabled in managed `enabledPlugins` (full `plugin@marketplace` match); stops every other hook and mod and other plugins' monitors (2.1.310+) |
+| `allowManagedHooksOnly` | managed only: runs managed and SDK hooks and plugins force-enabled in managed `enabledPlugins` (full `plugin@marketplace` match); stops every other hook (a skill's: docs silent) and mod and other plugins' monitors (2.1.310+) |
 | `strictPluginOnlyCustomization` | managed only, `true` or an array with `"hooks"`: stops user, project and local settings hooks and the frontmatter hooks of personal and project skills, commands and agents. A personal or project skill that declares `hooks` also loses its `allowed-tools` pre-approval, except under `context: fork` |
 | `allowedHttpHookUrls` | any file, arrays merge, `*` wildcard: an HTTP hook runs only if its URL matches; `[]` = none runs |
 | `httpHookAllowedEnvVars` | any file, arrays merge: outer limit on every `allowedEnvVars` |

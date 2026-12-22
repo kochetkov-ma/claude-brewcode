@@ -16,6 +16,7 @@ probe_node() {
   } 2>/dev/null | while IFS= read -r probe_line; do
     case "$probe_line" in
       node-probe-exit=0) exit 0 ;;
+      node-probe-exit=137) exit 2 ;;
       node-probe-exit=*) exit 1 ;;
     esac
     printf '%s\n' "$probe_line"
@@ -34,9 +35,16 @@ parse_version() {
 }
 
 # ESM node: imports require 14.13.1; probes never consume the hook payload.
+# First killed candidate = fallback; a second one means a slow machine: no more probes, the mods' hooks have 5 s.
+slow_node='' slow_machine=''
 try_node() {
-  [ -n "$1" ] && [ -x "$1" ] || return 1
-  probe_version=$(probe_node "$1") || return 1
+  [ -n "$1" ] && [ -x "$1" ] && [ "$1" != "$slow_node" ] && [ -z "$slow_machine" ] || return 1
+  probe_version=$(probe_node "$1")
+  case "$?" in
+    0) ;;
+    2) [ -z "$slow_node" ] || slow_machine=1; slow_node=${slow_node:-$1}; return 1 ;;
+    *) return 1 ;;
+  esac
   parse_version "${probe_version#v}" || return 1
   probe_old_ifs=$IFS
   IFS=.
@@ -131,6 +139,7 @@ for node_source in path "nvm:${NVM_DIR:-}" "nvm:${HOME:+$HOME/.nvm}" \
     *) try_node "$node_source" ;;
   esac && exec "$node_command" "$@"
 done
+[ -z "$slow_node" ] || exec "$slow_node" "$@"
 
 # One notice per plugin a day: the launcher never reads stdin, so it has no session id.
 missing_config=${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}

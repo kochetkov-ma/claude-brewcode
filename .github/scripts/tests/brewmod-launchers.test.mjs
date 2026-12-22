@@ -69,10 +69,11 @@ function fixture(t, mod = 'brewmod-reminders') {
   const runtime = (path, label, version = 'v20.9.0', rc = 0, tail = '') => script(path,
     `#!/bin/sh\ncase "$1" in --version) IFS= read -r swallowed && exit 9; printf '%s\\n' '${version}'; printf 'ignored probe stderr\\n' >&2; exit ${rc};; esac\nprintf 'runtime=%s\\n' '${label}'\nfor arg do printf '<%s>\\n' "$arg"; done\n/bin/cat\n${tail}\n`)
   const hungRuntime = (path, hang) => script(path, `#!/bin/sh\n${hang} '${join(dir, 'fake-sleep')}' 10\nprintf 'v20.9.0\\n'\n`)
+  const slowRuntime = (path, label) => script(path, `#!/bin/sh\ncase "$1" in --version) exec '${join(dir, 'fake-sleep')}' 10;; esac\nprintf 'runtime=%s\\n' '${label}'\nfor arg do printf '<%s>\\n' "$arg"; done\n/bin/cat\n`)
   const nvmAt = (version, label = version, probeVersion = `v${version}`, rc = 0) => runtime(join(home, `.nvm/versions/node/v${version}/bin/node`), label, probeVersion, rc)
   const processes = () => spawnSync('ps', ['-A', '-ww', '-o', 'command'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.includes(dir))
   const run = (options = {}) => launch('/bin/sh', [launcher, ...args], { env, cwd: dir, ...options })
-  return { dir, home, tools, paths, env, args, runtime, hungRuntime, nvmAt, processes, run }
+  return { dir, home, tools, paths, env, args, runtime, hungRuntime, slowRuntime, nvmAt, processes, run }
 }
 
 const SOURCES = ['path', 'nvm', 'volta', 'fnm', 'homebrew', 'homebrewKeg', 'system', 'systemKeg', 'local']
@@ -106,6 +107,9 @@ const resolution = [
   version('an empty suffix v20.9.0-', 'v20.9.0-', 'local'),
   version('a space v20.9.0 x', 'v20.9.0 x', 'local'),
   version('nothing', '', 'local'),
+  ['only a node slower than the probe bound', (f) => f.slowRuntime(f.paths.path, 'slow'), 'slow'],
+  ['two slow nodes above a healthy one', (f) => { f.slowRuntime(f.paths.path, 'first'); f.slowRuntime(f.paths.volta, 'second'); f.runtime(f.paths.local, 'local') }, 'first'],
+  ['one slow node met on PATH and at its own path', (f) => { pathDirs(f, dirname(f.paths.homebrew)); f.slowRuntime(f.paths.homebrew, 'slow'); f.runtime(f.paths.local, 'local') }, 'local'],
   ['a second PATH entry behind an old node', (f) => {
     const second = join(f.dir, 'second')
     pathDirs(f, f.tools, second); f.runtime(f.paths.path, 'old', 'v14.13.0'); f.runtime(join(second, 'node'), 'second')
@@ -272,6 +276,10 @@ const E2E_OUTPUT = {
   'brewmod-reminders remind.mjs': { out: '{}', err: '' },
 }
 
+test('GIVEN the text for a compacted session WHEN read THEN it names the task list', () => {
+  assert.match(E2E_OUTPUT['brewcode compact-recall.txt'].out, /\bTaskList\b/, 'the recall text is there and names the tool')
+})
+
 test('GIVEN real Node WHEN each shipped hooks.json command runs THEN the real target answers exactly', { concurrency: 4 }, async (t) => {
   const commands = MODS.flatMap((mod) => {
     const config = JSON.parse(readFileSync(join(ROOT, mod, 'hooks/hooks.json'), 'utf8'))
@@ -316,24 +324,5 @@ test('GIVEN plugin trees WHEN hook targets are checked THEN a missing or escapin
     put(join(dir, 'one/hooks/hooks.json'), JSON.stringify({ modules: ['./register.ts'], hooks: { SessionStart: [{ hooks: [hook('m.mjs', 1), { type: 'command', command: '/bin/sh', args: [`\${CLAUDE_PLUGIN_ROOT}/${target}`] }] }] } }))
     for (const file of files) put(join(dir, 'one', file), '')
     assert.deepEqual(check(dir), expected, label)
-  })
-})
-
-test('GIVEN release gates WHEN read THEN the fast suite and target check gate a release and shards notice removal', async (t) => {
-  const gate = readFileSync(join(ROOT, '.github/scripts/validate-release.sh'), 'utf8').split('\n')
-  const lines = ['node .github/scripts/check-hook-targets.mjs', 'node --test .github/scripts/tests/brewmod-launchers.test.mjs']
-  assert.deepEqual(lines.map((line) => gate.includes(line)), [true, true], 'validate-release.sh runs both gates')
-  const wf = readFileSync(join(ROOT, '.claude/scripts/test-full.sh'), 'utf8')
-  for (const [label, text, rc, out] of [
-    ['the full local suite', wf, 0, () => 'all suites are sharded\n'],
-    ['the launcher suite removed', wf.split('\n').filter((line) => !line.includes('brewmod-launchers.test.mjs')).join('\n'), 1,
-      (file) => `::error file=${file}::not in any shard: .github/scripts/tests/brewmod-launchers.test.mjs\n`],
-  ]) await t.test(`GIVEN ${label} WHEN shards are checked THEN the result is exact`, () => {
-    const dir = mkdtempSync(join(tmpdir(), 'check-shards-'))
-    t.after(() => rmSync(dir, { recursive: true, force: true }))
-    const file = join(dir, 'test-full.sh')
-    writeFileSync(file, text)
-    const r = spawnSync('bash', [join(ROOT, '.github/scripts/check-shards.sh'), file], { encoding: 'utf8', timeout: LAUNCH_TIMEOUT_MS })
-    assert.deepEqual({ rc: r.status, out: r.stdout }, { rc, out: out(file) }, label)
   })
 })

@@ -75,7 +75,7 @@ Change three places: the event check, the payload, and the refusal of bad input 
 | PermissionDenied: retry | `{hookSpecificOutput:{hookEventName:"PermissionDenied",retry:true}}` |
 | PTU: change input, JS only (jq: `updatedInput:(.tool_input + {command:$command})` on `$INPUT`) | `{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",updatedInput:{...input.tool_input,command:$command}}}` |
 
-- `allow` approves the changed call without a prompt, `ask` shows it. In auto mode `allow` from a hook in a skill, command or agent is ignored (2.1.345+), `deny` holds, `allow` + `updatedInput` still answers `AskUserQuestion`/`ExitPlanMode`: approval hooks belong in settings or a plugin.
+- `allow` approves the changed call without a prompt, `ask` shows it. Where `allow` is ignored: `hooks-io-contract.md`, PTU: decision details.
 - Stop and SubagentStop start with the loop guard, before the event check. Bash, after `INPUT`: `if jq -e '.stop_hook_active == true' <<<"$INPUT" >/dev/null; then printf '{}\n'; exit 0; fi`. JS, first line of `decide`: `if (input.stop_hook_active) return {};`
 - Context for every subagent: SubagentStart with `additionalContext`, it adds up across hooks; never `updatedInput` on the `Agent` call, where one rewrite silently replaces another. Log of tool calls: PostToolUse (successes only) plus PostToolUseFailure, `async:true`.
 
@@ -102,7 +102,7 @@ Fire every path by hand: `printf '%s' '<input JSON>' | ./hook.sh; echo "rc=$?"`.
 
 | Symptom | Check |
 |---------|-------|
-| never fires | `/hooks`: listed under the right event? Matchers are case-sensitive. A skill's hooks appear after its first use. Trust, reload, limits: `hooks-types-config.md` |
+| never fires | `/hooks`: listed under the right event? `claude doctor`: `Invalid settings`? Matchers are case-sensitive. A skill's hooks appear after its first use. Trust, reload, limits: `hooks-types-config.md` |
 | matcher unclear | `CLAUDE_CODE_DEBUG_LOG_LEVEL=verbose` logs matcher counts |
 | JSON ignored | debug log: `Hook output does not start with {` = read as plain text (a shell profile printed first); `Hook JSON output had unrecognized keys` = field at the wrong level |
 

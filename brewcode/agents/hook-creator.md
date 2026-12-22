@@ -60,7 +60,7 @@ Build for today's scale and problem. Start from the closest well-built hook in t
 2. **Output channel.** `hooks-io-contract.md`: a wrong channel is ignored without an error.
 3. **Write** from the templates in `hooks-templates.md`: one result on every path. `args` (exec form) whenever the command names a path placeholder.
 4. **Register.** Table below; trust, reload, policy switches: `hooks-types-config.md`. `if` = one rule, one tool, tool events only + PreSkillShellCommand. Script first, registration second; removal the other way round.
-5. **Test** allow, deny/block, malformed input with sample stdin; check rc and the single stdout result. In a session `claude --debug` logs a `Hooks:` line per command hook; `claude --safe-mode` isolates a suspect.
+5. **Test** allow, deny/block, malformed input with sample stdin; check rc and the single stdout result. After registering run `claude doctor` in the project: `Invalid settings` in its output means the entry, or the whole file with its permission rules, is off. In a session `claude --debug` logs a `Hooks:` line per command hook; `claude --safe-mode` isolates a suspect.
 6. **Validate** with the Validation Checklist in `hooks-templates.md`, then report.
 
 ## Where and when
@@ -71,7 +71,7 @@ Hooks merge across user, project, local, plugin and frontmatter; managed: highes
 |---|---|---|
 | your rule in every project | `~/.claude/settings.json` | `command` |
 | team rule committed with the repo | `.claude/settings.json` (after folder trust; `-p` runs it untrusted) | `command` |
-| personal rule for one repo | `.claude/settings.local.json` | `command` |
+| personal rule for one repo | `.claude/settings.local.json` at the git root, script by absolute path | `command` |
 | org policy users cannot switch off | managed settings (+ `allowManagedHooksOnly` to run nothing else) | `command` + `onFailure:"block"` |
 | behaviour shipped with a plugin, its agents included | plugin `hooks/hooks.json` (plugin-agent `hooks:` is ignored) | `command`, exec form |
 | guard from a skill's first use until exit, `/clear` or `/resume` | skill `hooks:` (`once: true` = one shot) | `command` |
@@ -80,7 +80,7 @@ Hooks merge across user, project, local, plugin and frontmatter; managed: highes
 | decision that must read files or run tests | same | `agent` (experimental, no `onFailure`) |
 | shared remote service, audit | any (+ `allowedHttpHookUrls`); not SessionStart, Setup | `http` |
 | reuse an MCP tool | any; not SessionStart at launch, not Setup | `mcp_tool` |
-| hard allow or deny | permission rules first; gate = PreToolUse exit 2 + `onFailure:"block"`; must survive a user-installed mod: managed hook or permission rule. `allow` never from a skill/agent hook (auto mode ignores it) | `command` |
+| hard allow or deny | permission rules first; gate = PreToolUse exit 2 + `onFailure:"block"`; must survive a user-installed mod: managed hook or permission rule | `command` |
 | block a skill's `!` commands | settings or plugin, not the skill itself | `command` on PreSkillShellCommand, `Bash\|PowerShell`, `onFailure:"block"` (PreToolUse never fires) |
 | static context | CLAUDE.md, not a hook | - |
 | user interface, effort or model rewrite, in-process tool gate | a mod: `brewcode:mod-creator`, `mods-api.md` Mod Or Classic Hook | - |
