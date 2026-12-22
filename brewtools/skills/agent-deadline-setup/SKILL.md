@@ -51,11 +51,12 @@ echo "RC=$RC"; [ "$RC" -eq 0 ] && echo "✅" || echo "❌ FAILED"
 
 ## Report
 
-In the user's language, from the script's lines only. Relay each `KEEP` and `WARN` line. After `install` or `upgrade` tell the user:
+In the user's language, from the script's lines only. Relay each `KEEP` and `WARN` line. `ABOVE=`: installed in a folder above; its hooks do not run in a session started here. After `install` or `upgrade` tell the user:
 
-- It is a soft limit, checked only at tool calls: one long `Bash` is not cut short (`BASH_MAX_TIMEOUT_MS` does that). The clock starts at the agent's first tool call. An agent resumed within 5 minutes goes on with its old clock, later it gets a new one.
+- It is a soft limit, checked only at tool calls: one long `Bash` is not cut short (`BASH_MAX_TIMEOUT_MS` does that). The clock starts at the agent's first tool call. Waiting at a permission prompt counts. An agent resumed within 5 minutes goes on with its old clock, later it gets a new one.
 - Past 100% only `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback` pass, past 2x only `Write, Edit, SubagentHandback`; a workflow agent can always return its result (`StructuredOutput`). An error in the hook lets the call pass. The main session is never limited.
 - Each tool call costs about 60 ms, in the main session too.
+- The hooks need `node` on the PATH Claude Code starts with; without it there is no limit.
 - Changes apply at once, no restart. Commit the config, the hooks and `.claude/settings.json` together, or a clone runs without a limit. `wired=local`: the handlers stand in `.claude/settings.local.json`, clones have no limit.
 
 `.claude/agent-deadline.json`:

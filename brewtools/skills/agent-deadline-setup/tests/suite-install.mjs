@@ -210,6 +210,20 @@ describe('GIVEN a project WHEN asked for status', PARALLEL, () => {
       assert.deepEqual(await run(base, 'status'), { rc: 0, out: ['project=<base>/p', ...lines] }, name);
     });
   }
+  const above = {
+    // name: [tree, is the folder above named, options]
+    'an install at the Git top': [{ ...NEW, '.git/HEAD': '' }, true],
+    'only the config left there': [{ [CONFIG]: config(), '.git/HEAD': '' }, false],
+    'no Git': [NEW, false],
+    'a Git top that is a profile': [{ ...NEW, '.git/HEAD': '' }, false, (base) => ({ env: { HOME: join(base, 'p') } })],
+  };
+  for (const [name, [tree, named, options = () => ({})]] of Object.entries(above)) {
+    test(`THEN in a subfolder with ${name} the folder above is ${named ? '' : 'not '}named`, async () => {
+      const base = world({ ...tree, 'src/api/a.txt': '' });
+      const lines = ['project=<base>/p/src/api', line('missing', 'no', 'missing', '-', '-'), ...(named ? ['ABOVE=<base>/p'] : []), next('install <minutes>')];
+      assert.deepEqual(await run(base, 'status', { root: join(base, 'p/src/api'), ...options(base) }), { rc: 0, out: lines }, name);
+    });
+  }
   test('THEN a config that git ignores while the settings are shared is a warning', async () => {
     const shared = '.claude/*\n!.claude/settings.json\n!.claude/hooks/\n';
     const outs = await Promise.all([shared, '.claude/\n', ''].map(async (ignore) => {

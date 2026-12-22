@@ -24,7 +24,7 @@ For a fresh install, after `--apply`, when the user agreed. Read sections 3 to 6
 
 ## More than five documents
 
-Spawn `general-purpose` agents in one message, about five documents each. Every brief carries: the target path and its goal, the agent's documents, the order to read TRACKER 3 to 6 and the mapping above, a letter that starts each SLUG so that ids of two agents never collide, "create files only, never edit `board.md`, a source document or another agent's file", and the return format: a table `path | id | folder | title`, the duplicates found, the number of skipped items. End the turn after the spawn; the reports arrive as notifications.
+Spawn `general-purpose` agents (`model: "sonnet"`) in one message, about five documents each. Every brief carries: the target path and its goal, the agent's documents, the order to read TRACKER 3 to 6 and the mapping above, a letter that starts each SLUG so that ids of two agents never collide, "create files only, never edit `board.md`, a source document or another agent's file", and the return format: a table `path | id | folder | title`, the duplicates found, the number of skipped items. Give every `Agent` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere, where you end the turn after the spawn; the reports arrive as notifications, and from the first one on your commands may ask.
 
 ## Board
 

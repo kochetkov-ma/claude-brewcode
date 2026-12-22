@@ -37,7 +37,7 @@ Start every mode with this. An existing directory named in the prompt is the tar
 node "${CLAUDE_SKILL_DIR}/scripts/board.mjs" status "${CLAUDE_PROJECT_DIR}"
 ```
 
-All commands run the same way: `<mode> <target> [options]`. They print a plan and write only with `--apply`. Exit code 1: nothing was written; show the reason, fix it or stop, never work around a refusal. `BLOCKED`: uncommitted edits; `--apply` refuses until the user commits or deletes the file. A question is the last call of a reply.
+All commands run the same way: `<mode> <target> [options]`. They print a plan and write only with `--apply`. Exit code 1: nothing was written; show the reason, fix it or stop, never work around a refusal. `ABOVE=`: installed in a folder above, which Claude Code already uses here -> say so and ask before a second install; never install by default. `BLOCKED`: uncommitted edits; `--apply` refuses until the user commits or deletes the file. A question is the last call of a reply.
 
 ## install
 
@@ -49,15 +49,15 @@ All commands run the same way: `<mode> <target> [options]`. They print a plan an
     "methods": [{"domain": "API", "instructions": "src/api/CLAUDE.md", "review": "contracts, migrations", "checks": "npm test"}]}
    ```
 
-   - `domains`: short upper-case id parts, from the project agents first, then from top-level modules; `CORE` if there are none. Only when the facts do not show them: one read-only `Explore` agent; its report arrives as a notification, so end the turn after the spawn.
+   - `domains`: short upper-case id parts, from the project agents first, then from top-level modules; `CORE` if there are none. Only when the facts do not show them: one read-only `Explore` agent with `model: "sonnet"` and `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere, where you end the turn and its report arrives as a notification.
    - `exclusions`: source, test, build and document directories; the tracker never writes there. `lang`: language of the project's documents.
    - `closeMarker`: `tag` when releases are version tags, `sha` when work ends with a commit, else `date`.
    - `architectAgent`: the project agent best at system design, else `Plan`.
    - `methods`: one row per domain. `checks`: only commands that ran once, by you or in CI; else `missing`.
-2. Ask once: are the domains right (name those without an agent: `Plan` designs them); spec layer (recommended with two or more domain agents); closed tasks to keep (10 recommended, or all); old task documents found: move them onto the board?
+2. Ask once: are the domains right (name those without an agent: `Plan` designs them); spec layer (recommended with two or more domain agents); closed tasks to keep (the newest 10, recommended: older records are deleted after a close, Git keeps them; or all); old task documents found: move them onto the board? Nobody to ask: install with your suggestions, move no document, and report both as open points.
 3. Write the values to a file in a fresh `mktemp -d` directory. Run `install <target> --vars <file> --keep <10|all> --apply`; no dry run, it refuses conflicts itself.
 4. Documents to move: follow `${CLAUDE_SKILL_DIR}/references/migrate-docs.md`.
-5. Report: files; domains without an agent (`brewcode:agent-creator` can write one); `/reload-skills` when `.claude/skills/` is new; commit `.claude/features/**`, the agent, the skills and the rule (`git -C <target> check-ignore -q .claude/features/board.md` exits 0: Git ignores the board, and no close can be committed until `.gitignore` allows it); first command `/task-board add <task>`; a long `CLAUDE.md`: `/brewtools:text-optimize CLAUDE.md`.
+5. Report: files; domains without an agent (`brewcode:agent-creator` can write one); the commands work from the user's next message; commit `.claude/features/**`, the agent, the skills and the rule (`git -C <target> check-ignore -q .claude/features/board.md` exits 0: Git ignores the board, and no close can be committed until `.gitignore` allows it); first command `/task-board add <task>`; a long `CLAUDE.md`: `/brewtools:text-optimize CLAUDE.md`.
 
 ## upgrade
 

@@ -27,4 +27,4 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | `backlog` | write the raw idea to `backlog/<slug>.md`, no questions | yes |
 | `groom` | TRACKER 7; more than ~5 items -> the `task-tracker` agent | yes |
 
-After a `task-tracker` run do its `CRON:`<!-- if spec -->, `NEXT:`<!-- end --> and `COMMIT:` lines here; the agent cannot.
+Give the `task-tracker` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere, where you end the turn and its report arrives as a notification. Then do its `CRON:`<!-- if spec -->, `NEXT:`<!-- end --> and `COMMIT:` lines here; the agent cannot.

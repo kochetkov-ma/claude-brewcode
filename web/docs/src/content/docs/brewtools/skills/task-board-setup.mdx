@@ -34,7 +34,7 @@ The skill looks at your project, asks once (see below) and writes these files:
     backlog/ todo/ progress/ closed/ specs/
 ```
 
-Commit them; the skill never commits. If `.claude/skills/` is new, run `/reload-skills` once.
+Commit them; the skill never commits. The new commands work from your next message.
 
 ## Use the board
 
@@ -50,7 +50,7 @@ Commit them; the skill never commits. If `.claude/skills/` is new, run `/reload-
 Plain words work too: "what is in progress?", "take the next task". An id is a prefix (`T` feature, `BUG`, `M` maintenance, `EPIC`), a part of your code and a short name. It never changes.
 
 <Callout type="note" title="Claude Code asks before it writes">
-Files under `.claude/` are protected. In the permission modes `default` and `acceptEdits` you confirm each change to the board; no allow rule switches that off.
+Files under `.claude/` are protected, and no allow rule changes that. In the permission modes `default` and `acceptEdits` answer the first question about a file with "Yes, and allow Claude to edit files in this project's .claude folder for this session". After that only shell commands that write or move files there still ask; auto mode seldom asks at all.
 </Callout>
 
 ## Modes
@@ -78,7 +78,7 @@ All at once, with suggestions from your project:
 
 - Are the parts of the code right? They become the middle of each id, for example `API` in `T-API-REFUNDS`.
 - Do you want [specs](#specs)? Useful with two or more agents that know different parts of the code.
-- How many closed tasks to keep: 10, or all.
+- How many closed tasks to keep: the newest 10, or all. Older ones are deleted after a close; Git keeps them.
 - If it finds a `TODO.md`, a backlog or a roadmap: move the tasks onto the board? The old documents are not changed.
 
 ## Upgrade
@@ -135,7 +135,7 @@ With specs, a larger task gets two documents before anyone writes code: `specs/<
 | `/task-spec design T-API-REFUNDS` | only the design |
 | `/task-spec refresh T-API-REFUNDS` | brings both in line after the scope of the task changed |
 
-The agents are your own project agents where they fit, else the built-in `Plan`. A task with an open question marked as blocking cannot be closed; a line `SPEC WAIVER: <reason>` in its notes lifts that.
+The agents are your own project agents where they fit, else the built-in `Plan`. A task with an open question marked as blocking cannot be closed; a line `SPEC WAIVER: <reason>` in its notes lifts that. With `claude -p` add `--permission-mode auto`: nobody is there to confirm the new files.
 
 <span id="task-methodology-and-session-anti-drift"></span>
 
@@ -149,6 +149,7 @@ There is one timer per task, and closing or parking the task stops it. Name anot
 
 - One task is moved by the session itself; many tasks, a large backlog or a repair go to the `task-tracker` agent.
 - A move changes the task file, `board.md` and `PROGRESS.md` together. A close counts only once it is committed.
+- A board also works in the subfolders of its repository. If you start the skill in one, it says so and asks before it writes a second board there.
 - If Git ignores `.claude/`, nobody else gets the board, and no close can be committed. `install` tells you when that is so.
 - If `board.md` was deleted, get it back with `git checkout -- .claude/features/board.md`.
 

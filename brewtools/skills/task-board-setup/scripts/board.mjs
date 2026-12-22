@@ -83,7 +83,7 @@ function slots(vars, stamp) {
   const methods = vars.domains.filter((d) => !vars.methods.some((m) => m.domain === d)).map((domain) => ({ domain, instructions: '', review: '', checks: 'missing' }));
   return {
     STAMP: ['doc_type: llm', ...Object.entries(stamp).map(([k, v]) => `${k}: "${v}"`)].join('\n'),
-    REPO_NAME: vars.repoName, LANG: vars.lang, TODAY: stamp.last_updated, ARCHITECT_AGENT: vars.architectAgent,
+    REPO_NAME: vars.repoName, LANG: vars.lang, TODAY: stamp.last_updated, ARCHITECTS: code([...new Set([vars.architectAgent, 'Plan'])]),
     DOMAINS: code(vars.domains), FIRST_DOMAIN: vars.domains[0], CLOSE_MARKER: MARKERS[vars.closeMarker],
     EXCLUSIONS: vars.exclusions.length ? code(vars.exclusions) : 'application code',
     DOMAIN_AGENTS: !vars.domainAgents.length ? 'No project agents: use the built-in Plan agent and say so in Evidence.'
@@ -216,9 +216,19 @@ function entriesHere(root) {
     .filter((p) => board || new RegExp(`^generated_by:\\s*["']?${SKILL}`, 'm').test(readText(join(root, p)) ?? ''));
 }
 
+// The nearest folder above, up to the Git top, with our agent or skills: a session started here has them too.
+function installedAbove(target) {
+  const dirs = [];
+  for (let dir = target; !existsSync(join(dir, '.git')); dirs.push(dir)) {
+    if (dirname(dir) === dir) return undefined;
+    dir = dirname(dir);
+  }
+  return dirs.find((dir) => entriesHere(join(dir, '.claude')).length);
+}
+
 function boardState(root, rows) {
   const here = entriesHere(root), parked = here.filter((p) => p.endsWith(PARKED)).length, live = here.length - parked, board = existsSync(join(root, 'features/board.md'));
-  if (!live && !parked) return board ? 'partial' : 'none';
+  if (!live && !parked) return board ? 'uninstalled' : 'none';
   if (live && parked) return 'mixed';
   if (!board) return 'partial';
   return parked ? 'disabled' : rows.some((r) => r.entry && r.state === 'new') ? 'partial' : 'live';
@@ -340,7 +350,7 @@ function diff({ root, target, opts, say, stamp }) {
   return 0;
 }
 
-function status({ root, opts, say, stamp }) {
+function status({ root, target, opts, say, stamp }) {
   const record = readRecord(root), vars = record?.vars ? checkVars(record.vars, dirname(root)) : null;
   const rows = inspect(root, record, vars, stamp), state = boardState(root, rows), command = (m) => `next: /${SKILL} ${m}`;
   const count = (s) => rows.filter((r) => r.state === s);
@@ -356,10 +366,12 @@ function status({ root, opts, say, stamp }) {
     for (const s of ['update', 'new', 'yours', 'removed', 'legacy']) if (count(s).length) say(`  ${s}: ${count(s).map((r) => r.path).join(', ')}`);
   }
   say(`state=${state}`);
+  const above = state === 'none' && !record && installedAbove(target);
+  if (above) { say(`ABOVE=${above}`); return 0; }
   const behind = !record || record.content_version !== stamp.content_version || count('update').length + count('new').length > 0;
   const boardless = !existsSync(join(root, 'features/board.md')), noRules = count('removed').some((r) => r.from === 'TRACKER.md');
   say(boardless && record ? `next: ${RESTORE}` : state === 'none' ? command('install') : state === 'mixed' || state === 'disabled' ? command('enable') : boardless ? command('uninstall')
-    : noRules ? command('upgrade --take features/TRACKER.md') : state === 'partial' || behind ? command('upgrade') : over ? 'next: node .claude/features/prune.mjs' : 'next: nothing to do');
+    : noRules ? command('upgrade --take features/TRACKER.md') : ['partial', 'uninstalled'].includes(state) || behind ? command('upgrade') : over ? 'next: node .claude/features/prune.mjs' : 'next: nothing to do');
   return 0;
 }
 
@@ -414,7 +426,7 @@ export function run(argv) {
     const handler = { detect, status, install, upgrade, diff, enable: toggle, disable: toggle, uninstall: remove, purge: remove }[mode];
     const rc = handler({ root, target, mode, opts, say, stamp: versions() });
     if (rc === 2) return { rc, out: [USAGE] };
-    if (!['detect', 'status', 'diff'].includes(mode)) say(opts.apply ? 'Done.' : 'Dry run, nothing written. Add --apply.');
+    if (!['detect', 'status', 'diff'].includes(mode)) say(opts.apply ? 'Done.' : `Dry run, nothing written.${out.some((l) => l.startsWith('BLOCKED')) ? '' : ' Add --apply.'}`);
     return { rc, out };
   } catch (e) {
     return { rc: 1, out: [...out, `ERROR ${e.message}`] };

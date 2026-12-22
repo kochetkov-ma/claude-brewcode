@@ -183,7 +183,7 @@ for (const mode of ['enable', 'disable']) test(`GIVEN a live and a parked copy o
 test('GIVEN a committed board WHEN uninstall and upgrade THEN features/ keeps every byte and the machinery comes back', () => {
   const b = board(), before = tree(b.root), off = run(['uninstall', b.dir, '--apply']), gone = changed(before, tree(b.root)), state = run(['status', b.dir]).out.slice(-2), on = run(['upgrade', b.dir, '--apply']);
   assert.deepEqual([off.rc, gone, state, on.rc, changed(before, tree(b.root))],
-    [0, [...ENTRIES, 'skills/task-board/', 'skills/task-spec/'].map((p) => `-${p}`).concat(`~${KIT}`).sort(), ['state=partial', 'next: /brewtools:task-board-setup upgrade'], 0, []], 'uninstall round trip');
+    [0, [...ENTRIES, 'skills/task-board/', 'skills/task-spec/'].map((p) => `-${p}`).concat(`~${KIT}`).sort(), ['state=uninstalled', 'next: /brewtools:task-board-setup upgrade'], 0, []], 'uninstall round trip');
 });
 
 const FOREIGN = { '.claude/': '', '.claude/agents/': '', '.claude/agents/other.md': 'foreign\n', '.claude/rules/': '', '.claude/skills/': '' };
@@ -197,7 +197,8 @@ for (const [name, mode, prepare, rc, message] of [
   const b = board();
   prepare(b);
   const before = tree(b.dir), dry = run([mode, b.dir]), unwritten = changed(before, tree(b.dir)), r = run([mode, b.dir, '--apply']);
-  assert.deepEqual([dry.rc, dry.out.some((l) => l.startsWith('BLOCKED')), unwritten, r.rc, r.out.at(-1).includes(message), tree(b.dir)], [0, rc === 1, [], rc, true, rc ? before : FOREIGN], r.out.join('\n'));
+  assert.deepEqual([dry.rc, dry.out.some((l) => l.startsWith('BLOCKED')), dry.out.at(-1), unwritten, r.rc, r.out.at(-1).includes(message), tree(b.dir)],
+    [0, rc === 1, `Dry run, nothing written.${rc ? '' : ' Add --apply.'}`, [], rc, true, rc ? before : FOREIGN], r.out.join('\n'));
 });
 
 test('GIVEN a new install outside Git WHEN purge THEN only empty folders stay; an own file at a kit path without a board is never touched', () => {
@@ -206,6 +207,24 @@ test('GIVEN a new install outside Git WHEN purge THEN only empty folders stay; a
   const r = run(['purge', dir, '--apply']), results = ['disable', 'uninstall', 'purge'].map((m) => run([m, own, '--apply']).rc);
   assert.deepEqual([r.rc, Object.keys(tree(dir)).sort(), results, tree(own), run(['status', own]).out],
     [0, ['.claude/', '.claude/agents/', '.claude/rules/', '.claude/skills/'], [1, 1, 1], { '.claude/': '', '.claude/rules/': '', '.claude/rules/tasks.md': 'mine\n' }, ['state=none', 'next: /brewtools:task-board-setup install']], r.out.join('\n'));
+});
+
+for (const [name, prepare, found] of [
+  ['a board at the Git top', () => {}, true],
+  ['a disabled board there', ({ dir }) => run(['disable', dir, '--apply']), true],
+  ['only the tasks left there', ({ dir }) => run(['uninstall', dir, '--apply']), false],
+  ['a Git top in between', ({ dir }) => mkdirSync(join(dir, 'src/.git'), { recursive: true }), false],
+  ['no Git', ({ dir }) => rmSync(join(dir, '.git'), { recursive: true }), false],
+]) test(`GIVEN ${name} WHEN status runs in a subfolder THEN ${found ? 'the folder above is named and no install is offered' : 'install is offered'}`, () => {
+  const b = board(), sub = join(b.dir, 'src/api');
+  mkdirSync(sub, { recursive: true });
+  prepare(b);
+  assert.deepEqual(run(['status', sub]), { rc: 0, out: ['state=none', found ? `ABOVE=${b.dir}` : 'next: /brewtools:task-board-setup install'] }, name);
+});
+
+test('GIVEN the default or an own architect WHEN install THEN /task-spec names each fallback once', () => {
+  const order = (vars) => /the table above, (.*?)\. An agent/.exec(readFileSync(join(installed({ ...VARS, ...vars }), '.claude/skills/task-spec/SKILL.md'), 'utf8'))?.[1];
+  assert.deepEqual([order({}), order({ architectAgent: 'arch' })], ['`Plan`', '`arch`, `Plan`'], 'order after the domain table');
 });
 
 test('GIVEN a project WHEN detect THEN it prints the facts for the values', () => {

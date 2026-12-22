@@ -37,6 +37,16 @@ function isProfileParent(dir) {
   return Boolean(p) && ((Boolean(home) && real(home) === p) || (Boolean(cfg) && real(cfg) === join(p, '.claude')));
 }
 
+// The nearest folder above, up to the Git top, that holds our hook. A session started here does not read its settings.json.
+function installedAbove(root) {
+  const dirs = [];
+  for (let dir = root; !existsSync(join(dir, '.git')); dirs.push(dir)) {
+    if (dirname(dir) === dir) return undefined;
+    dir = dirname(dir);
+  }
+  return dirs.find((dir) => !isProfileParent(dir) && existsSync(join(dir, '.claude/hooks', HOOKS[0].script)));
+}
+
 // ── files ──
 function readObject(path) {
   const text = read(path) ?? '';
@@ -243,10 +253,13 @@ function status(scope) {
   const found = HOOKS.map(({ script }) => hookFile(dir, script)), files = found.map(({ state }) => state);
   const hooks = ['missing', 'stale', 'edited', 'current'].find((state) => files.includes(state));
   const wired = bad ? 'invalid' : wiring(settings, local, scope), lost = wired === 'local' ? [] : ignored(scope);
-  if (profile && config === null && files.every((state) => state === 'missing') && ['no', 'invalid'].includes(wired)) return null;
+  const nothing = config === null && files.every((state) => state === 'missing') && ['no', 'invalid'].includes(wired);
+  if (profile && nothing) return null;
   const minutes = config && (config.defaultMinutes > 0 ? config.defaultMinutes : 20);
   const state = config === undefined ? 'invalid' : !config ? 'missing' : lost.includes(`.claude/${CONFIG}`) ? 'git-ignored' : 'ok';
   console.log(`scope=${profile ? 'profile' : 'project'} hooks=${hooks} wired=${wired} config=${state} enabled=${config ? config.enabled === true : '-'} minutes=${minutes ?? '-'}`);
+  const above = nothing && installedAbove(scope.root);
+  if (above) console.log(`ABOVE=${above}`);
   warn(lost);
   if (profile) return `/${ID} uninstall, and say "machine-wide" (an old machine-wide install, it still works)`;
   if (wired === 'invalid') return `fix ${show(join(dir, bad))}: ${why}`;

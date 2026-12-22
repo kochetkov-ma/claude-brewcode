@@ -85,9 +85,10 @@ Change `.claude/agent-deadline.json` by hand; the next tool call uses it. Exampl
 ## Limits
 
 - The time is checked only before a tool call. One long `Bash` command is not cut short; `BASH_MAX_TIMEOUT_MS` does that.
-- The clock starts at the first tool call. A subagent that is resumed within 5 minutes keeps its old clock, later it gets a new one.
+- The clock starts at the first tool call, and the time a permission prompt waits for you counts. A subagent that is resumed within 5 minutes keeps its old clock, later it gets a new one.
 - Every tool call takes about 60 ms longer, in the main session too.
-- If the hook itself fails, the call goes through.
+- If the hook itself fails, or Claude Code finds no `node`, the call goes through.
+- A session started in a subfolder does not use the limit of the folder above; `status` names that folder.
 
 ## Related
 

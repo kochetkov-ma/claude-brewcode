@@ -26,7 +26,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | `design` | only the design; `spec: design-only` | yes |
 | `refresh` | brings the documents in line with the current `## Scope`; every `S#`, `D#`, `Q#`, `AQ#` id and `status` cell stays | yes |
 
-Nobody to ask, or the user wants no questions: skip the questions of P0.7, P5 and P6, write `Skipped (not asked)` in `## User Q&A` and `## Resolved questions`, and leave every question open with its `blocking:` value. P0.1 and P0.4 then stop and report; they never guess.
+Nobody to ask, or the user wants no questions: skip the questions of P0.7, P5 and P6, write `Skipped (not asked)` in `## User Q&A` and `## Resolved questions`, and leave every question open with its `blocking:` value. P0.1 and P0.4 then stop and report; they never guess. `claude -p` refuses every write below `.claude/` unless it runs with `--permission-mode auto`: report that and the command that resumes this session.
 
 ## Rules
 
@@ -34,13 +34,14 @@ Nobody to ask, or the user wants no questions: skip the questions of P0.7, P5 an
 - `status` cells in `## Scope` belong to the board: read them; write them only in a table you mint (P0.4).
 - Documents, task frontmatter and `board.md` change together (P7).
 - Only the main session spawns agents: one domain per agent, all agents of a phase in one message.
-- Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification, once all agents of the phase have reported.
+- Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification, once all agents of the phase have reported. Give every `Agent` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere. A call that did return the report: go on at once.
+- The first notification ends this skill's `model` and tool approval. So every `Agent` call carries `model: "opus"`, unless the agent's own file sets a model other than `inherit`.
 
 ## Agents
 
 {{DOMAIN_AGENTS}}
 
-Per domain, the first that exists: the roster of a `.claude/teams/*/team.md`, the table above, `{{ARCHITECT_AGENT}}`, the built-in `Plan`. An agent that refuses: ask the colleague it names (2 retries at most), then the next in this order. `## Evidence` names the agent of each domain and says when a domain had none of its own.
+Per domain, the first that exists: the roster of a `.claude/teams/*/team.md`, the table above, {{ARCHITECTS}}. An agent that refuses: ask the colleague it names (2 retries at most), then the next in this order. `## Evidence` names the agent of each domain and says when a domain had none of its own.
 
 ## P0 Resolve
 
