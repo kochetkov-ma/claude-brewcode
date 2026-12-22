@@ -1,4 +1,4 @@
-# brewcode-meta: version=8.1.1 content_version=7.0.0 generated_by=brewcode:semble-setup
+# brewcode-meta: version=8.1.2 content_version=7.0.0 generated_by=brewcode:semble-setup
 # What semble must not index, on top of .gitignore in the same folder; the last matching line wins.
 # Edit freely, an edited file is never overwritten. Worth adding: second copies of a code tree, long changelogs.
 

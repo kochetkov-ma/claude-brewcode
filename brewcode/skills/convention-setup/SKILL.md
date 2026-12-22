@@ -9,7 +9,7 @@ model: opus
 license: MIT
 ---
 
-<!-- brewcode-meta: version=8.1.1 content_version=8.1.0 generated_by=brewcode:convention-setup -->
+<!-- brewcode-meta: version=8.1.2 content_version=8.1.0 generated_by=brewcode:convention-setup -->
 
 # Project conventions
 
