@@ -59,7 +59,7 @@ Run from the repository root. Run the row of every mod you touched, and the laun
 |---|---|---|
 | any mod | `claude plugin test ./brewmod-<name>/`, then `claude plugin validate --strict ./brewmod-<name>` | rc 0, `0 fail`; then `Validation passed`. The missing icon is only a warning; the second command also checks the types of the tests |
 | placeholders: rules, layers, assembly | `node brewmod-placeholders/tests/inject-parity.mjs` | rc 0, `0 failed` |
-| placeholders: a shipped text | `node brewmod-placeholders/tests/check-defaults.mjs`, then the parity run | rc 0, 12 files and 4 plan-mode texts with `OK` |
+| placeholders: a shipped text | `node brewmod-placeholders/tests/check-defaults.mjs`, then the parity run | rc 0, 13 files and 4 plan-mode texts with `OK` |
 | placeholders: `scripts/takeover.mjs` | `node brewmod-placeholders/tests/takeover.test.mjs` | rc 0, `fail 0` |
 | `codex/`, or `inject.mjs` | `node brewmod-placeholders/codex/bridge.test.mjs` | rc 0, `fail 0`. Its limits of 2 seconds can turn red on a loaded machine: repeat it alone before you look for a defect |
 | reminders: `remind.mjs`, `items.mjs` | `node brewmod-reminders/tests/remind.test.mjs` | rc 0, `fail 0` |
