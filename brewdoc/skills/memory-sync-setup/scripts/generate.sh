@@ -1,303 +1,171 @@
-#!/bin/bash
-# brewdoc:memory-sync-setup generator: emits project-local .claude/skills/memory-sync/ into the repo ROOT; modes -> usage at bottom.
-
+#!/usr/bin/env bash
+# brewdoc:memory-sync-setup: writes and maintains the project-local .claude/skills/memory-sync/; modes: usage() at the end.
 set -euo pipefail
 
-MODE="${1:-emit}"
-
-# Self-location: scripts/generate.sh -> skills/memory-sync-setup/scripts -> skills/memory-sync-setup
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SKILL_DIR="$(dirname "$SCRIPT_DIR")"
+SKILL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REFS="$SKILL_DIR/references"
-PLUGIN_JSON="$SKILL_DIR/../../.claude-plugin/plugin.json"
+TARGET=.claude/skills/memory-sync
+BODY="$TARGET/SKILL.md"
+PARKED="$BODY.disabled"
+REF_NAMES="memory-guide.md agent-audit.md hard-sync.md prompting-guide.md"
+FILE_NAMES="$REF_NAMES verify.sh"
+GENERATED_BY="brewdoc:memory-sync-setup"
+STAMP_KEYS="version content_version generated_by last_updated surface_files refs_cksum"
+# emit fills both sets: scalars from the environment, blocks from $MEMORY_SYNC_BLOCKS/<NAME>.md.
+SCALAR_KEYS="PROJECT_NAME DEFAULT_BRANCH MEMORY_DIR GIT_VISIBILITY LANGUAGE_POLICY FOCUS_EMPHASIS SURFACE_COUNTS TRACKER_NOTE"
+BLOCK_KEYS="ENUMERATION_BASH EXCLUDED_TABLE FACT_CATALOGUE INVARIANTS_TABLE"
+# Dependencies, build output, run artifacts and other checkouts are never instruction memory.
+PRUNE=('(' -name node_modules -o -name .git -o -name dist -o -name build -o -name .next -o -name vendor
+  -o -path '*/.claude/reports' -o -path '*/.codex/reports' -o -path '*/.claude/worktrees' ')' -prune -o)
+FILES=('(' -type f -o -type l ')')
 
-# The artifact stamp carries the PLUGIN version - there is no private template version any more.
-# Resolved by self-location, never hardcoded; jq when present, grep+sed otherwise.
-resolve_plugin_version() {
-  [ -f "$PLUGIN_JSON" ] || { echo "unknown"; return 0; }
-  _v=""
-  command -v jq >/dev/null 2>&1 && _v=$(jq -r '.version // empty' "$PLUGIN_JSON" 2>/dev/null || true)
-  [ -n "$_v" ] || _v=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$PLUGIN_JSON" 2>/dev/null | head -1 | sed -e 's/.*:[[:space:]]*"//' -e 's/"$//' || true)
-  [ -n "$_v" ] || _v="unknown"
-  printf '%s\n' "$_v"
-}
-VERSION=$(resolve_plugin_version)
+TAB=$'\t'
 
-# content_version (no plugin.json field) = this generator's last-changed release, read from the brewcode-meta
-# marker bump-version.sh stamps into SKILL.md (STAMPED_FILES, kind marker; as docsync-setup INSTALL.md).
-resolve_content_version() {
-  [ -f "$SKILL_DIR/SKILL.md" ] || { echo "unknown"; return 0; }
-  _cv=$(grep -m1 'brewcode-meta:' "$SKILL_DIR/SKILL.md" 2>/dev/null | sed -n 's/.*content_version=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')
-  [ -n "$_cv" ] || _cv="unknown"
-  printf '%s\n' "$_cv"
-}
-CONTENT_VERSION=$(resolve_content_version)
+die() { printf '❌ FAILED: %s\n' "$*" >&2; exit 1; }
 
-# Target paths are relative to the resolved ROOT (see resolve_root - every mode cd's there first).
-TARGET=".claude/skills/memory-sync"
-TARGET_REFS="$TARGET/references"
-EMITTED_REFS="memory-guide.md agent-audit.md hard-sync.md prompting-guide.md"
-EMITTED_N=4
-# Mechanical script, no project content: emitted from references/, re-copied by restamp whenever it differs.
-TARGET_SCRIPTS="$TARGET/scripts"
-EMITTED_SCRIPTS="verify.sh"
-# Last-sync state the emitted verify.sh writes (`mark`): inside the git dir, never tracked; non-git -> in the skill dir.
-STATE_NONGIT="$TARGET/.sync-state"
-# The parked name of SKILL.md (see enable/disable). Declared here, next to the rest of the owned set,
-# because `emit`'s guard has to see it - a disabled install is still an install.
-DISABLED_MARK="$TARGET/SKILL.md.disabled"
+TMP=
+trap '[ -z "$TMP" ] || rm -rf -- "$TMP"' EXIT
+make_tmp() { TMP=$(mktemp -d "${TMPDIR:-/tmp}/memory-sync-setup.XXXXXX") || die "cannot create a temp folder"; }
 
-# Installed artifacts on disk, one rel path per line (empty = not installed): the ONE pre-write check of `emit`.
-# Keyed on SKILL.md alone, a PARKED install looked absent and emit destroyed its body + SELF-SYNC hand-edits.
-_live_artifacts() {
-  for _rel in SKILL.md SKILL.md.disabled; do
-    [ -f "$TARGET/$_rel" ] && printf '%s\n' "$_rel"
-  done
-  for _r in $EMITTED_REFS; do
-    [ -f "$TARGET_REFS/$_r" ] && printf '%s\n' "references/$_r"
-  done
-  for _r in $EMITTED_SCRIPTS; do
-    [ -f "$TARGET_SCRIPTS/$_r" ] && printf '%s\n' "scripts/$_r"
-  done
-  return 0
+VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SKILL_DIR/../../.claude-plugin/plugin.json" 2>/dev/null | head -n 1 || true)
+CONTENT_VERSION=$(sed -n 's/.*brewcode-meta:.* content_version=\([0-9][0-9.]*\).*/\1/p' "$SKILL_DIR/SKILL.md" 2>/dev/null | head -n 1 || true)
+need_plugin() {
+  if [ -z "$VERSION" ] || [ -z "$CONTENT_VERSION" ]; then die "cannot read the plugin version or the content_version of $SKILL_DIR/SKILL.md: reinstall brewdoc"; fi
+  for _f in SKILL.md.template $FILE_NAMES; do [ -f "$REFS/$_f" ] || die "missing $REFS/$_f: reinstall brewdoc"; done
 }
 
-# The same set as one space-separated line, for messages and `[ -n ]` tests.
-_live_artifact_list() { _live_artifacts | tr '\n' ' ' | sed 's/[[:space:]]*$//'; }
-
-# Owned paths besides SKILL.md: the 4 references + the mechanical script (source path in the plugin: $REFS/<name>).
-_owned_paths() {
-  for _r in $EMITTED_REFS; do echo "$TARGET_REFS/$_r"; done
-  for _r in $EMITTED_SCRIPTS; do echo "$TARGET_SCRIPTS/$_r"; done
-}
-
-# Provenance lives in the emitted SKILL.md's YAML FRONTMATTER (the artifact-metadata standard):
-# doc_type / version / content_version / generated_by / last_updated, then the skill-specific surface_files.
-META_DOC_TYPE="llm"
-META_GENERATED_BY="brewdoc:memory-sync-setup"
-META_KEYS="doc_type version content_version generated_by last_updated surface_files"
-# Pre-5.0 installs stamped a tail comment instead. Kept ONLY to recognise them and report stale-legacy.
-LEGACY_STAMP_PREFIX="<!-- memory-sync template v"
-# Runtime tokens the emitted skill resolves per RUN - allow-listed by validate, MUST survive emit.
-RUNTIME_ALLOW="SCOPE LEVEL FOCUS DEPTH REACH BATCH FILE_LIST FACTS FACT_ROWS INVARIANT_ROWS BROKEN_REFS DATE N M K"
-# Every temp dir goes through $_bd; the trap makes leaks (and partial installs) impossible on any exit path.
-_bd=""
-trap '[ -n "$_bd" ] && rm -rf "$_bd" || true' EXIT
-# Shared find pruning - deps/build output, run-artifact snapshots (.claude|.codex reports) and worktree checkouts are never memory.
-FIND_EXCL='-not -path "*/node_modules/*" -not -path "*/.git/*" -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/.next/*" -not -path "*/vendor/*" -not -path "*/.claude/reports/*" -not -path "*/.codex/reports/*" -not -path "*/.claude/worktrees/*"'
-
-# `find | sort` exits 0 when empty, so a bare `find ... || echo "(none)"` never prints the fallback.
-# `|| true`: a missing dir makes find exit 1, and a failing substitution in an assignment aborts under `set -e`.
-_list() { _out=$(eval "$1" 2>/dev/null || true); if [ -n "$_out" ]; then printf '%s\n' "$_out"; else echo "${2:-(none)}"; fi; }
-
-# Count lines of an eval'd listing, 0 when empty. Same `|| true` contract.
-_count() { _o=$(eval "$1" 2>/dev/null || true); if [ -z "$_o" ]; then echo 0; else printf '%s\n' "$_o" | wc -l | tr -d ' '; fi; }
-
-# Count *.md under a dir - no eval, the path is a real ARGUMENT (a dir name may contain quotes/`$()`).
-_count_md() { { find "$1" -maxdepth "${2:-1}" -type f -name '*.md' 2>/dev/null || true; } | wc -l | tr -d ' '; }
-
-validate_templates() {
-  for t in "$REFS/SKILL.md.template" "$REFS/memory-guide.md" "$REFS/agent-audit.md" "$REFS/hard-sync.md" "$REFS/prompting-guide.md" "$REFS/verify.sh"; do
-    [ -f "$t" ] || { echo "❌ FAILED: emit template not found: $t - reinstall brewdoc"; exit 1; }
-  done
-  # A stamp is only worth writing if it names a real plugin version.
-  [ "$VERSION" != "unknown" ] || { echo "❌ FAILED: cannot read .version from $PLUGIN_JSON - reinstall brewdoc"; exit 1; }
-  [ "$CONTENT_VERSION" != "unknown" ] || { echo "❌ FAILED: cannot read content_version from $SKILL_DIR/SKILL.md - reinstall brewdoc"; exit 1; }
-}
-
-# rc 0: $1 is HOME or the active config dir's parent - its .claude is a profile, never a repo root.
+# ── project root: CLAUDE_PROJECT_DIR -> nearest .git -> nearest .claude; a profile folder is never a root ──
 is_profile_parent() {
   _pp=$(cd "$1" 2>/dev/null && pwd -P) || return 1
   [ -n "${HOME:-}" ] && [ "$_pp" = "$(cd "$HOME" 2>/dev/null && pwd -P)" ] && return 0
   [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ "$_pp/.claude" = "$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P)" ]
 }
-
-# ── target root ─────────────────────────────────────────────────────────────────
-# Relative TARGET: subdir would scan/emit/report WRONG tree -> cd to root (MEMORY_SYNC_ROOT=<abs path> wins); root-like ancestor = error.
-resolve_root() {
-  ROOT="${MEMORY_SYNC_ROOT:-}"
-  [ -n "$ROOT" ] || ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
-  if [ -z "$ROOT" ]; then
-    ROOT="$(pwd)"; _up="$ROOT"
-    while [ "$_up" != "/" ]; do
-      _up=$(dirname "$_up")
-      [ -d "$_up/.claude" ] || [ -f "$_up/CLAUDE.md" ] || continue
-      ! is_profile_parent "$_up" || continue
-      echo "❌ FAILED: $(pwd) is not a repo root (no git, but $_up looks like one)."
-      echo "   Run from the project root, or set MEMORY_SYNC_ROOT=<abs path>."
-      exit 1
-    done
-  fi
-  [ -d "$ROOT" ] || { echo "❌ FAILED: target root does not exist: $ROOT"; exit 1; }
-  cd "$ROOT"
-  ROOT="$(pwd)"
+# rc 1 = nothing found, PWD printed.
+claude_project_root() {
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR" ]; then printf '%s\n' "$CLAUDE_PROJECT_DIR"; return 0; fi
+  _d=$PWD _c=
+  while :; do
+    if [ -e "${_d%/}/.git" ] && ! is_profile_parent "$_d"; then printf '%s\n' "$_d"; return 0; fi
+    if [ -z "$_c" ] && [ -d "${_d%/}/.claude" ] && ! is_profile_parent "$_d"; then _c=$_d; fi
+    [ "$_d" = / ] && break
+    _d=${_d%/*}; _d=${_d:-/}
+  done
+  if [ -n "$_c" ]; then printf '%s\n' "$_c"; return 0; fi
+  printf '%s\n' "$PWD"; return 1
+}
+enter_root() {
+  ROOT=$(claude_project_root) || die "no project at $ROOT: no .git or .claude folder here or above. Set CLAUDE_PROJECT_DIR=<abs path>"
+  if is_profile_parent "$ROOT"; then die "$ROOT holds a Claude profile, it is not a project"; fi
+  cd "$ROOT"; ROOT=$PWD
 }
 
-# ── derivations shared by scan / emit / status ──────────────────────────────────
-# NEVER silently return `main`: SKILL.md Error Handling makes the AI ASK, which needs a visible failure.
+# ── the instruction surface ─────────────────────────────────────────────────────
+in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
+# A missing folder is an empty list; an unreadable one says so on stderr and the rest is still listed.
+walk() { if [ -d "$1" ]; then find -H "$@" || true; fi; }
+_rules_md() { if [ -d .claude/rules ]; then find -H .claude/rules "${PRUNE[@]}" \( -type f -o -type l \) -name '*.md' -print | LC_ALL=C sort; fi; }
+tag() { while IFS= read -r _p; do printf '%s\t%s\n' "$1" "$_p"; done; }
+
+# A nested CLAUDE.md or AGENTS.md inside a git-ignored FOLDER is a runtime copy; one ignored by its own name still counts.
+# rc 128 = no git, or a folder of a submodule: the file counts.
+drop_ignored() {
+  while IFS= read -r _p; do
+    case "${_p#./}" in */*) if git check-ignore -q -- "${_p%/*}/" 2>/dev/null; then continue; fi ;; esac
+    printf '%s\n' "$_p"
+  done
+}
+
+# kind<TAB>path of every instruction file; this skill's own folder is never counted.
+surface() {
+  walk . -maxdepth 1 "${FILES[@]}" '(' -name CLAUDE.md -o -name CLAUDE.local.md -o -name CONVENTIONS.md -o -name CONTRIBUTING.md ')' -print | LC_ALL=C sort | tag root
+  _all=$(walk . "${PRUNE[@]}" "${FILES[@]}" '(' -name CLAUDE.md -o -name AGENTS.md ')' -print | LC_ALL=C sort | drop_ignored) || exit 1
+  printf '%s\n' "$_all" | while IFS= read -r _p; do
+    case "$_p" in ''|./CLAUDE.md) ;; */CLAUDE.md) printf 'nested\t%s\n' "$_p" ;; *) printf 'agentsmd\t%s\n' "$_p" ;; esac
+  done
+  _rules_md | tag rule
+  walk .claude/convention -maxdepth 1 "${FILES[@]}" -name '*.md' -print | LC_ALL=C sort | tag convention
+  walk .claude/agents "${FILES[@]}" -name '*.md' -print | LC_ALL=C sort | tag agent
+  walk .claude/skills -name node_modules -prune -o "${FILES[@]}" -name '*.md' -not -path '*/memory-sync/*' -print | LC_ALL=C sort | tag skill
+}
+
+surface_counts() {
+  printf '%s\n' "$SURFACE" | awk -F'\t' '
+    NF > 1 { n[$1]++; t++ }
+    END { printf "%d files: %d root, %d nested CLAUDE.md, %d AGENTS.md, %d rules, %d conventions, %d agents, %d skill files\n",
+      t, n["root"], n["nested"], n["agentsmd"], n["rule"], n["convention"], n["agent"], n["skill"] }' || die "awk cannot count the surface"
+}
+
+# ── values a project can answer itself ──────────────────────────────────────────
+# Never guesses `main`: UNDERIVABLE makes the skill ask.
 derive_branch() {
-  _b=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || true)
-  for _r in $( { [ -n "$_b" ] || git remote 2>/dev/null || true; } ); do
+  in_git || { echo none; return 0; }
+  for _r in origin $(git remote); do
     _b=$(git symbolic-ref --short "refs/remotes/$_r/HEAD" 2>/dev/null || true)
-    [ -n "$_b" ] && break
+    [ -z "$_b" ] || { printf '%s\n' "${_b#*/}"; return 0; }
   done
-  [ -z "$_b" ] || { printf '%s\n' "${_b#*/}"; return 0; }
-  # No remote HEAD: a repo with exactly one local branch derives unambiguously (e.g. `develop`).
-  _heads=$( { git for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null || true; } )
-  if [ -n "$_heads" ] && [ "$(printf '%s\n' "$_heads" | wc -l | tr -d ' ')" -eq 1 ]
-  then printf '%s\n' "$_heads"
-  else echo "UNDERIVABLE"
-  fi
+  _heads=$(git for-each-ref --format='%(refname:short)' refs/heads)
+  case "$_heads" in
+    '') git symbolic-ref --short HEAD 2>/dev/null || echo UNDERIVABLE ;; # no commit yet
+    *$'\n'*) echo UNDERIVABLE ;;
+    *) printf '%s\n' "$_heads" ;;
+  esac
 }
 
-# Non-git dir / commit-less repo != `git-ignored` (false house fact, breaks `branch` scope). Tracked rows vs disk:
-# one tracked row must not label a mixed surface `git-tracked` (drops "VERIFY must re-read files directly").
 derive_git_visibility() {
-  git rev-parse --git-dir >/dev/null 2>&1 || { echo "not-a-git-repo"; return 0; }
-  _rows=$( { git ls-files -- .claude '*CLAUDE.md' '*AGENTS.md' 2>/dev/null || true; } | wc -l | tr -d ' ')
-  if [ "$_rows" -eq 0 ]; then
-    git rev-parse --verify HEAD >/dev/null 2>&1 || { echo "no-commits"; return 0; }
-    echo "git-ignored"; return 0
-  fi
-  # Pathspec surface; SET DIFFERENCE, never a count delta (git != FIND_EXCL-pruned find: totals cancel -> mislabel).
-  # `-not -path '*/memory-sync/*'` as in count_skills, else fresh emit -> `mixed (N tracked, 5 untracked)` != {GIT_VISIBILITY}.
-  _disk=$(eval "find . \\( -type f -o -type l \\) \\( -path './.claude/*' -o -name '*CLAUDE.md' -o -name '*AGENTS.md' \\) -not -path '*/memory-sync/*' $FIND_EXCL" 2>/dev/null || true)
-  # `grep -c .` exits 1 on zero matches - a legitimate outcome that `pipefail` would turn into an abort.
-  _untracked=$(printf '%s\n' "$_disk" | sed -e 's|^\./||' -e '/^$/d' | sort \
-    | comm -23 - <( { git ls-files -- .claude '*CLAUDE.md' '*AGENTS.md' 2>/dev/null || true; } | sort) \
-    | grep -c . || true)
-  if [ "$_untracked" -gt 0 ]; then echo "mixed ($_rows tracked, $_untracked untracked)"; return 0; fi
-  echo "git-tracked"
+  in_git || { echo not-a-git-repo; return 0; }
+  git rev-parse -q --verify HEAD >/dev/null || { echo no-commits; return 0; }
+  [ -n "$SURFACE" ] || { echo git-tracked; return 0; }
+  _paths=$(printf '%s\n' "$SURFACE" | cut -f2- | sed 's|^\./||' | LC_ALL=C sort)
+  _index=$(git -c core.quotePath=false ls-files | LC_ALL=C sort) || die "git cannot list the tracked files"
+  _yes=$(LC_ALL=C comm -12 <(printf '%s\n' "$_paths") <(printf '%s\n' "$_index") | wc -l | tr -d ' ')
+  _no=$(LC_ALL=C comm -23 <(printf '%s\n' "$_paths") <(printf '%s\n' "$_index") | wc -l | tr -d ' ')
+  if [ "$_no" -eq 0 ]; then echo git-tracked
+  elif [ "$_yes" -eq 0 ]; then echo git-ignored
+  else echo "mixed ($_yes tracked, $_no untracked)"; fi
 }
 
-# Claude Code encodes a project dir as its absolute path with `/` (and `.`) replaced by `-`.
-# Only THAT dir may be reported - the old unfiltered glob returned a foreign project's memory.
+json_string() {
+  _m=
+  if command -v jq >/dev/null 2>&1; then _m=$(jq -r --arg k "$2" '.[$k] // empty' "$1" 2>/dev/null || true); fi
+  [ -n "$_m" ] || _m=$(sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n 1)
+  printf '%s\n' "$_m"
+}
+
+# autoMemoryDirectory (local, project, profile settings), else the first existing folder named after the repository or this checkout.
 derive_memory_dir() {
-  for _s in .claude/settings.json .claude/settings.local.json; do
-    [ -f "$_s" ] || continue
-    # jq first: grep+sed truncates an escaped quote and misses a pretty-printed file.
-    _m=""
-    command -v jq >/dev/null 2>&1 && _m=$(jq -r '.autoMemoryDirectory // empty' "$_s" 2>/dev/null || true)
-    [ -n "$_m" ] || _m=$(grep -o '"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"[^"]*"' "$_s" 2>/dev/null | head -1 | sed -e 's/.*:[[:space:]]*"//' -e 's/"$//' || true)
-    [ -z "$_m" ] || { printf '%s\n' "$_m"; return 0; }
+  _cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  for _f in .claude/settings.local.json .claude/settings.json "$_cfg/settings.json"; do
+    [ -f "$_f" ] || continue
+    _m=$(json_string "$_f" autoMemoryDirectory)
+    case "$_m" in '') continue ;; [~]/*) _m="$HOME/${_m#??}" ;; esac
+    printf '%s\n' "$_m"; return 0
   done
-  _enc=$(printf '%s' "$ROOT" | tr '/' '-')
-  _cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" # active profile owns auto memory
-  for _d in "$_cfg/projects/$_enc/memory" "$_cfg/projects/$(printf '%s' "$_enc" | tr '.' '-')/memory"; do
-    [ -d "$_d" ] || continue; printf '%s\n' "$_d"; return 0
+  # Memory is shared per repository: a linked worktree uses the folder of the main checkout.
+  _common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  case "$_common" in /*/.git) set -- "${_common%/.git}" "$ROOT" ;; *) set -- "$ROOT" ;; esac
+  for _b in "$@"; do
+    # The exact encoding is not documented: each known spelling is tried, none is asserted.
+    for _e in 's|/|-|g' 's|[/.]|-|g' 's|[^A-Za-z0-9]|-|g'; do
+      _m="$_cfg/projects/$(printf '%s\n' "$_b" | sed "$_e")/memory"
+      if [ -d "$_m" ]; then printf '%s\n' "$_m"; return 0; fi
+    done
   done
-  echo "none"
+  echo none
 }
 
 derive_tracker_note() {
-  if [ -d .claude/features ]; then echo ".claude/features/** is operational task state - owned by the task board, excluded"
-  elif [ -d .github ];        then echo ".github/ issue tracker owns operational task state - excluded"
-  else echo "none"; fi
-}
-
-# Per-batch counts; the emitted skill dir is excluded EVERYWHERE (scan, emit stamp, status), else a fresh install
-# looks drifted (absent at analysis time). The emitted skill's Phase 4 subtracts its own files likewise.
-count_root_md()   { _count "find . -maxdepth 1 -type f \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' -o -name 'CONVENTIONS.md' -o -name 'CONTRIBUTING.md' \\)"; }
-# A nested CLAUDE.md/AGENTS.md inside a git-IGNORED dir is a runtime/scratch copy (task workspace, local instance), never memory.
-# Root files pass untouched; a non-git dir keeps every path. One `git check-ignore --stdin` call per listing.
-_drop_ignored_dirs() {
-  _in=$(cat)
-  [ -n "$_in" ] || return 0
-  git rev-parse --git-dir >/dev/null 2>&1 || { printf '%s\n' "$_in"; return 0; }
-  _ign=$(printf '%s\n' "$_in" | sed -n -e 's|^\./||' -e 's|/[^/]*$|/|p' | awk '!s[$0]++' | { git check-ignore --stdin 2>/dev/null || true; })
-  [ -n "$_ign" ] || { printf '%s\n' "$_in"; return 0; }
-  awk 'NR == FNR { d[$0] = 1; next } { p = $0; sub(/^\.\//, "", p); dir = p; if (sub(/\/[^\/]*$/, "/", dir) && (dir in d)) next; print }' \
-    <(printf '%s\n' "$_ign") <(printf '%s\n' "$_in")
-}
-_nested_md() {
-  case "$1" in
-    CLAUDE.md) { eval "find . -mindepth 2 -type f -name 'CLAUDE.md' $FIND_EXCL" 2>/dev/null || true; } ;;
-    *)         { eval "find . \\( -type f -o -type l \\) -name 'AGENTS.md' $FIND_EXCL" 2>/dev/null || true; } ;;
-  esac | _drop_ignored_dirs | LC_ALL=C sort
-}
-count_nested_md() { _nested_md CLAUDE.md | grep -c . || true; }
-count_agents_md() { _nested_md AGENTS.md | grep -c . || true; }
-count_skills()    { { find .claude/skills -type f -name '*.md' -not -path '*/memory-sync/*' 2>/dev/null || true; } | wc -l | tr -d ' '; }
-_rules_md()       { { eval "find .claude/rules -type f -name '*.md' $FIND_EXCL" 2>/dev/null || true; } | sort; }
-
-derive_surface_counts() {
-  _r=$(count_root_md); _n=$(count_nested_md); _a=$(count_agents_md); _u=$(_rules_md | wc -l | tr -d ' ')
-  _c=$(_count_md .claude/convention); _g=$(_count_md .claude/agents 99); _s=$(count_skills)
-  _tot=$((_r + _n + _a + _u + _c + _g + _s))
-  echo "$_tot files: $_r root, $_n nested CLAUDE.md, $_a AGENTS.md, $_u rules, $_c conventions, $_g agents, $_s skill files"
-}
-
-surface_total() { derive_surface_counts | cut -d' ' -f1; }
-
-# ── provenance frontmatter (emit writes it, validate + status read it) ──────────
-# Keys right before closing `---`, QUOTED (`: ` in surface_files, bare date -> Date) except enum `doc_type` (`^doc_type: llm$`).
-_stamp_frontmatter() {
-  _sfile="$1"
-  # status re-counts with derive_surface_counts: stamp that metric, never a hand-exported SURFACE_COUNTS.
-  _sfv=$(printf "%s" "$(derive_surface_counts)" | tr -d '"' | tr '\n\r' '  ')
-  awk -v dt="$META_DOC_TYPE" -v ver="$VERSION" -v cv="$CONTENT_VERSION" -v gb="$META_GENERATED_BY" \
-      -v lu="$(date +%F)" -v sf="$_sfv" '
-    BEGIN { n = 0; done = 0 }
-    NR == 1 && $0 != "---" { exit 3 }
-    /^---[[:space:]]*$/ {
-      n++
-      if (n == 2 && !done) {
-        printf "doc_type: %s\nversion: \"%s\"\ncontent_version: \"%s\"\ngenerated_by: \"%s\"\nlast_updated: \"%s\"\nsurface_files: \"%s\"\n", dt, ver, cv, gb, lu, sf
-        done = 1
-      }
-    }
-    { print }
-    END { if (!done) exit 3 }
-  ' "$_sfile" > "$_sfile.stamped" && mv "$_sfile.stamped" "$_sfile"
-}
-
-# One frontmatter value, quotes stripped. Prints nothing when the key or the block is absent.
-_fm_meta() {
-  awk -v k="$2" '
-    NR == 1 && $0 != "---" { exit }
-    /^---[[:space:]]*$/ { n++; if (n == 2) exit; next }
-    index($0, k ":") == 1 { sub(/^[^:]*:[[:space:]]*/, ""); gsub(/^"|"$/, ""); print; exit }
-  ' "$1" 2>/dev/null || true
-}
-
-# Pre-5.0 tail stamp, if any. `|| true` covers grep's rc=1 under pipefail.
-_legacy_stamp() { grep -F "$LEGACY_STAMP_PREFIX" "$1" 2>/dev/null | tail -1 || true; }
-
-# ── unresolved-token scan (ONE implementation - validate and status MUST agree) ──
-# \{[A-Z_]+\} minus `$`-prefixed (${CLAUDE_SKILL_DIR}) and RUNTIME_ALLOW; PARKED -> scan SKILL.md.disabled (validate exits earlier).
-_emitted_files() {
-  if [ ! -f "$TARGET/SKILL.md" ] && [ -f "$TARGET/SKILL.md.disabled" ]
-  then echo "$TARGET/SKILL.md.disabled"
-  else echo "$TARGET/SKILL.md"
-  fi
-  for r in $EMITTED_REFS; do echo "$TARGET_REFS/$r"; done
-}
-
-_open_tokens() {
-  _emitted_files | while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    awk -v allow="$RUNTIME_ALLOW" '
-      BEGIN { n = split(allow, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1 }
-      {
-        line = $0; pos = 1
-        while (match(substr(line, pos), /\{[A-Z_]+\}/)) {
-          s = pos + RSTART - 1; tok = substr(line, s, RLENGTH)
-          prev = (s > 1) ? substr(line, s - 1, 1) : ""; name = substr(tok, 2, length(tok) - 2)
-          if (prev != "$" && !(name in ok)) print FILENAME ":" FNR ": " tok
-          pos = s + RLENGTH
-        }
-      }
-    ' "$f" || true
-  done
+  if [ -d .claude/features ]; then echo ".claude/features/** is operational task state, owned by the task board"
+  elif [ -d .github ]; then echo "the .github/ issue tracker owns operational task state"
+  else echo none; fi
 }
 
 # ── scan ────────────────────────────────────────────────────────────────────────
-# path :: name: :: description: for a set of frontmatter-carrying md files (agents and skills alike).
-_fm_field() { grep -m1 "^$2:" "$1" 2>/dev/null | sed "s/^$2:[[:space:]]*//" | cut -c1-200 || true; }
-_hdr() { printf '\n--- %s ---\n' "$1"; }
+hdr() { printf '\n--- %s ---\n' "$1"; }
+or_none() { _o=$(cat); printf '%s\n' "${_o:-${1:-(none)}}"; }
+of_kind() { printf '%s\n' "$SURFACE" | sed -n "s/^$1$TAB//p"; }
 
-# Frontmatter `paths:` only: inline value verbatim, a block list (`- "a"` lines) as `["a", "b"]`; none -> empty.
-_rule_paths() {
+# Frontmatter `paths:` only: inline value verbatim, a block list as `["a", "b"]`; none -> empty.
+rule_paths() {
   awk '
     NR == 1 { if ($0 !~ /^---[[:space:]]*$/) exit; next }
     /^---[[:space:]]*$/ { exit }
@@ -313,691 +181,342 @@ _rule_paths() {
       inlist = 1
     }
     END { if (n) print "[" items "]" }
-  ' "$1" 2>/dev/null || true
+  ' "$1" || die "awk cannot read $1"
 }
 
-# Paths arrive on STDIN, one per line - a recursive `find` feed reaches nested files no single-level
-# glob produces (CC discovers agents in subfolders such as `.claude/agents/review/`).
-_fm_list() {
-  _any=0
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    _any=1
-    printf '%s :: %s :: %s\n' "$f" "$(_fm_field "$f" name)" "$(_fm_field "$f" description)"
+# One row per path on stdin: a link as LINK, a file as `path :: <what $1 says about it>`.
+rows() {
+  while IFS= read -r _p; do
+    if [ -L "$_p" ]; then
+      _t=$(readlink "$_p"); [ -e "$_p" ] || _t="$_t (dangling)"
+      printf 'LINK %s -> %s\n' "$_p" "$_t"
+    elif [ -n "$_p" ]; then
+      _t=$("$1" "$_p") || exit 1
+      printf '%s%s\n' "$_p" "${_t:+ :: $_t}"
+    fi
   done
-  [ "$_any" -eq 0 ] && echo "(none)"
-  return 0
 }
+say_nothing() { :; }
+say_owner() {
+  awk 'NF { if (!n++) first = $0; last = $0 }
+    END {
+      if (first !~ /<!-- BEGIN/) print "plain file"
+      else if (last ~ /END.*-->/) print "VENDOR-MARKED (whole file between the markers of another tool)"
+      else print "BEGIN marker without END on the last line: read it before editing"
+    }' "$1" || die "awk cannot read $1"
+}
+say_rule() { _t=$(rule_paths "$1") || exit 1; _n=$(sed -n '$=' "$1"); printf '%s lines :: %s\n' "${_n:-0}" "${_t:-(no paths:)}"; }
+say_name() { _t=$(fm "$1" description) || exit 1; printf '%s :: %s\n' "$(fm "$1" name)" "$_t" | cut -c1-220; }
 
 scan_target() {
-  echo "=== memory-sync-setup: target scan ==="
   echo "Target: $ROOT"
-  _hdr "CLAUDE.md tree (root + nested, any depth; git-ignored dirs skipped)"
-  _list "find . -type f \\( -name 'CLAUDE.md' -o -name 'CLAUDE.local.md' \\) $FIND_EXCL | _drop_ignored_dirs | LC_ALL=C sort"
-
-  _hdr "AGENTS.md family (SYMLINK / vendor-marked = VERIFY-ONLY; git-ignored dirs skipped)"
-  _list "_nested_md AGENTS.md" | while IFS= read -r f; do
-    [ -e "$f" ] || [ -L "$f" ] || { echo "$f"; continue; }   # the "(none)" fallback row
-    if [ -L "$f" ]; then echo "$f :: SYMLINK -> $(readlink "$f" 2>/dev/null || echo '?') :: VERIFY-ONLY (another tool owns it)"; continue; fi
-    _first=$(grep -m1 -v '^[[:space:]]*$' "$f" 2>/dev/null || true)
-    _last=$(grep -v '^[[:space:]]*$' "$f" 2>/dev/null | tail -1 || true)
-    case "$_first" in
-      *"<!-- BEGIN"*)
-        case "$_last" in
-          *"END"*"-->"*) echo "$f :: VENDOR-MARKED (whole body inside BEGIN/END markers) :: VERIFY-ONLY" ;;
-          *)             echo "$f :: BEGIN marker with no closing END on the last line :: inspect before editing" ;;
-        esac ;;
-      *) echo "$f :: plain file :: editable" ;;
-    esac
-  done
-
-  _hdr "Rules (.claude/rules/) :: lines :: paths:"
-  _anyrule=0
-  while IFS= read -r f; do
-    [ -f "$f" ] || continue
-    _anyrule=1
-    # awk counts a final line with no trailing newline; `|| echo ?` keeps an unreadable file from aborting scan.
-    _ln=$(awk 'END { print NR }' "$f" 2>/dev/null || echo "?")
-    _paths=$(_rule_paths "$f")
-    [ -n "$_paths" ] || _paths="(no paths:)"
-    printf '%s :: %s lines :: %s\n' "$f" "$_ln" "$_paths"
-  done < <(_rules_md)
-  [ "$_anyrule" -eq 0 ] && echo "(none)"
-
-  _hdr "Conventions"
-  _list "find .claude/convention -maxdepth 1 -type f -name '*.md' | sort"
-  _list "find . -maxdepth 1 -type f \\( -name 'CONVENTIONS.md' -o -name 'CONTRIBUTING.md' \\) | sort" "(no root CONVENTIONS.md / CONTRIBUTING.md)"
-
-  _hdr "Agents (.claude/agents/) :: name :: description"
-  { find .claude/agents -type f -name '*.md' 2>/dev/null || true; } | sort | _fm_list
-  _na=$(_count_md .claude/agents 99)
-  echo "agents=$_na"
-  [ "$_na" -eq 0 ] && echo "⚠️ NO .claude/agents/ - the agent batch is dropped from {BATCH_TABLE} and the re-audit reduces to skills"
-
-  _hdr "Skills (.claude/skills/) :: name :: description"
-  printf '%s\n' .claude/skills/*/SKILL.md | _fm_list
-  echo "skill_md_files=$(count_skills)"
-
-  _hdr "Hooks reacting to memory edits (informational - NEVER edited)"
-  _list "find .claude/hooks -maxdepth 1 -type f | sort" "(no .claude/hooks/)"
-  _list "grep -n '\"\\(PreToolUse\\|PostToolUse\\|UserPromptSubmit\\|SessionStart\\|Stop\\|SubagentStop\\)\"' .claude/settings.json" "(no hook registrations in .claude/settings.json)"
-
-  _hdr "Tracker"
-  test -d .claude/features && echo "✅ .claude/features/ present" || echo "- no .claude/features/"
-  test -d .github && echo "✅ .github/ present" || echo "- no .github/"
-
-  _hdr "Derived values (pass these back as env vars to emit)"
-  echo "DEFAULT_BRANCH=$(derive_branch)"
-  echo "GIT_VISIBILITY=$(derive_git_visibility)"
-  echo "MEMORY_DIR=$(derive_memory_dir)"
-  echo "TRACKER_NOTE=$(derive_tracker_note)"
-  echo "SURFACE_COUNTS=$(derive_surface_counts)"
-  echo "PROJECT_NAME=$(basename "$ROOT")"
+  echo "LINK rows and VENDOR-MARKED files belong to another owner: list them as verify rows, never edit them."
+  hdr "CLAUDE.md tree, conventions and contributing files"
+  { of_kind root; of_kind nested; of_kind convention; } | rows say_nothing | or_none
+  hdr "AGENTS.md family"
+  of_kind agentsmd | rows say_owner | or_none
+  hdr "Rules :: lines :: paths:"
+  of_kind rule | rows say_rule | or_none
+  hdr "Agents :: name :: description"
+  of_kind agent | rows say_name | or_none "(none: every batch is owned by general-purpose)"
+  hdr "Skills :: name :: description"
+  of_kind skill | sed -n '/\/SKILL\.md$/p' | rows say_name | or_none
+  hdr "Per-agent memory stores (this project, then the profile)"
+  { walk . "${PRUNE[@]}" -type d -path '*/agent-memory*/*' -prune -print; walk "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" -maxdepth 2 -type d -path '*/agent-memory*/*' -print; } | or_none
+  hdr "Hook files (never edited; some may react to memory edits)"
+  walk .claude/hooks -maxdepth 1 "${FILES[@]}" -print | LC_ALL=C sort | or_none
+  hdr "Derived values (emit uses them unless you export another value; MEMORY_DIR only when exported)"
+  printf 'PROJECT_NAME=%s\nDEFAULT_BRANCH=%s\nMEMORY_DIR=%s\n' "$(basename "$ROOT")" "$(derive_branch)" "$(derive_memory_dir)"
+  printf 'GIT_VISIBILITY=%s\nTRACKER_NOTE=%s\nSURFACE_COUNTS=%s\n' "$(derive_git_visibility)" "$(derive_tracker_note)" "$COUNTS"
 }
 
-# ── scalar resolution ───────────────────────────────────────────────────────────
-# emit substitutes these 8 scalars; the 13 BLOCK placeholders -> AI via Edit (SKILL.md Phase 3), validate FAILS while open.
-SCALAR_KEYS="PROJECT_NAME DEFAULT_BRANCH MEMORY_DIR GIT_VISIBILITY LANGUAGE_POLICY FOCUS_EMPHASIS SURFACE_COUNTS TRACKER_NOTE"
+# ── the installed files ─────────────────────────────────────────────────────────
+dst() { case "$1" in verify.sh) echo "$TARGET/scripts/verify.sh" ;; *) echo "$TARGET/references/$1" ;; esac; }
 
-# SCALAR env overrides (each has a fallback here, none is ever left empty, newlines flattened):
-#   PROJECT_NAME DEFAULT_BRANCH MEMORY_DIR GIT_VISIBILITY LANGUAGE_POLICY FOCUS_EMPHASIS SURFACE_COUNTS TRACKER_NOTE
-_scalar_default() {
+# One frontmatter value without quotes; nothing when the key or the block is absent.
+fm() {
+  awk -v k="$2" '
+    NR == 1 && !/^---[[:space:]]*$/ { exit }
+    NR > 1 && /^---[[:space:]]*$/ { exit }
+    index($0, k ":") == 1 { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); gsub(/^"|"$/, ""); print; exit }
+  ' "$1" || die "awk cannot read $1"
+}
+
+# Checksum without our stamp line: a new release stamp alone is no content change.
+sum_of() { _s=$(sed '/^<!-- brewcode-meta: /d' "$1" | cksum) || die "cannot checksum $1"; echo "${_s%% *}"; }
+same_text() { _a=$(sum_of "$1") || exit 1; _b=$(sum_of "$2") || exit 1; [ "$_a" = "$_b" ]; }
+
+# Sets `body` (live, else parked, else empty); an unstamped body beside none of our files is the project's own skill.
+find_body() {
+  body=
+  if [ -f "$BODY" ]; then body=$BODY; elif [ -f "$PARKED" ]; then body=$PARKED; else return 0; fi
+  own=no
+  _g=$(fm "$body" generated_by)
+  case "$_g" in brewdoc:memory-sync*) return 0 ;; esac
+  for _n in $FILE_NAMES; do if [ -f "$(dst "$_n")" ]; then return 0; fi; done
+  own=yes
+}
+need_install() {
+  find_body
+  [ -n "$body" ] || die "not installed: no $BODY in $ROOT"
+  [ "$own" = no ] || die "$body is the project's own skill, not written by this setup: nothing was changed"
+}
+
+# ok | outdated (only our stamp differs, or the bytes we recorded) | edited | missing (SKILL.md still names it) | dropped
+state_of() {
+  _dst=$(dst "$1")
+  if [ ! -f "$_dst" ]; then if grep -qF -- "$1" "$body"; then echo missing; else echo dropped; fi; return 0; fi
+  if cmp -s "$REFS/$1" "$_dst"; then echo ok; return 0; fi
+  if [ "$1" = verify.sh ]; then echo outdated; return 0; fi # no project content: the plugin copy wins
+  _have=$(sum_of "$_dst") || exit 1
+  _want=$(sum_of "$REFS/$1") || exit 1
+  _rec=$(fm "$body" refs_cksum) || exit 1
+  case " $_rec $1:$_want " in *" $1:$_have "*) echo outdated ;; *) echo edited ;; esac
+}
+
+older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)" = "$1" ]; }
+
+# $1 -> $2 with our keys last in the frontmatter; every byte of the body is copied as it is.
+stamp() {
+  _close=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && /^---[[:space:]]*$/ { print NR; exit }' "$1") || die "awk cannot read $1"
+  [ -n "$_close" ] || die "$1 has no YAML frontmatter to stamp: nothing was written"
+  _doc=$(fm "$1" doc_type); case "$_doc" in llm|user|skip) ;; *) _doc=llm ;; esac
+  _old=$(fm "$1" refs_cksum); _sums=
+  for _n in $REF_NAMES; do
+    _dst=$(dst "$_n")
+    # An edited file keeps its old record: put back by hand, it counts as ours again.
+    if [ -f "$_dst" ] && same_text "$REFS/$_n" "$_dst"; then _sums="$_sums $_n:$_b"
+    else for _o in $_old; do case "$_o" in "$_n":*) _sums="$_sums $_o" ;; esac; done; fi
+  done
+  head -n $((_close - 1)) "$1" | grep -vE "^(doc_type|${STAMP_KEYS// /|}):" > "$2"
+  printf 'doc_type: %s\nversion: "%s"\ncontent_version: "%s"\ngenerated_by: "%s"\nlast_updated: "%s"\nsurface_files: "%s"\nrefs_cksum: "%s"\n' \
+    "$_doc" "$VERSION" "$CONTENT_VERSION" "$GENERATED_BY" "$(date +%F)" "$COUNTS" "${_sums# }" >> "$2"
+  tail -n "+$_close" "$1" >> "$2"
+}
+
+# ── emit ────────────────────────────────────────────────────────────────────────
+default_of() {
   case "$1" in
-    PROJECT_NAME)    basename "$ROOT" ;;
-    DEFAULT_BRANCH)  derive_branch ;;
-    MEMORY_DIR)      echo "none" ;;
-    GIT_VISIBILITY)  derive_git_visibility ;;
-    LANGUAGE_POLICY) echo "English everywhere; non-English trigger aliases are legal ONLY inside agent/skill \`description:\` fields" ;;
-    FOCUS_EMPHASIS)  echo "default ordering: facts > dedup > compression" ;;
-    SURFACE_COUNTS)  derive_surface_counts ;;
-    TRACKER_NOTE)    echo "none" ;;
+    PROJECT_NAME) basename "$ROOT" ;;
+    DEFAULT_BRANCH) derive_branch ;;
+    MEMORY_DIR) echo none ;; # in scope only when the user agreed
+    GIT_VISIBILITY) derive_git_visibility ;;
+    LANGUAGE_POLICY) echo "English everywhere; non-English trigger words are legal only inside agent and skill \`description:\` fields" ;;
+    FOCUS_EMPHASIS) echo "default order: facts, then duplicates, then compression" ;;
+    SURFACE_COUNTS) echo "$COUNTS" ;;
+    TRACKER_NOTE) derive_tracker_note ;;
   esac
 }
 
-# Never let an empty env var blank a placeholder: every fallback that fires is logged. A newline inside
-# a scalar would split the provenance stamp (and the emitted line it lands on), so it is flattened here.
-resolve_scalars() {
-  _fellback=""
-  for k in $SCALAR_KEYS; do
-    eval "_v=\${$k:-}"
-    [ -n "$_v" ] || { _v=$(_scalar_default "$k"); _fellback="$_fellback  - $k -> $_v
-"; }
-    _flat=$(printf '%s' "$_v" | tr '\n\r' '  ')
-    [ "$_flat" = "$_v" ] || { _v="$_flat"; echo "⚠️ $k contained a newline - flattened to a single line"; }
-    eval "$k=\$_v"
-    eval "export $k"
-  done
-}
-
-# Literal substitution: awk reads values from ENVIRON, so `/`, `&`, `\` land verbatim.
-# SINGLE PASS: output buffer is never re-scanned, so a value holding `{OTHER_KEY}` is not re-expanded.
-_subst() {
+# One pass, values from the environment, so `&`, `\` and a value that holds another {KEY} land as they are.
+subst() {
   awk -v keys="$SCALAR_KEYS" '
     BEGIN { nk = split(keys, k, " "); for (i = 1; i <= nk; i++) have[k[i]] = 1 }
+    /^\{[A-Z_]+\}$/ && ENVIRON["MEMORY_SYNC_BLOCKS"] != "" {
+      f = ENVIRON["MEMORY_SYNC_BLOCKS"] "/" substr($0, 2, length($0) - 2) ".md"; n = 0
+      while ((getline row < f) > 0) { print row; n++ }
+      close(f); if (n) next
+    }
     {
       line = $0; out = ""
       while (match(line, /\{[A-Z_]+\}/)) {
-        tok = substr(line, RSTART, RLENGTH)
-        name = substr(tok, 2, RLENGTH - 2)
+        tok = substr(line, RSTART, RLENGTH); name = substr(tok, 2, RLENGTH - 2)
         out = out substr(line, 1, RSTART - 1) ((name in have) ? ENVIRON[name] : tok)
         line = substr(line, RSTART + RLENGTH)
       }
       print out line
-    }
-  ' "$1" > "$2"
+    }' || die "awk cannot fill the template"
 }
-
-# ── emit ────────────────────────────────────────────────────────────────────────
-# Every emit-path write failure routes here: a bare `mktemp`/`cp`/redirect failure under `set -e` hides this message.
-_emit_abort() {
-  echo "❌ FAILED: cannot install into $TARGET (permissions?) - NOTHING was written, no partial install to force past"
-  exit 1
-}
-
-# Sweeps refs an OLDER version emitted under another name: owned = line 1 (ALWAYS) is `<!-- brewcode-meta:` .. `generated_by=$META_GENERATED_BY `
-# (space: not `-setup-x`); a user file MENTIONING the marker stays. $TARGET_REFS only; `head` into a var, no pipe (pipefail/SIGPIPE).
-_sweep_stale_refs() {
-  [ -d "$TARGET_REFS" ] || return 0
-  for _sf in "$TARGET_REFS"/*; do
-    [ -f "$_sf" ] || continue
-    _sb=$(basename "$_sf")
-    case " $EMITTED_REFS " in *" $_sb "*) continue ;; esac
-    _shead=$(head -1 "$_sf" 2>/dev/null) || continue
-    case "$_shead" in
-      "<!-- brewcode-meta:"*"generated_by=$META_GENERATED_BY "*)
-        rm -f "$_sf" || _emit_abort
-        echo "🔄 removed stale artifact from an older version: $_sf"
-        ;;
-    esac
+export_scalars() {
+  for _k in $SCALAR_KEYS; do
+    _v=${!_k:-}
+    if [ -z "$_v" ]; then _v=$(default_of "$_k"); fi
+    export "$_k=$(printf '%s' "$_v" | tr '\n\r' '  ')"
   done
+  [ "$DEFAULT_BRANCH" != UNDERIVABLE ] || die "several branches and no remote HEAD: ask for the default branch, export DEFAULT_BRANCH=<name>"
 }
 
 emit_skill() {
-  echo "=== memory-sync-setup: emit ==="
-  validate_templates
-
-  # PARKED refuses UNCONDITIONALLY: MEMORY_SYNC_FORCE=1 overwrites a LIVE install, never a body taken out of the roster.
-  if [ -f "$DISABLED_MARK" ]; then
-    echo "❌ FAILED: memory-sync is PARKED at $DISABLED_MARK - it is installed, just disabled"
-    echo "   $DISABLED_MARK holds the body and every SELF-SYNC hand-edit."
-    echo "   Run \`generate.sh enable\` to bring it back (then \`upgrade\`, or MEMORY_SYNC_FORCE=1 emit),"
-    echo "   or \`generate.sh uninstall\` / \`purge\` to remove it first. Nothing was written."
-    exit 1
-  fi
-
-  _installed="$(_live_artifact_list)"
-  if [ -n "$_installed" ] && [ "${MEMORY_SYNC_FORCE:-0}" != "1" ]; then
-    echo "❌ FAILED: memory-sync is already installed at $TARGET/ - live artifact(s): $_installed"
-    echo "   Use the AI-driven \`upgrade\` mode to refresh it (hand-edits preserved), or"
-    echo "   \`generate.sh status\` to see its drift. MEMORY_SYNC_FORCE=1 overwrites and DESTROYS hand-edits."
-    exit 1
-  fi
-
-  resolve_scalars
-  # STAGED on the same FS, then renames of the 6 OWNED paths: a mid-way failure leaves no half install to FORCE past.
-  _parent=$(dirname "$TARGET")
-  mkdir -p "$_parent" || _emit_abort
-  _bd=$(mktemp -d "$ROOT/$_parent/.memory-sync-emit.XXXXXX" 2>/dev/null) || _emit_abort
-  _stage="$_bd/memory-sync"
-  mkdir -p "$_stage/references" "$_stage/scripts" || _emit_abort
-
-  _subst "$REFS/SKILL.md.template" "$_stage/SKILL.md" || _emit_abort
-  # Provenance stamp - YAML frontmatter of the emitted SKILL.md; `status`, `validate` and `upgrade` read it.
-  _stamp_frontmatter "$_stage/SKILL.md" || _emit_abort
-  for r in $EMITTED_REFS; do cp "$REFS/$r" "$_stage/references/$r" || _emit_abort; done
-  for r in $EMITTED_SCRIPTS; do cp "$REFS/$r" "$_stage/scripts/$r" || _emit_abort; done
-
-  # Selective placement: only the 6 paths this generator owns are removed and re-created. Anything else
-  # in $TARGET (user notes, a foreign reference, an unrelated subdir) is never touched.
-  mkdir -p "$TARGET_REFS" "$TARGET_SCRIPTS" || _emit_abort
-  rm -f "$TARGET/SKILL.md" || _emit_abort
-  for r in $EMITTED_REFS; do rm -f "$TARGET_REFS/$r" || _emit_abort; done
-  for r in $EMITTED_SCRIPTS; do rm -f "$TARGET_SCRIPTS/$r" || _emit_abort; done
-  mv "$_stage/SKILL.md" "$TARGET/SKILL.md" || _emit_abort
-  for r in $EMITTED_REFS; do mv "$_stage/references/$r" "$TARGET_REFS/$r" || _emit_abort; done
-  for r in $EMITTED_SCRIPTS; do mv "$_stage/scripts/$r" "$TARGET_SCRIPTS/$r" || _emit_abort; done
-  _sweep_stale_refs
-  rm -rf "$_bd"; _bd=""
-
-  echo "✅ $TARGET/SKILL.md ($(awk 'END { print NR }' "$TARGET/SKILL.md") lines, stamped v$VERSION)"
-  for r in $EMITTED_REFS; do
-    echo "✅ $TARGET_REFS/$r ($(awk 'END { print NR }' "$TARGET_REFS/$r") lines, verbatim)"
+  find_body
+  case "$body" in
+    "$PARKED") die "memory-sync is disabled, not missing: $PARKED holds the text and the project's edits. Run 'generate.sh enable'" ;;
+    "$BODY") die "$BODY exists: use upgrade, it keeps the project's edits. For the whole new text: uninstall, then install" ;;
+  esac
+  make_tmp; export_scalars
+  subst < "$REFS/SKILL.md.template" > "$TMP/body"
+  mkdir -p "$TARGET/references" "$TARGET/scripts" || die "cannot write to $ROOT/$TARGET"
+  # Leftovers of a broken install: a file that is not the shipped one is kept.
+  for _n in $FILE_NAMES; do
+    _dst=$(dst "$_n")
+    if [ -f "$_dst" ] && [ "$_n" != verify.sh ] && ! same_text "$REFS/$_n" "$_dst"; then
+      echo "KEPT:  $_dst (edited here; compare: diff -u $REFS/$_n $_dst)"; continue
+    fi
+    cp "$REFS/$_n" "$_dst" || die "cannot write $_dst"
+    echo "WROTE: $_dst"
   done
-  for r in $EMITTED_SCRIPTS; do echo "✅ $TARGET_SCRIPTS/$r (mechanical checks, verbatim)"; done
-
-  echo ""
-  echo "Scalars applied:"
-  for k in $SCALAR_KEYS; do
-    eval "_v=\${$k}"
-    printf '  %s = %s\n' "$k" "$_v"
-  done
-  if [ -n "$_fellback" ]
-  then echo "Fallbacks that fired (env var unset or empty):"; printf '%s' "$_fellback"
-  else echo "Fallbacks that fired: none (all 8 scalars came from the environment)"
-  fi
-
-  echo ""
-  echo "Next: AI fills the BLOCK placeholders via Edit (SKILL.md Phase 3) - validate FAILS until then."
+  stamp "$TMP/body" "$TMP/new"
+  cp "$TMP/new" "$BODY" || die "cannot write $BODY"
+  echo "WROTE: $BODY"
+  for _k in $SCALAR_KEYS; do printf '  %s = %s\n' "$_k" "${!_k}"; done
+  open_slots "$BODY" | sed 's/^/OPEN:  /'
 }
 
-# ── restamp ─────────────────────────────────────────────────────────────────────
-# Last, unconditional step of `upgrade`: refreshes provenance keys only, drops a pre-5.0 tail stamp; body proven byte-identical.
-_meta_body() {
-  awk -v legacy="$LEGACY_STAMP_PREFIX" '
-    BEGIN { n = 0 }
-    n < 2 && /^---[[:space:]]*$/ { n++; next }
-    n < 2 { next }
-    index($0, legacy) > 0 { next }
-    { print }
-  ' "$1"
+# line:{BLOCK} of every block slot without a block file; scalars always get a value.
+open_slots() {
+  _rc=0; _hits=$(grep -nxE "\\{(${BLOCK_KEYS// /|})\\}" "$1") || _rc=$?
+  [ "$_rc" -le 1 ] || die "grep cannot read $1"
+  if [ -n "$_hits" ]; then printf '%s\n' "$_hits"; fi
 }
 
-# Without restamp an older-version install fails `validate`; only escape = FORCE=1 emit, destroying hand-edits.
+# The marked block plus the text after it up to the next heading: that text says how the block is answered.
+print_section() {
+  _text=$(awk -v b="<!-- BEGIN $1 -->" -v e="<!-- END $1 -->" '
+    $0 == b { on = 1 }
+    ended && /^## / { exit }
+    on { print }
+    on && $0 == e { ended = 1 }
+    END { if (!ended) exit 3 }' "$REFS/SKILL.md.template") || die "no complete section '$1' in SKILL.md.template"
+  printf '%s\n' "$_text"
+}
+
+# ── upgrade: file rows, then the stamp ──────────────────────────────────────────
 restamp_skill() {
-  echo "=== memory-sync-setup: restamp ==="
-  echo "TARGET=$ROOT"
-  _f="$TARGET/SKILL.md"
-  if [ ! -f "$_f" ]; then
-    if [ -f "$DISABLED_MARK" ]; then
-      echo "❌ FAILED: memory-sync is PARKED at $DISABLED_MARK - run 'generate.sh enable' first, then restamp"
-    else
-      echo "❌ FAILED: not installed - $ROOT/$_f does not exist. Run 'generate.sh emit' first."
-    fi
-    exit 1
-  fi
-
-  _was=$(_fm_meta "$_f" version); [ -n "$_was" ] || _was="(unstamped)"
-  _wascv=$(_fm_meta "$_f" content_version); [ -n "$_wascv" ] || _wascv="(unstamped)"
-  _wasl=$(_legacy_stamp "$_f")
-  # Legacy installs (emitted while the template still baked it) are user-only; the emitted skill must be
-  # model-invocable, so the key is dropped here - the only mode that can reach an installed SKILL.md.
-  _wasdmi=$(_fm_meta "$_f" disable-model-invocation)
-  _dt=$(_fm_meta "$_f" doc_type)
-  case "$_dt" in llm|user|skip) ;; *) _dt="$META_DOC_TYPE" ;; esac
-  _sfv=$(printf "%s" "$(derive_surface_counts)" | tr -d '"' | tr '\n\r' '  ')
-  _lu=$(date +%F)
-
-  _bd=$(mktemp -d "${TMPDIR:-/tmp}/memory-sync-restamp.XXXXXX") || { echo "❌ FAILED: cannot create a temp dir"; exit 1; }
-  cp "$_f" "$_bd/orig" || { echo "❌ FAILED: cannot read $_f"; exit 1; }
-  _meta_body "$_bd/orig" > "$_bd/pre"
-
-  if ! awk -v dt="$_dt" -v ver="$VERSION" -v cv="$CONTENT_VERSION" -v gb="$META_GENERATED_BY" -v lu="$_lu" -v sf="$_sfv" \
-           -v legacy="$LEGACY_STAMP_PREFIX" '
-    BEGIN { n = 0; done = 0 }
-    NR == 1 && $0 != "---" { exit 3 }
-    /^---[[:space:]]*$/ {
-      n++
-      if (n == 2 && !done) {
-        printf "doc_type: %s\nversion: \"%s\"\ncontent_version: \"%s\"\ngenerated_by: \"%s\"\nlast_updated: \"%s\"\nsurface_files: \"%s\"\n", dt, ver, cv, gb, lu, sf
-        done = 1
-      }
-      print; next
-    }
-    n == 1 && /^(doc_type|version|content_version|generated_by|last_updated|surface_files):/ { next }
-    n == 1 && /^disable-model-invocation:/ { next }
-    n >= 2 && index($0, legacy) > 0 { next }
-    { print }
-    END { if (!done) exit 3 }
-  ' "$_bd/orig" > "$_bd/new"; then
-    echo "❌ FAILED: $_f has no YAML frontmatter block to stamp - nothing was written."
-    echo "   Add the skill's own frontmatter first, or re-install into a clean target."
-    exit 1
-  fi
-
-  _meta_body "$_bd/new" > "$_bd/post"
-  # (the temp dir stays alive for refresh_refs below - it is cleared at the end of this function)
-  if ! cmp -s "$_bd/pre" "$_bd/post"; then
-    echo "❌ FAILED: restamp would have changed more than the provenance keys - aborted, $_f untouched."
-    exit 1
-  fi
-  cp "$_bd/new" "$_f" || { echo "❌ FAILED: cannot write $_f"; exit 1; }
-
-  echo "RESTAMPED: $_f"
-  echo "  version:         $_was -> $VERSION"
-  echo "  content_version: $_wascv -> $CONTENT_VERSION"
-  echo "  last_updated:  -> $_lu"
-  echo "  generated_by:  -> $META_GENERATED_BY"
-  echo "  doc_type:      -> $_dt"
-  echo "  surface_files: -> $_sfv"
-  [ -z "$_wasl" ] || echo "REMOVED:   pre-5.0 tail stamp -> $_wasl"
-  [ -z "$_wasdmi" ] || echo "REMOVED:   disable-model-invocation: $_wasdmi -> /memory-sync is model-invocable again"
-  refresh_refs
-  rm -rf "$_bd"; _bd=""
-  echo "✅ restamp (metadata keys only - body and every hand-edit verified byte-identical)"
+  need_install
+  [ "$body" = "$BODY" ] || die "memory-sync is disabled: run 'generate.sh enable' first, then restamp"
+  make_tmp
+  _was="$(fm "$BODY" version) / $(fm "$BODY" content_version)"
+  # Every refusal comes before the first write.
+  stamp "$BODY" "$TMP/dry"
+  for _n in $FILE_NAMES; do
+    _st=$(state_of "$_n"); _dst=$(dst "$_n")
+    case "$_st" in
+      ok) echo "REF OK: $_dst" ;;
+      edited) echo "REF KEPT: $_dst (edited here; compare: diff -u $REFS/$_n $_dst)" ;;
+      dropped) if [ "$_n" = verify.sh ]; then echo "REF DROPPED: $_dst (this skill does not use it)"; else echo "REF DROPPED: $_dst (removed here)"; fi ;;
+      *) { mkdir -p "$(dirname "$_dst")" && cp "$REFS/$_n" "$_dst"; } || die "cannot write $_dst"
+        if [ "$_st" = missing ]; then echo "REF RESTORED: $_dst"; else echo "REF UPDATED: $_dst"; fi ;;
+    esac
+  done
+  stamp "$BODY" "$TMP/new"
+  cp "$TMP/new" "$BODY" || die "cannot write $BODY"
+  echo "STAMPED: $BODY $_was -> $VERSION / $CONTENT_VERSION (frontmatter keys only)"
 }
 
-# The 4 references are mechanism-`a` byte copies with a release-BAKED stamp: only a re-copy clears `setup-status` `cmp` DIFFERS.
-# Re-copy only when the stamp line is the sole diff; else (hand-edit, hard-sync.md filled BLOCKs, moved prose) report, untouched.
-refresh_refs() {
-  for r in $EMITTED_REFS; do
-    _src="$REFS/$r"; _dst="$TARGET_REFS/$r"
-    # An ABSENT reference has nothing to preserve, and `emit` cannot restore it (it refuses while
-    # SKILL.md exists), so copying it here is the only non-destructive route back to a complete install.
-    if [ ! -f "$_dst" ]; then
-      mkdir -p "$TARGET_REFS" && cp "$_src" "$_dst" && echo "REF RESTORED: $_dst (was missing - copied from the plugin)"
-      continue
-    fi
-    if cmp -s "$_src" "$_dst"; then echo "REF OK:       $_dst (byte-identical to the plugin source)"; continue; fi
-    awk '!/brewcode-meta:/' "$_src" > "$_bd/rs"
-    awk '!/brewcode-meta:/' "$_dst" > "$_bd/rd"
-    if cmp -s "$_bd/rs" "$_bd/rd"; then
-      cp "$_src" "$_dst" && echo "REF RECOPIED: $_dst (differed ONLY in the release stamp - nothing to lose)"
-    else
-      echo "REF DIFFERS:  $_dst - content differs from $_src. NOT touched (hand-edit, filled BLOCKs, or"
-      echo "              prose that moved in a newer release). Diff the two and port changes by hand."
-    fi
+validate_skill() {
+  need_install
+  [ "$body" = "$BODY" ] || die "memory-sync is disabled, not missing: run 'generate.sh enable' first"
+  _bad=0
+  for _n in $FILE_NAMES; do
+    _st=$(state_of "$_n")
+    if [ "$_st" = missing ]; then echo "❌ $(dst "$_n") is missing and $BODY names it: run 'generate.sh restamp'"; _bad=1; fi
   done
-  for r in $EMITTED_SCRIPTS; do
-    _src="$REFS/$r"; _dst="$TARGET_SCRIPTS/$r"
-    if cmp -s "$_src" "$_dst"; then echo "SCRIPT OK:    $_dst (byte-identical to the plugin source)"; continue; fi
-    mkdir -p "$TARGET_SCRIPTS" && cp "$_src" "$_dst" && echo "SCRIPT RECOPIED: $_dst (mechanical, no project content - plugin copy wins)"
+  _open=$(open_slots "$BODY")
+  if [ -n "$_open" ]; then echo "❌ unfilled slots in $BODY, replace each with Edit:"; printf '%s\n' "$_open"; _bad=1; fi
+  for _k in $STAMP_KEYS; do
+    _v=$(fm "$BODY" "$_k")
+    # refs_cksum is empty when no reference of ours is left.
+    if [ -z "$_v" ] && [ "$_k" != refs_cksum ]; then echo "❌ $BODY has no $_k: run 'generate.sh restamp'"; _bad=1; fi
   done
+  _cv=$(fm "$BODY" content_version)
+  if [ -n "$_cv" ] && older "$_cv" "$CONTENT_VERSION"; then echo "❌ $BODY is stamped $_cv, the plugin has $CONTENT_VERSION: run 'generate.sh restamp'"; _bad=1; fi
+  [ "$_bad" -eq 0 ] || exit 1
+  echo "✅ validate PASSED"
 }
 
-# ── validate ────────────────────────────────────────────────────────────────────
-# `line<TAB>references/x.md` per OWN cite (bare, memory-sync/ or ${CLAUDE_SKILL_DIR}/ prefix); other dirs' refs, .mdx skipped.
-_own_ref_cites() {
-  awk '
-    {
-      s = $0; pos = 1
-      while ((i = index(substr(s, pos), "references/")) > 0) {
-        at = pos + i - 1; pos = at + 11; pre = substr(s, 1, at - 1)
-        if (!match(substr(s, pos), /^[A-Za-z0-9._-]+/)) continue
-        tok = substr(s, pos, RLENGTH); nxt = substr(s, pos + RLENGTH, 1)
-        sub(/\.+$/, "", tok)
-        if (tok !~ /\.md$/ || nxt == "/") continue
-        if (pre ~ /[A-Za-z0-9._\/-]$/ && pre !~ /(^|[^A-Za-z0-9._-])\.claude\/skills\/memory-sync\/$/ \
-            && pre !~ /\$[{]CLAUDE_SKILL_DIR[}]\/$/) continue
-        print FNR "\treferences/" tok
-      }
-    }
-  ' "$1" 2>/dev/null || true
-}
-
-validate_emit() {
-  echo "=== memory-sync-setup: validate ==="
-  _errors=0
-
-  # (1) every emitted file present
-  _missing=0
-  [ -f "$TARGET/SKILL.md" ] || { echo "❌ FAILED: missing emitted file: $TARGET/SKILL.md - run 'generate.sh emit' first"; _missing=1; _errors=$((_errors+1)); }
-  for r in $EMITTED_REFS; do
-    # `emit` refuses while SKILL.md exists, so it can never be the remedy here - `restamp` re-copies a
-    # missing reference from the plugin, which is lossless because there is no local content to keep.
-    if [ ! -f "$TARGET_REFS/$r" ]; then echo "❌ FAILED: missing emitted file: $TARGET_REFS/$r - run 'generate.sh restamp' to restore it from the plugin"; _missing=1; _errors=$((_errors+1)); fi
-  done
-  for r in $EMITTED_SCRIPTS; do
-    [ -f "$TARGET_SCRIPTS/$r" ] || { echo "❌ FAILED: missing emitted file: $TARGET_SCRIPTS/$r - run 'generate.sh restamp' to restore it from the plugin"; _missing=1; _errors=$((_errors+1)); }
-  done
-  [ "$_missing" -eq 0 ] && echo "✅ all emitted files present (SKILL.md + $EMITTED_N references + scripts/$EMITTED_SCRIPTS)"
-
-  [ -f "$TARGET/SKILL.md" ] || { echo "❌ FAILED: $TARGET/SKILL.md absent - remaining checks skipped"; exit "$_errors"; }
-
-  # (2) unresolved {PLACEHOLDER} across SKILL.md + every emitted reference
-  _unresolved=$(_open_tokens)
-  if [ -n "$_unresolved" ]; then
-    echo "❌ FAILED: unresolved setup-time placeholders (AI must fill the BLOCKs via Edit - SKILL.md Phase 3):"
-    printf '%s\n' "$_unresolved" | sed 's/^/   /'; _errors=$((_errors+1))
-  else
-    echo "✅ no unresolved placeholders (runtime allow-list: $RUNTIME_ALLOW)"
-  fi
-
-  # (3) references, BOTH directions: every cited references/*.md exists, every emitted one is cited.
-  _refbad=0
-  _cites=$(_own_ref_cites "$TARGET/SKILL.md")
-  _citeset=" $(printf '%s\n' "$_cites" | cut -f2 | sort -u | tr '\n' ' ')"
-  for c in $_citeset; do
-    [ -f "$TARGET/$c" ] && continue
-    # Here-string: awk's early `exit` SIGPIPEs a printf producer under pipefail -> errexit abort.
-    _ln=$(awk -F'\t' -v c="$c" '$2 == c { print $1; exit }' <<<"$_cites")
-    echo "❌ FAILED: $TARGET/SKILL.md:${_ln:-?}: cites $c which does not exist"
-    _refbad=1; _errors=$((_errors+1))
-  done
-  for r in $EMITTED_REFS; do
-    [ -f "$TARGET_REFS/$r" ] || continue
-    case "$_citeset" in *" references/$r "*) continue ;; esac
-    echo "❌ FAILED: $TARGET_REFS/$r is emitted but never cited by $TARGET/SKILL.md"
-    _refbad=1; _errors=$((_errors+1))
-  done
-  [ "$_refbad" -eq 0 ] && echo "✅ references consistent both ways (every citation resolves, every emitted reference is cited)"
-
-  # (4) provenance frontmatter - the five standard keys plus surface_files
-  _mv=$(_fm_meta "$TARGET/SKILL.md" version)
-  _mc=$(_fm_meta "$TARGET/SKILL.md" content_version)
-  _mg=$(_fm_meta "$TARGET/SKILL.md" generated_by)
-  _ml=$(_fm_meta "$TARGET/SKILL.md" last_updated)
-  _md=$(_fm_meta "$TARGET/SKILL.md" doc_type)
-  _ms=$(_fm_meta "$TARGET/SKILL.md" surface_files)
-  _legacy=$(_legacy_stamp "$TARGET/SKILL.md")
-  if [ -z "$_mv" ] || [ -z "$_mc" ] || [ -z "$_mg" ] || [ -z "$_ml" ] || [ -z "$_md" ] || [ -z "$_ms" ]; then
-    if [ -n "$_legacy" ]; then
-      echo "❌ FAILED: $TARGET/SKILL.md carries the pre-5.0 TAIL stamp, not provenance frontmatter:"
-      echo "   $_legacy"
-      echo "   -> run \`generate.sh restamp\`: it writes doc_type/version/content_version/generated_by/last_updated/surface_files"
-      echo "      and deletes the tail line, touching nothing else (this is also the last step of \`upgrade\`)"
-    else
-      _lack=""
-      for _k in $META_KEYS; do
-        [ -n "$(_fm_meta "$TARGET/SKILL.md" "$_k")" ] || _lack="$_lack${_lack:+, }$_k"
-      done
-      echo "❌ FAILED: $TARGET/SKILL.md: provenance frontmatter incomplete (missing: $_lack)"
-      echo "   -> run \`generate.sh restamp\` to write all six keys in place (hand-edits untouched)"
-    fi
-    _errors=$((_errors+1))
-  elif [ "$_mv" != "$VERSION" ] || [ "$_mc" != "$CONTENT_VERSION" ]; then
-    # Never name `upgrade` here: `upgrade` is the mode whose tail runs this check, so pointing back at it
-    # was a closed loop with MEMORY_SYNC_FORCE=1 (hand-edit destroying) as the only documented escape.
-    echo "❌ FAILED: $TARGET/SKILL.md: stamped version $_mv/$_mc != plugin version $VERSION/$CONTENT_VERSION"
-    echo "   -> run \`generate.sh restamp\`: it refreshes version/content_version/last_updated/surface_files in place,"
-    echo "      body and hand-edits untouched, and is the mandatory last step of \`upgrade\`"
-    _errors=$((_errors+1))
-  else
-    echo "✅ provenance frontmatter present: doc_type=$_md version=$_mv content_version=$_mc generated_by=$_mg last_updated=$_ml surface_files=\"$_ms\""
-    [ -z "$_legacy" ] || echo "⚠️ a pre-5.0 tail stamp also survives in this file - delete that line, the frontmatter supersedes it"
-  fi
-
-  # (5) the emitted skill stays model-invocable - plain prose must reach it, not only `/memory-sync`
-  _dmi=$(_fm_meta "$TARGET/SKILL.md" disable-model-invocation)
-  if [ -n "$_dmi" ]; then
-    echo "❌ FAILED: $TARGET/SKILL.md: frontmatter sets disable-model-invocation: $_dmi - the emitted skill must stay model-invocable"
-    echo "   -> run \`generate.sh restamp\`: it deletes the key in place, body and hand-edits untouched"
-    _errors=$((_errors+1))
-  else
-    echo "✅ model-invocable (no disable-model-invocation key - prose invocation works alongside /memory-sync)"
-  fi
-
-  if [ "$_errors" -eq 0 ]; then echo "✅ validate PASSED"; else echo "❌ FAILED: $_errors check(s) failed"; fi
-  exit "$_errors"
-}
-
-# ── status ──────────────────────────────────────────────────────────────────────
-# Read-only, always exit 0. PURE KEY=value (no banner, every key unique) so a naive parser keeps every row.
+# ── status: read-only, rc 0 ─────────────────────────────────────────────────────
 status_report() {
+  find_body; _n_drift=0
+  drift() { echo "DRIFT=$*"; _n_drift=$((_n_drift + 1)); }
   echo "TARGET=$ROOT"
-  echo "SKILL_PATH=$ROOT/$TARGET"
-
-  echo "PLUGIN_VERSION=$VERSION"
-
-  # PARKED (SKILL.md.disabled) is a THIRD state, never absent: body, refs, hand-edits on disk; stamp read from it.
-  _skf="$TARGET/SKILL.md"; _parked=no
-  if [ ! -f "$_skf" ] && [ -f "$DISABLED_MARK" ]; then _skf="$DISABLED_MARK"; _parked=yes; fi
-
-  if [ ! -f "$_skf" ]; then
-    # Same KEY set as the installed branch - a parser keyed on any row must not go blind on a fresh target.
-    echo "INSTALLED=no"; echo "PARKED=no"; echo "STAMP_FORMAT=none"
-    echo "META_DOC_TYPE=none"; echo "META_VERSION=none"; echo "META_CONTENT_VERSION=none"; echo "META_GENERATED_BY=none"
-    echo "META_LAST_UPDATED=none"; echo "META_SURFACE=none"
-    echo "SURFACE_FILES_NOW=$(surface_total)"; echo "SURFACE_FILES_STAMPED=unknown"
-    echo "MISSING_FILES=$(( 1 + EMITTED_N + 1 ))"
-    echo "OPEN_PLACEHOLDERS=$( { _open_tokens || true; } | awk '{ print $NF }' | sort -u | wc -l | tr -d ' ')"
-    echo "DEFAULT_BRANCH=$(derive_branch)"; echo "GIT_VISIBILITY=$(derive_git_visibility)"
-    echo "DRIFTS=0"; echo "VERDICT=NOT INSTALLED"
-    return 0
+  echo "PLUGIN=$VERSION content_version=$CONTENT_VERSION"
+  if [ -z "$body" ]; then
+    _left=; for _n in $FILE_NAMES; do if [ -f "$(dst "$_n")" ]; then _left="$_left $_n"; fi; done
+    echo "INSTALLED=no"
+    [ -z "$_left" ] || echo "LEFT=${_left# } (install completes it and keeps edited files)"
+    echo "VERDICT=NOT INSTALLED"; return 0
   fi
-
-  if [ "$_parked" = yes ]; then
-    echo "INSTALLED=parked"; echo "PARKED=yes"
-    echo "NOTE_PARKED=disabled, not missing - $DISABLED_MARK holds the body and every SELF-SYNC hand-edit; run \`enable\` to bring /memory-sync back"
-  else
-    echo "INSTALLED=yes"; echo "PARKED=no"
-  fi
-  _drifts=0
-
-  # Provenance: frontmatter (5.0+) | legacy tail stamp (pre-5.0) | none. Read from the live SKILL.md,
-  # or from the parked SKILL.md.disabled - both carry the same stamp.
-  _sv=$(_fm_meta "$_skf" version)
-  _sc=$(_fm_meta "$_skf" content_version)
-  _sg=$(_fm_meta "$_skf" generated_by)
-  _sd=$(_fm_meta "$_skf" last_updated)
-  _st=$(_fm_meta "$_skf" doc_type)
-  _ss=$(_fm_meta "$_skf" surface_files)
-  _legacy=$(_legacy_stamp "$_skf")
-  _fmt=frontmatter
-  if [ -z "$_sv" ] && [ -n "$_legacy" ]; then
-    # Pre-5.0 install: parse what the old tail stamp holds, never crash on it, count it as drift.
-    _fmt=legacy
-    _sv=$(printf '%s\n' "$_legacy" | sed -e "s|^.*${LEGACY_STAMP_PREFIX}||" -e 's/ .*//')
-    _sd=$(printf '%s\n' "$_legacy" | sed -e 's/.* emitted //' -e 's/ .*//')
-    _ss=$(printf '%s\n' "$_legacy" | sed -e 's/.*| surface: //' -e 's/ -->$//')
-    _sg="brewdoc:memory-sync-setup"; _st=unknown; _sc=unknown
-    echo "NOTE_LEGACY=pre-5.0 tail stamp (template v$_sv) - no provenance frontmatter; \`generate.sh restamp\` migrates it (it is also the last step of \`upgrade\`)"
-    _drifts=$((_drifts+1))
-  elif [ -z "$_sv" ]; then
-    _fmt=none
-    _sv=UNSTAMPED; _sd=UNSTAMPED; _ss=UNSTAMPED; _sg=UNSTAMPED; _st=UNSTAMPED; _sc=UNSTAMPED
-  fi
-  [ -n "$_sd" ] || _sd=unknown
-  [ -n "$_st" ] || _st=unknown
-  [ -n "$_sc" ] || _sc=unknown
-  if [ "$_ss" = UNSTAMPED ] || [ -z "$_ss" ]; then
-    _stamped_n=unknown
-  else
-    _stamped_n=$(printf '%s\n' "$_ss" | grep -oE '^[0-9]+' || true)
-    [ -n "$_stamped_n" ] || _stamped_n=unknown
-  fi
-  if [ "$_fmt" = frontmatter ] && [ "$_sv" != "$VERSION" ]; then
-    echo "NOTE_VERSION=plugin version moved $_sv -> $VERSION"; _drifts=$((_drifts+1))
-  fi
-  if [ "$_fmt" = frontmatter ] && [ "$_sc" != "$CONTENT_VERSION" ]; then
-    echo "NOTE_CONTENT_VERSION=content_version moved $_sc -> $CONTENT_VERSION"; _drifts=$((_drifts+1))
-  fi
-  echo "STAMP_FORMAT=$_fmt"
-  echo "META_DOC_TYPE=$_st"; echo "META_VERSION=$_sv"; echo "META_CONTENT_VERSION=$_sc"; echo "META_GENERATED_BY=$_sg"
-  echo "META_LAST_UPDATED=$_sd"; echo "META_SURFACE=$_ss"
-
-  _now=$(surface_total)
-  echo "SURFACE_FILES_NOW=$_now"
-  echo "SURFACE_FILES_STAMPED=$_stamped_n"
-  if [ "$_stamped_n" != "unknown" ] && [ "$_stamped_n" -ne "$_now" ]; then
-    echo "NOTE_SURFACE=surface moved $_stamped_n -> $_now files"; _drifts=$((_drifts+1))
-  elif [ "$_fmt" = frontmatter ] && [ "$_stamped_n" = "unknown" ]; then
-    echo "NOTE_SURFACE=surface_files key missing - \`generate.sh restamp\` adds it"; _drifts=$((_drifts+1))
-  fi
-
-  _miss=0; _misslist=""
-  for _p in $(_owned_paths); do
-    [ -f "$_p" ] || { _misslist="$_misslist${_misslist:+, }$_p"; _miss=$((_miss+1)); }
+  if [ "$own" = yes ]; then echo "INSTALLED=own"; echo "VERDICT=OWN SKILL, $body was not written by this setup"; return 0; fi
+  if [ "$body" = "$PARKED" ]; then echo "INSTALLED=parked"; else echo "INSTALLED=yes"; fi
+  _cv=$(fm "$body" content_version); _v=$(fm "$body" version); _lu=$(fm "$body" last_updated)
+  _was=$(fm "$body" surface_files)
+  echo "STAMP=${_v:-none} content_version=${_cv:-none} last_updated=${_lu:-none}"
+  echo "SURFACE_STAMPED=${_was:-none}"
+  echo "SURFACE_NOW=$COUNTS"
+  if [ -z "$_cv" ]; then drift "no stamp"
+  elif older "$_cv" "$CONTENT_VERSION"; then drift "content_version $_cv -> $CONTENT_VERSION"; fi
+  if [ -z "$_was" ]; then drift "surface never recorded: check the rows of the tables"
+  elif [ "$_was" != "$COUNTS" ]; then drift "surface moved: rows of the tables may be stale"; fi
+  for _n in $FILE_NAMES; do
+    _st=$(state_of "$_n"); echo "FILE $_n=$_st"
+    case "$_st" in outdated|missing) drift "$_n is $_st" ;; esac
   done
-  [ "$_miss" -eq 0 ] || echo "NOTE_MISSING=$_misslist"
-  echo "MISSING_FILES=$_miss"
-  _drifts=$((_drifts + _miss))
-
-  # Same file list as validate - counting SKILL.md alone let 2 open blocks in hard-sync.md report IN SYNC.
-  _open=$( { _open_tokens || true; } | awk '{ print $NF }' | sort -u | wc -l | tr -d ' ')
-  echo "OPEN_PLACEHOLDERS=$_open"
-  [ "$_open" -gt 0 ] && _drifts=$((_drifts + _open))
-
-  echo "DEFAULT_BRANCH=$(derive_branch)"; echo "GIT_VISIBILITY=$(derive_git_visibility)"; echo "DRIFTS=$_drifts"
-  if [ "$_fmt" = legacy ]; then _verdict="STALE-LEGACY ($_drifts drifts)"
-  elif [ "$_drifts" -eq 0 ]; then _verdict="IN SYNC"
-  else _verdict="STALE ($_drifts drifts)"
+  _open=$(open_slots "$body")
+  if [ -n "$_open" ]; then drift "unfilled slots: ${_open//$'\n'/ }"; fi
+  if ! grep -qF dedup_cross "$body"; then
+    # The refs_cksum key came with the section: a body with the key had the offer, so its absence is the owner's choice.
+    if grep -q '^refs_cksum:' "$body"; then echo "NOTE=no one-writer section here: two batches can each delete their copy of one fact"
+    else echo "CONTRACT_MISSING=one-writer"; drift "no one-writer section"; fi
   fi
-  # PARKED carries its staleness with it - the two answers are orthogonal and both are reported.
-  [ "$_parked" = no ] || _verdict="PARKED - $_verdict"
+  if [ "$_n_drift" -eq 0 ]; then _verdict="IN SYNC"; else _verdict="STALE ($_n_drift drifts)"; fi
+  if [ "$body" = "$PARKED" ]; then _verdict="PARKED - $_verdict"; fi
   echo "VERDICT=$_verdict"
-  return 0
 }
 
-# ── enable / disable ────────────────────────────────────────────────────────────
-# CC discovers a skill only via <dir>/SKILL.md: parking it as SKILL.md.disabled hides /memory-sync; refs, hand-edits, stamp untouched.
-
+# ── enable, disable, uninstall, purge ───────────────────────────────────────────
+# Claude Code finds a skill only through SKILL.md: the rename hides it and changes no byte.
 toggle_skill() {
-  _want="$1"   # enable | disable
-  if [ "$_want" = "disable" ]; then _from="$TARGET/SKILL.md"; _to="$DISABLED_MARK"
-  else _from="$DISABLED_MARK"; _to="$TARGET/SKILL.md"; fi
-
-  echo "=== memory-sync-setup: $_want ==="
-  echo "TARGET=$ROOT"
-  if [ ! -d "$TARGET" ]; then
-    echo "❌ FAILED: not installed - $ROOT/$TARGET does not exist. Run 'generate.sh emit' first."
-    exit 1
-  fi
-  if [ -f "$_to" ] && [ ! -f "$_from" ]; then
-    echo "✅ already ${_want}d - $_to is in place, nothing to move"
-    exit 0
-  fi
-  if [ ! -f "$_from" ]; then
-    echo "❌ FAILED: broken installation - neither $TARGET/SKILL.md nor $DISABLED_MARK exists"
-    exit 1
-  fi
-  mv "$_from" "$_to" || { echo "❌ FAILED: could not rename $_from"; exit 1; }
-  echo "MOVED: $_from -> $_to"
-  for r in $EMITTED_REFS; do [ -f "$TARGET_REFS/$r" ] && echo "KEPT:  $TARGET_REFS/$r"; done
-  echo "✅ $_want (a running session picks it up without a restart; bare mode: new session)"
-}
-
-# ── uninstall / purge: uninstall deletes exactly the emit manifest (user files kept, listed); purge = dir + staging.
-# verify.sh `mark` last-sync state is this install's runtime state: it goes with the skill.
-_remove_state() {
-  for _sf in "$STATE_NONGIT" "$(git rev-parse --git-path memory-sync.state 2>/dev/null || true)"; do
-    [ -n "$_sf" ] && [ -f "$_sf" ] && { rm -f "$_sf"; echo "REMOVED: $_sf (last-sync state)"; }
-  done
-  return 0
+  need_install
+  if [ -f "$BODY" ] && [ -f "$PARKED" ]; then die "$BODY and $PARKED both exist: delete the one you do not want"; fi
+  if [ "$1" = disable ]; then _to=$PARKED; else _to=$BODY; fi
+  if [ "$body" = "$_to" ]; then echo "✅ already ${1}d"; return 0; fi
+  mv "$body" "$_to" || die "cannot rename $body"
+  echo "MOVED: $body -> $_to"
 }
 
 remove_skill() {
-  _purge="$1"   # 0 = uninstall, 1 = purge
-  _label=$([ "$_purge" = "1" ] && echo purge || echo uninstall)
-  echo "=== memory-sync-setup: $_label ==="
-  echo "TARGET=$ROOT"
-
-  if [ ! -d "$TARGET" ]; then
-    echo "⚠️ nothing to $_label - memory-sync is not installed at $ROOT/$TARGET"
-    exit 0
-  fi
-
-  # No hooks/settings/config elsewhere: the dir + .claude/skills/ staging leftovers are the whole footprint.
-  if [ "$_purge" = "1" ]; then
-    rm -rf "$TARGET"
-    echo "REMOVED: $TARGET/ (whole directory, user-added files included)"
-    _remove_state
-    _stale=$({ find "$(dirname "$TARGET")" -maxdepth 1 -type d -name '.memory-sync-emit.*' 2>/dev/null || true; } | sort)
-    if [ -n "$_stale" ]; then
-      printf '%s\n' "$_stale" | while IFS= read -r _d; do
-        [ -n "$_d" ] || continue
-        rm -rf "$_d"; echo "REMOVED: $_d/ (staging left by a crashed emit)"
-      done
-    else
-      echo "SKIP:    no .memory-sync-emit.* staging leftovers"
-    fi
-    echo "✅ purge"
-    return 0
-  fi
-
-  # uninstall: the emit manifest, and only the emit manifest.
-  for f in "$TARGET/SKILL.md" "$DISABLED_MARK"; do
-    [ -f "$f" ] && { rm -f "$f"; echo "REMOVED: $f"; }
+  if [ ! -d "$TARGET" ]; then echo "nothing to $1: memory-sync is not installed in $ROOT"; return 0; fi
+  find_body
+  if [ -n "$body" ]; then need_install; fi
+  _list="$BODY $PARKED"
+  for _n in $FILE_NAMES; do _list="$_list $(dst "$_n")"; done
+  # The last-sync state of verify.sh belongs to the install.
+  for _s in "$TARGET/.sync-state" "$(git rev-parse --git-path memory-sync.state 2>/dev/null || true)"; do
+    [ -z "$_s" ] || for _f in "$_s" "$_s.files"; do if [ -f "$_f" ]; then rm -f -- "$_f"; echo "REMOVED: $_f"; fi; done
   done
-  for r in $EMITTED_REFS; do
-    [ -f "$TARGET_REFS/$r" ] && { rm -f "$TARGET_REFS/$r"; echo "REMOVED: $TARGET_REFS/$r"; }
-  done
-  for r in $EMITTED_SCRIPTS; do
-    [ -f "$TARGET_SCRIPTS/$r" ] && { rm -f "$TARGET_SCRIPTS/$r"; echo "REMOVED: $TARGET_SCRIPTS/$r"; }
-  done
-  _remove_state
-  rmdir "$TARGET_REFS" "$TARGET_SCRIPTS" 2>/dev/null || true
-  rmdir "$TARGET" 2>/dev/null || true
-
-  if [ -d "$TARGET" ]; then
-    echo "KEPT:    $TARGET/ still holds files this generator never wrote -"
-    find "$TARGET" -type f | sort | sed 's/^/         /'
-    echo "         'purge' removes them too."
-  else
-    echo "REMOVED: $TARGET/ (empty after the manifest was removed)"
-  fi
-  echo "✅ uninstall"
+  if [ "$1" = purge ]; then rm -rf -- "$TARGET"; echo "REMOVED: $TARGET/ with every file in it"; return 0; fi
+  for _f in $_list; do if [ -f "$_f" ]; then rm -f -- "$_f"; echo "REMOVED: $_f"; fi; done
+  rmdir "$TARGET/references" "$TARGET/scripts" "$TARGET" 2>/dev/null || true
+  if [ -d "$TARGET" ]; then find "$TARGET" ! -type d | LC_ALL=C sort | sed 's/^/KEPT:    /'; fi
 }
 
-case "$MODE" in
-  scan)      resolve_root; scan_target ;;
-  emit)      resolve_root; emit_skill ;;
-  validate)  resolve_root; validate_emit ;;
-  restamp)   resolve_root; restamp_skill ;;
-  status)    resolve_root; status_report ;;
-  enable)    resolve_root; toggle_skill enable ;;
-  disable)   resolve_root; toggle_skill disable ;;
-  uninstall) resolve_root; remove_skill 0 ;;
-  purge)     resolve_root; remove_skill 1 ;;
-  *)
-    echo "Usage: generate.sh <scan|emit|validate|restamp|status|enable|disable|uninstall|purge>   (default: emit)"
-    echo "  scan      read-only surface report + derived DEFAULT_BRANCH= / GIT_VISIBILITY= / MEMORY_DIR= /"
-    echo "            TRACKER_NOTE= / SURFACE_COUNTS= / PROJECT_NAME= for pass-back to emit"
-    echo "  emit      write the 6 owned paths under $TARGET, staged (other files in that dir survive);"
-    echo "            refuses over a live install (MEMORY_SYNC_FORCE=1 overrides) and over a PARKED one"
-    echo "            (no override - run \`enable\`, \`uninstall\` or \`purge\` first)"
-    echo "  validate  fail on unresolved {PLACEHOLDER}, missing file, broken reference, missing/stale provenance frontmatter"
-    echo "  restamp   refresh ONLY the provenance keys of an installed SKILL.md (version/last_updated/"
-    echo "            surface_files, + doc_type/generated_by when absent) and drop a pre-5.0 tail stamp."
-    echo "            Body and every hand-edit are verified byte-identical. Mandatory last step of \`upgrade\`"
-    echo "  status    machine-greppable KEY=value drift report, always exit 0. INSTALLED=yes|parked|no -"
-    echo "            a parked install (SKILL.md.disabled) is reported PARKED, never NOT INSTALLED"
-    echo "  enable    rename $TARGET/SKILL.md.disabled back to SKILL.md"
-    echo "  disable   rename $TARGET/SKILL.md to SKILL.md.disabled - /memory-sync stops being discovered;"
-    echo "            the references and every SELF-SYNC hand-edit stay on disk, reversible"
-    echo "  uninstall delete exactly what emit wrote (SKILL.md + $EMITTED_N references + scripts/verify.sh) and the"
-    echo "            last-sync state; user-added files in"
-    echo "            that dir are KEPT and listed"
-    echo "  purge     delete $TARGET/ outright + any .memory-sync-emit.* staging leftovers"
-    exit 1
-    ;;
+usage() {
+  cat <<'USAGE'
+usage: generate.sh <mode>, run for the project in CLAUDE_PROJECT_DIR (else the nearest folder with .git or .claude)
+  scan       the instruction files and the derived values
+  emit       write the skill; slots from the environment and $MEMORY_SYNC_BLOCKS/<NAME>.md; refuses over an existing SKILL.md
+  section N  print section N of the template (one-writer) with the text that belongs to it
+  validate   unfilled slots, missing files, stamp; rc 1 on any
+  restamp    last step of upgrade: file rows, then the stamp keys; keeps edited and removed files as they are
+  status     KEY=value rows, writes nothing
+  enable | disable       rename SKILL.md.disabled <-> SKILL.md
+  uninstall              delete what emit wrote, list what stays
+  purge                  delete the whole folder
+USAGE
+  exit 2
+}
+
+case "${1:-}" in
+  scan|emit|section|validate|restamp|status|enable|disable|uninstall|purge) need_plugin; enter_root ;;
+  *) usage ;;
+esac
+case "$1" in scan|emit|restamp|status) SURFACE=$(set -e; surface); COUNTS=$(surface_counts) ;; esac
+case "$1" in
+  scan) scan_target ;;
+  emit) emit_skill ;;
+  section) print_section "${2:-one-writer}" ;;
+  validate) validate_skill ;;
+  restamp) restamp_skill ;;
+  status) status_report ;;
+  enable|disable) toggle_skill "$1" ;;
+  uninstall|purge) remove_skill "$1" ;;
 esac

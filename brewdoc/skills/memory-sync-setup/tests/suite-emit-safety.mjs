@@ -1,452 +1,290 @@
 #!/usr/bin/env node
-// generate.sh emit owns exactly 5 paths (SKILL.md + 4 references); `rm -rf $TARGET && mv` deleted PARKED/KEPT user files.
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+// generate.sh on scratch projects: what it writes, what it never touches, what it reports. GENERATE_SH=<path> runs another copy.
+import { execFile, execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-// GENERATE_SH=<path> runs another copy (pre-fix falsification); each case = real generator in own mkdtemp MEMORY_SYNC_ROOT.
-const GEN = process.env.GENERATE_SH || join(HERE, '..', 'scripts', 'generate.sh');
+const DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+const GEN = process.env.GENERATE_SH || join(DIR, 'scripts/generate.sh');
+const REFS = join(DIR, 'references');
+const STATUS = join(DIR, '../../../brewcode/skills/setup-status/scripts/setup-status.mjs');
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'memory-sync-emit-')));
-const SKILL = '.claude/skills/memory-sync';
+const MS = '.claude/skills/memory-sync', SKILL = `${MS}/SKILL.md`, PARKED = `${SKILL}.disabled`, VERIFY = `${MS}/scripts/verify.sh`;
+const NAMES = ['memory-guide.md', 'agent-audit.md', 'hard-sync.md', 'prompting-guide.md'];
+const OWNED = [SKILL, ...NAMES.map((n) => `${MS}/references/${n}`), VERIFY];
+const shipped = (n) => readFileSync(join(REFS, n), 'utf8');
 
-let passed = 0, failed = 0;
-function check(name, actual, expected) {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected);
-  if (ok) { passed++; console.log(`  ok   ${name}`); return; }
-  failed++;
-  console.log(`  FAIL ${name}\n       expected ${JSON.stringify(expected)}\n       actual   ${JSON.stringify(actual)}`);
-}
-
-function run(root, mode, env = {}) {
-  const e = { ...process.env, MEMORY_SYNC_ROOT: root };
-  delete e.MEMORY_SYNC_FORCE;
-  const r = spawnSync('bash', [GEN, mode], { cwd: root, encoding: 'utf8', env: { ...e, ...env } });
-  return { code: r.status, out: `${r.stdout}${r.stderr}` };
-}
-
-function project(name) {
-  const root = join(BASE, name);
-  mkdirSync(root, { recursive: true });
-  return root;
-}
-
-const hash = p => (existsSync(p) ? createHash('sha256').update(readFileSync(p)).digest('hex') : 'ABSENT');
-// A file a mode failed to write is a FAILing assertion, never a suite crash that swallows the rest.
-const read = p => (existsSync(p) ? readFileSync(p, 'utf8') : '(ABSENT)');
-const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); };
-
-// ── 1. baseline emit ───────────────────────────────────────────────────────────
-{
-  const root = project('fresh');
-  const r = run(root, 'emit');
-  check('fresh emit exits 0', r.code, 0);
-  check('fresh emit wrote the owned set', [
-    existsSync(join(root, SKILL, 'SKILL.md')),
-    existsSync(join(root, SKILL, 'references/memory-guide.md')),
-    existsSync(join(root, SKILL, 'references/agent-audit.md')),
-    existsSync(join(root, SKILL, 'references/hard-sync.md')),
-    existsSync(join(root, SKILL, 'references/prompting-guide.md')),
-  ], [true, true, true, true, true]);
-  // THEN the emitted batch rules keep another setup's marker block whole (semble re-adds it on upgrade).
-  const body = read(join(root, SKILL, 'SKILL.md')).split('\n');
-  const at = body.findIndex(l => l.startsWith("- A block delimited by another tool's begin/end markers"));
-  check('emitted SKILL.md carries the foreign marker-block rule', body.slice(at, at + 3), [
-    "- A block delimited by another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->` ..",
-    '  `<!-- END brewcode:semble -->`) is owned by that setup, which re-creates it on upgrade: never compress, move,',
-    '  dedup or delete it, both marker lines included. Dedup from the other copy; report it as `managed by <setup>`.',
-  ]);
-}
-
-// ── 2. uninstall KEEPS a user file, and the next emit must not undo that ───────
-{
-  const root = project('kept-after-uninstall');
-  run(root, 'emit');
-  const note = join(root, SKILL, 'user-note.md');
-  write(note, 'hand-written by the user\n');
-  const before = hash(note);
-
-  const un = run(root, 'uninstall');
-  check('uninstall exits 0', un.code, 0);
-  check('uninstall reports the user file as KEPT', un.out.includes('KEPT:'), true);
-  check('uninstall left the user file on disk', hash(note), before);
-
-  // Acceptance: either the emit refuses, or it succeeds with the user file byte-identical.
-  const em = run(root, 'emit');
-  check('post-uninstall emit did not destroy the user file', hash(note), before);
-  check('post-uninstall emit resolved (refused or succeeded, never a crash)', [em.code === 0 || em.code === 1, existsSync(join(root, SKILL, 'SKILL.md')) || em.code !== 0], [true, true]);
-}
-
-// ── 3. a PARKED install is an install ──────────────────────────────────────────
-{
-  const root = project('parked');
-  run(root, 'emit');
-  const dis = run(root, 'disable');
-  check('disable exits 0', dis.code, 0);
-  const parked = join(root, SKILL, 'SKILL.md.disabled');
-  const before = hash(parked);
-  check('disable parked SKILL.md', before === 'ABSENT', false);
-
-  const em = run(root, 'emit');
-  check('emit over a parked install refuses', em.code !== 0, true);
-  check('emit over a parked install names the enable path', em.out.includes('enable'), true);
-  check('parked body is byte-identical after the refused emit', hash(parked), before);
-
-  const forced = run(root, 'emit', { MEMORY_SYNC_FORCE: '1' });
-  check('FORCE does not override a parked install', forced.code !== 0, true);
-  check('parked body is byte-identical after the forced emit', hash(parked), before);
-}
-
-// ── 4. MEMORY_SYNC_FORCE=1 still overrides a LIVE install ──────────────────────
-{
-  const root = project('force');
-  run(root, 'emit');
-  const skill = join(root, SKILL, 'SKILL.md');
-  write(skill, `${read(skill)}\nHAND EDIT\n`);
-  const edited = hash(skill);
-
-  const plain = run(root, 'emit');
-  check('emit over a live install refuses', plain.code !== 0, true);
-  check('refused emit left the hand-edit alone', hash(skill), edited);
-
-  const forced = run(root, 'emit', { MEMORY_SYNC_FORCE: '1' });
-  check('FORCE emit exits 0', forced.code, 0);
-  check('FORCE emit overwrote the hand-edit', read(skill).includes('HAND EDIT'), false);
-}
-
-// ── 5. a FORCE emit still owns only its own 5 paths ────────────────────────────
-{
-  const root = project('force-keeps-foreign');
-  run(root, 'emit');
-  const note = join(root, SKILL, 'user-note.md');
-  const nested = join(root, SKILL, 'references/user-ref.md');
-  write(note, 'note\n');
-  write(nested, 'nested\n');
-  const [n1, n2] = [hash(note), hash(nested)];
-
-  const forced = run(root, 'emit', { MEMORY_SYNC_FORCE: '1' });
-  check('FORCE emit exits 0 with foreign files present', forced.code, 0);
-  check('FORCE emit kept foreign files byte-identical', [hash(note), hash(nested)], [n1, n2]);
-}
-
-// ── 6. purge still wipes everything ────────────────────────────────────────────
-{
-  const root = project('purge');
-  run(root, 'emit');
-  write(join(root, SKILL, 'user-note.md'), 'note\n');
-  const pu = run(root, 'purge');
-  check('purge exits 0', pu.code, 0);
-  check('purge removed the whole skill dir', existsSync(join(root, SKILL)), false);
-}
-
-// ── 7. a reference emitted under an OLDER name is swept; unowned files are not ──
-{
-  const root = project('stale-owned-ref');
-  run(root, 'emit');
-  const stale = join(root, SKILL, 'references/old-guide.md');
-  const foreign = join(root, SKILL, 'references/user-ref.md');
-  const note = join(root, SKILL, 'user-note.md');
-  // Same provenance marker every emitted reference carries on its first line.
-  write(stale, '<!-- brewcode-meta: version=5.0.0 content_version=5.0.0 generated_by=brewdoc:memory-sync-setup -->\n# Old Guide\n');
-  write(foreign, 'a reference the user wrote by hand\n');
-  write(note, 'note\n');
-  const [f1, n1] = [hash(foreign), hash(note)];
-
-  const forced = run(root, 'emit', { MEMORY_SYNC_FORCE: '1' });
-  check('emit exits 0 with a stale owned reference present', forced.code, 0);
-  check('emit removed the stale owned reference', existsSync(stale), false);
-  check('emit kept unowned files byte-identical', [hash(foreign), hash(note)], [f1, n1]);
-  check('emit still wrote the owned references', [
-    existsSync(join(root, SKILL, 'references/memory-guide.md')),
-    existsSync(join(root, SKILL, 'references/hard-sync.md')),
-  ], [true, true]);
-}
-
-// ── 8. the marker STRING is not ownership - only the line-1 provenance comment is ─
-// User file mentioning `generated_by=brewdoc:memory-sync-setup` or marker off line 1 was swept (substring match on head -5).
-{
-  const root = project('marker-mention');
-  run(root, 'emit');
-  const MARK = '<!-- brewcode-meta: version=5.0.0 content_version=5.0.0 generated_by=brewdoc:memory-sync-setup -->';
-
-  const mention = join(root, SKILL, 'references/mention-in-body.md');
-  const past = join(root, SKILL, 'references/past-window.md');
-  const notLine1 = join(root, SKILL, 'references/not-line-1.md');
-  const stale = join(root, SKILL, 'references/old-guide.md');
-  write(mention, `# House notes\n\nWe use generated_by=brewdoc:memory-sync-setup markers.\n`);
-  write(past, `# Long note\n${'\nfiller\n'.repeat(6)}\n${MARK}\n`);
-  write(notLine1, `# Hand-written\n${MARK}\n`);
-  write(stale, `${MARK}\n# Old Guide\n`);
-  const before = [hash(mention), hash(past), hash(notLine1)];
-
-  const forced = run(root, 'emit', { MEMORY_SYNC_FORCE: '1' });
-  check('sweep emit exits 0 with marker-mentioning files present', forced.code, 0);
-  check('files merely MENTIONING the marker survive byte-identical', [hash(mention), hash(past), hash(notLine1)], before);
-  check('the genuinely owned stale ref is still swept', existsSync(stale), false);
-}
-
-// ── 9. recursive rule inventory stays consistent through scan, emit and status ──
-{
-  // GIVEN top-level/nested rules, an excluded dependency copy, and independently owned agents/conventions.
-  const root = project('recursive-rules');
-  write(join(root, 'CLAUDE.md'), '# Project\n');
-  write(join(root, '.claude/rules/root.md'), '# Root rule\n');
-  write(join(root, '.claude/rules/domain/nested rule.md'), '---\npaths: src/domain/**\n---\n# Scoped rule');
-  write(join(root, '.claude/rules/domain/deep/leaf.md'), '# Deep rule\n');
-  write(join(root, '.claude/rules/domain/readme.txt'), 'not a Markdown rule\n');
-  write(join(root, '.claude/rules/node_modules/copy.md'), '# Excluded dependency\n');
-  write(join(root, '.claude/agents/review/expert.md'), '---\nname: expert\ndescription: Review domain\n---\n');
-  write(join(root, '.claude/convention/root.md'), '# Convention\n');
-  write(join(root, '.claude/convention/nested/out.md'), '# Outside single-level convention scope\n');
-  const rulePaths = ['.claude/rules/domain/deep/leaf.md', '.claude/rules/domain/nested rule.md', '.claude/rules/root.md'];
-  const before = rulePaths.map(p => hash(join(root, p)));
-
-  // WHEN the real producer scans, emits its consumer and reports live status.
-  const scan = run(root, 'scan');
-  check('recursive rules scan exits 0', scan.code, 0);
-  check('scan lists every recursive rule exactly once in path order',
-    scan.out.split('\n').filter(l => l.startsWith('.claude/rules/')).map(l => l.split(' :: ')[0]), rulePaths);
-  check('nested rule metadata and unterminated final line survive scanning',
-    scan.out.split('\n').find(l => l.startsWith(rulePaths[1] + ' :: ')),
-    '.claude/rules/domain/nested rule.md :: 4 lines :: src/domain/**');
-  const expected = '6 files: 1 root, 0 nested CLAUDE.md, 0 AGENTS.md, 3 rules, 1 conventions, 1 agents, 0 skill files';
-  check('scan counts recursive rules without top-level double counting',
-    scan.out.split('\n').find(l => l.startsWith('SURFACE_COUNTS=')), `SURFACE_COUNTS=${expected}`);
-  const emit = run(root, 'emit');
-  check('recursive-rule emit exits 0', emit.code, 0);
-  check('emitted consumer stamps the same complete inventory',
-    read(join(root, SKILL, 'SKILL.md')).split('\n').find(l => l.startsWith('surface_files:')), `surface_files: "${expected}"`);
-  // Agent check 9 reads "exists" from the emitted roster probe: a nested agent must be listed.
-  const probe = read(join(root, SKILL, 'references/agent-audit.md')).split('\n').find(l => l.endsWith('# roster'));
-  write(join(root, 'roster.sh'), `${probe}\n`);
-  const roster = spawnSync('bash', [join(root, 'roster.sh')], { cwd: root, encoding: 'utf8' });
-  check('emitted roster probe lists the nested agent', roster.stdout.split('\n').filter(l => l.startsWith('.claude/agents/')),
-    ['.claude/agents/review/expert.md']);
-  const status = run(root, 'status');
-  check('recursive-rule status exits 0', status.code, 0);
-  check('status agrees on live and emitted counts without self-inventory drift',
-    status.out.split('\n').filter(l => /^SURFACE_FILES_(NOW|STAMPED)=/.test(l)),
-    ['SURFACE_FILES_NOW=6', 'SURFACE_FILES_STAMPED=6']);
-  check('status keys remain unique for key-value consumers',
-    status.out.trim().split('\n').map(l => l.split('=')[0]).length,
-    new Set(status.out.trim().split('\n').map(l => l.split('=')[0])).size);
-  // THEN scan/status/emit did not mutate the source rules or independently owned files.
-  check('source rule bytes remain unchanged', rulePaths.map(p => hash(join(root, p))), before);
-  check('single-level convention ownership remains unchanged', read(join(root, '.claude/convention/nested/out.md')),
-    '# Outside single-level convention scope\n');
-}
-
-// ── 10. auto memory follows the active profile (CLAUDE_CONFIG_DIR) ─────────────
-{
-  // GIVEN a profile dir holding this project's memory and a HOME without one.
-  const root = project('profile-memory');
-  const home = join(BASE, 'profile-home');
-  const cfg = join(BASE, 'profile-cfg');
-  const mem = join(cfg, 'projects', root.replaceAll('/', '-'), 'memory');
-  mkdirSync(join(home, '.claude'), { recursive: true });
-  mkdirSync(mem, { recursive: true });
-  // WHEN scan runs under that profile, then with the profile unset.
-  const line = out => out.split('\n').find(l => l.startsWith('MEMORY_DIR='));
-  const profiled = run(root, 'scan', { HOME: home, CLAUDE_CONFIG_DIR: cfg });
-  const unset = run(root, 'scan', { HOME: home, CLAUDE_CONFIG_DIR: '' });
-  // THEN the profile's memory dir is reported, and only under that profile.
-  check('scan reports the active profile memory dir', [profiled.code, line(profiled.out), unset.code, line(unset.out)],
-    [0, `MEMORY_DIR=${mem}`, 0, 'MEMORY_DIR=none']);
-}
-
-// ── 11. validate checks only the skill's OWN references/*.md citations ────────
-{
-  const refLines = out => out.split('\n').filter(l => /references consistent|cites |never cited/.test(l));
-  const ok = '✅ references consistent both ways (every citation resolves, every emitted reference is cited)';
-  const skill = root => join(root, SKILL, 'SKILL.md');
-
-  // GIVEN an emitted skill that mentions another skill's reference and a docs `.mdx` page.
-  const foreign = project('validate-foreign-refs');
-  run(foreign, 'emit');
-  write(skill(foreign), `${read(skill(foreign))}\nSee \`.claude/skills/docs/references/review-prompt.md\`, docs/references/x.md and \`references/mdx-template.mdx\`.\n`);
-  // WHEN validate runs THEN neither mention is read as a missing own file (the only error left: 2 open BLOCKs).
-  const v1 = run(foreign, 'validate');
-  check('foreign and .mdx reference mentions are not own citations', [v1.code, refLines(v1.out)], [1, [ok]]);
-
-  // GIVEN own citations of absent files in the three own spellings.
-  const own = project('validate-own-missing');
-  run(own, 'emit');
-  const n = read(skill(own)).split('\n').length;
-  write(skill(own), `${read(skill(own))}Own: references/missing.md. \`.claude/skills/memory-sync/references/gone.md\`, \${CLAUDE_SKILL_DIR}/references/nope.md\n`);
-  const v2 = run(own, 'validate');
-  check('own citations of absent files still fail with their line', [v2.code, refLines(v2.out)], [4, [
-    `❌ FAILED: ${SKILL}/SKILL.md:${n}: cites references/gone.md which does not exist`,
-    `❌ FAILED: ${SKILL}/SKILL.md:${n}: cites references/missing.md which does not exist`,
-    `❌ FAILED: ${SKILL}/SKILL.md:${n}: cites references/nope.md which does not exist`,
-  ]]);
-
-  // GIVEN an emitted reference mentioned only under ANOTHER dir's references/.
-  const uncited = project('validate-foreign-only-cite');
-  run(uncited, 'emit');
-  write(skill(uncited), read(skill(uncited)).replaceAll('references/prompting-guide.md', 'docs/references/prompting-guide.md'));
-  const v3 = run(uncited, 'validate');
-  check('a foreign-dir mention does not count as citing an emitted reference', [v3.code, refLines(v3.out)], [2, [
-    `❌ FAILED: ${SKILL}/references/prompting-guide.md is emitted but never cited by ${SKILL}/SKILL.md`,
-  ]]);
-}
-
-// ── 12. scan reads frontmatter `paths:` in inline AND YAML block-list form ─────
-{
-  // GIVEN rules covering every `paths:` spelling plus a body-only `paths:` line.
-  const root = project('scan-paths-forms');
-  write(join(root, '.claude/rules/a-block.md'), '---\npaths:\n  - "src/a/**"\n  - "src/b/**"\n---\n# Block\n');
-  write(join(root, '.claude/rules/b-flush.md'), '---\npaths:\n- src/c/**\n\n  # note\n- src/d/**\ndescription: x\n---\n# Flush\n');
-  write(join(root, '.claude/rules/c-flow.md'), '---\npaths: ["src/e/**", "src/f/**"]\n---\n# Flow\n');
-  write(join(root, '.claude/rules/d-scalar.md'), '---\npaths: src/g/**\n---\n# Scalar\n');
-  write(join(root, '.claude/rules/e-body.md'), '# Body only\n\npaths: not/frontmatter/**\n');
-  // WHEN scan runs.
-  const scan = run(root, 'scan');
-  // THEN each rule reports its real globs; a body line is not frontmatter.
-  check('scan renders every paths: form', [scan.code, scan.out.split('\n').filter(l => l.startsWith('.claude/rules/'))], [0, [
-    '.claude/rules/a-block.md :: 6 lines :: ["src/a/**", "src/b/**"]',
-    '.claude/rules/b-flush.md :: 9 lines :: [src/c/**, src/d/**]',
-    '.claude/rules/c-flow.md :: 4 lines :: ["src/e/**", "src/f/**"]',
-    '.claude/rules/d-scalar.md :: 4 lines :: src/g/**',
-    '.claude/rules/e-body.md :: 3 lines :: (no paths:)',
-  ]]);
-}
-
-// GIVEN outer/CLAUDE.md > h/.claude > h/notes/misc, no git WHEN h is HOME, the config-dir parent, or plain
-// THEN the root-like-ancestor refusal skips a profile h and names outer; plain h is named
-{
-  const outer = project('profile-walk');
-  const h = join(outer, 'h');
-  const cwd = join(h, 'notes', 'misc');
-  write(join(outer, 'CLAUDE.md'), '# outer\n');
-  mkdirSync(join(h, '.claude'), { recursive: true });
-  mkdirSync(cwd, { recursive: true });
-  const refusalAs = (envOver) => {
-    const env = { ...process.env, HOME: join(outer, 'elsewhere'), ...envOver };
-    delete env.MEMORY_SYNC_ROOT;
-    delete env.MEMORY_SYNC_FORCE;
-    if (!envOver.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR;
-    const r = spawnSync('bash', [GEN, 'status'], { cwd, encoding: 'utf8', env });
-    return [r.status, `${r.stdout}${r.stderr}`.split('\n')[0]];
+const exec = (cmd, args, cwd, env) => new Promise((done) => {
+  execFile(cmd, args, { cwd, env, encoding: 'utf8' }, (e, stdout, stderr) => done({ code: e ? e.code : 0, out: `${stdout}${stderr}` }));
+});
+// One scratch project with its own HOME, so neither the host profile nor a global gitignore counts.
+let count = 0;
+function project(files = {}, { git = false } = {}) {
+  const top = join(BASE, `p${++count}`), root = join(top, 'repo'), home = join(top, 'home');
+  mkdirSync(home, { recursive: true }); mkdirSync(root);
+  const { PATH, TMPDIR = tmpdir() } = process.env;
+  const env = { PATH, TMPDIR, HOME: home, GIT_CONFIG_NOSYSTEM: '1', CLAUDE_PROJECT_DIR: root };
+  const p = {
+    root, home, env,
+    at: (f) => join(root, f),
+    has: (f) => existsSync(join(root, f)),
+    read: (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : '(ABSENT)'),
+    write(f, body) { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), body); },
+    edit(f, change) { p.write(f, change(p.read(f))); },
+    git: (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, env, stdio: 'ignore' }),
+    run: (mode, more = {}, cwd = root) => exec('bash', [GEN, ...mode.split(' ')], cwd, { ...env, ...more }),
   };
-  const refusal = (up) => [1, `❌ FAILED: ${cwd} is not a repo root (no git, but ${up} looks like one).`];
-  check('root refusal skips a profile parent (HOME, config-dir parent) but names a plain .claude ancestor',
-    [refusalAs({ HOME: h }), refusalAs({ CLAUDE_CONFIG_DIR: join(h, '.claude') }), refusalAs({})],
-    [refusal(outer), refusal(outer), refusal(h)]);
+  for (const [f, body] of Object.entries(files)) p.write(f, body);
+  if (git) p.git('init', '-q', '-b', 'trunk');
+  return p;
+}
+const BLOCKS = {
+  ENUMERATION_BASH: "# root: owner=general-purpose\nls CLAUDE.md | while IFS= read -r p; do printf 'root\\t%s\\t\\n' \"$p\"; done",
+  EXCLUDED_TABLE: '| Excluded | Reason |\n|---|---|\n| `docs/**` | owned & kept \\d elsewhere |',
+  FACT_CATALOGUE: '| Claim | How to verify |\n|---|---|\n| route `/users/{ID}` | `ls app` |',
+  INVARIANTS_TABLE: '| Invariant | Rule |\n|---|---|\n| scalar in a value | `{PROJECT_NAME}` stays |',
+};
+function blocks(p, skip = []) {
+  const dir = join(p.home, 'blocks');
+  mkdirSync(dir, { recursive: true });
+  for (const [k, v] of Object.entries(BLOCKS)) if (!skip.includes(k)) writeFileSync(join(dir, `${k}.md`), `${v}\n`);
+  return { MEMORY_SYNC_BLOCKS: dir };
+}
+const install = async (files = { 'CLAUDE.md': '# P\n' }, opts) => { const p = project(files, opts); await p.run('emit', blocks(p)); return p; };
+const lines = (out, re) => out.split('\n').filter((l) => re.test(l));
+const crc = (text) => execFileSync('cksum', { input: text, encoding: 'utf8' }).split(' ')[0];
+
+const cases = [];
+const test = (name, body) => cases.push([name, body]);
+
+// ── install ─────────────────────────────────────────────────────────────────────
+test('GIVEN four block files WHEN emit THEN six files, filled slots, a clean validate and `current` in setup-status', async () => {
+  const p = project({ 'CLAUDE.md': '# P\n' });
+  const emit = await p.run('emit', { ...blocks(p), FOCUS_EMPHASIS: 'pins & \\1 {MEMORY_DIR}\nfirst' });
+  const body = p.read(SKILL), validate = await p.run('validate'), status = await p.run('status');
+  const setups = await exec('node', [STATUS, '--project', p.root, 'memory-sync-setup'], p.root, { ...p.env, CLAUDE_CONFIG_DIR: p.home });
+  return [
+    [emit.code, OWNED.map(p.has), Object.values(BLOCKS).map((b) => body.includes(`\n${b}\n`)), body.includes('pins & \\1 {MEMORY_DIR} first'),
+      OWNED.slice(1).map((f) => p.read(f) === shipped(f.split('/').pop())), validate, lines(status.out, /^(DRIFT|NOTE|VERDICT)/), / (\w+) \| [\d.]+ \| [\d.]+ \|/.exec(setups.out)?.[1]],
+    [0, OWNED.map(() => true), [true, true, true, true], true, [true, true, true, true, true], { code: 0, out: '✅ validate PASSED\n' }, ['VERDICT=IN SYNC'], 'current']];
+});
+test('GIVEN no file for one block WHEN emit and validate THEN both name the open slot', async () => {
+  const p = project({ 'CLAUDE.md': '# P\n' });
+  const emit = await p.run('emit', blocks(p, ['FACT_CATALOGUE'])), validate = await p.run('validate');
+  return [[lines(emit.out, /^OPEN/).map((l) => l.replace(/\d+/, 'N')), validate.code, lines(validate.out, /^\d+:/).map((l) => l.replace(/\d+/, 'N'))],
+    [['OPEN:  N:{FACT_CATALOGUE}'], 1, ['N:{FACT_CATALOGUE}']]];
+});
+for (const [what, prepare, file, says] of [
+  ['a live install', () => {}, SKILL, /use upgrade, it keeps the project's edits/],
+  ['a parked install', (p) => p.run('disable'), PARKED, /disabled, not missing/],
+]) test(`GIVEN ${what} with an edit WHEN emit THEN it refuses and no byte moves`, async () => {
+  const p = await install();
+  await prepare(p);
+  p.edit(file, (s) => `${s}HAND EDIT\n`);
+  const before = p.read(file), emit = await p.run('emit', blocks(p));
+  return [[emit.code, says.test(emit.out), p.read(file) === before], [1, true, true]];
+});
+test('GIVEN an install that lost SKILL.md and has one edited reference WHEN emit THEN it completes and keeps the edit', async () => {
+  const p = await install();
+  rmSync(p.at(SKILL)); rmSync(p.at(VERIFY)); p.edit(OWNED[1], (s) => `${s}mine\n`); p.write(`${MS}/notes.md`, 'n\n');
+  const status = await p.run('status'), emit = await p.run('emit', blocks(p));
+  return [[lines(status.out, /^LEFT/), emit.code, OWNED.map(p.has), p.read(OWNED[1]).endsWith('mine\n'), p.read(`${MS}/notes.md`), (await p.run('validate')).code],
+    [[`LEFT=${NAMES.join(' ')} (install completes it and keeps edited files)`], 0, OWNED.map(() => true), true, 'n\n', 0]];
+});
+
+// ── upgrade restores nothing the owner removed ──────────────────────────────────
+const setSum = (name, text) => (s) => s.replace(new RegExp(`${name}:\\d+`), `${name}:${crc(text)}`);
+const uncite = (name) => (s) => s.replaceAll(name, 'gone');
+const REF = (n) => (n === 'verify.sh' ? VERIFY : `${MS}/references/${n}`);
+const KEPT = (n) => `REF KEPT: ${REF(n)} (edited here; compare: diff -u ${join(REFS, n)} ${REF(n)})`;
+for (const [state, name, prepare, row, after] of [
+  ['untouched', 'memory-guide.md', () => {}, (n) => `REF OK: ${REF(n)}`, shipped],
+  ['only our stamp line is older', 'agent-audit.md', (p, n) => p.edit(REF(n), (s) => s.replace(/ version=\S+/, ' version=1.0.0')), (n) => `REF UPDATED: ${REF(n)}`, shipped],
+  ['an older shipped text nobody edited', 'hard-sync.md', (p, n) => { p.write(REF(n), 'old\n'); p.edit(SKILL, setSum(n, 'old\n')); }, (n) => `REF UPDATED: ${REF(n)}`, shipped],
+  ['edited here', 'prompting-guide.md', (p, n) => p.write(REF(n), 'mine\n'), KEPT, () => 'mine\n'],
+  ['edited, no checksum on record', 'prompting-guide.md', (p, n) => { p.write(REF(n), 'mine\n'); p.edit(SKILL, (s) => s.replace(/^refs_cksum.*\n/m, '')); }, KEPT, () => 'mine\n'],
+  ['missing, SKILL.md names it', 'hard-sync.md', (p, n) => rmSync(p.at(REF(n))), (n) => `REF RESTORED: ${REF(n)}`, shipped],
+  ['missing, SKILL.md no longer names it', 'hard-sync.md', (p, n) => { rmSync(p.at(REF(n))); p.edit(SKILL, uncite(n)); }, (n) => `REF DROPPED: ${REF(n)} (removed here)`, () => '(ABSENT)'],
+  ['a script that differs', 'verify.sh', (p, n) => p.write(REF(n), 'old\n'), (n) => `REF UPDATED: ${REF(n)}`, shipped],
+  ['no script and no mention of it', 'verify.sh', (p, n) => { rmSync(p.at(REF(n))); p.edit(SKILL, uncite(n)); }, (n) => `REF DROPPED: ${REF(n)} (this skill does not use it)`, () => '(ABSENT)'],
+]) test(`GIVEN ${name}: ${state} WHEN restamp THEN one matching row, the file as the row says, validate passes`, async () => {
+  const p = await install();
+  await prepare(p, name);
+  const restamp = await p.run('restamp');
+  return [[restamp.code, lines(restamp.out, new RegExp(`^REF .*/${name.replace('.', '\\.')}( |$)`)), p.read(REF(name)), (await p.run('validate')).code], [0, [row(name)], after(name), 0]];
+});
+
+const OLD_BODY = 'Read references/memory-guide.md\n\n---\nversion: stays\nlast line without newline';
+const old = (extra = '') => `---\nname: memory-sync\ndoc_type: user\nversion: "6.10.0"\ncontent_version: "1.0.0"\ngenerated_by: "brewdoc:memory-sync-setup"\n${extra}---\n${OLD_BODY}`;
+test('GIVEN an old install WHEN section is inserted and restamp runs THEN only stamp keys and the section with its closing text are new, and the gap is offered once', async () => {
+  const p = project({ [SKILL]: old('disable-model-invocation: true\n'), [`${MS}/references/memory-guide.md`]: 'cut by the owner\n' });
+  const template = shipped('SKILL.md.template'), from = template.indexOf('<!-- BEGIN one-writer -->'), end = template.indexOf('<!-- END one-writer -->');
+  const first = await p.run('status'), section = await p.run('section one-writer');
+  p.edit(SKILL, (s) => `${s}\n${section.out}no newline at the end`);
+  const offered = await p.run('status'), restamp = await p.run('restamp'), body = p.read(SKILL), head = body.split('\n---\n')[0];
+  p.edit(SKILL, (s) => s.split('\n<!-- BEGIN one-writer -->')[0]);
+  const removed = await p.run('status');
+  const gap = (s) => lines(s.out, /^(CONTRACT_MISSING|NOTE)/);
+  return [
+    [gap(first), section.out === `${template.slice(from, template.indexOf('\n## ', end)).trimEnd()}\n`, section.out.slice(section.out.indexOf('<!-- END')).includes('LOST-CHECK'), gap(offered), restamp.code, body.slice(head.length + 5),
+      head.split('\n').map((l) => l.split(':')[0]), head.includes('\ndoc_type: user\n'), p.has(VERIFY), OWNED.slice(2, 5).map(p.has), gap(removed), lines(removed.out, /^VERDICT/)],
+    [['CONTRACT_MISSING=one-writer'], true, true, [], 0, `${OLD_BODY}\n${section.out}no newline at the end`,
+      ['---', 'name', 'disable-model-invocation', 'doc_type', 'version', 'content_version', 'generated_by', 'last_updated', 'surface_files', 'refs_cksum'], true, false, [false, false, false],
+      ['NOTE=no one-writer section here: two batches can each delete their copy of one fact'], ['VERDICT=IN SYNC']]];
+});
+test('GIVEN an install stamped by a newer plugin WHEN status and validate THEN neither asks for a step back', async () => {
+  const p = await install();
+  p.edit(SKILL, (s) => s.replace(/^content_version: .*/m, 'content_version: "99.10.0"'));
+  const status = await p.run('status'), validate = await p.run('validate');
+  return [[lines(status.out, /^(DRIFT|VERDICT)/), validate.code], [['VERDICT=IN SYNC'], 0]];
+});
+test("GIVEN the project's own skill under our name WHEN any mode runs THEN status says so and nothing changes", async () => {
+  const own = '---\nname: memory-sync\n---\nours\n', p = project({ [SKILL]: own, [`${MS}/references/theirs.md`]: 'x\n' });
+  const status = await p.run('status'), codes = [];
+  for (const m of ['emit', 'restamp', 'validate', 'disable', 'uninstall', 'purge']) codes.push((await p.run(m)).code);
+  return [[lines(status.out, /^(INSTALLED|VERDICT)/), codes, p.read(SKILL), p.read(`${MS}/references/theirs.md`), OWNED.slice(1).filter(p.has)],
+    [['INSTALLED=own', `VERDICT=OWN SKILL, ${SKILL} was not written by this setup`], [1, 1, 1, 1, 1, 1], own, 'x\n', []]];
+});
+test('GIVEN a project below the repo top WHEN an owned and a foreign file change between the upgrade fences THEN only the foreign one is OUTSIDE', async () => {
+  const p = project({ 'sub/CLAUDE.md': '# S\n' }, { git: true }), sub = p.at('sub');
+  const env = { ...p.env, CLAUDE_PROJECT_DIR: sub };
+  await exec('bash', [GEN, 'emit'], sub, env);
+  const upgrade = readFileSync(join(DIR, 'SKILL.md'), 'utf8').split('\n## upgrade\n')[1].split('\n## ')[0];
+  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n *```/g)].map((m) => m[1].trim().replaceAll('${CLAUDE_SKILL_DIR}', DIR).replaceAll('${CLAUDE_PROJECT_DIR}', sub));
+  const snap = await exec('bash', ['-c', fences[0]], p.root, env);
+  p.edit(`sub/${SKILL}`, (s) => `${s}x\n`); p.write('outside.txt', 'z\n');
+  const check = await exec('bash', ['-c', fences[1]], p.root, env);
+  return [[fences.length, snap.code, check.code, lines(check.out, /^OUTSIDE/)], [2, 0, 1, ['OUTSIDE outside.txt']]];
+});
+
+// ── parking and removal ─────────────────────────────────────────────────────────
+test('GIVEN an edited install WHEN disable, status, restamp, enable THEN the text only changes its name', async () => {
+  const p = await install();
+  p.edit(SKILL, (s) => `${s}HAND EDIT\n`);
+  const before = p.read(SKILL), off = await p.run('disable'), parked = [p.read(PARKED) === before, p.has(SKILL)];
+  const status = await p.run('status'), restamp = await p.run('restamp'), on = await p.run('enable'), again = await p.run('enable');
+  p.write(PARKED, 'second copy\n');
+  const both = await p.run('disable');
+  return [[off.code, parked, lines(status.out, /^(INSTALLED|VERDICT)/), restamp.code, /run 'generate.sh enable' first, then restamp/.test(restamp.out), on.code, again.out, both.code, p.read(SKILL) === before, p.read(PARKED)],
+    [0, [true, false], ['INSTALLED=parked', 'VERDICT=PARKED - IN SYNC'], 1, true, 0, '✅ already enabled\n', 1, true, 'second copy\n']];
+});
+// The state comes from the installed verify.sh itself, so a new state file there turns this red.
+const MARK = `RUN=$(printf 'printf "root\\\\tCLAUDE.md\\\\t\\\\n"\\n' | bash ${VERIFY} inventory full | sed -n 's/^RUN=//p'); bash ${VERIFY} mark "$RUN" full`;
+for (const [mode, git, kept] of [['uninstall', true, true], ['uninstall', false, true], ['purge', true, false]]) {
+  test(`GIVEN an install ${git ? 'in' : 'outside'} Git with an added file and a last-sync state WHEN ${mode} THEN our files and state go, the added file ${kept ? 'stays and is listed' : 'goes too'}`, async () => {
+    const p = await install({ 'CLAUDE.md': '# P\n' }, { git }), note = `${MS}/notes.md`;
+    const states = (dir) => (p.has(dir) ? readdirSync(p.at(dir)).filter((f) => /sync[.-]state/.test(f)).sort() : []);
+    const mark = await exec('bash', ['-c', MARK], p.root, p.env), where = git ? '.git' : MS, name = git ? 'memory-sync.state' : '.sync-state';
+    p.write(note, 'n\n');
+    const before = states(where), r = await p.run(mode);
+    return [[mark.code, before, r.code, OWNED.filter(p.has), states(where), p.has(note), lines(r.out, /^KEPT/)],
+      [0, [name, `${name}.files`], 0, [], [], kept, kept ? [`KEPT:    ${note}`] : []]];
+  });
 }
 
-// ── 13. run-artifact snapshots and worktree checkouts never inflate the surface ──
-{
-  // GIVEN one real nested CLAUDE.md beside snapshot copies under .claude/reports and a worktree checkout (brewai-hub: 377 copies).
-  const root = project('reports-worktrees');
-  write(join(root, 'CLAUDE.md'), '# Project\n');
-  write(join(root, 'app/CLAUDE.md'), '# App\n');
-  write(join(root, '.claude/rules/r.md'), '# Rule\n');
-  write(join(root, '.claude/reports/20261006-124907_audit/snap/CLAUDE.md'), '# Snapshot\n');
-  write(join(root, '.claude/reports/20261006-124907_audit/AGENTS.md'), '# Snapshot\n');
-  write(join(root, '.claude/reports/20261006-124907_audit/.claude/rules/copy.md'), '# Snapshot rule\n');
-  write(join(root, '.claude/worktrees/feat/CLAUDE.md'), '# Checkout\n');
-  write(join(root, '.claude/worktrees/feat/app/CLAUDE.md'), '# Checkout\n');
-  const expected = '3 files: 1 root, 1 nested CLAUDE.md, 0 AGENTS.md, 1 rules, 0 conventions, 0 agents, 0 skill files';
+// ── scan and the surface count ──────────────────────────────────────────────────
+const counts = (n) => `${n.reduce((a, b) => a + b, 0)} files: ${n[0]} root, ${n[1]} nested CLAUDE.md, ${n[2]} AGENTS.md, ${n[3]} rules, ${n[4]} conventions, ${n[5]} agents, ${n[6]} skill files`;
+for (const [name, opts, files, want] of [
+  ['nested rules and agents, no vendored copy', {}, ['CLAUDE.md', '.claude/rules/a.md', '.claude/rules/x/y/b c.md', '.claude/rules/x/r.txt', '.claude/rules/node_modules/c.md', '.claude/agents/review/e.md', '.claude/convention/r.md',
+    '.claude/convention/deep/o.md', '.claude/skills/build/SKILL.md', '.claude/skills/build/node_modules/m/README.md'], [1, 0, 0, 2, 1, 1, 1]],
+  ['report snapshots and worktree checkouts', {}, ['CLAUDE.md', 'app/CLAUDE.md', '.claude/reports/r/CLAUDE.md', '.codex/reports/r/AGENTS.md', '.claude/worktrees/f/app/CLAUDE.md'], [1, 1, 0, 0, 0, 0, 0]],
+  ['copies in git-ignored folders', { git: true, ignore: 'runtime/\n' }, ['CLAUDE.md', 'AGENTS.md', 'app/CLAUDE.md', 'runtime/g/CLAUDE.md', 'runtime/AGENTS.md'], [1, 1, 1, 0, 0, 0, 0]],
+  ['CLAUDE.md ignored by its own name', { git: true, ignore: 'CLAUDE.md\n' }, ['CLAUDE.md', 'app/CLAUDE.md', 'lib/deep/CLAUDE.md'], [1, 2, 0, 0, 0, 0, 0]],
+]) test(`GIVEN ${name} WHEN scan, emit and status THEN all count the same files`, async () => {
+  const p = project(Object.fromEntries(files.map((f) => [f, '# m\n'])), opts);
+  if (opts.ignore) p.write('.gitignore', opts.ignore);
+  const scan = await p.run('scan');
+  await p.run('emit', { ...blocks(p), SURFACE_COUNTS: '78 files by hand' });
+  const status = await p.run('status');
+  return [[lines(scan.out, /^SURFACE_COUNTS=/), lines(p.read(SKILL), /^surface_files:/), lines(status.out, /^(SURFACE|DRIFT)/)],
+    [[`SURFACE_COUNTS=${counts(want)}`], [`surface_files: "${counts(want)}"`], [`SURFACE_STAMPED=${counts(want)}`, `SURFACE_NOW=${counts(want)}`]]];
+});
+test('GIVEN every `paths:` form, a link, a dangling link, vendor markers and an agent store WHEN scan THEN one exact row each', async () => {
+  const p = project({
+    '.claude/rules/a-block.md': '---\npaths:\n  - "src/a/**"\n  - "src/b/**"\n---\n# B\n', '.claude/rules/b-flush.md': '---\npaths:\n- src/c/**\n\n  # note\n- src/d/**\ndescription: x\n---\n# F\n',
+    '.claude/rules/c-flow.md': '---\npaths: ["src/e/**"]\n---\n# F', '.claude/rules/d-body.md': '# Body\n\npaths: not/this\n',
+    'app/.claude/agent-memory/dev/MEMORY.md': 'x\n', 'AGENTS.md': '<!-- BEGIN x -->\ntext\n<!-- END x -->\n\n', '.claude/agents/sub/dev.md': '---\nname: dev\ndescription: "Writes code"\n---\nname: no\n',
+  });
+  symlinkSync('../../AGENTS.md', p.at('.claude/rules/e-link.md')); symlinkSync('nowhere', p.at('.claude/rules/f-gone.md')); symlinkSync('../AGENTS.md', p.at('app/AGENTS.md'));
+  const scan = await p.run('scan');
+  return [[scan.code, lines(scan.out, /^(LINK [./]|\.\/|\.claude\/)/)], [0, [
+    './AGENTS.md :: VENDOR-MARKED (whole file between the markers of another tool)', 'LINK ./app/AGENTS.md -> ../AGENTS.md',
+    '.claude/rules/a-block.md :: 6 lines :: ["src/a/**", "src/b/**"]', '.claude/rules/b-flush.md :: 9 lines :: [src/c/**, src/d/**]', '.claude/rules/c-flow.md :: 4 lines :: ["src/e/**"]',
+    '.claude/rules/d-body.md :: 3 lines :: (no paths:)', 'LINK .claude/rules/e-link.md -> ../../AGENTS.md', 'LINK .claude/rules/f-gone.md -> nowhere (dangling)', '.claude/agents/sub/dev.md :: dev :: Writes code', './app/.claude/agent-memory/dev']]];
+});
 
-  // WHEN scan runs, then emit with a hand-written SURFACE_COUNTS export, then status.
-  const scan = run(root, 'scan');
-  const emit = run(root, 'emit', { SURFACE_COUNTS: '78 files: 2 root, 12 memory-dir notes, 1 team roster' });
-  const status = run(root, 'status');
-  const line = (out, re) => out.split('\n').filter(l => re.test(l));
+// ── derived values ──────────────────────────────────────────────────────────────
+const setting = (dir) => JSON.stringify({ autoMemoryDirectory: dir }, null, 1);
+const slug = (path, re) => path.replace(re, '-');
+for (const [name, prepare, want] of [
+  ['a profile setting only, with ~', (p, cfg) => writeFileSync(join(cfg, 'settings.json'), setting('~/mem')), (p) => join(p.home, 'mem')],
+  ['local, project and profile settings', (p, cfg) => { writeFileSync(join(cfg, 'settings.json'), setting('/u')); p.write('.claude/settings.json', setting('/p')); p.write('.claude/settings.local.json', setting('/l')); }, () => '/l'],
+  ['a folder that replaces / only', (p, cfg) => mkdirSync(join(cfg, 'projects', slug(p.root, /\//g), 'memory'), { recursive: true }), (p, cfg) => join(cfg, 'projects', slug(p.root, /\//g), 'memory')],
+  ['a folder that replaces every other character', (p, cfg) => mkdirSync(join(cfg, 'projects', slug(p.at('a.b_c d'), /[^A-Za-z0-9]/g), 'memory'), { recursive: true }),
+    (p, cfg) => join(cfg, 'projects', slug(p.at('a.b_c d'), /[^A-Za-z0-9]/g), 'memory'), 'a.b_c d'],
+  ['a linked worktree', (p, cfg) => { p.git('commit', '-q', '--allow-empty', '-m', 'x'); p.git('worktree', 'add', '-q', '../wt'); mkdirSync(join(cfg, 'projects', slug(p.root, /\//g), 'memory'), { recursive: true }); },
+    (p, cfg) => join(cfg, 'projects', slug(p.root, /\//g), 'memory'), '../wt'],
+  ['memory in another profile only', (p) => mkdirSync(join(p.home, '.claude/projects', slug(p.root, /\//g), 'memory'), { recursive: true }), () => 'none'],
+]) test(`GIVEN ${name} WHEN scan under a profile THEN MEMORY_DIR is that folder`, async () => {
+  const p = project({ 'a.b_c d/CLAUDE.md': '# x\n' }, { git: name.includes('worktree') }), cfg = join(p.home, 'profile');
+  mkdirSync(cfg);
+  prepare(p, cfg);
+  const where = name.includes('worktree') ? p.at('../wt') : name.includes('every other') ? p.at('a.b_c d') : p.root;
+  const scan = await p.run('scan', { CLAUDE_CONFIG_DIR: cfg, CLAUDE_PROJECT_DIR: where });
+  return [lines(scan.out, /^MEMORY_DIR=/), [`MEMORY_DIR=${want(p, cfg)}`]];
+});
+test('GIVEN remotes and branches WHEN emit THEN the branch is derived or asked for, never guessed', async () => {
+  const p = project({ 'CLAUDE.md': '# P\n' }, { git: true }), seen = [];
+  const branch = async (more) => { const r = await p.run('emit', { ...blocks(p), ...more }); await p.run('uninstall'); return [r.code, lines(r.out, /DEFAULT_BRANCH/).map((l) => l.trim())]; };
+  seen.push(await branch());
+  p.git('commit', '-q', '--allow-empty', '-m', 'x'); p.git('branch', 'dev');
+  seen.push(await branch(), await branch({ DEFAULT_BRANCH: 'dev' }));
+  p.git('remote', 'add', 'up', '/nowhere'); p.git('symbolic-ref', 'refs/remotes/up/HEAD', 'refs/remotes/up/staging');
+  seen.push(await branch());
+  return [seen, [[0, ['DEFAULT_BRANCH = trunk']], [1, ['❌ FAILED: several branches and no remote HEAD: ask for the default branch, export DEFAULT_BRANCH=<name>']], [0, ['DEFAULT_BRANCH = dev']], [0, ['DEFAULT_BRANCH = staging']]]];
+});
+test('GIVEN a run by hand below a project, a profile and nothing WHEN status THEN the project is found and the others are refused', async () => {
+  const p = project({ 'repo/pkg/src/x': '', 'repo/pkg/.claude/x': '', 'plain/.claude/x': '', 'plain/a/x': '', 'none/x': '' });
+  mkdirSync(p.at('repo/.git')); mkdirSync(join(p.home, '.claude')); mkdirSync(join(p.home, 'notes'));
+  const from = async (cwd, more) => { const r = await p.run('status', { CLAUDE_PROJECT_DIR: '', ...more }, cwd); return [r.code, r.out.split('\n')[0]]; };
+  return [[await from(p.at('repo/pkg/src')), await from(p.at('plain/a')), (await from(p.at('none')))[0], (await from(join(p.home, 'notes')))[0], await from(p.root, { CLAUDE_PROJECT_DIR: p.home })],
+    [[0, `TARGET=${p.at('repo')}`], [0, `TARGET=${p.at('plain')}`], 1, 1, [1, `❌ FAILED: ${p.home} holds a Claude profile, it is not a project`]]];
+});
 
-  // THEN all three count the same 3 files and status reports no surface drift.
-  check('scan prunes .claude/reports and .claude/worktrees', line(scan.out, /^SURFACE_COUNTS=/), [`SURFACE_COUNTS=${expected}`]);
-  check('emit stamps the derived count, not the exported one',
-    [emit.code, line(read(join(root, SKILL, 'SKILL.md')), /^surface_files:/)], [0, [`surface_files: "${expected}"`]]);
-  check('status sees no phantom surface move',
-    [status.code, line(status.out, /^(SURFACE_FILES_NOW|SURFACE_FILES_STAMPED|NOTE_SURFACE)=/)],
-    [0, ['SURFACE_FILES_NOW=3', 'SURFACE_FILES_STAMPED=3']]);
+// ── a crashed tool never reads as a result ──────────────────────────────────────
+const AWK = execFileSync('sh', ['-c', 'command -v awk'], { encoding: 'utf8' }).trim();
+const BIN = join(BASE, 'bin');
+mkdirSync(BIN);
+writeFileSync(join(BIN, 'awk'), `#!/bin/sh\ncase "$*" in *"$AWK_CRASH"*) exit 2 ;; esac\nexec ${AWK} "$@"\n`);
+chmodSync(join(BIN, 'awk'), 0o755);
+for (const [mode, program] of [['scan', 'inlist'], ['scan', 'VENDOR-MARKED'], ['status', 'nested CLAUDE.md'], ['status', 'index($0, k ":")'],
+  ['validate', 'index($0, k ":")'], ['restamp', 'print NR; exit'], ['emit', 'MEMORY_SYNC_BLOCKS']]) {
+  test(`GIVEN awk dies on the program with \`${program}\` WHEN ${mode} THEN rc 1 naming awk, no verdict, SKILL.md as before`, async () => {
+    const attempt = async (crash) => {
+      const files = { 'CLAUDE.md': '# P\n', 'AGENTS.md': '# A\n', '.claude/rules/r.md': '# R\n' };
+      const p = mode === 'emit' ? project(files) : await install(files), before = p.read(SKILL);
+      const r = await p.run(mode, { ...blocks(p), PATH: `${BIN}:${p.env.PATH}`, AWK_CRASH: crash });
+      return [r.code, /❌ FAILED: awk cannot/.test(r.out), /PASSED|VERDICT|SURFACE_COUNTS|WROTE: \S+SKILL|STAMPED/.test(r.out), p.read(SKILL) === before];
+    };
+    const [control, crashed] = [await attempt('no such program'), await attempt(program)];
+    return [[control.slice(0, 3), crashed], [[0, false, true], [1, true, false, true]]];
+  });
 }
 
-// ── 14. nested copies in git-ignored dirs and .codex/reports never inflate the surface ──
-// brewai-hub: 119 nested CLAUDE.md under ignored workspaces + 4 .codex/reports AGENTS.md -> false STALE 69 -> 215.
-const IGNORED = [
-  { name: 'GIVEN ignored workspace dirs and .codex/reports copies WHEN scan and status THEN only the real files count',
-    gitignore: '.claude/workspace/\nruntime/\n.codex/reports/\n',
-    files: ['CLAUDE.md', 'AGENTS.md', 'app/CLAUDE.md', '.claude/workspace/t1/CLAUDE.md', '.claude/workspace/t2/sub/CLAUDE.md',
-      'runtime/groups/g/CLAUDE.md', '.codex/reports/r1/orig/AGENTS.md', 'runtime/AGENTS.md'],
-    want: '3 files: 1 root, 1 nested CLAUDE.md, 1 AGENTS.md, 0 rules, 0 conventions, 0 agents, 0 skill files' },
-  { name: 'GIVEN CLAUDE.md ignored by NAME (not its dir) WHEN scan THEN a nested file still counts',
-    gitignore: 'CLAUDE.md\n', files: ['CLAUDE.md', 'app/CLAUDE.md', 'lib/deep/CLAUDE.md'],
-    want: '3 files: 1 root, 2 nested CLAUDE.md, 0 AGENTS.md, 0 rules, 0 conventions, 0 agents, 0 skill files' },
-];
-for (const c of IGNORED) {
-  const root = project(`ignored-${IGNORED.indexOf(c)}`);
-  spawnSync('git', ['init', '-q'], { cwd: root });
-  write(join(root, '.gitignore'), c.gitignore);
-  c.files.forEach(f => write(join(root, f), '# m\n'));
-  const scan = run(root, 'scan');
-  run(root, 'emit');
-  const status = run(root, 'status');
-  const total = c.want.split(' ')[0];
-  check(c.name, [scan.out.split('\n').filter(l => l.startsWith('SURFACE_COUNTS=')),
-    status.out.split('\n').filter(l => /^(SURFACE_FILES_(NOW|STAMPED)|NOTE_SURFACE)=/.test(l))],
-  [[`SURFACE_COUNTS=${c.want}`], [`SURFACE_FILES_NOW=${total}`, `SURFACE_FILES_STAMPED=${total}`]]);
-}
-
-// ── 15. a frontmatter stamp without surface_files is a drift, never a silent pass ─
-{
-  // GIVEN an emitted skill whose surface_files key was hand-deleted (brewpage-app shape).
-  const root = project('no-surface-key');
-  run(root, 'emit');
-  const skill = join(root, SKILL, 'SKILL.md');
-  write(skill, read(skill).split('\n').filter(l => !l.startsWith('surface_files:')).join('\n'));
-  // WHEN status runs THEN the missing key is reported as its own drift note.
-  const status = run(root, 'status');
-  check('GIVEN no surface_files key WHEN status THEN NOTE_SURFACE names the restamp remedy',
-    status.out.split('\n').filter(l => /^(SURFACE_FILES_STAMPED|NOTE_SURFACE)=/.test(l)),
-    ['SURFACE_FILES_STAMPED=unknown', 'NOTE_SURFACE=surface_files key missing - `generate.sh restamp` adds it']);
-}
-
-// ── 16. scripts/verify.sh is part of the owned set: emitted, restored, uninstalled with its state ─
-{
-  const root = project('verify-script-owned');
-  spawnSync('git', ['init', '-q'], { cwd: root });
-  const src = join(HERE, '..', 'references', 'verify.sh');
-  const dst = join(root, SKILL, 'scripts/verify.sh');
-  const em = run(root, 'emit');
-  const emitted = hash(dst) === hash(src);
-  rmSync(dst, { force: true });
-  const re = run(root, 'restamp');
-  const restored = hash(dst) === hash(src);
-  write(join(root, '.git/memory-sync.state'), 'commit=none\n');
-  const un = run(root, 'uninstall');
-  check('GIVEN emit, a deleted script, restamp and a last-sync state WHEN uninstall THEN script and state are owned',
-    [em.code, emitted, re.code, restored, un.code,
-      un.out.split('\n').filter(l => l.startsWith('REMOVED:') && /verify\.sh|state/.test(l)), existsSync(join(root, SKILL))],
-    [0, true, 0, true, 0, [`REMOVED: ${SKILL}/scripts/verify.sh`, 'REMOVED: .git/memory-sync.state (last-sync state)'], false]);
-}
-
-// ── 17. upgrade scope fences: <target> is the git toplevel, so a project in a repo subdir needs no show-prefix ─
-{
-  const top = project('subdir-scope');
-  const sub = join(top, 'sub');
-  mkdirSync(sub);
-  spawnSync('git', ['init', '-q'], { cwd: top });
-  const env = { ...process.env };
-  delete env.MEMORY_SYNC_ROOT;
-  const upgrade = read(join(HERE, '..', 'SKILL.md')).split('\n### Mode: upgrade')[1]?.split('\n### ')[0] ?? '';
-  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n[ ]*```/g)].map(m => m[1].replace(/^ {3}/gm, ''))
-    .filter(f => f.includes('scope-guard.sh')).map(f => f.replaceAll('${CLAUDE_SKILL_DIR}', join(HERE, '..')));
-  const sh = fence => spawnSync('bash', ['-c', fence], { cwd: sub, encoding: 'utf8', env }).stdout.trim().split('\n');
-  const em = spawnSync('bash', [GEN, 'emit'], { cwd: sub, encoding: 'utf8', env }).status;
-  sh(fences[0] ?? 'false');
-  write(join(top, SKILL, 'SKILL.md'), `${read(join(top, SKILL, 'SKILL.md'))}\nedited\n`);
-  write(join(top, 'outside.txt'), 'z\n');
-  const out = sh(fences[1] ?? 'false');
-  check('GIVEN a project in a repo subdir WHEN emit, an owned edit and a foreign write meet the upgrade scope fences THEN only the foreign file is OUTSIDE',
-    [fences.length, em, existsSync(join(sub, '.claude')), out.filter(l => l.startsWith('OUTSIDE ')), out.at(-1)],
-    [2, 0, false, ['OUTSIDE outside.txt'], '❌ FAILED scope']);
-}
-
+// ── run: independent cases, eight at a time ─────────────────────────────────────
+let failed = 0;
+const queue = cases.map((c, i) => [i, ...c]), report = [];
+await Promise.all(Array.from({ length: 8 }, async () => {
+  for (let c = queue.shift(); c; c = queue.shift()) {
+    const [i, name, body] = c;
+    const [actual, expected] = (await body().catch((e) => [String(e.stack), 'no exception'])).map((x) => JSON.stringify(x));
+    if (actual !== expected) failed++;
+    report[i] = actual === expected ? `  ok   ${name}` : `  FAIL ${name}\n       expected ${expected}\n       actual   ${actual}`;
+  }
+}));
+console.log(report.join('\n'));
 rmSync(BASE, { recursive: true, force: true });
-console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${passed} failed=${failed}`);
+console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${cases.length - failed} failed=${failed}`);
 process.exit(failed === 0 ? 0 : 1);

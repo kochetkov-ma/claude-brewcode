@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# snapshot|check <root> <name> [owned-prefix...]: a setup run changes only owned paths; snapshot in the git dir.
+# snapshot|check <root> <name> [owned-prefix...]: a setup run changes only owned paths (prefixes from <root>); snapshot in the git dir.
 set -euo pipefail
 
 usage() { echo "usage: scope-guard.sh snapshot <root> <name> | check <root> <name> <owned-prefix>..." >&2; exit 2; }
@@ -14,11 +14,11 @@ if ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 TOP=$(git -C "$ROOT" rev-parse --show-toplevel)
 SNAP=$(cd "$TOP" && git rev-parse --path-format=absolute --git-path "brewcode-scope-$NAME.snap")
-# Root's config dir, top-relative like the owned prefixes the callers pass.
+# <root> below the repo top; Git names every path from the top.
 PRE=$(git -C "$ROOT" rev-parse --show-prefix)
 
 # Runtime files hooks, Claude Code and concurrent sessions write under any .claude/ dir, never setup output.
-# Single home of that list (upgrade-runner.md section 3 points here); untracked only, a tracked edit stays visible.
+# Hooks of removed setups (docsync, semble) still run in projects; untracked only, a tracked edit stays visible.
 SKIP=()
 for r in '*-state/**' 'docsync/state*' 'logs/**' 'plans/**' 'reports/**' 'scheduled_tasks.*' \
   'semble/telemetry.jsonl' 'settings.local.json' 'tasks/cfg/brewcode.state.json*' 'tmp/**' 'worktrees/**'; do
@@ -69,7 +69,7 @@ case "$MODE" in
     while IFS= read -r p; do
       [ -n "$p" ] || continue
       owned=no
-      for pre in "$@"; do case "$p" in "$pre"*) owned=yes ;; esac; done
+      for pre in "$@"; do case "$p" in "$PRE$pre"*) owned=yes ;; esac; done
       [ "$owned" = yes ] && continue
       echo "OUTSIDE $p"; out=$((out + 1))
     done <<< "$changed"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh [suite ...] - run every brewdoc:memory-sync-setup tests/suite-*.mjs (bare or file names), sorted; rc 1 on any failure.
-# `shellcheck -S error` on shipped scripts first (absent = skipped); no network, mkdtemp fixtures. e.g. `emit-safety`.
+# `shellcheck -S warning` on shipped scripts first (absent = skipped); no network, mkdtemp fixtures. e.g. `emit-safety`.
 set -euo pipefail
 # Suites never see the live profile: always an empty temp CLAUDE_CONFIG_DIR, set or unset.
 CLAUDE_CONFIG_DIR="$(mktemp -d)"; export CLAUDE_CONFIG_DIR
@@ -44,10 +44,10 @@ fi
 
 SC_STATUS=skipped
 if command -v shellcheck >/dev/null 2>&1; then
-  printf '\n=== shellcheck -S error ===\n'
-  if shellcheck -S error "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/../references/*.sh "$SCRIPT_DIR"/run.sh; then
+  printf '\n=== shellcheck -S warning ===\n'
+  if shellcheck -S warning "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/../references/*.sh "$SCRIPT_DIR"/run.sh; then
     SC_STATUS=ok
-    printf '✅ shell scripts clean at -S error\n'
+    printf '✅ shell scripts clean at -S warning\n'
   else
     SC_STATUS=failed
   fi
@@ -83,7 +83,7 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 if [ "$SC_STATUS" = "failed" ]; then
-  printf '❌ shellcheck -S error reported findings\n'
+  printf '❌ shellcheck -S warning reported findings\n'
   exit 1
 fi
 printf '✅ all suites passed\n'
