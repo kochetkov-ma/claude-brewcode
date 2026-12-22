@@ -19,7 +19,7 @@ grep -rnE 'subagent_type|agent\(|<agent name>' --include='*.js' --include='*.mjs
 | 2 | `description:` | role first, then triggers | rewrite with the triggers its callers use |
 | 3 | triggers | phrases a user types, not the role again | replace |
 | 4 | `tools:` | exactly what the body uses | remove a tool the body never uses; `Write` or `Edit` on a read-only agent is a defect. A tool only implied by the prose (`Agent`, `Skill`, `WebFetch`): report |
-| 5 | search | a body that searches has `Bash` (`rg`, `find`); native `Grep`/`Glob` are absent by default on macOS and come only when named without `Bash` | add `Bash`, never strip a declared `Grep`/`Glob` |
+| 5 | search | a body that searches declares `Bash` (`rg`, `find`), or `Grep, Glob` without `Bash`: next to `Bash` both are dropped. No `tools:` key: passes | neither declared: add `Grep, Glob` to a read-only agent, `Bash` to one that already writes. Never strip a declared `Grep`/`Glob` |
 | 6 | `model:` | set only when the work needs it | drop it, or give the reason in one clause |
 | 7 | owned paths | each resolves today | repoint; surface gone: report a dead agent |
 | 8 | `mcp__<server>__*` | a configured server | repoint or remove; tool names inside a live server cannot be checked offline |

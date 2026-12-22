@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = join(root, 'brewdoc/skills/publish');
 const files = [
   'SKILL.md', 'references/publishing.md', 'references/page-data.md', 'references/custom-domain.md', 'references/ownership.md',
+  'references/reconcile.md',
   'scripts/brewpage-lib.sh', 'scripts/brewpage-run.sh', 'scripts/history.py', 'scripts/publish.mjs',
 ];
 const [option, ...extra] = process.argv.slice(2);

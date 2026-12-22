@@ -37,12 +37,13 @@ describe('publish isolation', PARALLEL, () => {
     await w.command(text('first'));
     const result = await w.command(text('second', { password_file: source, delivery_mode: 'subdomain' }));
     const call = w.calls()[1];
+    const copy = await w.shell('. "$LIB"; umask 022; run=$(bp_prepare); printf "%s\\n" "$SOURCE" > "$run/brewpage-password-source.txt"; bp_begin mysite 15 "" "${run##*/}" file && ls -l "$run/page-password-copy.txt" | cut -c1-10', { SOURCE: source });
     assert.deepEqual({ out: [result.status, result.stdout, result.stderr], headers: call.headers, flags: call.args.filter((arg, i) => call.args[i - 1] === '-H'),
-      exposed: [password, TOKEN].some(secret => call.args.join('\n').includes(secret)), source: readFileSync(source, 'utf8'), runs: w.runs() }, {
+      exposed: [password, TOKEN].some(secret => call.args.join('\n').includes(secret)), source: readFileSync(source, 'utf8'), copy: copy.stdout, runs: w.runs() }, {
       out: [0, 'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN REUSED\n', ''],
       headers: [['X-Password: ' + password + '\n', 0o600], ['X-Owner-Token: ' + TOKEN + '\n', 0o600]],
       flags: [`@${w.tmp}/brewpage.RUN/password-header.txt`, `@${w.tmp}/brewpage.RUN/owner-token.txt`, 'X-Delivery-Mode: subdomain', 'Content-Type: application/json'],
-      exposed: false, source: password + '\n', runs: [],
+      exposed: false, source: password + '\n', copy: '-rw-------\n', runs: [],
     }, 'header files are private at the moment curl reads them and go with the run');
   });
 
@@ -124,12 +125,12 @@ describe('publish isolation', PARALLEL, () => {
   const secret = 'error-private-owner';
   const unknown = 'FAILED: outcome unknown; reconcile this write before trying again';
   for (const [name, body, http, status, stdout] of [
-    ['a rejection', { status: 400, error: 'Bad Request', message: 'Sites allow at most 200 files.\nRemove some.', ownerToken: secret }, '400', 1,
-      'FAILED: publish rejected (HTTP 400: Sites allow at most 200 files. Remove some.)\n'],
+    ['a rejection', { status: 400, error: 'Bad Request', message: `Sites allow at most 200 files, not ${secret}.\nRemove some.`, ownerToken: secret }, '400', 1,
+      'FAILED: publish rejected (HTTP 400: Sites allow at most 200 files, not [redacted]. Remove some.)\n'],
     ['a timeout', { status: 408, message: 'Upload was interrupted before it finished; please retry.' }, '408', 1, unknown + '\n'],
     ['no receipt', { ownerToken: secret }, '201', 1, unknown + ' (no definitive receipt)\n'],
-    ['notices', receipt({ visibilityNotice: 'Anyone with the link can open it.', notices: [{ code: 'a', message: 'Tags were cut.' }, { code: 'b', message: 'Second.' }] }), '201', 0,
-      'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\nVISIBILITY: Anyone with the link can open it.\nNOTICE: Tags were cut.\nNOTICE: Second.\n'],
+    ['notices', receipt({ visibilityNotice: `Anyone with ${TOKEN} can open it.`, notices: [{ code: 'a', message: `Tags of ${TOKEN} were cut.` }, { code: 'b', message: 'Second.' }] }), '201', 0,
+      'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\nVISIBILITY: Anyone with [redacted] can open it.\nNOTICE: Tags of [redacted] were cut.\nNOTICE: Second.\n'],
   ]) test(`GIVEN a response with ${name} WHEN it is rendered THEN the reason or notices show and no key does`, async () => {
     const w = workspace();
     const result = await w.command(text('x'), { CURL_RESPONSE: JSON.stringify(body), CURL_HTTP_STATUS: http });

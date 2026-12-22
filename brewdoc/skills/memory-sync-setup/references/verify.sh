@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /memory-sync mechanical checks, run from the repo root. Known limit: `lost` sees backticked tokens only; the one-writer rule covers plain prose.
+# /memory-sync mechanical checks; paths count from the project folder. Known limit: `lost` sees backticked tokens only; the one-writer rule covers plain prose.
 # Modes: inventory [quick|full] [NORMAL|HARD] < enum-block | init | snapshot RUN | changed RUN [LEVEL] [DEPTH] | docs RUN | select RUN [--full|--all] | check RUN FILE... | bounds RUN | lost RUN | mark RUN [LEVEL] [DEPTH] | drop RUN
 set -euo pipefail
 export LC_ALL=C
@@ -23,10 +23,19 @@ g() { git -c core.quotePath=false "$@"; }
 is_run() { case "${1:-}" in /*) [ -d "$1" ] ;; *) return 1 ;; esac; }
 need_run() { if ! is_run "${1:-}" || [ ! -f "$1/batches.tsv" ]; then die "RUN must be an absolute dir holding batches.tsv: '${1:-}'"; fi; }
 drop_run() { is_run "${1:-}" || return 0; case "$1" in "$TMPROOT"/memory-sync.*) rm -rf -- "$1" ;; esac; }
+# Project folder = the nearest one from here up to the Git top that holds this skill, else this one. ROOT = set only when the session runs below it.
+enter_root() {
+  ROOT=""; d=.; up=$(git rev-parse --show-cdup 2>/dev/null || true)
+  while [ ! -f "$d/${SELF}SKILL.md" ] && [ -n "$up" ]; do d="$d/.."; up="${up#../}"; done
+  if [ "$d" != . ] && [ -f "$d/${SELF}SKILL.md" ]; then cd -P "$d" || die "cannot enter $d"; ROOT="$PWD"; fi
+  # Git names paths from the repo top: PFX = this folder there, TOP = the way up.
+  PFX=$(git rev-parse --show-prefix 2>/dev/null || true); TOP=$(git rev-parse --show-cdup 2>/dev/null || true)
+}
 # Batch paths in table order; $2 = 1 drops VERIFY-ONLY (`verify` flag) rows.
 paths() { awk -F'\t' -v ev="${2:-0}" '$2 != "" && !(ev && $3 ~ /verify/) { print $2 }' "$1/batches.tsv"; }
 
-state_file() { if in_git; then git rev-parse --git-path memory-sync.state; else echo "${SELF}.sync-state"; fi; }
+# One state per project folder: `web/app/` of a repo -> memory-sync@web@app.state.
+state_file() { if in_git; then p="${PFX%/}"; git rev-parse --git-path "memory-sync${p:+@${p//\//@}}.state"; else echo "${SELF}.sync-state"; fi; }
 state_get() { [ -f "$1" ] && sed -n "s/^$2=//p" "$1" | head -1 || true; }
 
 # crc:size<TAB>path of each existing file named on stdin.
@@ -41,6 +50,7 @@ dirty() {
   g status --porcelain=v1 -uall | sed -e 's/^...//' -e 's/.* -> //' -e 's/^"//' -e 's/"$//' \
     | while IFS= read -r p; do
         [ -n "$p" ] || continue
+        case "$p" in "$PFX"*) p="${p#"$PFX"}" ;; *) p="$TOP$p" ;; esac
         if [ -f "$p" ]; then printf '%s\t%s\n' "$p" "$(cksum < "$p" | cut -d' ' -f1)"; else printf '%s\tGONE\n' "$p"; fi
       done | sort
 }
@@ -62,12 +72,13 @@ do_init() {
   printf '%s\n' "$_r"
 }
 
-# Phase 1 in one call: RUN, the enumeration block (stdin, fence lines dropped) -> batches.tsv, snapshot, changed. Prints RUN= first.
+# Phase 1 in one call: RUN, the enumeration block (stdin, fence lines dropped) -> batches.tsv, snapshot, changed. Prints RUN= first, then ROOT= if set.
 do_inventory() {
   run=$(do_init) || exit 2
   sed '/^```/d' > "$run/enum.sh" || die "cannot write $run/enum.sh"
-  echo "RUN=$run"
-  bash "$run/enum.sh" > "$run/batches.tsv" || die "Inventory block failed (rc $?) - see $run/enum.sh"
+  echo "RUN=$run"; [ -z "$ROOT" ] || echo "ROOT=$ROOT"
+  # `find .` prints ./x, Git prints x.
+  bash "$run/enum.sh" | sed "s|^\([^$TAB]*$TAB\)\./|\1|" > "$run/batches.tsv" || die "Inventory block failed (rc $?) - see $run/enum.sh"
   rc=0; do_snapshot "$run" || rc=$?
   do_changed "$run" "${1:-}" "${2:-}"
   return "$rc"
@@ -100,7 +111,7 @@ do_snapshot() {
   return "$rc"
 }
 
-# changed.txt = what moved since the last mark, files still at their synced bytes left out; `whole` = level full covers every file.
+# changed.txt = what moved in this project folder since the last mark, files still at their synced bytes left out; `whole` = level full covers every file.
 do_changed() {
   run="$1"; need_run "$run"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file)
   : > "$run/changed.txt"; : > "$run/same.tsv"; : > "$run/whole"
@@ -108,7 +119,7 @@ do_changed() {
   # No state, or its commit is gone (rebase, gc): what moved is unknowable.
   if [ ! -f "$sf" ] || { in_git && ! git rev-parse -q --verify "$commit^{commit}" >/dev/null 2>&1; }; then echo "NO-STATE"; return 0; fi
   last=$(state_get "$sf" level); sd=$(state_get "$sf" depth); fa=$(state_get "$sf" full_audit_epoch); now=$(date +%s)
-  { ! in_git || { g diff --no-renames --name-only "$commit" HEAD && g diff --no-renames --name-only HEAD && g ls-files --others --exclude-standard; }; } \
+  { ! in_git || { g diff --relative --no-renames --name-only "$commit" HEAD && g diff --relative --no-renames --name-only HEAD && g ls-files --others --exclude-standard; }; } \
     > "$run/moved.txt" || die "git cannot list the changes since $commit"
   paths "$run" | sort -u > "$run/paths.txt" || die "cannot read $run/batches.tsv"
   while IFS= read -r p; do if [ -f "$p" ] && [ "$p" -nt "$sf" ]; then echo "$p"; fi; done < "$run/paths.txt" >> "$run/moved.txt"
@@ -123,7 +134,8 @@ do_changed() {
   sed "s/^/CHANGED$TAB/" "$run/changed.txt"
   if [ -z "$fa" ] || [ $((now - fa)) -gt $((AUDIT_DAYS * 86400)) ]; then echo "AUDIT-DUE"; return 0; fi
   if [ "$dep" = HARD ] && [ "$sd" != HARD ]; then return 0; fi
-  if [ "$last" = full ]; then rm -f "$run/whole"; elif [ "$lvl" = full ]; then return 0; fi
+  # A state without .files (written by an older script) proves no file to be in sync.
+  if [ "$last" = full ] && [ -s "$run/was.tsv" ]; then rm -f "$run/whole"; elif [ "$lvl" = full ]; then return 0; fi
   # Outside git a source change is invisible, so nothing there is ever called fresh.
   if [ -s "$run/changed.txt" ] || ! in_git; then return 0; fi
   printf 'FRESH\tlevel=%s\tdepth=%s\tdays=%s\n' "$last" "${sd:-NORMAL}" "$(( (now - $(state_get "$sf" sync_epoch)) / 86400 ))"
@@ -134,7 +146,7 @@ do_docs() {
   run="$1"; need_run "$run"; : > "$run/tracked.txt"; : > "$run/log.txt"
   if in_git && git rev-parse -q --verify HEAD >/dev/null; then
     g ls-files > "$run/tracked.txt"
-    g log --since='400 days ago' --no-merges --format='@%cs' --name-only > "$run/log.txt"
+    g log --relative --since='400 days ago' --no-merges --format='@%cs' --name-only > "$run/log.txt"
   fi
   awk '
     FILENAME == ARGV[1] { tracked[$0] = 1; if ($0 ~ /\.md$/) doc[++nd] = $0; next }
@@ -329,24 +341,23 @@ do_lost() {
 
 # State + <state>.files = crc:size<TAB>path of files synced at these bytes: what this run spawned, plus older entries that still matched.
 do_mark() {
-  run="${1:-}"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file); now=$(date +%s)
+  run="${1:-}"; need_run "$run"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file); now=$(date +%s)
   case "$lvl/$dep" in quick/NORMAL|quick/HARD|full/NORMAL|full/HARD) ;; *) die "mark takes quick|full and NORMAL|HARD: '$lvl' '$dep'" ;; esac
   # A full run that skipped in-sync files keeps the old audit date: every file is read again after AUDIT_DAYS.
   fa=$(state_get "$sf" full_audit_epoch)
-  if [ "$lvl" = full ] && { ! is_run "$run" || [ -f "$run/whole" ]; }; then fa="$now"; fi
+  if [ "$lvl" = full ] && [ -f "$run/whole" ]; then fa="$now"; fi
   commit=$(git rev-parse -q --verify HEAD 2>/dev/null || echo none)
   mkdir -p "$(dirname "$sf")"
-  if is_run "$run" && [ -f "$run/batches.tsv" ]; then
-    { if [ -f "$run/spawns.tsv" ]; then sed -n 's/^SPAWN//p' "$run/spawns.tsv" | cut -f4- | tr '\t' '\n'; elif [ "$lvl" = full ]; then paths "$run"; fi
-      if [ -d "$SELF" ]; then find "$SELF" -type f ! -name '.sync-state*'; fi; } | sums > "$run/new.tsv"
-    if [ -f "$run/same.tsv" ]; then cat "$run/same.tsv"; fi | awk -F'\t' '!seen[$2]++' "$run/new.tsv" - > "$run/files.tsv"
-    cp "$run/files.tsv" "$sf.files"
-  fi
+  { if [ -f "$run/spawns.tsv" ]; then sed -n 's/^SPAWN//p' "$run/spawns.tsv" | cut -f4- | tr '\t' '\n'; elif [ "$lvl" = full ]; then paths "$run"; fi
+    if [ -d "$SELF" ]; then find "$SELF" -type f ! -name '.sync-state*'; fi; } | sums > "$run/new.tsv"
+  if [ -f "$run/same.tsv" ]; then cat "$run/same.tsv"; fi | awk -F'\t' '!seen[$2]++' "$run/new.tsv" - > "$run/files.tsv"
+  cp "$run/files.tsv" "$sf.files"
   printf 'commit=%s\nsync_epoch=%s\nlevel=%s\ndepth=%s\nfull_audit_epoch=%s\n' "$commit" "$now" "$lvl" "$dep" "$fa" > "$sf"
   printf 'MARKED\t%s\tlevel=%s\tdepth=%s\n' "$sf" "$lvl" "$dep"
   drop_run "$run"
 }
 
+enter_root
 case "$MODE" in
   inventory) do_inventory "$@" ;;
   init)     do_init ;;

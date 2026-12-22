@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GEN = process.env.GENERATE_SH || join(DIR, 'scripts/generate.sh');
 const REFS = join(DIR, 'references');
-const STATUS = join(DIR, '../../../brewcode/skills/setup-status/scripts/setup-status.mjs');
+const STATUS = join(DIR, '../../../brewcode/skills/setup-status/scripts/setup-status.mjs'), VALIDATE = join(DIR, '../../../brewcode/scripts/validate-skill.sh');
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'memory-sync-emit-')));
 const MS = '.claude/skills/memory-sync', SKILL = `${MS}/SKILL.md`, PARKED = `${SKILL}.disabled`, VERIFY = `${MS}/scripts/verify.sh`;
 const NAMES = ['memory-guide.md', 'agent-audit.md', 'hard-sync.md', 'prompting-guide.md'];
@@ -60,15 +60,24 @@ const cases = [];
 const test = (name, body) => cases.push([name, body]);
 
 // ── install ─────────────────────────────────────────────────────────────────────
-test('GIVEN four block files WHEN emit THEN six files, filled slots, a clean validate and `current` in setup-status', async () => {
+test('GIVEN four block files WHEN emit THEN six files, filled slots, a clean validate, `current` in setup-status and a skill that our validator passes', async () => {
   const p = project({ 'CLAUDE.md': '# P\n' });
   const emit = await p.run('emit', { ...blocks(p), FOCUS_EMPHASIS: 'pins & \\1 {MEMORY_DIR}\nfirst' });
   const body = p.read(SKILL), validate = await p.run('validate'), status = await p.run('status');
   const setups = await exec('node', [STATUS, '--project', p.root, 'memory-sync-setup'], p.root, { ...p.env, CLAUDE_CONFIG_DIR: p.home });
+  const skill = await exec('sh', [VALIDATE, p.at(MS)], p.root, p.env);
   return [
     [emit.code, OWNED.map(p.has), Object.values(BLOCKS).map((b) => body.includes(`\n${b}\n`)), body.includes('pins & \\1 {MEMORY_DIR} first'),
-      OWNED.slice(1).map((f) => p.read(f) === shipped(f.split('/').pop())), validate, lines(status.out, /^(DRIFT|NOTE|VERDICT)/), / (\w+) \| [\d.]+ \| [\d.]+ \|/.exec(setups.out)?.[1]],
-    [0, OWNED.map(() => true), [true, true, true, true], true, [true, true, true, true, true], { code: 0, out: '✅ validate PASSED\n' }, ['VERDICT=IN SYNC'], 'current']];
+      OWNED.slice(1).map((f) => p.read(f) === shipped(f.split('/').pop())), validate, lines(status.out, /^(DRIFT|NOTE|VERDICT)/), / (\w+) \| [\d.]+ \| [\d.]+ \|/.exec(setups.out)?.[1],
+      skill.code, / 0 failed, 0 warned/.test(skill.out)],
+    [0, OWNED.map(() => true), [true, true, true, true], true, [true, true, true, true, true], { code: 0, out: '✅ validate PASSED\n' }, ['VERDICT=IN SYNC'], 'current', 0, true]];
+});
+test('GIVEN shell syntax and a quote in the scalars WHEN the install fence of SKILL.md runs THEN the text lands as it is and nothing in it runs', async () => {
+  const p = project({ 'CLAUDE.md': '# P\n' }), text = "pins of `touch PWNED` and $(touch PWNED) first, the owner's limit $5";
+  const fence = /```bash\n(B=\$\(mktemp -d\) &&[\s\S]*?)\n```/.exec(readFileSync(join(DIR, 'SKILL.md'), 'utf8'))[1]
+    .replaceAll('${CLAUDE_SKILL_DIR}', DIR).replaceAll('${CLAUDE_PROJECT_DIR}', p.root).replace(/((?:LANGUAGE_POLICY|FOCUS_EMPHASIS)=.)\.\.\./g, (_, key) => key + text.replaceAll("'", "'\\''"));
+  const emit = await exec('bash', ['-c', fence], p.root, p.env);
+  return [[emit.code, lines(emit.out, /^ {2}(LANGUAGE|FOCUS)/), p.has('PWNED')], [0, [`  LANGUAGE_POLICY = ${text}`, `  FOCUS_EMPHASIS = ${text}`], false]];
 });
 test('GIVEN no file for one block WHEN emit and validate THEN both name the open slot', async () => {
   const p = project({ 'CLAUDE.md': '# P\n' });
@@ -94,8 +103,28 @@ test('GIVEN an install that lost SKILL.md and has one edited reference WHEN emit
     [[`LEFT=${NAMES.join(' ')} (install completes it and keeps edited files)`], 0, OWNED.map(() => true), true, 'n\n', 0]];
 });
 
+// ── project folder: nearest install from the session folder up to the Git top ─────
+test('GIVEN installs in web/, api/ and at the repo top WHEN a session runs below them THEN the nearest one is the project and a removal leaves the state of the others', async () => {
+  const p = project({ 'web/deep/x': '', 'api/CLAUDE.md': '# A\n', 'lib/x': '' }, { git: true });
+  const from = (dir, mode) => p.run(mode, { ...blocks(p), CLAUDE_PROJECT_DIR: p.at(dir) }, p.at(dir));
+  const seen = async (dir) => lines((await from(dir, 'status')).out, /^(TARGET|INSTALLED)/);
+  const states = () => readdirSync(p.at('.git')).filter((f) => f.startsWith('memory-sync')).sort();
+  for (const dir of ['web', 'api']) { await from(dir, 'emit'); await exec('bash', ['-c', MARK], p.at(dir), p.env); }
+  const none = await seen('lib');
+  await from('.', 'emit');
+  const found = [await seen('web/deep'), await seen('lib')], again = await from('lib', 'emit'), parked = await from('lib', 'disable'), still = await seen('lib'), before = states();
+  const removed = await from('web/deep', 'uninstall');
+  return [[none, found, again.code, [parked.code, still], before, removed.code, p.has(`web/${SKILL}`), states()],
+    [[`TARGET=${p.at('lib')}`, 'INSTALLED=no'], [[`TARGET=${p.at('web')}`, 'INSTALLED=yes'], [`TARGET=${p.root}`, 'INSTALLED=yes']], 1, [0, [`TARGET=${p.root}`, 'INSTALLED=parked']],
+      ['api', 'web'].flatMap((d) => [`memory-sync@${d}.state`, `memory-sync@${d}.state.files`]), 0, false, ['memory-sync@api.state', 'memory-sync@api.state.files']]];
+});
+
 // ── upgrade restores nothing the owner removed ──────────────────────────────────
 const setSum = (name, text) => (s) => s.replace(new RegExp(`${name}:\\d+`), `${name}:${crc(text)}`);
+// A `cksum` that answers with the recorded sum of a released text for its stand-in.
+const OLD_SUM = join(BASE, 'old-sum');
+mkdirSync(OLD_SUM);
+writeFileSync(join(OLD_SUM, 'cksum'), `#!/bin/sh\nt=$(cat)\n[ "$t" != 'text of 6.16.1' ] || { echo '2864546515 9'; exit; }\nprintf '%s\\n' "$t" | ${execFileSync('sh', ['-c', 'command -v cksum'], { encoding: 'utf8' }).trim()}\n`, { mode: 0o755 });
 const uncite = (name) => (s) => s.replaceAll(name, 'gone');
 const REF = (n) => (n === 'verify.sh' ? VERIFY : `${MS}/references/${n}`);
 const KEPT = (n) => `REF KEPT: ${REF(n)} (edited here; compare: diff -u ${join(REFS, n)} ${REF(n)})`;
@@ -105,6 +134,8 @@ for (const [state, name, prepare, row, after] of [
   ['an older shipped text nobody edited', 'hard-sync.md', (p, n) => { p.write(REF(n), 'old\n'); p.edit(SKILL, setSum(n, 'old\n')); }, (n) => `REF UPDATED: ${REF(n)}`, shipped],
   ['edited here', 'prompting-guide.md', (p, n) => p.write(REF(n), 'mine\n'), KEPT, () => 'mine\n'],
   ['edited, no checksum on record', 'prompting-guide.md', (p, n) => { p.write(REF(n), 'mine\n'); p.edit(SKILL, (s) => s.replace(/^refs_cksum.*\n/m, '')); }, KEPT, () => 'mine\n'],
+  ['the text of 6.16.1 nobody edited, no checksum on record', 'memory-guide.md', (p, n) => { p.write(REF(n), 'text of 6.16.1\n'); p.edit(SKILL, (s) => s.replace(/^refs_cksum.*\n/m, '')); p.env.PATH = `${OLD_SUM}:${p.env.PATH}`; },
+    (n) => `REF UPDATED: ${REF(n)}`, shipped],
   ['missing, SKILL.md names it', 'hard-sync.md', (p, n) => rmSync(p.at(REF(n))), (n) => `REF RESTORED: ${REF(n)}`, shipped],
   ['missing, SKILL.md no longer names it', 'hard-sync.md', (p, n) => { rmSync(p.at(REF(n))); p.edit(SKILL, uncite(n)); }, (n) => `REF DROPPED: ${REF(n)} (removed here)`, () => '(ABSENT)'],
   ['a script that differs', 'verify.sh', (p, n) => p.write(REF(n), 'old\n'), (n) => `REF UPDATED: ${REF(n)}`, shipped],
@@ -152,7 +183,7 @@ test('GIVEN a project below the repo top WHEN an owned and a foreign file change
   const env = { ...p.env, CLAUDE_PROJECT_DIR: sub };
   await exec('bash', [GEN, 'emit'], sub, env);
   const upgrade = readFileSync(join(DIR, 'SKILL.md'), 'utf8').split('\n## upgrade\n')[1].split('\n## ')[0];
-  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n *```/g)].map((m) => m[1].trim().replaceAll('${CLAUDE_SKILL_DIR}', DIR).replaceAll('${CLAUDE_PROJECT_DIR}', sub));
+  const fences = [...upgrade.matchAll(/```bash\n([\s\S]*?)\n *```/g)].map((m) => m[1].trim().replaceAll('${CLAUDE_SKILL_DIR}', DIR).replaceAll('<the TARGET path>', sub));
   const snap = await exec('bash', ['-c', fences[0]], p.root, env);
   p.edit(`sub/${SKILL}`, (s) => `${s}x\n`); p.write('outside.txt', 'z\n');
   const check = await exec('bash', ['-c', fences[1]], p.root, env);
@@ -206,13 +237,14 @@ test('GIVEN every `paths:` form, a link, a dangling link, vendor markers and an 
     '.claude/rules/a-block.md': '---\npaths:\n  - "src/a/**"\n  - "src/b/**"\n---\n# B\n', '.claude/rules/b-flush.md': '---\npaths:\n- src/c/**\n\n  # note\n- src/d/**\ndescription: x\n---\n# F\n',
     '.claude/rules/c-flow.md': '---\npaths: ["src/e/**"]\n---\n# F', '.claude/rules/d-body.md': '# Body\n\npaths: not/this\n',
     'app/.claude/agent-memory/dev/MEMORY.md': 'x\n', 'AGENTS.md': '<!-- BEGIN x -->\ntext\n<!-- END x -->\n\n', '.claude/agents/sub/dev.md': '---\nname: dev\ndescription: "Writes code"\n---\nname: no\n',
+    '.claude/agents/ed.md': '---\nname: ed\ntools: Read, Edit\ndescription: Edits\n---\n', '.claude/agents/ro.md': '---\nname: ro\ntools:\n  - Read\n  - NotebookEdit\ndescription: Looks\n---\n',
   });
   symlinkSync('../../AGENTS.md', p.at('.claude/rules/e-link.md')); symlinkSync('nowhere', p.at('.claude/rules/f-gone.md')); symlinkSync('../AGENTS.md', p.at('app/AGENTS.md'));
   const scan = await p.run('scan');
   return [[scan.code, lines(scan.out, /^(LINK [./]|\.\/|\.claude\/)/)], [0, [
     './AGENTS.md :: VENDOR-MARKED (whole file between the markers of another tool)', 'LINK ./app/AGENTS.md -> ../AGENTS.md',
     '.claude/rules/a-block.md :: 6 lines :: ["src/a/**", "src/b/**"]', '.claude/rules/b-flush.md :: 9 lines :: [src/c/**, src/d/**]', '.claude/rules/c-flow.md :: 4 lines :: ["src/e/**"]',
-    '.claude/rules/d-body.md :: 3 lines :: (no paths:)', 'LINK .claude/rules/e-link.md -> ../../AGENTS.md', 'LINK .claude/rules/f-gone.md -> nowhere (dangling)', '.claude/agents/sub/dev.md :: dev :: Writes code', './app/.claude/agent-memory/dev']]];
+    '.claude/rules/d-body.md :: 3 lines :: (no paths:)', 'LINK .claude/rules/e-link.md -> ../../AGENTS.md', 'LINK .claude/rules/f-gone.md -> nowhere (dangling)', '.claude/agents/ed.md :: ed :: Edits', '.claude/agents/ro.md :: ro (read-only) :: Looks', '.claude/agents/sub/dev.md :: dev :: Writes code', './app/.claude/agent-memory/dev']]];
 });
 
 // ── derived values ──────────────────────────────────────────────────────────────

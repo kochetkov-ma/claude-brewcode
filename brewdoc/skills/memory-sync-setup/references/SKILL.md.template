@@ -2,7 +2,7 @@
 name: memory-sync
 description: "Syncs {PROJECT_NAME} instruction memory (CLAUDE.md at any depth, rules, conventions, agents, skills, the memory dir and the per-agent memory stores) against real code: verifies facts, deletes stale, dedups, compresses, re-audits agents; never grows. Excludes docs. Triggers: sync memory, memory sync, memory drift, sync agents, audit agents, обнови CLAUDE.md, синхронизируй память, память устарела"
 user-invocable: true
-argument-hint: "[prompt] [session|branch|commit <sha>[..<sha>]|recent[:N]|all] [quick|full] [hard] [refs] [free-form focus]"
+argument-hint: "[prompt] [<session|branch|commit A..B|recent:N|all>] [<quick|full>] [hard] [refs] [free-form focus]"
 allowed-tools: Read, Edit, Bash, Agent, AskUserQuestion
 model: opus
 ---
@@ -60,10 +60,10 @@ No prompt or reach lifts these. Documentation (`docs/**`) is never edited; a ref
 
 ## Phase 1 - Gather
 
-One Bash call from the repo root. The block prints `batch<TAB>path[<TAB>flag]`; its comments name the owners and verify-only files.
+One Bash call. The block prints `batch<TAB>path[<TAB>flag]`; its comments name the owners and verify-only files.
 
 ```bash
-bash .claude/skills/memory-sync/scripts/verify.sh inventory {LEVEL} {DEPTH} <<'ENUM'
+bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh" inventory {LEVEL} {DEPTH} <<'ENUM'
 {ENUMERATION_BASH}
 ENUM
 ```
@@ -73,8 +73,9 @@ ENUM
 - At `REFS` each cited outside file joins the batch of its first citing file in path order.
 - The block leaves out this skill (Phase 4 owns it), `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and a nested `CLAUDE.md` or `AGENTS.md` in a git-ignored folder: copies, not memory.
 
-Shell state does not last between calls: write the printed `RUN=` path and `V=.claude/skills/memory-sync/scripts/verify.sh` literally into every later command. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
+Shell state does not last between calls: write the printed `RUN=` path and `V="${CLAUDE_SKILL_DIR}/scripts/verify.sh"` literally into every later command. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
 
+- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. Start your own later commands with `cd "<ROOT>" &&` and each brief with `Paths count from <ROOT>.`
 - `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
 - `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.
 - `OVER`: a `MEMORY.md` above 200 lines or 25,000 bytes, where Claude Code warns at start-up; compress that home first.
@@ -88,7 +89,7 @@ Then:
 
 ## Phase 2 - Sync
 
-One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches, else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
+One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches and its `tools:`, if it has the key, include `Edit`; else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved.
 
@@ -102,8 +103,8 @@ CONTEXT: focus and limits of the user: {FOCUS}. Change facts: {FACTS} (empty = v
 {BROKEN_REFS}. Today: {DATE}.
 Checkable facts, run the command, never trust memory or another document: {FACT_ROWS}
 House invariants: {INVARIANT_ROWS}
-Read in .claude/skills/memory-sync/: references/memory-guide.md; references/agent-audit.md for agent and skill files;
-references/prompting-guide.md once you have an edit to make; references/hard-sync.md at depth HARD.
+Read in ${CLAUDE_SKILL_DIR}/references/: memory-guide.md; agent-audit.md for agent and skill files;
+prompting-guide.md once you have an edit to make; hard-sync.md at depth HARD.
 Per file, in this order:
 1. FACTS: verify every checkable claim in the code. Remove what is no longer true, correct what changed (dead `paths:`
    globs too), add what the change facts introduced and this file owns.
@@ -145,7 +146,7 @@ As each report arrives, without waiting for the others:
 GOAL: prove or disprove every claim in the batch JSON against the code, never against the file just written.
 ROLE: independent and read-only. verify.sh already ran checks c-f and j.
 SCOPE: {FILE_LIST}, the baseline copies in $RUN/base/, and what they cite. No secrets; report evidence you cannot reach.
-CONTEXT: the batch JSON; {FACT_ROWS}; .claude/skills/memory-sync/references/ holds the files named below.
+CONTEXT: the batch JSON; {FACT_ROWS}; ${CLAUDE_SKILL_DIR}/references/ holds the files named below.
 a. Verify every ADDED and FIXED fact in the code.
 b. Every REMOVED fact is gone from REALITY; a fact dropped as a duplicate still stands at its named home.
 g. HARD: the checker list of hard-sync.md.

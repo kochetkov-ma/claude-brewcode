@@ -11,7 +11,7 @@ import { PARALLEL, STATUS_ARGS, TEXT, TOKEN, UA, commands, fill, publishSlots, r
 const libUa = dir => /^BP_UA="(.*)"$/m.exec(readFileSync(join(dir, 'scripts/brewpage-lib.sh'), 'utf8'))?.[1];
 const openclaw = join(repo, 'openclaw/brewpage-publish');
 const CLAUDE_GRANT = 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)';
-const RECIPES = ['custom-domain.md', 'ownership.md', 'page-data.md', 'publishing.md'];
+const RECIPES = ['custom-domain.md', 'ownership.md', 'page-data.md', 'publishing.md', 'reconcile.md'];
 // UA per copy: ClaudeCode/<brewdoc plugin version>; OpenClaw/<ClawHub version>, bumped by hand on each ClawHub publish.
 const COPIES = [
   { name: 'brewdoc', dir: skillDir, ua: UA, marker: '${CLAUDE_SKILL_DIR}', recipes: RECIPES, docs: ['../../../web/docs/src/content/docs/brewdoc/skills/publish.mdx'],

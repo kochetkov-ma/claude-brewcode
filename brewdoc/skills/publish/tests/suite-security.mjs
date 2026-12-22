@@ -5,10 +5,10 @@ import { describe, test } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, rmSync, statSync, existsSync, utimesSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, rmSync, statSync, existsSync, utimesSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PARALLEL, TOKEN, exec, folder, lib, repo, runner, scripts, workspace } from './harness.mjs';
+import { PARALLEL, TOKEN, exec, folder, instructions, lib, receipt, repo, runner, scripts, workspace, writeTree } from './harness.mjs';
 
 /** Workspace whose curl is `curl` (node source); it logs to $TRAFFIC and may touch $HISTORY. */
 function runtime(curl) {
@@ -122,6 +122,52 @@ describe('publish safety gates', PARALLEL, () => {
       ['PUT', 'https://brewpage.app/api/html/fixture/Legacy0001?verbatim=true', [['X-Owner-Token: ' + firstToken, 0o600]], false],
       ['POST', 'https://brewpage.app/api/html?ns=fixture&ttl=15&format=markdown', [['X-Owner-Token: ' + secondToken, 0o600]], false],
     ], old], 'old and new rows keep their exact owner capabilities and map to official API endpoints');
+  });
+
+  // One saved publication of `kind`, one file Git tracks, one create that stays pending.
+  const page = 'https://brewpage.app/my/Saved001', api = kind => `https://brewpage.app/api/${kind}/my/Saved001`;
+  const saveOwner = (w, kind = 'html') => { mkdirSync(dirname(w.history), { mode: 0o700 }); writeFileSync(w.history, `| date | [${page}](${page}) | \`${TOKEN}\` | 15d | ${kind} | ${api(kind)} | \`{}\` |\n`, { mode: 0o600 }); };
+  const track = (w, name) => { writeTree(w.project, { [name]: '' }); for (const args of [['init', '-q'], ['add', '-f', name]]) assert.equal(spawnSync('git', args, { cwd: w.project }).status, 0, 'GIVEN a tracked ' + name); };
+  const secretFile = (w, name, text) => { writeFileSync(w.at(name), text, { mode: 0o600 }); return w.at(name); };
+  const create = (...more) => ['publish', 'html', '--ns', 'my', '--password-file', '', ...more, '--text', 'x'];
+  const update = (type, password, ...source) => ['update', type, '--target', page, '--password-file', password, ...source];
+  const receiptDir = (dir, mode = 0o700) => { mkdirSync(dir); chmodSync(dir, mode); return create('--no-save', '--receipt-dir', dir); };
+  const answer = (w, body, status = '201') => Object.assign(w.env, { CURL_RESPONSE: JSON.stringify(receipt(body)), CURL_HTTP_STATUS: status });
+  const refused = reason => `FAILED: secure history write refused (${reason})`;
+  const [OWNED, UNSIGNED] = [[['POST', ['X-Owner-Token: ' + TOKEN + '\n']]], [['POST', []]]];
+  const noReceipt = 'FAILED: outcome unknown; reconcile this write before trying again (no definitive receipt)';
+  const openReceipt = refused('receipt directory requires mode 0700 outside the workspace and Git');
+  // [state, arrange -> runner arguments, rc, last line, requests as method + owner headers]
+  for (const [name, arrange, status, last, sent] of [
+    ['a saved owner and --anonymous', w => { saveOwner(w); return create('--anonymous'); }, 0, 'OWNER TOKEN SAVED', UNSIGNED],
+    ['a saved owner and an answer with another key', w => { saveOwner(w); answer(w, { ownerToken: 'B'.repeat(32) }); return create(); }, 1, 'OWNER TOKEN REUSED', OWNED],
+    ['a history that Git tracks', w => { track(w, '.claude/brewpage-history.md'); return create(); }, 1, refused('history is tracked by git; remove it from the index before publishing'), []],
+    ['a recovery receipt that Git tracks', w => { track(w, '.claude/brewpage-recovery.json'); return create(); }, 1, refused('recovery receipt is tracked by git; remove it from the index before publishing'), []],
+    ['a receipt folder others can read', w => receiptDir(w.at('open'), 0o755), 1, openReceipt, []],
+    ['a receipt folder inside the workspace', w => receiptDir(join(w.project, 'in')), 1, openReceipt, []],
+    ['a receipt folder in another repository', w => { const args = receiptDir(w.at('repo')); spawnSync('git', ['init', '-q', w.at('repo')]); return args; }, 1, openReceipt, []],
+    ['a reader link that contains the key', w => { answer(w, { link: `${page}?k=${TOKEN}` }); return create(); }, 1, noReceipt, UNSIGNED],
+    ['a reader link equal to the management link', w => { answer(w, { link: page, manageUrl: page }); return create(); }, 1, noReceipt, UNSIGNED],
+    ['a first create that timed out with 408', async w => { answer(w, {}, '408'); await w.run(...create()); answer(w, {}); return create(); }, 1, refused('a previous create needs owner recovery; resolve that receipt before creating again'), UNSIGNED],
+    ['owner-recovery without --private-output', () => ['owner-recovery'], 1, 'FAILED: owner-recovery requires --private-output through a verified owner-only channel', []],
+    ['owner-pending without --private-output', () => ['owner-pending'], 1, 'FAILED: owner-pending requires --private-output through a verified owner-only channel', []],
+    ['a JSON item updated as HTML', w => { saveOwner(w, 'json'); return update('html', '', '--text', 'x'); }, 1, 'FAILED: replacement type must match the targeted publication kind', []],
+    ['an update with a password file', w => { saveOwner(w); return update('html', secretFile(w, 'password', 'fixture-pass'), '--text', 'x'); }, 1, 'FAILED: update needs owner proof and keeps existing visibility and expiry', []],
+    ['a site replacement without the existing entry', w => { saveOwner(w, 'sites'); answer(w, { entryFile: 'landing.html' }, '200'); writeTree(w.at('site'), { 'index.html': 'x' }); return update('site-dir', '', '--path', w.at('site')); }, 1,
+      'FAILED: existing entry is absent or invalid in replacement; resolve the entry choice before publishing', [['GET', ['X-Owner-Token: ' + TOKEN + '\n']]]],
+    ['an owner import with a foreign reader link', w => ['owner-store', '--target', api('html'), '--reader', 'https://example.invalid/other', '--owner-token-file',
+      secretFile(w, 'receipt.json', JSON.stringify({ origin: 'https://brewpage.app', ownerApi: api('html'), readerUrl: page, ownerToken: TOKEN }))], 1, refused('recovery receipt does not match the selected publication'), []],
+    ['a resolution file that Git tracks', async w => {
+      track(w, 'brewpage-reconciliation.json'); answer(w, {}, '503'); await w.run(...create());
+      const [{ operationId, request }] = JSON.parse((await w.run('owner-pending', '--private-output')).stdout).pending, file = join(w.project, 'brewpage-reconciliation.json');
+      rmSync(file); writeFileSync(file, JSON.stringify({ schema: 'brewpage-reconciliation-v1', operationId, outcome: 'no-write', request, evidence: { source: 'owner-verified-first-party', verifiedByOperator: true, reference: 'fixture' } }), { mode: 0o600 });
+      return ['owner-reconcile', '--operation', operationId, '--resolution-file', file, '--private-output'];
+    }, 1, refused('selected private resolution must be untracked and effectively ignored by Git'), UNSIGNED],
+  ]) test(`GIVEN ${name} WHEN the runner is called THEN one exact outcome and only the listed requests`, async () => {
+    const w = workspace();
+    const result = await w.run(...await arrange(w));
+    assert.deepEqual([result.status, (result.stdout + result.stderr).trimEnd().split('\n').at(-1), w.calls().map(call => [call.args[5], call.headers.map(([text]) => text)])], [status, last, sent],
+      'the gate in front of the owner key, the password or the private link holds: ' + result.stdout + result.stderr);
   });
 
   test('MCP preflight and REST reject protected inputs before either transport', async () => {
@@ -431,8 +477,7 @@ describe('publish safety gates', PARALLEL, () => {
   test('privacy and recovery instructions fail closed in every distribution', async () => {
     // GIVEN all distributed instructions WHEN read THEN explicit access, private management and replay prevention are required.
     for (const relative of ['brewdoc/skills/publish', 'skills/brewpage-publish', 'openclaw/brewpage-publish']) {
-      const text = ['SKILL.md', 'references/publishing.md', 'references/rest-runner.md', 'references/ownership.md'].map(path => join(repo, relative, path))
-        .filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('\n');
+      const text = instructions(join(repo, relative));
       assert.deepEqual([
         /Never infer publication consent from silence|Ask for any unresolved access choice that changes the audience/.test(text),
         /Give the user the page link and the management link|Report the exact returned reader link/.test(text),

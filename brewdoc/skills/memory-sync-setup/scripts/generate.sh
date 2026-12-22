@@ -56,7 +56,12 @@ claude_project_root() {
 enter_root() {
   ROOT=$(claude_project_root) || die "no project at $ROOT: no .git or .claude folder here or above. Set CLAUDE_PROJECT_DIR=<abs path>"
   if is_profile_parent "$ROOT"; then die "$ROOT holds a Claude profile, it is not a project"; fi
-  cd "$ROOT"; ROOT=$PWD
+  cd "$ROOT"
+  # Claude Code also loads the skills of every folder up to the Git top: the nearest one with /memory-sync is the project.
+  _d=. _up=$(git rev-parse --show-cdup 2>/dev/null || true)
+  while [ ! -f "$_d/$BODY" ] && [ ! -f "$_d/$PARKED" ] && [ -n "$_up" ]; do _d=$_d/..; _up=${_up#../}; done
+  if [ "$_d" != . ] && { [ -f "$_d/$BODY" ] || [ -f "$_d/$PARKED" ]; } && ! is_profile_parent "$_d"; then cd -P "$_d"; fi
+  ROOT=$PWD
 }
 
 # ── the instruction surface ─────────────────────────────────────────────────────
@@ -125,9 +130,7 @@ derive_git_visibility() {
 }
 
 json_string() {
-  _m=
-  if command -v jq >/dev/null 2>&1; then _m=$(jq -r --arg k "$2" '.[$k] // empty' "$1" 2>/dev/null || true); fi
-  [ -n "$_m" ] || _m=$(sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n 1)
+  _m=$(sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n 1)
   printf '%s\n' "$_m"
 }
 
@@ -164,9 +167,9 @@ hdr() { printf '\n--- %s ---\n' "$1"; }
 or_none() { _o=$(cat); printf '%s\n' "${_o:-${1:-(none)}}"; }
 of_kind() { printf '%s\n' "$SURFACE" | sed -n "s/^$1$TAB//p"; }
 
-# Frontmatter `paths:` only: inline value verbatim, a block list as `["a", "b"]`; none -> empty.
-rule_paths() {
-  awk '
+# One frontmatter list, key $2: inline value verbatim, a block list as `["a", "b"]`; none -> empty.
+fm_list() {
+  awk -v k="$2" '
     NR == 1 { if ($0 !~ /^---[[:space:]]*$/) exit; next }
     /^---[[:space:]]*$/ { exit }
     inlist && /^[[:space:]]*(#.*)?$/ { next }
@@ -175,8 +178,8 @@ rule_paths() {
       items = items (n++ ? ", " : "") v; next
     }
     inlist { exit }
-    /^paths:/ {
-      v = $0; sub(/^paths:[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
+    index($0, k ":") == 1 {
+      v = substr($0, length(k) + 2); sub(/^[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
       if (v != "") { print v; exit }
       inlist = 1
     }
@@ -205,8 +208,13 @@ say_owner() {
       else print "BEGIN marker without END on the last line: read it before editing"
     }' "$1" || die "awk cannot read $1"
 }
-say_rule() { _t=$(rule_paths "$1") || exit 1; _n=$(sed -n '$=' "$1"); printf '%s lines :: %s\n' "${_n:-0}" "${_t:-(no paths:)}"; }
-say_name() { _t=$(fm "$1" description) || exit 1; printf '%s :: %s\n' "$(fm "$1" name)" "$_t" | cut -c1-220; }
+say_rule() { _t=$(fm_list "$1" paths) || exit 1; _n=$(sed -n '$=' "$1"); printf '%s lines :: %s\n' "${_n:-0}" "${_t:-(no paths:)}"; }
+# `tools:` without Edit = the agent cannot own a batch.
+say_name() {
+  _t=$(fm "$1" description) || exit 1; _w=$(fm_list "$1" tools) || exit 1; _ro=
+  if [ -n "$_w" ] && ! printf '%s\n' "$_w" | grep -qE '(^|[^A-Za-z])(Edit|\*)([^A-Za-z]|$)'; then _ro=" (read-only)"; fi
+  printf '%s%s :: %s\n' "$(fm "$1" name)" "$_ro" "$_t" | cut -c1-220
+}
 
 scan_target() {
   echo "Target: $ROOT"
@@ -271,6 +279,8 @@ state_of() {
   _have=$(sum_of "$_dst") || exit 1
   _want=$(sum_of "$REFS/$1") || exit 1
   _rec=$(fm "$body" refs_cksum) || exit 1
+  # Installs of 6.3.0-6.16.1 have no checksum on record: these are the texts they got. Not hard-sync.md, it held project tables.
+  [ -n "$_rec" ] || _rec="memory-guide.md:2864546515 agent-audit.md:1870952370 agent-audit.md:713904818 agent-audit.md:2858094142 prompting-guide.md:118892730 prompting-guide.md:322917630"
   case " $_rec $1:$_want " in *" $1:$_have "*) echo outdated ;; *) echo edited ;; esac
 }
 
@@ -479,8 +489,9 @@ remove_skill() {
   if [ -n "$body" ]; then need_install; fi
   _list="$BODY $PARKED"
   for _n in $FILE_NAMES; do _list="$_list $(dst "$_n")"; done
-  # The last-sync state of verify.sh belongs to the install.
-  for _s in "$TARGET/.sync-state" "$(git rev-parse --git-path memory-sync.state 2>/dev/null || true)"; do
+  # The last-sync state of verify.sh belongs to the install; below the Git top its name carries the folder.
+  _p=$(git rev-parse --show-prefix 2>/dev/null || true); _p=${_p%/}
+  for _s in "$TARGET/.sync-state" "$(git rev-parse --git-path "memory-sync${_p:+@${_p//\//@}}.state" 2>/dev/null || true)"; do
     [ -z "$_s" ] || for _f in "$_s" "$_s.files"; do if [ -f "$_f" ]; then rm -f -- "$_f"; echo "REMOVED: $_f"; fi; done
   done
   if [ "$1" = purge ]; then rm -rf -- "$TARGET"; echo "REMOVED: $TARGET/ with every file in it"; return 0; fi
@@ -491,7 +502,8 @@ remove_skill() {
 
 usage() {
   cat <<'USAGE'
-usage: generate.sh <mode>, run for the project in CLAUDE_PROJECT_DIR (else the nearest folder with .git or .claude)
+usage: generate.sh <mode>, run for the project in CLAUDE_PROJECT_DIR (else the nearest folder with .git or .claude),
+or for the nearest folder above it, up to the Git top, that already holds the skill
   scan       the instruction files and the derived values
   emit       write the skill; slots from the environment and $MEMORY_SYNC_BLOCKS/<NAME>.md; refuses over an existing SKILL.md
   section N  print section N of the template (one-writer) with the text that belongs to it

@@ -53,6 +53,8 @@ Start every mode with this call. The other calls of `generate.sh` have the same 
 CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" status
 ```
 
+`TARGET=` in its output is the project folder: the nearest folder from the session folder up to the Git top that holds the skill, else the session folder. Paths below count from it.
+
 `❌` in the output of any call: show the line, fix the cause it names or stop. Never do by hand what a call refused.
 
 ## status
@@ -62,7 +64,7 @@ Report the verdict and each `DRIFT=` row with the mode that fixes it. Write noth
 - `INSTALLED=no`: `install`. A `LEFT=` row means a broken install; `install` completes it.
 - `INSTALLED=parked`: disabled, not missing. `enable` brings it back.
 - `INSTALLED=own`: the project wrote this skill itself. No mode changes it. To use ours, the user moves that folder away and runs `install`.
-- `FILE <name>=`: `outdated` (`upgrade` replaces it), `edited` (kept; without a checksum on record, as in installs older than this release, an untouched old file reads `edited` too), `missing` (`SKILL.md` names it, `upgrade` restores it), `dropped` (removed here, stays removed).
+- `FILE <name>=`: `outdated` (`upgrade` replaces it), `edited` (kept; an untouched `hard-sync.md` of an install without `refs_cksum` reads `edited` too), `missing` (`SKILL.md` names it, `upgrade` restores it), `dropped` (removed here, stays removed).
 - `NOTE=` is information, not a drift.
 
 ## install
@@ -73,7 +75,7 @@ Report the verdict and each `DRIFT=` row with the mode that fixes it. Write noth
 
 | Decide | From | Goes to |
 |---|---|---|
-| Batches: disjoint groups of files with one owner | every file the scan lists except `.claude/skills/memory-sync/**`. Owner = the project agent for that area, else `general-purpose` | `ENUMERATION_BASH` |
+| Batches: disjoint groups of files with one owner | every file the scan lists except `.claude/skills/memory-sync/**`. Owner = the project agent for that area, else `general-purpose`. An agent the scan marks `(read-only)` cannot edit and never owns a batch | `ENUMERATION_BASH` |
 | Verify-only files | `LINK` and `VENDOR-MARKED` rows, any file another tool or setup writes | flag `verify` and the reason in the batch comment |
 | Memory homes | the memory dir and each per-agent store, also one born in a subfolder where a session ran | one batch per home, flag `nosplit` |
 | Exclusions, each with its reason | `docs/**`, source code, secrets, `.claude/features/**` and other task state, build output, reports, worktrees | `EXCLUDED_TABLE` |
@@ -124,11 +126,11 @@ cat > "$B/INVARIANTS_TABLE.md" <<'BLOCK' &&
 | Invariant | Rule |
 |---|---|
 BLOCK
-export LANGUAGE_POLICY="..." FOCUS_EMPHASIS="..." MEMORY_DIR="..." MEMORY_SYNC_BLOCKS="$B" &&
+export LANGUAGE_POLICY='...' FOCUS_EMPHASIS='...' MEMORY_DIR='...' MEMORY_SYNC_BLOCKS="$B" &&
 CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit
 ```
 
-Leave out a scalar you have no value for: `emit` prints each value it used. An `OPEN:` row is a slot without a block file: replace it in the written `SKILL.md` with Edit.
+Keep the single quotes, so that nothing in a value runs, and write a `'` inside it as `'\''`. Leave out a scalar you have no value for: `emit` prints each value it used. An `OPEN:` row is a slot without a block file: replace it in the written `SKILL.md` with Edit.
 
 **5. Check.** Run `generate.sh validate`, then the batch list with the new script. `DUP`, `GONE` or no `SNAPSHOT` line: correct the block in the written `SKILL.md` and in the block file, run again.
 
@@ -149,15 +151,15 @@ Check by reading that every `owner=` is `general-purpose` or a `name:` from the 
 1. `generate.sh status`. Not installed, parked, own or no drift: say so and stop; nothing is written.
 2. Snapshot, then print the PLAN: SCOPE lists each file or section that will change and why; everything else stays as the project has it.
    ```bash
-   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "${CLAUDE_PROJECT_DIR}" memory-sync-upgrade
+   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "<the TARGET path>" memory-sync-upgrade
    ```
 3. Edit only what a drift row names. Never re-add other template text the project lacks.
    - `surface`: run `generate.sh scan` and correct the rows of the skill's own tables that name files which are gone or miss a new group of files. An older install has more than four tables; keep its layout.
    - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 2 and 3 and the text after the END marker, and let step 1 restore the fact from the `dedup_cross` row. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief.
-4. For files that are `edited` while `content_version` is behind, ask once: keep yours (default), take the shipped file, or show the diff. Only for "take the shipped file" copy it over.
+4. For files that are `edited` while `content_version` is behind, ask once: keep yours (default), take the shipped file, or show the diff. Say that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
 5. Run `generate.sh restamp`, then `generate.sh validate`, then the check. A ❌ or an `OUTSIDE` row: stop and report it as a defect of this run.
    ```bash
-   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "${CLAUDE_PROJECT_DIR}" memory-sync-upgrade .claude/skills/memory-sync/
+   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "<the TARGET path>" memory-sync-upgrade .claude/skills/memory-sync/
    ```
 6. Report the `REF` rows as printed. `REF KEPT` and `REF DROPPED` are the project's decisions, not failures.
 
@@ -169,4 +171,4 @@ Run the mode; the request is the consent. The change counts in this session, in 
 
 ## uninstall, purge
 
-List the files with `find .claude/skills/memory-sync -type f`, then ask once and name their number. `uninstall`: edits to our files are lost, added files stay. `purge`: nothing can be recovered outside Git. Offer the other of the two and cancel. Run only the confirmed mode, then report its `REMOVED` and `KEPT` rows.
+List the files with `find "<the TARGET path>/.claude/skills/memory-sync" -type f`, then ask once and name their number. `uninstall`: edits to our files are lost, added files stay. `purge`: nothing can be recovered outside Git. Offer the other of the two and cancel. Run only the confirmed mode, then report its `REMOVED` and `KEPT` rows.

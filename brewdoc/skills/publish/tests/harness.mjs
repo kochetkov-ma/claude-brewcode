@@ -95,10 +95,12 @@ export function workspace({ curl = CURL } = {}) {
   };
 }
 
-const INSTRUCTIONS = ['SKILL.md', 'references/publishing.md', 'references/rest-runner.md', 'references/ownership.md'];
+const INSTRUCTIONS = ['SKILL.md', 'references/publishing.md', 'references/rest-runner.md', 'references/ownership.md', 'references/reconcile.md'];
+/** Entry and recipes of one copy in reading order. */
+export const instructions = dir => INSTRUCTIONS.map(file => join(dir, file)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('\n');
 /** Shipped commands of one copy in reading order, `{runner}` bound to the path marker its SKILL.md names. */
 export function commands(dir) {
-  const text = INSTRUCTIONS.map(file => join(dir, file)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('\n');
+  const text = instructions(dir);
   const marker = text.match(/```text\n([^\n]+)\/scripts\/brewpage-run\.sh\n```/)?.[1];
   assert.ok(marker, 'GIVEN SKILL.md names the installed runner path');
   return [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map(match => match[1].trimEnd().replace('{runner}', marker + '/scripts/brewpage-run.sh'));
