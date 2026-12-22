@@ -172,8 +172,8 @@ These are claims: check files and Git before you continue.
 |---|---|
 | Where the file is | `.claude/reports/<time>_handover/HANDOVER.md` in the project, the final one next to it as `HANDOVER-FINAL.md`. Both quote your messages: look at them before you commit them |
 | With other placeholders | `++end` wins over those that start agents or work. With `++c` the hand-over, unfinished worktrees and everything running agents use stay |
-| In plan mode | Nothing is written but the plan file: the hand-over goes there |
-| In front of the prompt | `++take` works too: it finds the session by its id and brings back its tasks |
+| In plan mode | Nothing is written but the plan file: the hand-over goes there, and the prompt names that file |
+| In the new session | The prompt alone is enough, `++take` in front of it is not needed. Claude reads the hand-over and goes on with the next step; it does not recreate the task list by itself. Say so if you want it |
 | The limit was faster | Use [`++take`](#take-over-a-session) with the last screen |
 
 ### Take over a session
