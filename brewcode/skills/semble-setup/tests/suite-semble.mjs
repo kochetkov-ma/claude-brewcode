@@ -72,6 +72,8 @@ function expected(tree, raw = false) {
 }
 
 // ── runs ──
+// Hang guard only: no assertion depends on how long a run takes.
+const HANG_MS = 600_000;
 const TOPICS = {
   profile: /claude mcp remove semble_code -s (user|local)/, add: /run install to/, ignored: /ignored by git/,
   download: /not downloaded/, unchecked: /not checked/, rejected: /turns semble_code off/, session: /new session/,
@@ -80,10 +82,11 @@ const topic = (line) => Object.keys(TOPICS).find((key) => TOPICS[key].test(line)
 function run({ base, root }, args, env = {}, cwd = '.') {
   const PATH = [join(HERE, 'fixtures'), join(base, 'bin'), '/usr/bin', '/bin'].join(delimiter);
   const options = {
-    cwd: join(root, cwd), timeout: 120_000,
+    cwd: join(root, cwd), timeout: HANG_MS, killSignal: 'SIGKILL',
     env: { PATH, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg'), CLAUDE_PROJECT_DIR: root, UVX_LOG: join(base, 'uvx.log'), ...env },
   };
-  return new Promise((resolve) => execFile(process.execPath, [SCRIPT, ...args], options, (error, stdout, stderr) => {
+  return new Promise((resolve, reject) => execFile(process.execPath, [SCRIPT, ...args], options, (error, stdout, stderr) => {
+    if (error?.killed) return reject(new Error(`killed by the hang guard, no verdict: semble.mjs ${args.join(' ')}`));
     const of = (word) => stdout.split('\n').filter((line) => line.startsWith(`${word} `)).map((line) => line.slice(word.length + 1));
     resolve({
       rc: error ? error.code : 0, out: stdout + stderr, state: of('STATE').at(-1)?.split(':')[0], will: of('WILL'), did: of('DID'), fail: stdout.split('\n').find((line) => line.startsWith('FAIL ')) ?? '',

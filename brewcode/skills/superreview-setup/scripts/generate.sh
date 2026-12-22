@@ -509,6 +509,20 @@ section() { printf '\n--- %s ---\n' "$1"; }
 or_none() { awk '{ print } END { if (!NR) print "none" }'; }
 pick() { grep -E "$1" "$TMP/files" || true; }
 
+# What npm scripts in folder $1 need: node_modules of the workspace root above, else of the nearest package.json with dependencies, else nothing.
+npm_needs() {
+  local d="$1" up='' hit=-
+  while :; do
+    case "$(tr -d '[:space:]' 2>/dev/null <"$d/package.json" || true)" in
+      *'"workspaces":'*) hit="${up}node_modules"; break ;;
+      *'ependencies":{"'*) [ "$hit" != - ] || hit="${up}node_modules" ;;
+    esac
+    [ "$d" != . ] || break
+    d="$(dirname "$d")" up="../$up"
+  done
+  echo "$hit"
+}
+
 scan() {
   local f d
   { git ls-files -co --exclude-standard 2>/dev/null || find . -type f -not -path '*/node_modules/*' -not -path './.git/*' | sed 's|^\./||'; } |
@@ -525,7 +539,7 @@ scan() {
   while IFS= read -r f; do
     d="$(dirname "$f")"
     case "${f##*/}" in
-      package.json) grep -oE '"(build|lint|typecheck|type-check|test)"[[:space:]]*:' "$f" | tr -d '": \t' | sed "s|.*|gate & $d node_modules npm run &|" ;;
+      package.json) grep -oE '"(build|lint|typecheck|type-check|test)"[[:space:]]*:' "$f" | tr -d '": \t' | sed "s|.*|gate & $d $(npm_needs "$d") npm run &|" ;;
       Makefile) grep -oE '^(build|lint|typecheck|check|test)[a-z-]*:' "$f" | tr -d ':' | sed "s|.*|gate & $d Makefile make &|" ;;
       gradlew) echo "gate check $d gradlew ./gradlew check" ;;
       mvnw) echo "gate verify $d mvnw ./mvnw -q verify" ;;

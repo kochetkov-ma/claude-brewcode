@@ -174,9 +174,11 @@ cmd_baseline() {
     [ -n "$cited" ] || printf '%s\n' "$hits" | grep . | head -n 5 | sed 's/^/MENTION /; s/$/ (context only)/'
   fi
   slug=$(printf '%s\n' "$REF" | sed -E 's|^[^/]*/||; s|^[0-9]+-||')
-  if [ -z "$cited" ] && [ "$slug" != "$REF" ] && [ "${#slug}" -gt 5 ]; then
+  # The base branch names no task; only the file name counts, a folder may be called like a branch.
+  base=$(base_ref); case $REF in master | "${base#origin/}") slug='' ;; esac
+  if [ -z "$cited" ] && [ "${#slug}" -gt 5 ]; then
     how='its name holds the branch name'
-    cited=$(printf '%s\n' "$board" | grep -iF -e "$slug")
+    cited=$(printf '%s\n' "$board" | S="$slug" awk -F/ 'index(tolower($NF), tolower(ENVIRON["S"]))')
   fi
 
   issues=$N

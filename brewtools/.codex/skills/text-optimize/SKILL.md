@@ -3,9 +3,9 @@ name: text-optimize
 description: "Optimizes text, docs and LLM prompts (AGENTS.md, rules, agent/skill files) for token efficiency in place, snapshot-backed, without losing facts. Use when asked to optimize, compress or cut tokens of named files. Triggers - optimize, reduce tokens, compress, сожми, оптимизируй."
 ---
 
-# Text & File Optimizer
+# Text Optimizer
 
-Makes files cheaper to load without losing a fact. Workers edit copies, you review the diff, and only `text-guard.sh commit` writes a target.
+Workers edit copies, you review the diff, and only `text-guard.sh commit` writes a target.
 
 ## Codex runtime
 
@@ -110,14 +110,14 @@ Files left out -> name the remaining ones after the run folder, here and below a
 spawn_agent(task_name: "verify_{i}", message: "
 GOAL: find what a rewrite lost before it replaces {files}.
 SCOPE: read-only. Read {DIFF paths}; open the file of that name in orig/ or draft/ only around a hunk.
-CONTEXT: a removed line is fine when the same fact stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, links, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
+CONTEXT: a removed line is fine when everything it says stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, links, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
 CONSUMER: the skill puts back what you list.
 DONE: per file PASS, or `orig line | lost or changed fact | words to put back`. No list of kept facts.")
 ```
 
-Your own review follows the same CONTEXT: `GATE: PASS` does not mean that the facts are kept. Judge every finding by the diff: `code+` (altered fence), `blk` (marked block), `fm` (frontmatter) and `pin` (line a test or script matches) can never be accepted, there the original goes back; any other is accepted when the removed line behind it is fine. `WARN: headings` -> search the repository for `<file>#` of each dropped heading.
+Your own review follows the same CONTEXT, also after `GATE: PASS`. Judge every finding by the diff: `code+` (altered fence), `blk` (marked block), `fm` (frontmatter) and `pin` (line a test or script matches) are never accepted, the original goes back; any other is accepted when the removed line behind it is fine. `WARN: headings` -> search the repository for `<file>#` of each dropped heading.
 
-A real loss -> put the original words back into its `DRAFT:` file with Edit and call Verify again. A second failure -> leave the file out; its draft stays.
+Before Commit each dropped item, from the diff and the workers' lists, needs the reason the report will give: where it still stands, or one from CONTEXT. What has none, even one word, is a real loss. A real loss -> put the original words back into its `DRAFT:` file with Edit and call Verify again. A second failure -> leave the file out; its draft stays.
 
 ## Commit
 
@@ -137,6 +137,6 @@ bash <skill-directory>/scripts/text-guard.sh restore --run-dir '<RUN_DIR>' '<rel
 
 ## Report
 
-At most 12 lines: bytes before -> after per file, every dropped item with its reason, contradictions as `path:line` pairs, files left out and why, possible savings that need a decision, the two largest sections worth moving, the run folder with the originals.
+At most 12 lines: bytes before -> after per file, every dropped item with that reason, contradictions as `path:line` pairs, files left out and why, possible savings that need a decision, the two largest sections worth moving, the run folder with the originals.
 
 A size target that the cuts do not reach -> name the sections whose removal would reach it, and cut them only on the user's word.

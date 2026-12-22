@@ -42,7 +42,7 @@ Commit them; the skill never commits. The new commands work from your next messa
 |---|---|
 | `/task-board` | counts, focus, tasks in work and in the queue, what is blocked, what is next |
 | `/task-board add refunds for the payments API` | a new task in `todo/`, with context and acceptance criteria |
-| `/task-board start T-API-REFUNDS` | moves it to `progress/`, notes how it will be checked, starts the [timer](#session-timer) |
+| `/task-board start T-API-REFUNDS` | moves it to `progress/` and notes how it will be checked; work that goes on after the reply gets a [timer](#session-timer) |
 | `/task-board close T-API-REFUNDS` | moves it to `closed/` with the outcome and the release tag, commit or date |
 | `/task-board backlog maybe export to CSV` | a raw idea without questions |
 | `/task-board groom` | goes through the backlog: accept, merge or delete each idea |
@@ -141,9 +141,9 @@ The agents are your own project agents where they fit, else the built-in `Plan`.
 
 ## Session timer
 
-Long work drifts away from its goal. When a task starts, the session creates a timer that fires once an hour: Claude reads the task, the board and your latest corrections, goes back on course if needed, and reports in at most five lines what is done, what remains and what blocks it.
+Long work drifts away from its goal. When a reply ends and a task still has work left, the session creates a timer that fires once an hour: Claude reads the task, the board and your latest corrections, goes back on course if needed, and reports in at most five lines what is done, what remains and what blocks it.
 
-There is one timer per task, and closing or parking the task stops it. Name another interval, or say that you want none. It lives only while the session runs; a resumed task gets a new one. The codeword `+++` of the [placeholders mod](/mods/placeholders/) starts such a timer without a board.
+A fix that is started and finished in one go gets none. Otherwise there is one timer per task, and closing or parking the task stops it. Name another interval, or say that you want none. It lives only while the session runs; a resumed task gets a new one. The codeword `+++` of the [placeholders mod](/mods/placeholders/) starts such a timer without a board.
 
 ## Good to know
 

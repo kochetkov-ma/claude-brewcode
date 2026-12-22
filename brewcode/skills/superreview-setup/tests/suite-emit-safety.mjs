@@ -361,9 +361,22 @@ const cases = [
     const part = title => r.stdout.split(`\n--- ${title}`)[1]?.split('\n\n---')[0].split('\n').slice(1).filter(Boolean);
     return [{ code: r.code, agents: part('Project agents'), folders: part('Folders with files'), ci: part('CI files'), gates: part('GATES candidates'), rules: part('RULE_POINTER_TABLE draft') }, {
       code: 0, agents: ['.claude/agents/team/dev-file.md :: dev :: owns src/api'], folders: ['1 .github/workflows', '1 web', '1 web/tests'], ci: ['.github/workflows/ci.yml'],
-      gates: ['gate test web node_modules npm run test', 'gate lint web node_modules npm run lint'],
+      gates: ['gate test web - npm run test', 'gate lint web - npm run lint'],
       rules: ['| File | What it decides |', '|---|---|', '| `.claude/rules/avoid.md` | Avoid / never |'],
     }];
+  }],
+
+  ['GIVEN npm packages with and without dependencies WHEN scan runs THEN each gate needs the node_modules that npm makes for it, or nothing', async () => {
+    const root = project('npm'), pkg = (dir, script, more = {}) => write(join(root, dir, 'package.json'), JSON.stringify({ scripts: { [script]: 'x' }, ...more }, null, 2));
+    pkg('mono', 'test', { workspaces: ['pkg/*'] });
+    pkg('mono/pkg/own', 'build', { devDependencies: { typescript: '7.0.1' } });
+    pkg('app', 'build', { devDependencies: { typescript: '7.0.1' } });
+    pkg('app/sub', 'lint', { dependencies: {} });
+    pkg('app/web', 'test', { dependencies: { react: '19.2.0' } });
+    pkg('tool', 'test', { dependencies: {}, peerDependenciesMeta: { react: { optional: true } } });
+    const r = await gen(root, V1, 'scan');
+    return [[r.stderr, ...r.lines.filter(l => l.startsWith('gate '))], ['', 'gate build app node_modules npm run build', 'gate lint app/sub ../node_modules npm run lint', 'gate test app/web node_modules npm run test',
+      'gate test mono node_modules npm run test', 'gate build mono/pkg/own ../../node_modules npm run build', 'gate test tool - npm run test']];
   }],
 ];
 

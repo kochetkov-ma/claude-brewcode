@@ -28,9 +28,9 @@ Every transition changes the task file, `board.md` (row, counts, focus) and `PRO
 |---|---|
 | backlog -> todo | accept: mint the id (5), copy `TASK_TEMPLATE.md` to `todo/<ID>.md`, fill Context and Acceptance<!-- if spec -->, decide `spec:` (10)<!-- end -->, add the linked row, delete the backlog file |
 | backlog -> merge or trash | fold into the target's `## Notes`, or just delete; log nothing |
-| todo -> progress | fill `## Methodology` (11), <!-- if spec -->check `spec:` again (10), <!-- end -->move the file, set `status`, `owner`, `updated`; the main session starts the timer (11) |
-| progress -> closed | <!-- if spec -->gate G2 (10); <!-- end -->move the file, set `status`, `updated`; outcome in one line + {{CLOSE_MARKER}} (none: `superseded`, `cancelled` or the reason) in `## Notes`; stop the timer; retention (6) |
-| progress -> todo | move back, `status: todo`, note why it is parked; stop the timer |
+| todo -> progress | fill `## Methodology` (11), <!-- if spec -->check `spec:` again (10), <!-- end -->move the file, set `status`, `owner`, `updated` |
+| progress -> closed | <!-- if spec -->gate G2 (10); <!-- end -->move the file, set `status`, `updated`; outcome in one line + {{CLOSE_MARKER}} (none: `superseded`, `cancelled` or the reason) in `## Notes`; stop the timer that `## Methodology` names; retention (6) |
+| progress -> todo | move back, `status: todo`, note why it is parked; stop the timer that `## Methodology` names |
 
 A close is done only when `.claude/features/**` is committed; the main session commits.
 
@@ -51,7 +51,7 @@ Retention: `closed/` keeps the newest `keepClosed` tasks (`.kit.json`; `all` = k
 At session start or above ~10 items: read each `backlog/*.md`, then promote, merge or trash it (3). A groomed item never stays in `backlog/`.
 
 ## 8. Session
-Read `board.md` -> take the top-priority `todo` task -> `todo -> progress` before the work -> keep `## Notes` current -> close or park at the end. New work found on the way goes to `backlog/`. `PROGRESS.md` (`Updated`, `In flight`, `Moved since last update`, `Blocked`, `Next`) is refreshed before a turn that moved work ends; a plan that touches a task has that as its last step.
+Read `board.md` -> take the top-priority `todo` task -> `todo -> progress` before the work -> keep `## Notes` current -> close or park at the end; work left when the turn ends: timer (11). New work found on the way goes to `backlog/`. `PROGRESS.md` (`Updated`, `In flight`, `Moved since last update`, `Blocked`, `Next`) is refreshed before a turn that moved work ends; a plan that touches a task has that as its last step.
 
 ## 9. Who does it
 One task: the main session, directly (`/task-board`). Several tasks, a groom pass, a repair or a migration: the `task-tracker` agent. Other agents write only the `## Notes` and the `specs/` files of their own task<!-- if spec -->, except the two documents of 10<!-- end -->.
@@ -71,7 +71,7 @@ Ids are never renumbered; a dropped scope row becomes `out`. `## Scope` = `id | 
 | Gate | Rule |
 |---|---|
 | G1 coverage | each `in` id is `covered` in both coverage tables, else the spec stays `status: draft` |
-| G2 close | no close while a `blocking: yes` question stands in either document: leave the file and the timer, name the question ids. Only a `SPEC WAIVER: <reason>` line in the task's `## Notes` lifts it |
+| G2 close | no close while a `blocking: yes` question stands in either document: leave the file and its timer, name the question ids. Only a `SPEC WAIVER: <reason>` line in the task's `## Notes` lifts it |
 | G3 sync | a changed `## Scope` (not a `status` cell) -> both documents `draft`, run `/task-spec <ID> refresh` |
 | G4 no solo design | the design comes from one architect agent per touched domain, all in one message; fallback `Plan`; the agent used is named in `## Evidence` |
 | G5 stale, report only | at close: spec still `draft`, or a `done` id not `covered` -> `SPEC STALE: <ID>` and `NEXT: run /task-spec <ID> refresh`. An `in` id not `done` is reported too, never blocks |
@@ -82,7 +82,7 @@ Ids are never renumbered; a dropped scope row becomes `out`. `## Scope` = `id | 
 ## 11. Method and session timer
 At `todo -> progress` fill the task's `## Methodology` from `METHODOLOGY.md`: evidence that proves the goal, reviews and check commands for this domain, work units with owner and dependency.
 
-Timer: one recurring session timer per active top-level task, hourly unless the user says otherwise or opts out; child units share the parent's. Only the main session owns it.
+Timer: only for work that outlives the turn; it fires only between turns. A turn ends with work left on a task in `progress/` -> the main session starts one recurring session timer for that top-level task, hourly unless the user says otherwise or opts out; child units share the parent's. Work that starts and ends in one turn needs none, also when only the commit is missing: skip the steps and write nothing about a timer, neither in the task file nor in the report.
 1. `CronList` first; match by task id + absolute repo path; reuse one, delete this task's duplicates, never touch others. A new cadence or prompt: delete the old timer first.
 2. `CronCreate` `0 * * * *`, recurring, with the prompt below, tokens resolved. Write cadence, timezone and id into `## Methodology`; tell the user the cadence and how to stop it.
 3. On close, park or cancel: `CronDelete`, then `CronList` to prove it is gone.

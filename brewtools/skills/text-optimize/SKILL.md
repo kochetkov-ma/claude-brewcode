@@ -8,9 +8,9 @@ allowed-tools: [Read, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/text-guard.sh *)', 
 license: MIT
 ---
 
-# Text & File Optimizer
+# Text Optimizer
 
-Makes files cheaper to load without losing a fact. Workers edit copies, you review the diff, and only `text-guard.sh commit` writes a target.
+Workers edit copies, you review the diff, and only `text-guard.sh commit` writes a target.
 
 ## Prompt contract
 
@@ -107,15 +107,15 @@ Files left out -> name the remaining ones after the run folder, here and below a
 Agent(subagent_type: "general-purpose", model: "sonnet", description: "verify: {i}/{n} {first rel}", run_in_background: false, prompt: "
 GOAL: find what a rewrite lost before it replaces {files}.
 SCOPE: read-only: Read tool, never `cat`; Bash one plain command. Read {DIFF paths}; open the file of that name in orig/ or draft/ only around a hunk.
-CONTEXT: a removed line is fine when the same fact stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, links, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
+CONTEXT: a removed line is fine when everything it says stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, links, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
 CONSUMER: the skill puts back what you list.
 DONE: per file PASS, or `orig line | lost or changed fact | words to put back`. No list of kept facts.
 agent-router: skip")
 ```
 
-Your own review follows the same CONTEXT: `GATE: PASS` does not mean that the facts are kept. Judge every finding by the diff: `code+` (altered fence), `blk` (marked block), `fm` (frontmatter) and `pin` (line a test or script matches) can never be accepted, there the original goes back; any other is accepted when the removed line behind it is fine. `WARN: headings` -> search the repository for `<file>#` of each dropped heading.
+Your own review follows the same CONTEXT, also after `GATE: PASS`. Judge every finding by the diff: `code+` (altered fence), `blk` (marked block), `fm` (frontmatter) and `pin` (line a test or script matches) are never accepted, the original goes back; any other is accepted when the removed line behind it is fine. `WARN: headings` -> search the repository for `<file>#` of each dropped heading.
 
-A real loss -> put the original words back into its `DRAFT:` file with Edit and call Verify again. A second failure -> leave the file out; its draft stays.
+Before Commit each dropped item, from the diff and the workers' lists, needs the reason the report will give: where it still stands, or one from CONTEXT. What has none, even one word, is a real loss. A real loss -> put the original words back into its `DRAFT:` file with Edit and call Verify again. A second failure -> leave the file out; its draft stays.
 
 ## Commit
 
@@ -135,10 +135,10 @@ bash ${CLAUDE_SKILL_DIR}/scripts/text-guard.sh restore --run-dir '<RUN_DIR>' '<r
 
 ## Report
 
-At most 12 lines: bytes before -> after per file, every dropped item with its reason, contradictions as `path:line` pairs, files left out and why, possible savings that need a decision, the two largest sections worth moving, the run folder with the originals.
+At most 12 lines: bytes before -> after per file, every dropped item with that reason, contradictions as `path:line` pairs, files left out and why, possible savings that need a decision, the two largest sections worth moving, the run folder with the originals.
 
 A size target that the cuts do not reach -> name the sections whose removal would reach it, and cut them only on the user's word.
 
 ## Notes
 
-- Permissions: model-invocable, so `allowed-tools` pre-approves only the `text-guard.sh` rule. Workers' edits in the run folder follow the session's permission mode; for targets outside the session's folder `/add-dir` theirs first. Targets under `.claude/`, which Claude Code protects from the model's own edits, are written by `text-guard.sh commit`, because the user called the skill on them. In `-p` Claude can start this skill only with `--allowedTools 'Skill(brewtools:text-optimize)'`.
+- Permissions: model-invocable, so `allowed-tools` pre-approves only the `text-guard.sh` rule. Workers' edits in the run folder follow the session's permission mode; for targets outside the session's folder `/add-dir` theirs first. Targets under `.claude/`, protected from the model's own edits, are written by `text-guard.sh commit`, because the user called the skill on them.

@@ -25,6 +25,6 @@ spec: none
 - [ ] 
 
 ## Methodology
-Filled at the start of work: evidence, reviews and checks, work units, timer (TRACKER 11).
+Filled at the start of work: evidence, reviews and checks, work units (TRACKER 11).
 
 ## Notes

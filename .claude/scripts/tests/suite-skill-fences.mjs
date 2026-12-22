@@ -11,6 +11,8 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'check-skill-
 const MD = 'brewcode/skills/t/SKILL.md';
 const OC = 'openclaw/t/SKILL.md';
 const OCR = 'openclaw/t/references/r.md';
+// Hang guard only: no assertion depends on how long the gate takes.
+const HANG_MS = 600000;
 const ROOTS = [];
 process.on('exit', () => ROOTS.forEach(r => rmSync(r, { recursive: true, force: true })));
 
@@ -112,7 +114,8 @@ function run(md, body, { lang = 'bash', awkFail = false } = {}) {
         chmodSync(join(root, 'bin/awk'), 0o755);
         env = { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}` };
     }
-    const r = spawnSync('/bin/bash', [join(root, '.claude/scripts/check-skill-fences.sh')], { encoding: 'utf8', timeout: 60000, env });
+    const r = spawnSync('/bin/bash', [join(root, '.claude/scripts/check-skill-fences.sh')], { encoding: 'utf8', timeout: HANG_MS, killSignal: 'SIGKILL', env });
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`killed by the hang guard, no verdict: check-skill-fences.sh on ${md}`);
     return { rc: r.status, out: r.stdout.split('\n').filter(l => l !== '' && !l.startsWith('check-skill-fences: ')), stderr: r.stderr };
 }
 

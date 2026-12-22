@@ -28,8 +28,8 @@
       },
       "scenario": "b59001a8c0c790ea3781051fff302ad563ccc1b8a0c7eefaf6bafcf0b797b63f",
       "sources": {
-        "brewtools/skills/task-board-setup/templates/skill.md": "7f032f13d029c7c37a6e43023535107f43ac98acf32c08ec1884d209fcae5653",
-        "brewtools/skills/task-board-setup/templates/TRACKER.md": "a2f414962ad585f865dd9533d75f26783f22e1772a41f1151329a403f2c715af",
+        "brewtools/skills/task-board-setup/templates/skill.md": "96b8965f5e387dfb0e5770bd2fa885ee276648795f551eef1195eb494317a5ec",
+        "brewtools/skills/task-board-setup/templates/TRACKER.md": "52e32e7697f4ae67dd2133a067575cc945b6796ad9176c5a2e7bc8c767fd0884",
         "brewtools/skills/task-board-setup/SKILL.md": "9c010dc803a5f9aeb9c6bcf267b70dfa52b9ddd0866dccea450f8862ab558746"
       },
       "ccVersion": "2.1.354",
@@ -45,9 +45,9 @@
       },
       "scenario": "9d48187bd0835b200939abe13730e426f41307b52455a5061eb393ea458b20ff",
       "sources": {
-        "brewtools/skills/text-optimize/SKILL.md": "1fc0b4eb79c1c92d0b94fc822deba0a6dbbe8faf48e0eb129a250dc25ce571cf",
+        "brewtools/skills/text-optimize/SKILL.md": "c60fa131dfdfcc09ba56d19c96f25d1cca9d3b47d640ad837a7aaeb25bcb5b03",
         "brewtools/skills/text-optimize/scripts/text-guard.sh": "34343c2338a0ec9f17f37b4ce0879955a2621a13908b49e05d581284ed5d35bd",
-        "brewtools/skills/text-optimize/agents/text-optimizer.md": "f4e1787b2ba02bb191405dba8a6e69c6ca2a71611e7e7ee2ab3c5bc35f068608"
+        "brewtools/skills/text-optimize/agents/text-optimizer.md": "8820c4abe1e2556abeb4f69024925b946e62c6fefb2a4b6626ddd9938a92248f"
       },
       "ccVersion": "2.1.354",
       "recorded": "2026-12-22T03:19:48.332Z"

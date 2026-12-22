@@ -21,6 +21,7 @@ const LOSSLESS = fixture('fixture-rules-lossless.md');
 const PIN = 'Keep the deploy checklist short and readable.';
 
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'text-guard-')));
+process.on('exit', () => rmSync(BASE, { recursive: true, force: true }));
 const ELSEWHERE = join(BASE, 'elsewhere');
 mkdirSync(ELSEWHERE);
 
@@ -34,13 +35,18 @@ function check(name, actual, expected, message) {
     : `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`);
 }
 
+// Hang guard only: no check depends on how long a child takes. A kill is no verdict, so it ends the suite.
+const HANG_MS = 600000;
+function call(command, args, options) {
+  const r = spawnSync(command, args, { encoding: 'utf8', timeout: HANG_MS, killSignal: 'SIGKILL', ...options });
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`killed by the hang guard, no verdict: ${command} ${args.join(' ')}`);
+  return r;
+}
 function guard(args, cwd = ELSEWHERE, env = {}) {
-  const r = spawnSync('bash', [GUARD, ...args],
-    { encoding: 'utf8', cwd, timeout: 120000, env: { ...process.env, CLAUDE_PROJECT_DIR: ELSEWHERE, ...env } });
+  const r = call('bash', [GUARD, ...args], { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: ELSEWHERE, ...env } });
   return { out: r.stdout, err: r.stderr, status: r.status };
 }
-const git = (repo, ...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com',
-  '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', timeout: 120000 }).stdout;
+const git = (repo, ...args) => call('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]).stdout;
 const sha12 = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 const read = (file) => readFileSync(file, 'utf8');
 const lines = (out, re) => out.split('\n').filter((l) => re.test(l));
@@ -436,5 +442,4 @@ for (const [tool, match] of [['mv', '*b.md'], ['rm', '*draft/docs/_b.md']]) {
 }
 
 console.log(`  ${passed} passed, ${failed} failed`);
-rmSync(BASE, { recursive: true, force: true });
 process.exit(failed === 0 ? 0 : 1);

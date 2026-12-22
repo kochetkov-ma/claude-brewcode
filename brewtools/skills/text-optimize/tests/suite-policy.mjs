@@ -14,6 +14,7 @@ const frontmatter = (text) => text.split('\n---\n')[0].split('\n').slice(1);
 const FM = frontmatter(SKILL);
 const FENCES = [...SKILL.matchAll(/```bash\n([\s\S]*?)\n```/g)].map((m) => m[1]);
 const unquoted = (cmd) => cmd.replace(/'[^']*'/g, '');
+const SHELL = [...WORKER.matchAll(/`((?:awk|bash|cat|find|for|grep|sed|wc|while) [^`]*)`/g)].map((m) => m[1]);
 
 // [name, actual, expected, message]
 const ROWS = [
@@ -39,6 +40,9 @@ const ROWS = [
     'GIVEN the worker prompt WHEN its frontmatter is listed THEN it holds the keys bump-version.sh stamps'],
   ['worker.noGuardCall', WORKER.match(/bash [^\n]*text-guard\.sh/g) ?? [], [],
     'GIVEN the worker prompt WHEN guard commands are searched THEN there is none: only the skill calls the guard'],
+  ['worker.plainCommands', { programs: [...new Set(SHELL.map((c) => c.split(' ')[0]))].sort(), asks: SHELL.filter((c) => /[\n;&$()<>"\\]/.test(unquoted(c))) },
+    { programs: ['grep', 'sed', 'wc'], asks: [] },
+    'GIVEN the worker prompt WHEN its shell examples are read THEN each is one plain command that acceptEdits runs unasked'],
   ['skill.notesLast', /\n## Notes\n\n- Permissions: model-invocable[^#]*$/.test(SKILL), true,
     'GIVEN the Codex generator cuts the body at Notes WHEN SKILL.md ends THEN Notes is its last section'],
 ];

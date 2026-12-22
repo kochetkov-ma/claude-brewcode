@@ -23,7 +23,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 |---|---|---|
 | `view` | counts, focus, Progress and Todo tables, then `Blocked` and `Next` from `PROGRESS.md`; say if `PROGRESS.md` is older than the newest `updated:`<!-- if spec -->. Asked about specs: per task `spec:`, which documents exist, blocking questions, uncovered ids<!-- end --> | no |
 | `add` | accept a task: TRACKER 3 `backlog -> todo` and 5 | yes |
-| `move` | start, close or park one task: the row of TRACKER 3 from top to bottom, timer included (11) | yes |
+| `move` | start, close or park one task: the row of TRACKER 3 from top to bottom | yes |
 | `backlog` | write the raw idea to `backlog/<slug>.md`, no questions | yes |
 | `groom` | TRACKER 7; more than ~5 items -> the `task-tracker` agent | yes |
 
