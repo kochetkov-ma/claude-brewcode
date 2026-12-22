@@ -1,42 +1,41 @@
 ---
 title: "Skills"
-description: "All 3 Brewdoc skills: commands, arguments, models, and the -setup naming rule"
+description: "The 2 brewdoc skills: what they are for, their arguments, and which of them Claude may start by itself"
 order: 22
 ---
 
-import { Card, CardGrid, Callout, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 # Skills
 
-Skills (recipes) are slash commands defined in `SKILL.md` files. Brewdoc ships 3: doc-staleness tracking, memory-sync generation and content publishing. Each works on its own.
+| Skill | What it is for | Who starts it | Model |
+|-------|----------------|---------------|-------|
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | run once per project; writes the command `/memory-sync` | only you | opus |
+| [`/brewdoc:publish`](/brewdoc/skills/publish/) | run whenever you want to share something as a link | you, or Claude when you ask for a link | haiku |
 
-<Callout type="note" title="The -setup naming rule">
-  A `-setup` suffix marks a skill that **installs a mechanism you afterwards use instead of the skill** (project-local hooks, a generated `/memory-sync`).
-</Callout>
+`/memory-sync` belongs to your project, not to the plugin. You start it, or Claude does when you ask it to sync the memory.
 
-Both setup skills implement `status | install | upgrade | enable | disable | uninstall | purge`. Every brewdoc skill except `/brewdoc:publish` is user-invoked only (`user-invocable: true` + `disable-model-invocation: true`); `publish` is model-invocable, see the [FAQ](/faq/#auto-invoke).
+## Arguments
 
-## Summary table
+```text
+/brewdoc:memory-sync-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge]
+/brewdoc:publish [prompt] <text|file_path|directory_path|zip_path>
+                 [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname]
+```
 
-| # | Skill | Command | Model | Purpose | Arguments |
-|---|-------|---------|-------|---------|-----------|
-| 1 | docsync-setup | [/brewdoc:docsync-setup](/brewdoc/skills/docsync-setup/) | sonnet | Track and fix stale project docs via hooks | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
-| 2 | memory-sync-setup | [/brewdoc:memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | opus | Generator: emits a project-tailored `/memory-sync` skill into the target repo — it never syncs memory itself | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
-| 3 | publish | [/brewdoc:publish](/brewdoc/skills/publish/) | haiku | Draft locally, publish supplied content, create and publish, or update a specific BrewPage publication. Prefers a compatible host MCP tool and can use authorized REST. | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain] [--state JSON] [--domain hostname]` |
+Both take a free text in any language, and you can leave out modes and options: "share dist as a link for two days" works. What the modes of a setup mean everywhere: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
-<Callout type="tip" title="Standalone">
-  All three skills work without the other plugins in the suite. The [brewcode mods](/mods/overview/) add prompt placeholders and plan-mode effort.
-</Callout>
+## Related
 
 <CardGrid>
-  <Card title="Latest Release" icon="rocket" href="https://github.com/kochetkov-ma/claude-brewcode/releases/latest">
-    Download, changelog, and installation instructions.
+  <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">
+    The plugin in one page.
+  </Card>
+  <Card title="Text Optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">
+    Shortens instruction files without losing facts.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills">
-    Source code, README, and configuration files.
-  </Card>
-  <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">
-    Documentation utilities and optional project setup.
+    Source of the two skills.
   </Card>
 </CardGrid>
 

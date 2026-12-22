@@ -1,14 +1,14 @@
 ---
 title: "Brewdoc Overview"
-description: "Documentation plugin for Claude Code: docsync-setup, memory-sync-setup, publish"
+description: "What the brewdoc plugin adds to Claude Code: instruction files that stay true to the code, and pages published as a link on BrewPage"
 order: 20
 ---
 
-import { Card, CardGrid, Spoiler, ModPromo, InstallPrompt, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, ModPromo, InstallPrompt, UpdateNotice } from '../../../components/mdx';
 
 # Brewdoc Overview
 
-Brewdoc keeps documentation in sync with the codebase, generates a project-tailored memory sync and shares documents as a link. 3 skills, no agents, no registered hooks; `docsync-setup` installs optional hooks into your project on request.
+Brewdoc has two skills. One gives your project a command that keeps `CLAUDE.md`, rules, agents and memory true to the code. The other puts a report, a page or a built site online and gives you the link.
 
 ## Install
 
@@ -16,82 +16,40 @@ Brewdoc keeps documentation in sync with the codebase, generates a project-tailo
 
 ## What you get
 
-| Skill | Does | Link |
-|-------|------|------|
-| `docsync-setup` | Tracks doc staleness by frontmatter date through project hooks | [Skill](/brewdoc/skills/docsync-setup/) |
-| `memory-sync-setup` | Generates a project-local `/memory-sync` skill | [Skill](/brewdoc/skills/memory-sync-setup/) |
-| `publish` | Drafts locally, publishes supplied material, creates and publishes new pages, or updates a selected BrewPage publication | [Publish guide](/brewdoc/skills/publish/) |
+| Skill | What it does |
+|-------|--------------|
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | writes the project command `/memory-sync`, which corrects your instruction files and lists stale documents |
+| [`/brewdoc:publish`](/brewdoc/skills/publish/) | publishes a file, a text or a site on [BrewPage](https://brewpage.app), or updates a page that is already there |
 
-Commands, arguments and models: [Skills](/brewdoc/skills/).
-
-```bash
-/brewdoc:docsync-setup sync           # Sync stale docs (with confirmation)
-/brewdoc:publish report.md --ttl 1    # Share the report with a one-day lifetime request
-```
-
-For publishing and updates, the skill prefers a compatible BrewPage MCP tool available in the session. If the tool is unavailable or unsuitable, the skill can use bundled REST when the host permits that route for the selected owner.
+The plugin has no agents and no hooks: nothing runs until you use a skill.
 
 <ModPromo variant="strip" />
 
-## How it fits
+## Quick start
 
-Each skill is self-contained and independent of the others; the shared `-setup` convention gives the two setup skills one mode set. Brewdoc covers documentation utilities; [Brewcode](/brewcode/overview/) is the authoring toolkit: skills, agents, rules, semantic search, conventions and E2E tests. Both install from the same `claude-brewcode` marketplace.
-
-## Technical details
-
-<Spoiler id="naming" title="Naming and invocation rules">
-
-A `-setup` suffix marks a skill that **installs a mechanism you afterwards use instead of the skill**: project-local hooks, or a generated `/memory-sync` command. Recurring tools keep bare names (`publish`). Every `-setup` skill shares one mode set, in this order: `status | install | upgrade | enable | disable | uninstall | purge`; no argument means `status` when installed, `install` when not. Every brewdoc skill except `/brewdoc:publish` is user-invoked only (`user-invocable: true` + `disable-model-invocation: true`); `publish` is model-invocable, see the [FAQ](/faq/#auto-invoke).
-
-</Spoiler>
-
-<Spoiler id="installation-all" title="Install the whole suite (plugins and mods)">
-
-The mods need Claude Code 2.1.301 or newer: run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
-
-<InstallPrompt plugin="all" mode="install" />
-
-</Spoiler>
-
-<Spoiler id="plugin-structure" title="Plugin structure">
-
-```
-brewdoc/
-├── .claude-plugin/plugin.json   # manifest
-├── hooks/hooks.json             # {"hooks":{}} -- no hooks registered
-└── skills/                      # docsync-setup, memory-sync-setup (references/), publish
+```text
+/brewdoc:memory-sync-setup install    once per project
+/memory-sync                          after a piece of work
+/brewdoc:publish report.md --ttl 1    a link that works for one day
 ```
 
-`docsync-setup` installs project-local hooks into the *target* project, not into brewdoc. Skills use `${CLAUDE_SKILL_DIR}` for their own files.
+Who can start which skill, and all arguments: [Skills](/brewdoc/skills/).
 
-</Spoiler>
+## Remove
 
-<Spoiler id="behaviour-notes" title="Safety and scope behaviour">
-
-Docsync installation validates inputs before writing hooks, configuration and settings, merges settings under a lock with no backup file (the transaction is its own rollback), leaves an existing `settings.json.bak` and session state untouched, and on a write failure restores only files that still match this run's writes. A generated memory-sync follows restrictions such as "only rules" or "do not touch agents". Scope, depth and reach are separate choices. Claims are checked against current code, no file ends longer than it started, and a checker other than the writer verifies each batch.
-
-</Spoiler>
-
-<Spoiler id="artifact-metadata" title="Artifact metadata">
-
-Every artifact a brewdoc `-setup` skill installs carries the shared provenance fields, resolved from the plugin's `.claude-plugin/plugin.json`. Field table: [Brewcode overview](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads them back and reports older installs as stale.
-
-</Spoiler>
+Run `/brewdoc:memory-sync-setup uninstall` in each project if you do not want to keep `/memory-sync`: it works without the plugin. Then run `claude plugin uninstall brewdoc@claude-brewcode`. Published pages stay online until they expire; [how to delete one](/brewdoc/skills/publish/#remove).
 
 ## Related
 
 <CardGrid>
-  <Card title="Skills" icon="document" href="/brewdoc/skills/">
-    Commands, arguments and models for all 3 skills.
+  <Card title="Full setup" icon="settings" href="/full-setup/">
+    All setups of all three plugins, in order.
   </Card>
-  <Card title="Installation" icon="rocket" href="/installation/">
-    Install the suite from the marketplace.
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
+    Code search, conventions, agent teams, review.
   </Card>
-  <Card title="Latest release" icon="rocket" href="https://github.com/kochetkov-ma/claude-brewcode/releases/latest">
-    Download, changelog, and installation instructions.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc">
-    Source code, README, and configuration files.
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc">
+    Source code of the plugin.
   </Card>
 </CardGrid>
 
