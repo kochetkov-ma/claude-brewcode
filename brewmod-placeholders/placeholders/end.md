@@ -21,8 +21,9 @@ EOF
    Send me the prompt it prints: one English code block, slots filled. Above the
    block, in the language of my messages: DRAFT, or FINAL if no agent runs.
 3. An agent returns: check its result, add it to HANDOVER.md.
-4. After the last one, always: the same call with HANDOVER-FINAL.md and complete
-   notes, send its prompt as FINAL, end.
+4. After the last one, always: run the same call with HANDOVER-FINAL.md and
+   complete notes; only it writes that file. Send the prompt it prints as FINAL,
+   end.
 Plan mode: the hand-over goes into the plan file, write nothing else; --own
 alone prints the facts.
 ++c: keep the hand-over, unfinished worktrees and what agents use.

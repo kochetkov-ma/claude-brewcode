@@ -403,7 +403,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       prompt: [
         'Timers still set, delete them with CronDelete: live. The hand-over keeps their text.',
         'Still running: a3 "Agent a3", a8 "Agent a8", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT.',
-        `When the last one is back, always call again with ${path.join(path.dirname(target), 'HANDOVER-FINAL.md')} and send that prompt, marked FINAL.`,
+        `When the last one is back, always run this call again with ${path.join(path.dirname(target), 'HANDOVER-FINAL.md')}, only the call writes it, and send the prompt it prints, marked FINAL.`,
         '```text',
         `Read ${target} first: the hand-over of another session.`,
         `It was session ${OLD} in ${w.project}.`,
@@ -444,7 +444,7 @@ test('GIVEN closed tasks, no notes, a running agent and a final hand-over alread
     ['No open task on record. Finished ones are not kept: Claude Code empties its task folder once all are closed.'],
     `MISSING: your notes. Goal and next step stand nowhere: write them below "## MUST READ" in ${file} with your edit tool before you send the prompt.`,
     'Still running: a1 "Agent a1". Send this now, marked DRAFT.',
-    `When the last one is back, always call again with ${path.join(w.project, 'HANDOVER-FINAL-2.md')} and send that prompt, marked FINAL.`,
+    `When the last one is back, always run this call again with ${path.join(w.project, 'HANDOVER-FINAL-2.md')}, only the call writes it, and send the prompt it prints, marked FINAL.`,
   ], r.stdout + r.stderr)
 })
 

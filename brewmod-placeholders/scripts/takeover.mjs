@@ -636,7 +636,7 @@ function promptOf(s, file, { atWork, timers, isBare, must, project }) {
   ].filter(Boolean).map((l) => `${l}\n`).join('')
   const state = atWork.length > 0
     ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT.
-When the last one is back, always ${file === '' ? 'complete the hand-over and send its prompt again' : `call again with ${finalOf(file)} and send that prompt`}, marked FINAL.`
+When the last one is back, always ${file === '' ? 'complete the hand-over and send its prompt again' : `run this call again with ${finalOf(file)}, only the call writes it, and send the prompt it prints`}, marked FINAL.`
     : 'No agent is running: send this once, marked FINAL.'
   return `${first}${state}
 \`\`\`text
