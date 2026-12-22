@@ -207,6 +207,15 @@ test('GIVEN ++r typed while ++rr is offered WHEN the band mounts at 24, 30 and 4
   ])
 })
 
+test('GIVEN a first line one cell too wide for its row WHEN the band cuts there THEN its first words fill the free row and the line still counts as left', async ($, on) => {
+  await boot($, on)
+  await typed($, '++r')
+
+  expect(await bandTexts($, 24, 'terminal', 79), '++r under the menu at 80x24').toEqual(
+    ['++r', RECV, ...R_ROWS.slice(0, 2), 'Every significant change: simplify it first, then a review by several', '... 8 more lines · whole text: /placeholders show ++r', R_FOOT],
+  )
+})
+
 test('GIVEN ++r? typed WHEN the band mounts at 24 rows THEN the menu is closed, FOCUS takes 10 rows and the whole text fits', async ($, on) => {
   await boot($, on)
   await typed($, '++r?')

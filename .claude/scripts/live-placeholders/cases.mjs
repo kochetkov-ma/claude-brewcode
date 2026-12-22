@@ -46,7 +46,8 @@ const RR_TOP = 'Every significant phase: simplify it first'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const M_PLAN_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_TOP = '[ROLE: MANAGER]'
-const M_ADDON = 'Stay read-only, no task or board writes either'
+// To the end of its line: A() wants the look to end where the text ends.
+const M_ADDON = 'Stay read-only, no task or board writes either; agents only explore.'
 // The plan-effort row (its copy loads with --with-plan-effort, or the installed one) and the engine's scroll row under a band past its slot.
 const PLAN_ROW = /^plan mode · effort /m
 const SCROLLED = /^↓ \d+ more/m
@@ -55,6 +56,8 @@ const A_HEAD = 'User typed `++a` — Architecture-first discipline is active for
 const A_PLAN_HEAD = 'User typed `++a` in Plan mode — the design is part of the plan:'
 const PLUS_PLAN_HEAD = 'User typed `+++` in Plan mode — plan the task anti-drift cron:'
 const GO_TOP = 'The user is away: ask nothing'
+const GO_ADDON = 'Stay read-only now and decide open points yourself.'
+const A_ADDON = 'Stay read-only; design agents only read.'
 const END_TOP = 'Tokens are almost gone: hand the work over.'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = 'Now announce and create one session cron'
@@ -397,12 +400,12 @@ export const CASES = [
 
   // E2E: what Claude receives (claude -p, paid)
   { id: 'e2e-r', cp: 1, kind: 'print', mode: 'default', title: '-p ++r: Claude quotes the r block', prompt: '++r Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [R_TOP], forbid: [], debugExpect: [PROVIDED] },
-  { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [R_TOP], debugForbid: [PROVIDED] },
+  { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [R_HEAD, R_TOP], debugForbid: [PROVIDED] },
   { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
   { id: 'e2e-end-m', cp: 1, kind: 'print', mode: 'default', title: '-p ++mend: Claude quotes the end block before the m block', prompt: '++mend Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [END_TOP, M_TOP], forbid: [GO_TOP], debugExpect: [PROVIDED] },
+  { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [GO_TOP, GO_ADDON, A_TOP, A_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
   // An empty normal m.md in the (scratch) global layer silences ++m in plan mode too: no block, so no plan addon.
-  { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [GO_TOP, A_TOP, M_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
-  { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_ADDON, M_TOP], debugForbid: [PROVIDED] },
+  { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_PLAN_HEAD, M_TOP, M_ADDON], debugForbid: [PROVIDED] },
   // Control for the -p mod-tool deny (drive.mjs runPrint): asked outright, the model still cannot call list_placeholders.
   { id: 'e2e-tool-denied', cp: 4, kind: 'print', mode: 'default', title: '-p: the mod tools are denied, so every e2e answer comes from the received context', prompt: 'Call the list_placeholders tool now. If no such tool is available to you, reply with exactly NOTOOL and nothing else.', expect: ['NOTOOL'], forbid: [R_TOP] },
   // +++ in every mode: default sends the cron-now addon alone; plan mode adds the plan-step addon.
