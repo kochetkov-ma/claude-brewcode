@@ -14,7 +14,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 - **The hand-over costs few tokens.** A script writes it from the records of the session: your messages (long ones shortened; in a long session some early ones are left out), open tasks and the last 10 finished ones, agents and commands still at work, branches and uncommitted files, plan, specs, and where to look in the transcripts. Claude adds the goal, the next step and the decisions. It is split into "must read" and "read if needed". `++end` is for a session that is still alive: paste its prompt into a new session, nothing else is needed. `++take` is for one that has already stopped.
 - **`++m` and `++go` leave no loose ends.** `++m` fixes failures, findings of medium severity or higher and defects in the code it touches in the same run. `++go` follows the same rule, also for such defects outside its task. Both skip only trifles that lie outside and affect nothing. `++m` gives no right to push, deploy or delete.
 - **`++r` and `++rr` prove a finding before it is fixed.** Someone other than its finder reproduces it first.
-- **Leaner built-in texts.** Repeated title lines are gone; `++m` and `++go` use the room for the new rules. Without task tools `++m` no longer leaves a file in `.claude/features/`.
+- **Leaner built-in texts.** Repeated title lines are gone; `++m` and `++go` use the room for the new rules. Without task tools `++m` no longer leaves a file in `.claude/features/`. In a small terminal the rows above the prompt show the start of a long line instead of staying empty.
 
 **Migration:**
 
