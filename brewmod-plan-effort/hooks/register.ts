@@ -59,6 +59,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The only `command.run` hook: a second one, or one on `/plan`, takes lines out of the prompt history (2.1.354).
   on('command.run', { command: 'plan-effort' }, async ($, e, next) => {
     const words = e.args.trim().split(/\s+/).filter((w) => w !== '')
     if (words[0] === 'set') words.shift()
@@ -83,21 +84,10 @@ export const register: Register = (on, options) => {
     return { text: status(`plan effort: ${old} -> ${arg}`) }
   })
 
-  // The sidebar mod opens its pane while it takes `/plan <request>`: at the submit, or in the command when that waited for a running turn.
+  // The sidebar mod opens its pane while it takes `/plan <request>`; for one that waited behind a turn it opens earlier: not raised.
   let isTaking = false
   let isAsked = false
-  on('command.run', { command: 'plan' }, async (_$, e, next) => {
-    isAsked = false
-    isTaking = !['', 'open'].includes(e.args.trim())
-    try {
-      return await next(e)
-    } finally {
-      isTaking = false
-    }
-  })
   on('prompt.submit', async (_$, e, next) => {
-    // Its own prompts: the queued request (asked above), a comment or a click on Start (not asked)
-    if (e.origin.kind === 'plugin' && e.origin.name === SIDEBAR) return next(e)
     isAsked = false
     isTaking = true
     try {
@@ -117,7 +107,9 @@ export const register: Register = (on, options) => {
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
-    if (e.agentId === undefined) await $.state.set(planTurn, '').catch(() => undefined)
+    if (e.agentId !== undefined) return next(e)
+    isAsked = false // asked while this turn ran: that request had to wait
+    await $.state.set(planTurn, '').catch(() => undefined)
     return next(e)
   })
 

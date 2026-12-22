@@ -23,6 +23,7 @@ Outputs: `summary.tsv` (id, expectation, result, file, cp, size, mode, detail); 
 - A check polls the screen until every expectation holds and the screen is stable for 350 ms, else it fails at 8 s (first check of a session 15 s).
 - Snapshot guard: the copy is taken once the mod tree is unchanged for 3 s, then `claude plugin validate` must pass on it (else rc 2, `preflight-validate.txt`).
 - Per session debug audit: module loaded, no `did not load`, no refused `ui.render` tree or skipped mod hook inside a case's time window.
+- The plan-mode rows (`hxp-*`, `rst-pm`) need `brewmod-plan-effort`: installed in the profile, or, when user settings are off (`--setting-sources project`), `--with-plan-effort`.
 
 ## Checkpoints
 

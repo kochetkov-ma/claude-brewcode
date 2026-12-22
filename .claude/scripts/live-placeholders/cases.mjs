@@ -80,13 +80,15 @@ const HELP_WHOLE = 'Whole text, printed in the chat, not sent to Claude: /placeh
 const SUBMITTED = /UserPromptSubmit \[[^\]]*inject\.mjs\]/
 const PROVIDED = /inject\.mjs\) provided additionalContext/
 const STRIKE = /\x1b\[(?:\d+;)*9(?:;\d+)*m/
-// 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 246); the default TUI splits dim runs per word, actions stay whole.
+// 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 248 since 2.1.354); the default TUI splits dim runs per word, actions stay whole.
 const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const TOK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;153m${RX(tok)}\\x1b\\[0m`)
 const UNK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;220m${RX(tok)}\\x1b\\[0m`)
 const ACT_A = (s) => new RegExp(`\\x1b\\[4m\\x1b\\[38;5;231m${RX(s)}\\x1b\\[0m`)
-const LABEL_A = (word) => new RegExp(`\\x1b\\[38;5;246m${RX(word)}`)
-// 6.9.5 plan-mode colour (theme planMode, dark 73, light 30): labels, the plan + tag, the head suffix, the plan-effort row; sent addition bold.
+const LABEL_A = (word) => new RegExp(`\\x1b\\[38;5;248m${RX(word)}`)
+// tmux leaves the colour code out when the row above ends in the same colour (120 columns).
+const HEAD_A = /^(?:\x1b\[38;5;248m)?placeholders 2/m
+// 6.9.5 plan-mode colour (theme planMode, dark 73, light 23): labels, the plan + tag, the head suffix, the plan-effort row; sent addition bold.
 // The default TUI often repaints a coloured run word by word (`\x1b[38;5;73mplan\x1b[39m \x1b[38;5;73mmode`): words may be split by an SGR reset.
 const SGR_WORDS = (s, open) => s.trim().split(/ +/).map(RX).join(`(?:\\x1b\\[(?:39|0)m)? (?:${open})?`)
 const PLAN_A = (s, n = 73) => new RegExp(`\\x1b\\[38;5;${n}m ?${SGR_WORDS(s, `\\x1b\\[38;5;${n}m`)}`)
@@ -94,9 +96,9 @@ const PLAN_SENT_A = (s) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;73m${SGR_WORDS(s, 
 const PLAN_ROW_A = PLAN_A('plan mode · effort')
 const SENT_A = /\x1b\[1m\x1b\[38;5;231mUser/
 // Focus foot: the action underlined in the text colour, the dim label run right after it (the row's first label can inherit its SGR from the line above).
-const FOOT_A = /\x1b\[4m\x1b\[38;5;231mmove the caret off \+\+m\x1b\[0m\x1b\[38;5;246m ·/
+const FOOT_A = /\x1b\[4m\x1b\[38;5;231mmove the caret off \+\+m\x1b\[0m\x1b\[38;5;248m ·/
 // ` alone ` dim and not underlined, then [Enter] in the text colour, not underlined.
-const KEY_A = /\x1b\[38;5;246m alone(?:\x1b\[39m)? \x1b\[38;5;231m\[Enter\]\x1b\[39m/
+const KEY_A = /\x1b\[38;5;248m alone(?:\x1b\[39m)? \x1b\[38;5;231m\[Enter\]\x1b\[39m/
 const OR_Q = (n) => `/placeholders show ++${n} or ++${n}? alone [Enter]`
 // A turn in progress (spinner row `Concocting… (6s · ↓ 531 tokens)`); a model-driven check waits up to TURN_MS.
 const BUSY = /…\s*\(\d+s/
@@ -348,7 +350,7 @@ export const CASES = [
   ...hx('hx-status', '/placeholders status: the caret / whole-text line', (fs, small) => [t('/placeholders status'), enter(), c([fs ? (small ? W('/placeholders list for all') : W(STATUS_FULL)) : H(W(STATUS_FULL))], [H(HANDOFF)], { debugForbid: [SUBMITTED] })]),
   // Fullscreen 80x24: the plan-effort row leaves the band 5 slot rows, so the addition is cut to its count row; the foot always shows, never an engine scroll row.
   ...hx('hxp-m', 'plan mode after one turn, ++m: receives label, plan-colour plan mode adds: row, bold plan-colour addon (cut at fullscreen 80x24), whole band under the plan-colour plan row', (fs, small) => [t('++m'), c([B(PLAN_ROW), B(RECV('++m')), B(PLAN_ADDS), B(fs && small ? W(CUT('m')) : M_ADDON), B(FOCUS('++m')), A(PLAN_ROW_A), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [A(PLAN_SENT_A(M_ADDON))])], [B(PLAN_NOTE), B(PLAN_PLUS), B(SCROLLED)])], 'hxp'),
-  ...hx('hxp-compact', 'plan mode after one turn, ++m ++r + space: dim head count with plan-colour plan mode suffix, plan-colour plan + tag', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_PLUS), A(LABEL_A('placeholders')), A(PLAN_A(` ${PLAN_HEAD}`)), A(PLAN_A(` ${PLAN_PLUS}`))], [B(FOCUS_ANY)])], 'hxp'),
+  ...hx('hxp-compact', 'plan mode after one turn, ++m ++r + space: dim head count with plan-colour plan mode suffix, plan-colour plan + tag', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_PLUS), A(HEAD_A), A(PLAN_A(` ${PLAN_HEAD}`)), A(PLAN_A(` ${PLAN_PLUS}`))], [B(FOCUS_ANY)])], 'hxp'),
   ...hx('hxp-plus', 'plan mode after one turn, caret on +++: cron text, plan-colour plan mode adds:, bold plan-colour plan addon', (fs, small) => [t('+++'), c([B(RECV('+++')), B(PLAN_ADDS), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [B(PLUS_NOW), B(PLUS_TOP), A(PLAN_SENT_A(`# ${PLUS_TOP}`))])], [B(PLUS_NOTE), B('(plan only)'), B(SCROLLED)])], 'hxp'),
   ...hx('hx-plus', 'default mode, caret on +++: sent now cron text (cut at fullscreen 80x24), plan-colour plan-part note', (fs, small) => [t('+++'), c([B(RECV('+++')), ...(fs && small ? [] : [B(PLUS_NOW)]), B(PLUS_NOTE), A(PLAN_A(PLUS_NOTE))], [B(PLAN_ADDS), B(PLUS_TOP), B('(plan only)')])]),
   ...hx('hx-help', '/placeholders help: caret line and whole-text line', (fs, small) => [t('/placeholders help'), enter(), c(fs ? (small ? [W('README: https://github.com/kochetkov-ma/claude-brewcode')] : [W(HELP_CARET), W(HELP_WHOLE)]) : [H(W(HELP_CARET)), H(W(HELP_WHOLE))], [H(HANDOFF)], { debugForbid: [SUBMITTED] })]),
@@ -360,7 +362,7 @@ export const CASES = [
   ...hx('rst-escaped', 'state 4: ++/ in the message: marker and token bold placeholder colour, dim reasons, underlined delete ++/', () => [t('++/ what does ++r do?'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/'), A(TOK_A('++/')), A(TOK_A('++r')), A(LABEL_A('turn')), A(ACT_A('delete ++/'))], [B(FOCUS_ANY), B(COMPACT_ANY)])]),
   ...hx('rst-unknown', 'unknown ++zz: bold warning token, underlined /placeholders list', () => [t('++zz'), c([B('++zz  unknown placeholder'), A(UNK_A('++zz')), A(LABEL_A('names:')), A(ACT_A('/placeholders list'))])]),
   // Light theme (settings `theme`): the same roles under the light palette; the capture is the readability evidence.
-  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(/\x1b\[4m\x1b\[38;[25];[\d;]+mmove the caret off \+\+m\x1b\[0m/), A(/\x1b\[1m\x1b\[38;[25];[\d;]+m\+\+m\x1b\[0m/), A(PLAN_A(PLAN_NOTE, 30))])] },
+  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(/\x1b\[4m\x1b\[38;[25];[\d;]+mmove the caret off \+\+m\x1b\[0m/), A(/\x1b\[1m\x1b\[38;[25];[\d;]+m\+\+m\x1b\[0m/), A(PLAN_A(PLAN_NOTE, 23))])] },
   { id: 'rst-light-compact', cp: 4, session: 'light120', title: 'light theme, three tokens: compact band', steps: [t('++r ++a ++m check the auth module'), c([B('placeholders 3'), B(COMPACT('++r'))])] },
 
   // E2E: what Claude receives (claude -p, paid)

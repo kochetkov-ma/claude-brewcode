@@ -411,7 +411,7 @@ const byPerson = { kind: 'composer' }
 const byPane = { kind: 'plugin', name: 'cc-plugin-plan', asUser: true }
 for (const [what, args, text, origin, want] of [
   ['a /plan request', null, '++m request', byPerson, PART],
-  ['a /plan request that waited for a running turn', 'a search', '++m a search', byPane, PART],
+  ['a /plan request that waited for a running turn', 'a search', '++m a search', byPane, undefined],
   ['a prompt that opens no pane', null, '++m by hand', byPerson, undefined],
   ['a prompt at which another mod opens a pane', null, '++m show files', byPerson, undefined],
   ['a comment after /plan open', 'open', '++m shorter', byPane, undefined],

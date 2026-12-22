@@ -54,7 +54,7 @@ A short notice says that the effort is raised, and a row above the prompt stays 
 | Plan mode: the footer says `plan mode on` | Every message until you leave plan mode | `plan mode · effort xhigh for this mode · change: /plan-effort <level>` |
 | A sidebar with the plan and a **Start** button | The turn that writes the plan | `plan · effort xhigh for this turn · change: /plan-effort <level>` |
 
-Plan mode also works with `Shift+Tab`. The [sidebar](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar) comes with Claude Code 2.1.346 or newer in fullscreen terminals at least 110 columns wide, for example with Sonnet 5.6 and Opus 5.6. Plan mode stays off there and `Shift+Tab` skips it, so the mod knows that you are planning only from `/plan <your request>`. A plan you ask for in other words, your comments on the plan and the work after **Start** run at the effort of your session.
+Plan mode also works with `Shift+Tab`. The [sidebar](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar) comes with Claude Code 2.1.346 or newer in fullscreen terminals at least 110 columns wide, for example with Sonnet 5.6 and Opus 5.6. Plan mode stays off there and `Shift+Tab` skips it, so the mod knows that you are planning only from `/plan <your request>`, sent while Claude is idle: one that waits for a running turn is not raised. A plan you ask for in other words, your comments on the plan and the work after **Start** run at the effort of your session.
 
 To get plan mode instead of the sidebar, start with `claude --permission-mode plan`, or switch off `cc-plugin-plan` in `/plugin`, tab **Built-in**.
 

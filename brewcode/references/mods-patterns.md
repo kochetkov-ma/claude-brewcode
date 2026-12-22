@@ -168,7 +168,7 @@ A missing path rejects: `ENOENT`. Never delete shipped defaults.
 
 ## Status command with model hand-off
 
-`/mymod` prints the state, `/mymod <level>` sets the mod's own option, other text goes to Claude, who asks once and saves through a mod tool.
+`/mymod` prints the state, `/mymod <level>` sets the mod's own option, other text goes to Claude, who asks once and saves through a mod tool. A second command goes into the same registration: `{ command: ['mymod', 'other'] }`, branch on `e.command` (`mods-api.md` `command.run`).
 
 ```ts
 const LEVELS = ['high', 'xhigh', 'max']

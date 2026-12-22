@@ -26,9 +26,6 @@ const REFRESH_MS = 1000
 // The engine drops a token's unanswered rows 150 ms after it asks (2.1.301): a hold outlasts that, then ends.
 const HOLD_MS = 300
 
-// Two hooks on one event: the engine puts its class name before the message (2.1.354)
-const failedText = (e: { message?: string; kind: string }): string => `failed: ${(e.message ?? e.kind).replace(/^HooksError: /, '')}`
-
 type Writers = { view: (v: PlaceholderView) => Promise<unknown>; focus: (f: CaretFocus) => Promise<unknown>; after: (ms: number, fn: () => void) => Timer }
 
 // No guards around the mod's own logic: the engine skips a failing hook and the chain goes on (reference.md:78).
@@ -56,8 +53,7 @@ export const register: Register = (on, options) => {
   let isGone = false // the plugin's own placeholders/ folder vanished: the cached list stays, the band shows the reload line
   let goneToasted = false
   const otherRows = new Map<string, number>() // per surface: band rows the other mods took when the band last settled
-  let isTaking = false // a prompt or a queued `/plan <request>` is being taken now
-  let isPlanAsked = false // the sidebar mod opened its pane meanwhile: the prompt on its way asks for a plan
+  let isPlanAsked = false // the sidebar mod opened its pane since the last submit began: the prompt on its way asks for a plan
 
   // A load that finds the plugin files gone resolves null (cache kept); a flip of that state redraws the band, the first sighting toasts.
   const settle = async (load: Promise<Registry>, toast: (text: string) => void, redraw: () => void): Promise<Registry | null> => {
@@ -246,18 +242,8 @@ export const register: Register = (on, options) => {
 
   // Inline defs are expanded in the submitted text; context defs go through hooks/inject.mjs. No mode here: an inline plan part never expands.
   // The unknown-token toast fires here (a command hook has no UI): only for text the person typed, after the expansion.
-  on('prompt.submit', async ($, e, pass) => {
-    const isOwnOfSidebar = e.origin.kind === 'plugin' && e.origin.name === SIDEBAR // the queued request, a comment, a click on Start
-    const next = async (v: typeof e) => {
-      if (isOwnOfSidebar) return pass(v)
-      isPlanAsked = false
-      isTaking = true
-      try {
-        return await pass(v)
-      } finally {
-        isTaking = false
-      }
-    }
+  on('prompt.submit', async ($, e, next) => {
+    isPlanAsked = false
     const own: SubmitLike = e // isMeta is absent from the 2.1.296 types
     const isTyped = own.origin.kind === 'composer' && own.isMeta === undefined
     // The draft leaves the composer only on the person's own Enter: other origins keep the band.
@@ -302,18 +288,9 @@ export const register: Register = (on, options) => {
     return next(text === null ? e : { ...e, text })
   })
 
-  // The same signal as in brewmod-plan-effort: the pane opens at the submit, or in the command when that waited for a running turn.
-  on('command.run', { command: 'plan' }, async (_$, e, next) => {
-    isPlanAsked = false
-    isTaking = !['', 'open'].includes(e.args.trim())
-    try {
-      return await next(e)
-    } finally {
-      isTaking = false
-    }
-  })
+  // The same signal as in brewmod-plan-effort: the pane opens at the submit; for a request that waited behind a turn it opens earlier.
   on('ui.open', (_$, e, next) => {
-    if (isTaking && next.origin.plugin === SIDEBAR) isPlanAsked = true
+    if (next.origin.plugin === SIDEBAR) isPlanAsked = true
     return next(e)
   })
   // Skipped on a Team seat, as every module `classic.*` hook: there a sidebar plan gets the normal texts only.
@@ -368,6 +345,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The only `command.run` hook: a second one, or one on `/plan`, takes lines out of the prompt history (2.1.354).
   on('command.run', { command: 'placeholders' }, async ($, e) => {
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     const roots = { pluginRoot: $.plugin.root, root: await $.session.root().catch(() => undefined), configDir: configDirOf(await $.env.get('CLAUDE_CONFIG_DIR'), home) }
@@ -400,7 +378,7 @@ export const register: Register = (on, options) => {
       })()
     })
     return { text: handoffAck(status) }
-  }).catch((_$, _e, next) => ({ text: failedText(next.error) }))
+  }).catch((_$, _e, next) => ({ text: `failed: ${next.error.message ?? next.error.kind}` }))
 
   // The model's tools: answered here, so Claude Code asks no permission for the file write.
   on('tool.call', { tool: /^mcp__brewmod-placeholders__/ }, async ($, e) => {
@@ -434,7 +412,7 @@ export const register: Register = (on, options) => {
     if (out.registry !== null) adopt(out.registry)
     return out.isError === true ? { result: out.text, text: out.text, isError: true } : { result: out.text, text: out.text }
   }).catch((_$, _e, next) => {
-    const text = failedText(next.error)
+    const text = `failed: ${next.error.message ?? next.error.kind}`
     return { result: text, text, isError: true }
   })
 }

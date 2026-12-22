@@ -1,6 +1,7 @@
 import { test, expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, Register } from 'claude-code'
+import { register } from '../hooks/register'
 
 type Seen = { efforts: unknown[]; toasts: string[]; kv: Record<string, unknown>; sets: unknown[]; plugins: unknown[] }
 // What the engine answers for the permission mode; undefined = a build before 2.1.333, deny = a refused read
@@ -439,6 +440,13 @@ for (const [label, answer] of [
   })
 }
 
+test('GIVEN the module WHEN it registers its hooks THEN command.run has one registration and none for /plan', () => {
+  const seen: unknown[][] = []
+  const on = (event: string, matcher: unknown) => (seen.push([event, matcher]), { catch: () => undefined })
+  register(on as never, { planEffort: 'xhigh' } as never)
+  expect(seen.filter(([event]) => event === 'command.run'), 'a second one loses the own command from the prompt history, one on /plan loses that line (2.1.354)').toEqual([['command.run', { command: 'plan-effort' }]])
+})
+
 // ---- plan sidebar (built-in cc-plugin-plan, 2.1.346+): `/plan <request>` keeps the permission mode
 
 // Stands for the built-in: opens its pane as recorded on 2.1.354, inside the submit of a /plan request, inside the command, or on its own
@@ -462,6 +470,7 @@ const otherMod: Register = (on) => {
 }
 const typed = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
 const fromPane = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'plugin', name: 'cc-plugin-plan', asUser: true } } as never)
+const complete = ($: Engine, turnId: string) => $.turn.complete({ turnId, answer: '', durationMs: 1, isAborted: false, reason: 'answer' } as never)
 const command = ($: Engine, name: string, args: string) => $.command.run({ command: name, args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 130 } } as never)
 const SIDE_ROW = 'plan · effort xhigh for this turn · change: /plan-effort <level>'
 const SIDE_TOAST = 'plan · effort raised to xhigh'
@@ -470,7 +479,9 @@ const RAISED = { effort: 'xhigh', band: [SIDE_ROW, 'BELOW'], toasts: [SIDE_TOAST
 const KEPT = { effort: 'high', band: ['BELOW'], toasts: [] }
 for (const [what, before, want] of [
   ['a /plan request', async ($: Engine) => typed($, 'request'), RAISED],
-  ['a /plan request that waited for a running turn', async ($: Engine) => (await command($, 'plan', 'a search'), fromPane($, 'Plan: a search')), RAISED],
+  ['a /plan request that waited for a running turn', async ($: Engine) => (await command($, 'plan', 'a search'), fromPane($, 'Plan: a search')), KEPT],
+  ['a prompt that waited beside a /plan request', async ($: Engine) => (await typed($, 'and then'), command($, 'plan', 'a search')), KEPT],
+  ['a prompt after a running turn that took in a /plan request', async ($: Engine) => (await typed($, 'request'), complete($, 't0')), KEPT],
   ['a prompt that opens no pane', async ($: Engine) => typed($, 'Plan: by hand'), KEPT],
   ['a prompt at which another mod opens a pane', async ($: Engine) => typed($, 'show files'), KEPT],
   ['/plan open and a click on Start', async ($: Engine) => (await command($, 'plan', ' open '), fromPane($, 'Start the plan')), KEPT],
@@ -487,7 +498,7 @@ for (const [what, before, want] of [
     await $.turn.start({ text: '', turnId: 't1' })
     await step($, 'high')
     const during = { effort: seen.efforts[0], band: await bandTexts($), toasts: [...seen.toasts] }
-    await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+    await complete($, 't1')
     const ended = await bandTexts($)
     await typed($, 'go on')
     await $.turn.start({ text: '', turnId: 't2' })
