@@ -336,7 +336,7 @@ export const register: Register = (on, options) => {
     const status = statusText(one, prefix, dirs, withTools)
     if (act.kind === 'status') return { text: status }
     if (!withTools) return { text: `${status}\n${NEEDS_NEW_CC}` }
-    // submit is refused inside command.run: hand off from a timer; fill is the fallback when submit refuses.
+    // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     const text = handoffText(act.request, prefix, act.scope)
     $.clock.after(250, () => {
       void (async () => {

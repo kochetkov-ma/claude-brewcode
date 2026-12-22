@@ -50,8 +50,7 @@ const isBelow = (v: unknown): boolean => typeof v === 'string' && RANK.includes(
 ```
 
 - Only raise. A number, an unknown word and an absent effort (the model takes none) pass untouched.
-- Only an `async function*` hook loads on `turn.step`; `return yield* next(e)` forwards chunks and result.
-- It holds for one request; footer and spinner keep showing the session effort, so say it with a toast or a band row. A model without `xhigh` may lower it silently.
+- On 5.x models a raise after `index` 0 starts with the next message (`mods-api.md` "Event Catalog"). Footer and spinner keep showing the session effort: say in a toast or a band row which level holds and from when. A model without `xhigh` may lower it silently.
 
 ## Decorations and band
 
@@ -90,7 +89,7 @@ on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
 - Offsets are UTF-16 units, clamped.
 - Write `$.state` from `onPress` or another event, never while drawing. An atom read while drawing redraws on change; `$.ui.invalidate('ui.render')` is for the rest. Redraws fold to 10 a second (30 for a shown pane, an expanded band, the prompt hint).
 - Rows, `hover`: `mods-api.md` "Budgets And Limits".
-- Find the word at the caret by walking back: `/\S*$/` took 210 ms on 20,000 characters.
+- Find the word at the caret by walking back: `/\S*$/` is quadratic in some JS engines, Node among them.
 
 ## Autocomplete
 
@@ -110,7 +109,7 @@ The matcher is a literal: for a configurable prefix match `/^[^\w\s]{2}/` and ch
 
 Code: "Status command with model hand-off" below. Register in `session.start`: it runs again after every reload, and registering twice is harmless.
 
-`{ text }` is a transcript row the model reads too. The engine puts `<plugin>: ` before it and before a toast: never repeat the name. It is Markdown: keep line 1 plain, fence a table with more backticks than any run inside; a line that starts with `+`, `-`, `*` or `1)` becomes a list.
+`{ text }` is a transcript row the model reads too. The engine puts `<plugin>: ` before it, a toast and a status: never repeat the name. It is Markdown: keep line 1 plain, fence a table with more backticks than any run inside; a line that starts with `+`, `-`, `*` or `1)` becomes a list.
 
 ## Pickers
 
@@ -123,7 +122,7 @@ There is no `enum`: `string` with `options` is the picker, `default` one of them
 
 ## Guards
 
-A failing hook (throw, overrun, wrong shape) is skipped and the chain goes on; what its `next(e)` had answered stands. So a hook that observes or rewrites needs no `try/catch`, except to keep partial work. A hook that refuses answers in its `.catch`:
+The engine skips a failing hook (`mods-api.md` "Event Catalog"), so one that observes or rewrites needs no `try/catch`, except to keep partial work. One that refuses answers in its `.catch`:
 
 ```ts
 on('tool.call', { tool: 'Bash' }, ($, e, next) => (/\brm -rf\b/.test(e.command) ? { deny: 'mymod: no rm -rf' } : next(e)))
@@ -186,7 +185,7 @@ on('command.run', { command: 'mymod' }, async ($, e) => {
   if (LEVELS.includes(word)) {
     if (row === undefined) return { text: 'no /config row here (-p)' }
     const set = await $.config.set({ key: row.key, value: word })
-    return { text: set.deny ?? `${row.value} -> ${word} from the next request` }
+    return { text: set.deny ?? `${row.value} -> ${word} from your next message` }
   }
   await $.prompt.submit({ text: `Draft a mymod note: ${word}. Ask me once, then call save_note.`, asUser: true, consent: 'Typed /mymod' })
   return { text: 'asking Claude' }
@@ -200,7 +199,7 @@ on('tool.call', { tool: /^mcp__mymod__/ }, async ($, e) => {
 ```
 
 - **Option.** Find the row's key, never hardcode it. A set reloads the module: locals reset, and this handler's `options` keep the old value. A bad value answers `deny`: `takes one of: high, xhigh, max`.
-- **Submit.** Without `consent` it is refused here: `called from a command.run hook, it would wait on the turn this hook is holding; submit from a later event`. A mod acting on its own submits from `$.clock.after`, without `consent`. Without `asUser` the model reads `The <plugin> plugin sent a message: ...`. The mod's own `prompt.submit` hook does not hear it. Under `-p` no hand-off reaches the model. Fallback: `$.prompt.fill({ text })`, the person presses Enter.
+- **Submit.** Rules, and the timer that also serves SDK hosts: `mods-api.md` "Work That Outlives A Dispatch". Fallback in a terminal: `$.prompt.fill({ text })`, the person presses Enter.
 - **Dialog.** One `AskUserQuestion` call: the draft with "Save as drafted (Recommended)" and "Change it", plus where to save if the request does not say. Free-text questions per field failed. Name what the tool does not accept.
 - **Mod tool.** Answered in `tool.call` it raises no permission prompt; the model's own Write into `.claude/` does. A hook that throws falls through to the MCP path, which asks. Trigger words come first in the description, long rules in the first result. A refusal says what to do (`...; do not run it, tell the user`): a small model ignored a bare one.
 
@@ -209,4 +208,4 @@ on('tool.call', { tool: /^mcp__mymod__/ }, async ($, e) => {
 - One-time note: `$.ui.toast(text, { timeoutMs: 5000 })`, no transcript row. Lasting state: `$.ui.status(text)`, the row `⚠ <plugin>: ...` until `undefined` clears it; make it opt-in.
 - Full text of a token: caret focus (`prompt.edit` writes the token under the caret to an atom, the band draws its text) and a command that prints it. What is sent now is plain, every explanation dim. `ctrl+o` does not show hidden context; the session JSONL does.
 - A band `Button` takes `ctrl+x`, `Tab` within 3 s, `Enter`; `Esc` returns to the prompt, nothing is submitted. Real users could not trigger the chord: prefer caret focus and a command.
-- Key hint in a label: `[ Show text  ctrl+x → tab → enter ]`; people read `·` as "or". `hotkey` works only while the band has the focus: never the only way.
+- Key hint in a label: `[ Show text  ctrl+x → tab → enter ]`; people read `·` as "or". A `hotkey` is never the only way.

@@ -237,7 +237,7 @@ async function claimTo(io: Io, e: Entry, sid: string, now: number): Promise<Out 
 }
 
 type Act = { id: string; action: string; until?: string; result?: string; scope?: string; fromScope?: string; text?: string; kind?: string; when?: string; every?: string }
-type Ctx = { sid: string; now: number; tz: string; by: 'model' | 'user'; git: string }
+type Ctx = { sid: string; now: number; tz: string; by: 'model' | 'user'; git: string; asked?: ReadonlySet<string> }
 const ACTIONS = ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen']
 const SOMEDAY_RE = /^(none|someday)$/i
 const EVERY_FORMS = 'every is daily HH:MM, weekdays HH:MM or weekly <mon..sun> HH:MM'
@@ -259,7 +259,7 @@ async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out
   const rule = said === '' || /^none$/i.test(said) ? undefined : parseEvery(said)
   if (rule === null) return fail(EVERY_FORMS)
   const every = rule !== undefined ? rule.every : said !== '' && e.every !== '' ? null : undefined
-  if (rule !== undefined && dueMs === undefined && rule.every !== e.every) dueMs = nextDue(rule, now, tz)
+  if (rule !== undefined && (dueMs === null || (dueMs === undefined && rule.every !== e.every))) dueMs = nextDue(rule, now, tz)
   const body = req.text?.trim()
   if (body === '') return fail('text must not be empty')
   const here = e.global ? 'global' : 'project'
@@ -314,6 +314,9 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   if (e.state === 'ignored') return fail(`${e.id} has no status header; add \`status: pending\` and \`due:\` first`)
   const foreign = foreignClaim(e, sid, now)
   if (foreign !== null && a.by === 'model') return fail(`${e.id} is running in session ${foreign.session} since ${formatWhen(foreign.at, tz, now)}; do not run it or change it, tell the user`)
+  // A repeat stays pending: a second session's start or done would hit the next occurrence. asked = what the person ran early here
+  if (a.by === 'model' && (req.action === 'start' || req.action === 'done') && e.every !== '' && e.due !== null && e.due > now && e.claim?.session !== sid && !a.asked?.has(itemKey(e)))
+    return fail(`${e.id} is not due, nothing to start or close: its next time is ${formatWhen(e.due, tz, now)}; another session may have closed the last one. To run or skip the next one early the user types /remind run ${e.id} or /remind done ${e.id}`)
   if (req.action === 'start') {
     if (e.state === 'unparseable') return fail(`${e.id} has an unreadable due line; fix the header first`)
     const lost = await claimTo(io, e, sid, now)
@@ -362,9 +365,10 @@ async function add(io: Io, dirs: Dirs, a: Add, now: number, localTz: string, git
   if (dir === null) return fail('the global reminders folder is unavailable (no home directory)')
   const text = (a.text ?? '').trim()
   if (text === '') return fail('text is required')
-  const raw = (a.when ?? '').trim()
   const rule = (a.every ?? '').trim() === '' ? undefined : parseEvery(a.every)
   if (rule === null) return fail(EVERY_FORMS)
+  const when = (a.when ?? '').trim()
+  const raw = rule !== undefined && SOMEDAY_RE.test(when) ? '' : when // a repeat always has a next time
   const kind = a.kind === 'action' || a.kind === 'note' ? a.kind : null
   const noTime = raw === '' && rule === undefined
   if (noTime || kind === null) return fail([...(noTime ? [`when is required: nothing is saved without a trigger time. ${calendar(now, localTz)} ${WHEN_RULE}`] : []), ...(kind === null ? [KIND_RULE] : [])].join(' '))
@@ -501,6 +505,7 @@ export const register: Register = (on, options) => {
   let lastNotify = '' // the last $.ui.notify result, one line for /remind help
   let hintTail = ''
   let known: Entry[] = [] // items of the last load: the highlight resolves against them (prompt.edit does no I/O)
+  const asked = new Set<string>() // itemKeys the person ran by hand in this session
   let hasTools = false
   // Settles with hasTools once session.start's registration ends: a /remind typed right after launch waits for it.
   let toolsSettled: (v: boolean) => void = () => undefined
@@ -685,6 +690,7 @@ export const register: Register = (on, options) => {
       const key = `${hit.global ? 'global' : 'project'}:${hit.id}`
       if (seen.has(key)) continue
       seen.add(key)
+      asked.add(itemKey(hit))
       blocks.push(runPrompt(hit, bodyOf(await io.read(hit.path)), ''))
     }
     if (blocks.length === 0) return next(e)
@@ -771,6 +777,7 @@ export const register: Register = (on, options) => {
           if (verb === 'run' && (found.state === 'unparseable' || found.state === 'ignored')) return { text: `${found.id} has an unreadable header; fix the file first` }
           const foreign = verb === 'run' ? foreignClaim(found, sid, now) : null
           if (foreign !== null) return { text: `${found.id} is already running in another session since ${formatWhen(foreign.at, tz, now)}` }
+          if (verb === 'run') asked.add(itemKey(found))
           outbound =
             verb === 'edit'
               ? { text: editHandoff(found, tail.join(' '), now, tz), ack: `Handing this edit to Claude: ${found.id}` }
@@ -791,7 +798,7 @@ export const register: Register = (on, options) => {
       outbound = { text: handoff(request, fixed, now, tz), ack: `Handing this to Claude: ${request}` }
     }
     const send = outbound.text
-    // submit is refused inside command.run: hand off from a timer; fill is the fallback.
+    // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     $.clock.after(250, () => {
       void (async () => {
         try {
@@ -826,7 +833,7 @@ export const register: Register = (on, options) => {
       out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind), every: str(input.every) }, now, tz, git)
     } else if (e.tool === `${TOOL}update_reminder`) {
       const req = { id: str(input.id) ?? '', action: str(input.action) ?? '', until: str(input.until), result: str(input.result), scope: str(input.scope), fromScope: str(input.from_scope), text: str(input.text), kind: str(input.kind), when: str(input.when), every: str(input.every) }
-      out = await act(io, dirs, { req, sid: await $.session.id(), now, tz, by: 'model', git })
+      out = await act(io, dirs, { req, sid: await $.session.id(), now, tz, by: 'model', git, asked })
     } else out = fail(`unknown tool ${e.tool}`)
     if (e.tool !== `${TOOL}list_reminders`) await refresh?.().catch(() => undefined)
     return { result: out.text, ...out }

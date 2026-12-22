@@ -64,9 +64,9 @@ Binding; `validate` proves most of them.
 | Relative imports without suffix (`./lib/a`); `.ts` breaks tsc | TS5097 |
 | Spell `$.noun.event(...)`. `$` goes as an argument only to a function at the top of the same file or an imported `function` declaration; never alias, destructure, spread or return it, or put it in an object | `$ itself is bound to a name`, `$ is passed to "x", ...`: no load |
 | `$.env.get/set` take a literal name; `$.state` refs are `{ plugin, key } as const` literals (only the `id` of a family member may be computed) | `takes a literal name as its first argument` |
-| `on('<event>')` is a literal, one unmatched hook per event. An event the build lacks turns the whole module off, and no `if` around it helps | rc 1, or `did not load`: an event of an unknown noun passes `validate` |
-| Fail open: the engine skips a failing hook and keeps the last `next` result, so no blanket `try/catch`. A hook that refuses gets `.catch` | the refusal is lost, or the mod blocks a prompt, tool or turn |
-| No I/O in `prompt.edit` (`$.fs`, `$.process`, `$.http`, `$.store`). Target: p99 under 2 ms at 4,000 characters, 8 ms at 20,000, no decoration above that; limits in `mods-api.md` "Budgets And Limits" | lag on every key |
+| `on('<event>')` is a literal, one unmatched hook per event. An event the build lacks turns the whole module off, and no `if` around it helps | rc 1, or `did not load`: an unknown noun behind a cast passes `validate` |
+| No blanket `try/catch`: the engine skips a failing hook. One that refuses answers in `.catch` (`mods-patterns.md` "Guards") | the refusal is lost, or the mod blocks a prompt, tool or turn |
+| No I/O in `prompt.edit` (`$.fs`, `$.process`, `$.http`, `$.store`). Own time as in `mods-testing.md` "Latency", no decoration above 20,000 characters; limits in `mods-api.md` "Budgets And Limits" | lag on every key |
 | `hooks/hooks.json` = `{ "modules": ["./register.ts"] }`: one path, in an array. A command hook may stand beside it under `"hooks"` | `expected array, received string`; a second entry is refused |
 | `plugin.json` has `author`, `version`, `description` | `--strict` fails |
 | `.claude-plugin/types/` and the root `tsconfig.json` the engine writes are gitignored | a fresh clone breaks: the root file extends the ignored one |

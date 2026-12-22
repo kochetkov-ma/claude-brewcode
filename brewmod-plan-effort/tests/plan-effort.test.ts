@@ -9,6 +9,7 @@ type Mode = string | undefined | { deny: string }
 const OWN = { plugin: 'brewmod-plan-effort@inline', tier: 'user' } as const
 const row = (value: string) => ({ key: 'brewmod-plan-effort.planEffort', label: 'Plan effort', kind: 'choice', value, options: ['medium', 'high', 'xhigh', 'max'], provider: OWN, isLocked: false }) as never
 const TOAST = 'plan mode · effort raised to xhigh'
+const TOAST_NEXT = 'plan mode · effort xhigh from your next message'
 
 const result = (e: { turnId: string; index: number }) =>
   ({ turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: null, usage: null }) as never
@@ -196,7 +197,7 @@ test('GIVEN help in plan mode with session high WHEN the command runs THEN the h
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call('help'))
   expect(out.text, 'help head, status and usage').toBe(
-    ['help · in plan mode, main-session requests below the plan effort are sent at it; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
+    ['help · in plan mode, a message below the plan effort is sent at it, and newer models keep it to the end of that turn; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
   )
 })
 
@@ -275,6 +276,7 @@ test('GIVEN another plugin row also ending in .planEffort WHEN a level is set TH
 // ---- plan-mode row above the prompt
 
 const ROW = 'plan mode · effort xhigh for this mode · change: /plan-effort <level>'
+const ROW_NEXT = 'plan mode · effort xhigh from your next message · change: /plan-effort <level>'
 const SURFACES = ['terminal', 'desktop'] as const
 const bandProps = (hasSurvey = false) => ({ hasSurvey, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} })
 // Stands for a plugin or the engine beneath: one BELOW text per drawing
@@ -386,7 +388,7 @@ test('GIVEN a step with no effort WHEN status runs THEN the session line says th
   )
 })
 
-test('GIVEN the mode flips plan, default, plan WHEN the band draws before any new step THEN row, raise and toast follow each flip at once', async ($, on) => {
+test('GIVEN the mode flips plan, default, plan WHEN the band draws before any new message THEN row, raise and toast follow each flip at once', async ($, on) => {
   let mode = 'plan'
   const seen = bottoms(on, () => mode)
   beneath(on)
@@ -399,10 +401,28 @@ test('GIVEN the mode flips plan, default, plan WHEN the band draws before any ne
     await step($, 'high')
   }
   await step($, 'high')
-  expect({ efforts: seen.efforts, bands, toasts: seen.toasts }, 'raised only in plan, row on/off/on, one toast per visit').toEqual({
+  expect({ efforts: seen.efforts, bands, toasts: seen.toasts }, 'raised only in plan, row on/off/promise, one toast per visit').toEqual({
     efforts: ['xhigh', 'high', 'xhigh', 'xhigh'],
-    bands: [[ROW, 'BELOW'], ['BELOW'], [ROW, 'BELOW']],
+    bands: [[ROW, 'BELOW'], ['BELOW'], [ROW_NEXT, 'BELOW']],
     toasts: [TOAST, TOAST],
+  })
+})
+
+test('GIVEN plan mode entered inside a turn WHEN tool steps and then a new message run THEN toast and row promise the raise until the message carries it', async ($, on) => {
+  let mode = 'default'
+  const seen = bottoms(on, () => mode)
+  beneath(on)
+  const bands: string[][] = []
+  await step($, 'high')
+  mode = 'plan'
+  for (const index of [1, 2, 0, 1]) {
+    await step($, 'high', { index })
+    bands.push(await bandTexts($))
+  }
+  expect({ efforts: seen.efforts, bands, toasts: seen.toasts }, 'every plan step asks for xhigh, only the message step claims it').toEqual({
+    efforts: ['high', 'xhigh', 'xhigh', 'xhigh', 'xhigh'],
+    bands: [[ROW_NEXT, 'BELOW'], [ROW_NEXT, 'BELOW'], [ROW, 'BELOW'], [ROW, 'BELOW']],
+    toasts: [TOAST_NEXT],
   })
 })
 

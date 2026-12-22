@@ -83,7 +83,7 @@ function splitText(text) {
   const lines = parts.filter((_, i) => i % 2 === 0)
   return { bom, parts, lines, eol: parts[1] ?? '\n', r: headerRange(lines) }
 }
-const KEY_RE = /^([A-Za-z][\w-]*):[ \t]*(.*?)[ \t]*$/
+const KEY_RE = /^([A-Za-z][\w-]*):(.*)$/ // the value is trimmed in code: a lazy group before spaces is quadratic
 
 // Strict stored form: UTC with Z; a naive time is unparseable on purpose.
 function parseDueZ(raw) {
@@ -102,7 +102,7 @@ export function parseItem(name, text) {
   const h = {}
   for (let i = start; i < end; i++) {
     const m = KEY_RE.exec(lines[i])
-    if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2]
+    if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2].trim()
   }
   const first = lines.slice(end + (close ? 1 : 0)).find((l) => l.trim() !== '') ?? ''
   return {
@@ -433,8 +433,8 @@ export function parseConfig(text) {
 
 // ---- offer text
 
-// ` | every ...` after a time in the list, the saved line and the offer; '' for a one-off item.
-export const everyTail = (every) => (every ? ` | every ${every}` : '')
+// ` | every ...` after a time in the list, the saved line and the offer, never the raw line; '' for a one-off item.
+export const everyTail = (every) => (every ? ` | every ${parseEvery(every)?.every ?? 'unreadable'}` : '')
 
 // args: { due:[{id,global,path,due,every,title,kind,body}], bad:[{id,global,path}], now, tz, git, legacy }
 export function buildOffer({ due, bad, now, tz, git, legacy }) {
