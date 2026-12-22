@@ -18,7 +18,7 @@ Then run `/brewcode:semble-setup install` in the project, commit the changed fil
 | `status` (default) | says whether search works here and which command fixes it | no |
 | `install` | adds what is missing: server in `.mcp.json`, approval and permissions in `.claude/settings.json`, rule, `.sembleignore`, semble tools in project agents; then runs one real search | yes |
 | `upgrade` | repairs the server entry, updates files nobody edited, removes parts of older versions; adds nothing you removed | yes |
-| `enable`, `disable` | turns the server and the rule on or off, files stay | yes |
+| `enable`, `disable` | turns the project's server and the rule on or off, files stay; a server in your profile (installs up to 6.16.1) runs on until you turn it off in `/mcp` | yes |
 | `uninstall` | removes everything above and this project's index; the uv package cache stays | yes, destructive |
 
 ## Coming from 6.16.1 or older

@@ -9,6 +9,7 @@ const log = (entry) => UVX_LOG && appendFileSync(UVX_LOG, `${JSON.stringify(entr
 log({ argv: process.argv.slice(2), cwd: process.cwd() });
 if (FAIL === '1' || (FAIL === 'offline' && process.argv.includes('--offline'))) { console.error('loading\nboom'); process.exit(3); }
 if (process.argv.includes('--version')) { console.log('semble stub'); process.exit(0); }
+console.log('{a log line}');
 createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, params } = JSON.parse(line);
   log({ method, tool: params?.name, repo: params?.arguments?.repo });

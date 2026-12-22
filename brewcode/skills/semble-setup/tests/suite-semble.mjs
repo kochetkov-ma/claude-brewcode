@@ -1,5 +1,6 @@
 // Behaviour of scripts/semble.mjs, black box: scratch projects, stub uvx, exact trees before and after.
 import assert from 'node:assert/strict';
+import { isUtf8 } from 'node:buffer';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -18,10 +19,11 @@ const old = (name) => read(HERE, 'fixtures/old-6.16.1', name);
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const without = (tree, ...paths) => Object.fromEntries(Object.entries(tree).filter(([path]) => !paths.includes(path)));
 
-// ── worlds: a tree maps a path below the project to a text, an object (JSON file) or '-> target' (symlink) ──
+// ── worlds: a tree maps a path below the project to a text, bytes, an object (JSON file) or '-> target' (symlink) ──
 const worlds = [];
 after(() => worlds.forEach((base) => rmSync(base, { recursive: true, force: true })));
-const text = (value) => (typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
+const decode = (bytes) => bytes.toString(isUtf8(bytes) ? 'utf8' : 'latin1');
+const text = (value) => (typeof value === 'string' ? value : Buffer.isBuffer(value) ? decode(value) : `${JSON.stringify(value, null, 2)}\n`);
 
 function world(tree) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'semble-')));
@@ -33,7 +35,7 @@ function world(tree) {
   for (const [path, value] of Object.entries(tree)) {
     const file = join(root, path.replace('<own>', own));
     mkdirSync(dirname(file), { recursive: true });
-    if (text(value).startsWith('-> ')) symlinkSync(value.slice(3), file); else writeFileSync(file, text(value));
+    if (text(value).startsWith('-> ')) symlinkSync(value.slice(3), file); else writeFileSync(file, Buffer.isBuffer(value) ? value : text(value).replace('<root>', root));
   }
   return { base, root, own };
 }
@@ -57,7 +59,7 @@ function snapshot({ base, root, own }, raw = false) {
       const stat = lstatSync(path);
       if (stat.isDirectory()) walk(path);
       else if (stat.isSymbolicLink()) tree[label(path)] = `-> ${readlinkSync(path)}`;
-      else tree[label(path)] = raw ? read(path) : shape(path, read(path));
+      else tree[label(path)] = raw ? decode(readFileSync(path)) : shape(path, decode(readFileSync(path)));
     }
   };
   walk(base);
@@ -72,7 +74,7 @@ function expected(tree, raw = false) {
 // ── runs ──
 const TOPICS = {
   profile: /claude mcp remove semble_code -s (user|local)/, add: /run install to/, ignored: /ignored by git/,
-  download: /not downloaded/, slow: /MCP_TIMEOUT=60000/, unchecked: /not checked/, rejected: /turns semble_code off/, session: /new session/,
+  download: /not downloaded/, unchecked: /not checked/, rejected: /turns semble_code off/, session: /new session/,
 };
 const topic = (line) => Object.keys(TOPICS).find((key) => TOPICS[key].test(line)) ?? line;
 function run({ base, root }, args, env = {}, cwd = '.') {
@@ -112,6 +114,7 @@ const off = (tree, settings) => ({ ...without(tree, F.rule), [`${F.rule}.disable
 const CACHE = `../home/${process.platform === 'darwin' ? 'Library/Caches' : '.cache'}`;
 const FOREIGN_INDEX = { [`${CACHE}/semble-code/${'a'.repeat(64)}/index`]: 'other project', [`${CACHE}/semble/${'a'.repeat(64)}/index`]: 'other project' };
 const HOOK = '#!/usr/bin/env node\n// brewcode-meta: generated_by=brewcode:semble-setup\n';
+const OWN_HOOK = { type: 'command', command: 'node .claude/hooks/semble-reminder.mjs' };
 const OWN_FILES = { '.claude/hooks/semble-reminder.mjs': '// my own hook, same name\n' };
 const CLONE = {
   ...OWN_FILES, [F.rule]: old('semble-first.md'), [F.ignore]: old('sembleignore'), [F.memory]: old('CLAUDE.md'),
@@ -122,7 +125,7 @@ const PROFILE = { [F.profile]: servers({ command: 'uvx', args: ['--from', 'sembl
 const OLD = {
   ...CLONE, ...PROFILE, ...FOREIGN_INDEX, [`${CACHE}/semble-code/<own>/index`]: 'old',
   '.claude/semble/state.json': { enabled: true, phase: 'ready' }, '.claude/semble/telemetry.jsonl': '{}\n',
-  [F.local]: { model: 'opus', hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/semble-prefetch.mjs' }] }] } },
+  [F.local]: { model: 'opus', hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/semble-prefetch.mjs' }, OWN_HOOK] }] } },
 };
 const OLD_OFF = { ...OLD, '.claude/semble/state.json': { enabled: false, phase: 'disabled' } };
 // The user's part of those files, which every mode must leave alone.
@@ -136,13 +139,13 @@ const own = (allow, more) => ({
 });
 const OWN = { ...OWN_FILES, [F.memory]: '# My project\n\nOwn text.\n\n## Own section\n\nMore own text.\n', '.gitignore': 'node_modules/\n' };
 const REPAIRED = { ...NEW, ...OWN, [F.settings]: own(TOOLS, { enabledMcpjsonServers: ['semble_code'] }) };
-const MACHINE = { ...PROFILE, ...FOREIGN_INDEX, [F.local]: { model: 'opus' } };
+const MACHINE = { ...PROFILE, ...FOREIGN_INDEX, [F.local]: { model: 'opus', hooks: { SessionStart: [{ hooks: [OWN_HOOK] }] } } };
 
 // ── a project with files of its own in other formats, and the same files edited after an old install ──
 const USER = {
   [F.memory]: '# Mine\n', '.gitignore': 'dist/\n',
   [F.mcp]: '{\n\t"mcpServers": {\n\t\t"other": {\n\t\t\t"command": "x"\n\t\t}\n\t}\n}',
-  [F.settings]: `${JSON.stringify({ enabledMcpjsonServers: ['other'], disabledMcpjsonServers: ['third'], hooks: {}, permissions: { allow: ['Bash(ls:*)'], ask: [] } }, null, 4)}\n`,
+  [F.settings]: `${JSON.stringify({ enabledMcpjsonServers: ['other'], disabledMcpjsonServers: ['third'], hooks: {}, apiKeyHelper: null, permissions: { allow: ['Bash(ls:*)', 'mcp__semble_code__*'], ask: [] } }, null, 4)}\n`,
   '.claude/agents/sub/a.md': '---\nname: a\ntools: Read, Bash\n---\nBody\n',
 };
 const CONTENT = /^content_version: .*$/m;
@@ -153,8 +156,13 @@ const EDITED = {
 const EDITED_AFTER = { ...REPAIRED, [F.rule]: EDITED[F.rule].replace(CONTENT, CONTENT.exec(RULE)[0]), [F.ignore]: EDITED[F.ignore], [F.memory]: EDITED[F.memory] };
 const CANDIDATES = '\n# --- brewcode:semble measured candidates ---\n# PROPOSALS ONLY\n# /web/   heavy-dir\n/docs/big.md\n# --- end brewcode:semble measured candidates ---\n';
 const LAUNCHER = servers({ command: 'uvx', args: ['--from', 'our-semble-fork', 'semble'] });
-const EXTRA = { ...entry('0.9.0'), env: { TOKEN: 'mine' } };
-const MINE = { ...NEW, [F.rule]: `${RULE}- My own rule.\n` };
+const EXTRA = { ...entry('0.9.0'), env: { FAIL: '' } };
+const MINE = { ...NEW, [F.rule]: '-> ../../my-rule.md', 'my-rule.md': `${RULE}- My own rule.\n` };
+const PARKED = `${F.rule}.disabled`;
+const NEW_OFF = off(NEW, { permissions: { allow: TOOLS }, disabledMcpjsonServers: ['semble_code'] });
+const APPROVAL = { [F.local]: { enabledMcpjsonServers: ['semble_code'], permissions: { allow: [TOOLS[0]] } } };
+const crlf = (body) => body.replaceAll('\n', '\r\n');
+const LINKS = { [F.mcp]: '-> team.json', [F.memory]: '-> AGENTS.md', '.claude/agents': '-> ../crew', 'crew/a.md': '---\nname: a\ntools: Read\n---\n' };
 const REJECTED = { '../cfg/settings.json': { disabledMcpjsonServers: ['semble_code'] } };
 const VARIABLE = servers({ command: '${HOME}/semble.sh' });
 const TRIMMED = { ...without(NEW, F.ignore), '.claude/agents/a.md': USER['.claude/agents/sub/a.md'] };
@@ -165,7 +173,7 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'second install changes nothing', tree: NEW, modes: ['install'], states: ['ready', 'ready'], want: NEW, changes: 0 },
     { name: 'install then uninstall gives back every byte', tree: { ...USER, ...FOREIGN_INDEX, [`${CACHE}/semble/<own>/index`]: 'ours' }, modes: ['install', 'uninstall'],
       states: ['absent', 'ready', 'absent'], want: { ...USER, ...FOREIGN_INDEX }, raw: true },
-    { name: 'disable then enable gives back every byte, an edited rule too', tree: MINE, modes: ['disable', 'enable'], states: ['ready', 'disabled', 'ready'], want: MINE, raw: true },
+    { name: 'disable then enable gives back every byte, an edited rule behind a link too', tree: MINE, modes: ['disable', 'enable'], states: ['ready', 'disabled', 'ready'], want: MINE, raw: true },
     { name: 'old install, upgrade', tree: OLD, modes: ['upgrade'], states: ['outdated', 'ready'], want: { ...REPAIRED, ...MACHINE }, todo: ['profile'] },
     { name: 'clone of an old install, upgrade', tree: CLONE, modes: ['upgrade'], states: ['broken', 'ready'], want: REPAIRED },
     { name: 'old install turned off, upgrade keeps it off', tree: OLD_OFF, modes: ['upgrade'], states: ['disabled', 'disabled'],
@@ -176,15 +184,22 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'edited rule, ignore file and block, upgrade', tree: EDITED, modes: ['upgrade'], states: ['broken', 'ready'], want: EDITED_AFTER, kept: [F.rule, F.ignore, F.memory] },
     { name: 'edited rule, ignore file and block, uninstall', tree: EDITED, modes: ['uninstall'], states: ['broken', 'absent'],
       want: { ...without(EDITED_AFTER, F.rule, F.mcp), [`${F.rule}.bak.<epoch>`]: EDITED[F.rule], [F.settings]: own([]) }, kept: [F.ignore, F.memory] },
+    { name: 'approval and permissions in settings.local.json, uninstall', tree: { ...NEW, ...APPROVAL }, modes: ['uninstall'], states: ['ready', 'absent'], want: { [F.settings]: {}, [F.local]: {} } },
+    { name: 'links stay and their targets are cleaned, uninstall', tree: { ...NEW, ...LINKS, 'team.json': NEW[F.mcp], 'AGENTS.md': /<!-- BEGIN[^]*END brewcode:semble -->\n/.exec(old('CLAUDE.md'))[0] }, modes: ['uninstall'],
+      states: ['outdated', 'absent'], want: { ...LINKS, 'team.json': {}, 'AGENTS.md': '', [F.settings]: {} }, kept: ['.claude/agents'] },
+    { name: 'private state file of an old install beside a tracked server, upgrade', tree: { ...NEW, '.claude/semble/state.json': { enabled: false } }, modes: ['upgrade'], states: ['outdated', 'ready'], want: NEW },
+    { name: 'both rule copies, the same text, disable', tree: { ...NEW, [PARKED]: RULE }, modes: ['disable'], states: ['ready', 'disabled'], want: NEW_OFF },
+    { name: 'both rule copies, the parked one edited, disable', tree: { ...NEW, [PARKED]: 'my words\n' }, modes: ['disable'], states: ['ready', 'disabled'], want: { ...NEW_OFF, [F.rule]: RULE, [PARKED]: 'my words\n' }, kept: [PARKED] },
+    { name: 'CRLF alone is no edit, upgrade', tree: { ...NEW, [F.rule]: crlf(old('semble-first.md')), [F.ignore]: crlf(IGNORE) }, modes: ['upgrade'], states: ['outdated', 'ready'], want: { ...NEW, [F.ignore]: crlf(IGNORE) }, changes: 1 },
     { name: 'line the user took from the measured candidates, upgrade', tree: { ...NEW, [F.ignore]: old('sembleignore') + CANDIDATES }, modes: ['upgrade'],
       states: ['outdated', 'ready'], want: { ...NEW, [F.ignore]: `${IGNORE}/docs/big.md\n` }, kept: [F.ignore] },
     { name: 'two marker blocks, upgrade', tree: { ...NEW, [F.memory]: old('CLAUDE.md') + old('CLAUDE.md') }, modes: ['upgrade'],
       states: ['ready', 'ready'], want: { ...NEW, [F.memory]: old('CLAUDE.md') + old('CLAUDE.md') }, kept: [F.memory] },
     { name: 'parts the user removed, upgrade does not add them', tree: TRIMMED, modes: ['upgrade'], states: ['ready', 'ready'], want: TRIMMED, changes: 0, todo: ['add'] },
-    { name: 'older pin, upgrade changes only the pin', tree: { ...NEW, [F.mcp]: servers(EXTRA) }, modes: ['upgrade'],
+    { name: 'older pin, upgrade changes only the pin and starts the entry with its own env', tree: { ...NEW, [F.mcp]: servers(EXTRA) }, modes: ['upgrade'], env: { FAIL: '1' },
       states: ['outdated', 'ready'], want: { ...NEW, [F.mcp]: servers({ ...EXTRA, args: entry(PIN).args }) }, changes: 1 },
     { name: 'newer pin stays', tree: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, changes: 0 },
-    { name: 'own launcher, upgrade', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: LAUNCHER }, changes: 0, kept: [F.mcp] },
+    { name: 'own launcher, upgrade changes nothing and announces the start', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: LAUNCHER }, changes: 1, kept: [F.mcp] },
     { name: 'own launcher, uninstall', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['uninstall'], states: ['ready', 'absent'], want: { [F.mcp]: LAUNCHER, [F.settings]: NEW[F.settings] }, kept: [F.mcp] },
     { name: 'an entry with a variable is not started', tree: { ...NEW, [F.mcp]: VARIABLE }, modes: ['upgrade'], env: { FAIL: '1' }, states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: VARIABLE }, changes: 0, kept: [F.mcp], todo: ['unchecked'] },
     { name: 'rejected in settings.local.json and in the profile, enable', tree: { ...NEW, ...REJECTED, [F.local]: { disabledMcpjsonServers: ['x', 'semble_code'] } }, modes: ['enable'],
@@ -224,6 +239,8 @@ describe('GIVEN a state that must not be touched WHEN a mode runs THEN it fails 
   const WRITING = ['install', 'upgrade', 'enable', 'disable', 'uninstall'];
   const rows = [
     ...[F.settings, F.local, F.mcp].map((file) => ({ name: `broken ${file}`, tree: { ...OLD, [file]: '{ "mine": 1, }' }, rc: 1, says: `FAIL ${file}: ` })),
+    { name: 'a string where a list belongs', tree: { ...NEW, [F.settings]: { enabledMcpjsonServers: 'mine' } }, modes: ['install', 'upgrade', 'enable'], rc: 1, says: `FAIL ${F.settings}: this would change lines that are not ours` },
+    { name: 'read-only settings.json', tree: CLONE, modes: ['install', 'uninstall'], locked: F.settings, rc: 1, says: `FAIL ${F.settings}: ` },
     { name: 'no uvx', tree: OLD, modes: ['install', 'upgrade', 'enable'], env: noUvx, rc: 3, says: 'FAIL uvx is missing' },
     { name: 'root is HOME', tree: OLD, env: ({ root }) => ({ HOME: root }), rc: 1, says: 'FAIL ' },
     { name: 'root holds the active profile', tree: OLD, env: ({ root }) => ({ CLAUDE_CONFIG_DIR: join(root, '.claude') }), rc: 1, says: 'FAIL ' },
@@ -246,16 +263,20 @@ describe('GIVEN a state that must not be touched WHEN a mode runs THEN it fails 
 });
 
 describe('GIVEN an install that cannot search WHEN status runs THEN it is named, with the way out, and nothing is written', { concurrency: 8 }, () => {
+  const STILL_RUNS = 'STATE disabled: turned off in this project, but the server in your profile still runs here';
   const rows = [
     { name: 'rule without a server', tree: CLONE, want: ['STATE broken: the MCP server semble_code is missing', 'upgrade'] },
     { name: 'server without uvx', tree: NEW, env: noUvx, want: ['STATE broken: uvx is missing', 'upgrade'] },
     { name: 'server only in the profile', tree: OLD, want: ['STATE outdated', 'upgrade'] },
-    { name: 'turned off by an old install', tree: OLD_OFF, want: ['STATE disabled', 'enable'] },
+    { name: 'turned off by an old install, server in the profile', tree: OLD_OFF, want: [STILL_RUNS, 'enable'] },
+    { name: 'turned off, server in the profile for this project only', tree: { ...NEW_OFF, [F.profile]: { projects: { '<root>': PROFILE[F.profile] } } }, want: [STILL_RUNS, '-s local, once no other project uses it; to stop it only here, turn semble_code off in /mcp'] },
+    { name: 'turned off in /mcp', tree: { ...NEW, [F.profile]: { projects: { '<root>': { disabledMcpServers: ['semble_code'] } } } }, want: ['STATE disabled: turned off in /mcp', 'turn semble_code on in /mcp'] },
+    { name: 'search denied by a permission', tree: { ...NEW, [F.local]: { permissions: { deny: ['mcp__semble_code'] } } }, want: ['STATE ready', 'permissions.deny blocks the search, take out: mcp__semble_code'] },
+    { name: 'only an approval in settings.local.json', tree: APPROVAL, want: ['STATE absent', 'install'] },
     { name: 'not installed', tree: USER, want: ['STATE absent', 'install'] },
     { name: 'searches counted by semble itself', tree: { ...NEW, [`${CACHE}/semble/savings.jsonl`]: '{"ts": 1}\n{"ts": 1797292800.5}\n' }, env: () => ({ FAIL: 'offline' }),
       want: ['STATE ready', 'packages are not downloaded', 'NOTE searches on this machine, all projects: 2, last 2026-12-15'] },
     { name: 'started in a subfolder without the variable', tree: { ...NEW, '.git/HEAD': '', 'src/deep/a.py': '' }, env: () => ({ CLAUDE_PROJECT_DIR: '', FAIL: 'offline' }), cwd: 'src/deep', want: ['STATE ready', 'packages are not downloaded'] },
-    { name: 'packages not downloaded', tree: NEW, env: () => ({ FAIL: 'offline' }), want: ['STATE ready', 'packages are not downloaded'] },
   ];
   for (const { name, tree, env = () => ({}), cwd, want: [state, next, note = ''] } of rows) {
     test(name, async () => {
@@ -278,21 +299,22 @@ describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists 
     'sub/comment.md': ['tools: Read, Bash   # mine', `tools: Read, Bash, ${S}, ${R}   # mine`],
     'flow.md': ['tools: [Read, Bash]', `tools: [Read, Bash, ${S}, ${R}]`],
     'block.md': ['tools:\n    - Read\n    - Bash\nmodel: opus', `tools:\n    - Read\n    - Bash\n    - ${S}\n    - ${R}\nmodel: opus`],
+    'quote.md': ['description: |\n  Writes agents, e.g.\n  tools: Read, Bash\ntools: Read, Bash', `description: |\n  Writes agents, e.g.\n  tools: Read, Bash\ntools: Read, Bash, ${S}, ${R}`],
     'crlf.md': ['tools: Read', `tools: Read, ${S}, ${R}`],
     'half.md': [`tools: ${S}, Read`, `tools: ${S}, Read, ${R}`, 'tools: Read'],
     'all.md': ['model: opus'], 'star.md': ['tools: Read, mcp__semble_code__*'],
     'only.md': [`tools: ${S}, ${R}`],
     'quoted.md': ['tools: "Read, Bash"'], 'empty.md': ['tools:'], 'twice.md': ['tools: Read\ntools: Bash'], 'denied.md': ['tools: Read\ndisallowedTools: mcp__semble_code__search'],
   };
-  const OPEN = { '.claude/agents/open.md': '---\ntools: Read\n' };
+  const OPEN = { '.claude/agents/open.md': '---\ntools: Read\n', '.claude/agents/latin.md': Buffer.from('---\ntools: Read\n---\nR\xe9sum\xe9\n', 'latin1') };
   const tree = (pick) => ({ ...OPEN, ...Object.fromEntries(Object.entries(rows).map(([file, heads]) => [`.claude/agents/${file}`, agent(file, pick(heads))])) });
   const names = (...files) => files.map((file) => `.claude/agents/${file}.md`);
-  test('15 agents', async () => {
+  test('17 agents', async () => {
     const w = world(tree(([before]) => before));
     const got = [];
     for (const mode of ['install', 'uninstall']) got.push([(await run(w, [mode])).kept, snapshot(w)]);
     assert.deepEqual(got, [
-      [names('denied', 'empty', 'open', 'quoted', 'twice'), expected({ ...NEW, ...tree(([before, installed = before]) => installed) })],
+      [names('denied', 'empty', 'latin', 'open', 'quoted', 'twice'), expected({ ...NEW, ...tree(([before, installed = before]) => installed) })],
       [names('denied', 'only', 'open'), expected({ [F.settings]: {}, ...tree(([before, , after = before]) => after) })],
     ], 'names are added to plain lists only and taken out again');
   });
@@ -309,10 +331,11 @@ test('GIVEN a fresh install WHEN it is proven THEN the registered command runs i
   ], 'what .mcp.json says is what was started');
 });
 
-describe('GIVEN an installed and committed project WHEN it is cloned THEN the clone searches with an empty profile', { concurrency: 8 }, () => {
+describe('GIVEN an installed and committed project with a linked rules folder WHEN it is cloned THEN the clone searches with an empty profile', { concurrency: 8 }, () => {
+  const LINKED = { 'shared/mine.md': 'x', '.claude/rules': '-> ../shared' };
   for (const [name, ignored, todo, state] of [['all files tracked', 'dist/\n', [], 'ready'], ['.mcp.json ignored by git', '.mcp.json\n', ['ignored'], 'broken']]) {
     test(name, async () => {
-      const w = world({ [F.memory]: '# Mine\n', '.gitignore': ignored });
+      const w = world({ ...LINKED, [F.memory]: '# Mine\n', '.gitignore': ignored });
       // No inherited GIT_DIR: inside a git hook it would point at the real repository.
       const env = { PATH: process.env.PATH, HOME: join(w.base, 'home'), GIT_CONFIG_NOSYSTEM: '1' };
       const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: w.root, env, stdio: 'pipe' });

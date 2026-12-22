@@ -35,13 +35,13 @@ RESULT: <what works or is gone afterwards>
 | `status` | says whether search works here and which command fixes it | no |
 | `install` | adds what is missing: server in `.mcp.json`, approval and permissions in `.claude/settings.json`, rule, `.sembleignore`, semble tools in project agents; then runs one real search | yes |
 | `upgrade` | repairs the server entry, updates files nobody edited, removes parts of older versions; adds nothing the user removed | yes |
-| `enable`, `disable` | turns the server and the rule on or off, files stay | yes |
+| `enable`, `disable` | turns the project's server and the rule on or off, files stay; a server in the user's profile (installs up to 6.16.1) runs on until it is turned off in `/mcp` | yes |
 | `uninstall` | removes everything above and this project's index; the uv package cache stays | yes, destructive |
 
 ## Run
 
 1. `status`: run the block with `ARGS=(status)`, report, stop.
-2. Any other mode: run it with `ARGS=(<mode> --dry-run)`. It writes nothing. No `WILL` line -> say that nothing needs to change, stop.
+2. Any other mode: run it with `ARGS=(<mode> --dry-run)`. It writes nothing. No `WILL` line: `disable`, `uninstall` -> say that nothing needs to change, stop; `install`, `upgrade`, `enable` -> still do step 3, only its real search proves the server.
 3. Print PLAN, then run it with `ARGS=(<mode>)`, Bash timeout 600000: `install`, `upgrade` and `enable` may download about 400 MB once (Python packages, a small model).
 
 **EXECUTE** using Bash tool:
@@ -52,7 +52,7 @@ echo "RC=$RC"; [ "$RC" -eq 0 ] && echo "✅" || echo "❌ FAILED"
 ```
 
 > **STOP if ❌** and act on RC:
-> - `1`: show the `FAIL` line. "nothing written" in it means the project is unchanged; else run `status` and report what is there.
+> - `1`: show the `FAIL` line. "nothing written" in it means the project is unchanged; else run `status` and report what is there. After fixing the cause repeat the same mode; do not follow the `TODO` of `status` after an unfinished `uninstall`, it installs again.
 > - `2`: wrong arguments, fix the call.
 > - `3`: `uvx` is missing, nothing written. Ask once: `brew install uv` (without Homebrew print `curl -LsSf https://astral.sh/uv/install.sh | sh` for the user to run). Then repeat the step.
 
@@ -60,7 +60,7 @@ echo "RC=$RC"; [ "$RC" -eq 0 ] && echo "✅" || echo "❌ FAILED"
 
 In the user's language, from the script's lines only, no invented results:
 
-- `STATE`: `ready`, `disabled`, `absent`, `outdated` or `broken`, with the reason.
+- `STATE`: `ready`, `disabled`, `absent`, `outdated` or `broken`, with the reason. `ready` means the files are complete; only `NOTE semble_code answered a real search` proves the search.
 - `DID` / `WILL`: what changed or would change. `KEPT`: a file or line the user edited and the script left alone; give its `diff` command.
 - `TODO`: steps for the user, word for word. After any change: start a new session in this project; if Claude Code asks about `semble_code`, approve it; `/mcp` shows the server.
 - The changed files are normal project files: commit them, then clones and worktrees have search too.

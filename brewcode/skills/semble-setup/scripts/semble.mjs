@@ -26,20 +26,20 @@ const RULE = '.claude/rules/semble-first.md', PARKED = `${RULE}.disabled`, IGNOR
 const [RULE_TEMPLATE, IGNORE_TEMPLATE] = ['semble-first.md', 'sembleignore'].map((name) => fileURLToPath(new URL(`../assets/${name}.template`, import.meta.url)));
 const DEADLINE = Date.now() + 540_000;
 
-// sha256 of every rule (6), ignore file (3) and CLAUDE.md block (3) up to 6.16.1. A template edit appends the outgoing one.
-const PRIOR = `6774b885f0ec16626539298c1bfb3c4cc55e06793c31c3d69876326f0b3641eb 2601375fc01a30f5a84e4c9d5dedcd70ea972afa1f9dbd66e0bc98b9f232c082
-d218b55b788739d7ad31b09723dc60530f3d9c92b91fe869252a0a82e7c0a295 4be1e6db21e5c592577b085406697121031f6de30b63672ff6824abf242cefff
-93b6576b3a8686e062fce2479dd7af3560b01fed2b17a02f378d103d2ddc51a5 03d83530bcc4e7d894a23dd3ecc7b05ee77b5d9b114fb3efc88197c0a2a36839
-c82e8a101d35964fc08714fb168356e46e7c02342d631dd716f1d4041c4b3c96 3fe888246c92ccc3d17da45b86fb5524cf0dd3e0c0e5f6875349e5260a711ff5
-ad2e6156288f4a42043b118c482965f718f75fd16081358dabe55a1436000903 210232923e09328ea47c0f67d6f0549c84f011008b76710796ccf9b49a8f510a
-4f64162374cf259dec058f20d62181b7bc5bd71e5c82dfd790da933cf9570f10 77f974a2910ebee89737af800fdb28b95390211c1b85186447567320186c3798`;
+// First 16 digits of the sha256 of every rule (6), ignore file (3) and CLAUDE.md block (3) up to 6.16.1. A template edit appends the outgoing one.
+const PRIOR = `6774b885f0ec1662 2601375fc01a30f5
+d218b55b788739d7 4be1e6db21e5c592
+93b6576b3a8686e0 03d83530bcc4e7d8
+c82e8a101d35964f 3fe888246c92ccc3
+ad2e6156288f4a42 210232923e09328e
+4f64162374cf259d 77f974a2910ebee8`;
 const OLD_HOOK = /(?<![\w-])semble-(session|stats|subagent|explore|reminder|prefetch)\.mjs/;
 const OLD_IGNORES = /^(# brewcode:semble|\.claude\/semble\/(\.reminder-ts|\.prefetch-ts|reminder\.json)?)(\n|$)/gm;
 const OLD_BLOCK = /\n?(?:\n|^)<!-- BEGIN brewcode:semble -->\n([^]*?)\n<!-- END brewcode:semble -->(?=(\n(?!\n|$))|\n|$)/;
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const readText = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
-const readLoose = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')) ?? {}; } catch { return {}; } };
+const readLoose = (path) => { try { return JSON.parse(readFileSync(path, 'utf8').trim()) ?? {}; } catch { return {}; } };
 const lastLine = (text) => text?.trim().split('\n').pop();
 
 // Both copied from hooks-env.md, "Canonical project-root resolution".
@@ -66,6 +66,7 @@ function projectRoot(cwd) {
 function writeText(path, text) {
   const real = existsSync(path) ? realpathSync(path) : path, temp = `${real}.${process.pid}.tmp`;
   mkdirSync(dirname(real), { recursive: true });
+  if (existsSync(real)) accessSync(real, constants.W_OK);
   writeFileSync(temp, text);
   if (existsSync(real)) chmodSync(temp, statSync(real).mode);
   renameSync(temp, real);
@@ -99,14 +100,8 @@ const isRejection = (part, path) => path.startsWith(`/${OFF}/`) && part === SERV
 const isOurs = (part, path) => isOldHook(part, path) || isRejection(part, path) || (path.startsWith(`/${ON}/`) && part === SERVER)
   || (path === `/mcpServers/${SERVER}` && Boolean(pinOf(part))) || (path.startsWith('/permissions/allow/') && TOOLS.includes(part));
 
-// Puts the server name into list `to`; list `from`, if that empties it, hands over its place.
-function moveName(json, to, from) {
-  const pairs = Object.entries(json).flatMap(([key, value]) => {
-    const left = key === from ? [value].flat().filter((name) => name !== SERVER) : value;
-    return left.length || left.length === value.length ? [[key, left]] : json[to] ? [] : [[to, []]];
-  });
-  return { ...Object.fromEntries(pairs), [to]: [...new Set([...(json[to] ?? []), SERVER])] };
-}
+// Puts the server name into list `to` and takes it out of list `from`.
+const moveName = (json, to, from) => ({ ...cutJson(json, (part, path) => path.startsWith(`/${from}/`) && part === SERVER), [to]: [...new Set([...(json[to] ?? []), SERVER])] });
 
 const headEnd = (text) => (text.startsWith('---\n') ? text.indexOf('\n---\n', 3) : -1) + 1;
 const ruleBody = (text) => text.slice(0, headEnd(text)).replace(/^(doc_type|version|content_version|generated_by|last_updated):.*\n/gm, '') + text.slice(headEnd(text));
@@ -137,7 +132,8 @@ function editAgent(text, add) {
   const names = body?.split(dash || ',') ?? [''], bare = names.map((name) => name.trim());
   if (lists.length > 1 || bare.some((name) => !name || name.includes('\n'))) return [text, 'its tools list has an unusual form, edit it by hand'];
   const next = add ? [...names, ...lacking(bare).map((name) => (dash ? name : ` ${name}`))] : names.filter((_, i) => !TOOLS.includes(bare[i]));
-  return next.length ? [text.replace(lists[0], () => head + next.join(dash || ',').trimStart() + tail)] : [text, 'its tools list has only the semble tools'];
+  const from = text.indexOf(`\n${lists[0]}`) + 1;
+  return next.length ? [text.slice(0, from) + head + next.join(dash || ',').trimStart() + tail + text.slice(from + lists[0].length)] : [text, 'its tools list has only the semble tools'];
 }
 
 const hasUvx = (env) => (env.PATH ?? '').split(delimiter).some((dir) => { try { accessSync(join(dir, 'uvx'), constants.X_OK); return true; } catch { return false; } });
@@ -148,12 +144,8 @@ function cacheRoots(env) {
   return [env.SEMBLE_CACHE_LOCATION || join(base, 'semble'), join(base, 'semble-code')];
 }
 
-// '' = the Python packages are here (offline) or have arrived (online), else the error.
-function fetchPackages({ command, args }, cwd, ...offline) {
-  const timeout = offline.length ? 20_000 : Math.max(1, DEADLINE - Date.now());
-  const { status, stderr, error } = spawnSync(command, [...offline, ...args.slice(0, args.indexOf('semble') + 1), '--version'], { cwd, timeout, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  return status === 0 ? '' : lastLine(stderr) || error?.message || `rc ${status}`;
-}
+// Are the Python packages on this machine?
+const hasPackages = ({ command, args, env }, cwd) => spawnSync(command, ['--offline', ...args.slice(0, args.indexOf('semble') + 1), '--version'], { cwd, env: { ...process.env, ...env }, timeout: 20_000, stdio: 'ignore' }).status === 0;
 
 // Starts the registered command as Claude Code does and runs one real search.
 function proveServer({ command, args, env }, cwd) {
@@ -168,12 +160,14 @@ function proveServer({ command, args, env }, cwd) {
     child.on('close', (rc) => finish(lastLine(errors) || `stopped with rc ${rc}`));
     child.stderr.on('data', (chunk) => { errors = (errors + chunk).slice(-2000); });
     createInterface({ input: child.stdout }).on('line', (line) => {
-      const { id, result, error } = line.startsWith('{') ? JSON.parse(line) : {};
+      let message;
+      try { message = JSON.parse(line); } catch { /* a log line */ }
+      const { id, result, error } = message ?? {};
       if (id === 1) {
         readyMs = Date.now() - started;
         send(undefined, 'notifications/initialized');
         send(2, 'tools/call', { name: 'search', arguments: { query: 'main entry point', repo: cwd, top_k: 1 } });
-      } else if (id === 2) finish(error?.message ?? (result.isError ? result.content[0].text : ''));
+      } else if (id === 2) finish(error?.message ?? (result?.isError ? result.content?.[0]?.text || 'the search failed' : ''));
     });
     send(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'semble-setup', version: '1' } });
   });
@@ -188,31 +182,39 @@ function changes(root, env, mode) {
     try { return JSON.parse(read(name)?.trim() || '{}') ?? {}; } catch (error) { throw new Error(`${name}: ${error.message}`); }
   });
   const entry = mcp.mcpServers?.[SERVER], own = entry && !pinOf(entry), add = mode === 'install', gone = mode === 'uninstall';
-  const actions = [], kept = [], todo = [], found = { actions, kept, todo, entry, own, local };
+  const actions = [], kept = [], todo = [], found = { actions, kept, todo, entry, own, settings, local };
+  const isLink = (name) => Boolean(lstatSync(at(name), { throwIfNoEntry: false })?.isSymbolicLink());
+  const unix = (text) => text?.replaceAll('\r\n', '\n');
 
   const drop = (name, what) => actions.push({ name, say: `delete ${name} (${what})`, run: () => removePath(root, name) });
-  // A file in which only the `version` stamp would change stays as it is.
-  const put = (name, next, what, path = name) => {
-    const before = read(path), [a, b] = [before, next].map((text) => text?.replace(/\bversion[=:] ?\S+/, ''));
-    if (a !== b && next === null) drop(name, what);
-    else if (a !== b) actions.push({ name, say: `${before === null ? 'add' : gone ? 'clean' : 'update'} ${name} (${what})`, run: () => writeText(at(path), next) });
+  const move = (name, to) => actions.push({ name, say: `rename ${name} to ${to.replace(/\d{10}$/, '<epoch>')}`, run: () => renameSync(at(name), at(to)) });
+  // A file in which only the `version` stamp or the line ends would change stays as it is.
+  const put = (name, next, what) => {
+    const before = read(name), [a, b] = [before, next].map((text) => unix(text)?.replace(/\bversion[=:] ?\S+/, ''));
+    if (a !== b && before !== null && next !== null && !readFileSync(at(name)).equals(Buffer.from(before))) kept.push(`${name}: is not UTF-8, edit it by hand`);
+    else if (a !== b && next === null) drop(name, what);
+    else if (a !== b) actions.push({ name, say: `${before === null ? 'add' : gone ? 'clean' : 'update'} ${name} (${what})`, run: () => writeText(at(name), next) });
   };
   const putJson = (name, json, next, what = `${SERVER} in ${Object.keys({ ...json, ...next }).filter((key) => !isDeepStrictEqual(json[key], next[key])).join(', ')}`) => {
     const [a, b] = [json, next].map((value) => cutJson(value, (part, path) => isEmpty(part) || isOurs(part, path)));
     if (!isDeepStrictEqual(a, b)) throw new Error(`${name}: this would change lines that are not ours`);
-    if (!isDeepStrictEqual(json, next)) put(name, name === MCP && isEmpty(next) ? null : jsonText(next, read(name)), what);
+    if (!isDeepStrictEqual(json, next)) put(name, name === MCP && isEmpty(next) && !isLink(name) ? null : jsonText(next, read(name)), what);
   };
 
   // Leftovers of 4.5.0-6.16.1. `fix` = repair the files too; `enable` and `disable` do so only on an old layout.
-  const hooks = list('.claude/hooks').map((e) => `.claude/hooks/${e.name}`).filter((name) => OLD_HOOK.exec(name)?.[0] === name.slice(14) && read(name).split('\n', 10).join().includes('brewcode:semble'));
+  const named = list('.claude/hooks').map((e) => `.claude/hooks/${e.name}`).filter((name) => OLD_HOOK.exec(name)?.[0] === name.slice(14));
+  const hooks = named.filter((name) => read(name).split('\n', 10).join().includes('brewcode:semble'));
+  // A hook file of the user with one of our names keeps its handler.
+  const spare = (pick) => (part, path) => pick(part, path) && !(path.startsWith('/hooks/') && named.some((name) => !hooks.includes(name) && JSON.stringify(part).includes(name.slice(14))));
   const [memory, ignores] = ['CLAUDE.md', '.gitignore'].map((name) => read(name) ?? '');
-  const block = memory.split(' brewcode:semble -->').length === 3 && OLD_BLOCK.exec(memory), plain = block && PRIOR.includes(sha(block[1]));
+  const block = memory.split(' brewcode:semble -->').length === 3 && OLD_BLOCK.exec(memory), plain = block && PRIOR.includes(sha(block[1]).slice(0, 16));
   const fix = add || gone || mode === 'upgrade' || !entry || hooks.length > 0 || plain || existsSync(at(STATE)) || OLD_HOOK.test(JSON.stringify([settings.hooks, local.hooks]));
-  const wasOff = Boolean(settings[OFF]?.includes(SERVER)) || readLoose(at(`${STATE}/state.json`)).enabled === false;
+  const wasOff = Boolean(settings[OFF]?.includes(SERVER)) || (!entry && readLoose(at(`${STATE}/state.json`)).enabled === false);
   const off = mode === 'disable' || (mode === 'upgrade' && wasOff);
   Object.assign(found, { off, wasOff });
 
-  let next = fix ? cutJson(settings, gone && !own ? isOurs : isOldHook) : settings;
+  const cut = (json) => (fix ? cutJson(json, spare(gone && !own ? isOurs : isOldHook)) : json);
+  let next = cut(settings);
   if (!gone) {
     next = off ? moveName(next, OFF, ON) : moveName(next, ON, OFF);
     const allow = [next.permissions?.allow ?? []].flat(), missing = lacking(allow);
@@ -220,7 +222,7 @@ function changes(root, env, mode) {
     else if (missing.length && fix) todo.push(`${SETTINGS} does not allow the search tools, run install to add them`);
   }
   putJson(SETTINGS, settings, next);
-  next = fix ? cutJson(local, isOldHook) : local;
+  next = cut(local);
   putJson(LOCAL, local, add || mode === 'enable' ? cutJson(next, isRejection) : next);
   if (own) kept.push(`${MCP}: ${SERVER} is the project's own server${gone ? ', so its approval, permissions and agent tools stay' : ''}`);
   else if (gone) putJson(MCP, mcp, cutJson(mcp, isOurs), `server ${SERVER}`);
@@ -230,27 +232,27 @@ function changes(root, env, mode) {
   }
 
   const [ruleTemplate, ignoreTemplate] = [RULE_TEMPLATE, IGNORE_TEMPLATE].map(readText);
-  const isClean = (body, template) => body === template || PRIOR.includes(sha(body));
+  const isClean = (body, template) => body === template || PRIOR.includes(sha(body).slice(0, 16));
   const from = read(RULE) === null ? PARKED : RULE, to = off ? PARKED : mode === 'upgrade' ? from : RULE;
   for (const name of gone ? [RULE, PARKED] : [from]) {
-    const text = read(name), clean = text !== null && isClean(ruleBody(text), ruleBody(ruleTemplate));
+    const text = read(name), clean = text !== null && isClean(ruleBody(unix(text)), ruleBody(ruleTemplate));
     if (text === null) {
       if (add) put(RULE, ruleTemplate, 'search rule');
       else if (fix && !gone) todo.push(`${RULE} is missing, run install to add it`);
     } else if (gone) {
-      if (!clean) put(`${name}.bak.<epoch>`, text, 'the rule with your edits', `${name}.bak.${Math.floor(Date.now() / 1000)}`);
-      drop(name, 'search rule');
-    } else if (to !== from && read(to) !== null) kept.push(`${to}: a second copy of the rule, compare: diff ${from} ${to}`);
+      if (clean) drop(name, 'search rule');
+      else move(name, `${name}.bak.${Math.floor(Date.now() / 1000)}`);
+    } else if (to !== from && ![null, text].includes(read(to))) kept.push(`${to}: differs from ${from}, which stays active; delete one of them, compare: diff ${from} ${to}`);
     else {
       if (fix && !clean) kept.push(`${to}: edited, compare: diff ${to} ${RULE_TEMPLATE}`);
-      put(to, !fix ? text : clean ? ruleTemplate : stampRule(text, ruleTemplate), clean ? 'search rule' : 'search rule, your edits stay');
-      if (to !== from) drop(from, `now ${to}`);
+      if (fix) put(from, clean ? ruleTemplate : stampRule(text, ruleTemplate), clean ? 'search rule' : 'search rule, your edits stay');
+      if (to !== from) move(from, to);
     }
   }
   if (!fix) return found;
 
   if (read(IGNORE) !== null) {
-    const [body, active] = ignoreParts(read(IGNORE));
+    const [body, active] = ignoreParts(unix(read(IGNORE)));
     if (!isClean(body, ignoreParts(ignoreTemplate)[0]) || (gone && active.length)) kept.push(`${IGNORE}: edited, compare: diff ${IGNORE} ${IGNORE_TEMPLATE}`);
     else put(IGNORE, gone ? null : [ignoreTemplate, ...active.map((line) => `${line}\n`)].join(''), 'files that search skips');
   } else if (add) put(IGNORE, ignoreTemplate, 'files that search skips');
@@ -259,10 +261,11 @@ function changes(root, env, mode) {
   for (const name of hooks) drop(name, 'old hook');
   if (existsSync(at(STATE))) drop(STATE, 'old state');
   if (!plain && memory.includes(' brewcode:semble -->')) kept.push('CLAUDE.md: the brewcode:semble block is edited or its markers are broken');
-  if (plain) put('CLAUDE.md', memory.replace(OLD_BLOCK, (all, body, tight) => (tight ? '\n' : '')).replace(/^\n+/, '') || null, 'old search block');
+  if (plain) put('CLAUDE.md', memory.replace(OLD_BLOCK, (all, body, tight) => (tight ? '\n' : '')).replace(/^\n+/, '') || (isLink('CLAUDE.md') ? '' : null), 'old search block');
   if (ignores.search(OLD_IGNORES) >= 0) put('.gitignore', ignores.replace(OLD_IGNORES, '').replace(/\n*$/, '\n').trimStart() || null, 'old semble lines');
 
   const blind = [];
+  if (isLink('.claude/agents')) kept.push('.claude/agents: a symlink, its agents were not changed');
   for (const name of gone && own ? [] : walk('.claude/agents')) {
     const [text, odd] = editAgent(read(name), !gone);
     if (odd) kept.push(`${name}: ${odd}`);
@@ -281,30 +284,38 @@ function changes(root, env, mode) {
 }
 
 function plan(root, env, mode) {
-  const asked = changes(root, env, mode === 'status' ? 'upgrade' : mode), { actions, kept, todo, entry, own, local } = asked;
+  const asked = changes(root, env, mode === 'status' ? 'upgrade' : mode), { actions, kept, todo, entry, own, settings, local } = asked;
   const touched = (other) => changes(root, env, other).actions.map(({ name }) => name).filter(inProject).join(', ');
   const config = readLoose(join(env.CLAUDE_CONFIG_DIR || env.HOME, '.claude.json'));
-  const profile = { user: config.mcpServers?.[SERVER], local: config.projects?.[root]?.mcpServers?.[SERVER] };
-  const server = entry ?? profile.local ?? profile.user, rejected = local[OFF]?.includes(SERVER);
-  const repair = touched('upgrade');
-  const [state, reason, next] = !touched('uninstall') ? ['absent', 'semble search is not set up in this project', 'install']
-    : asked.wasOff || rejected ? ['disabled', `turned off in ${asked.wasOff ? 'this project' : LOCAL}`, 'enable']
+  const project = config.projects?.[root], profile = { user: config.mcpServers?.[SERVER], local: project?.mcpServers?.[SERVER] };
+  const inProfile = profile.local ?? profile.user, server = entry ?? inProfile;
+  // `muted`: turned off in /mcp. `runs`: a rejection in the project stops only its own entry, not one in the profile.
+  const rejected = local[OFF]?.includes(SERVER), stopped = asked.wasOff || rejected;
+  const muted = server && [project?.disabledMcpServers].flat().includes(SERVER), runs = stopped && inProfile && !muted;
+  const repair = touched('upgrade'), parts = touched('uninstall');
+  // Only an approval left in the user's local settings is not an install.
+  const [state, reason, next] = !parts || (parts === LOCAL && !repair.includes(LOCAL)) ? ['absent', 'semble search is not set up in this project', 'install']
+    : stopped || muted ? ['disabled', `turned off in ${asked.wasOff ? 'this project' : rejected ? LOCAL : '/mcp'}${runs ? ', but the server in your profile still runs here' : ''}`, stopped && 'enable']
       : !server || (server.command === 'uvx' && !hasUvx(env)) ? ['broken', `${server ? 'uvx' : `the MCP server ${SERVER}`} is missing`, 'upgrade']
         : repair ? ['outdated', `upgrade repairs ${repair}`, 'upgrade'] : ['ready', own ? "the project's own server" : pinOf(entry), ''];
 
   const status = mode === 'status', idle = state === 'absent' && !['install', 'uninstall'].includes(mode);
   if (idle) return { state, reason, actions: [], kept: [], todo: [`run /brewcode:semble-setup ${next}`] };
   if (status && next) todo.unshift(`run /brewcode:semble-setup ${next}`);
-  for (const scope of ['user', 'local']) if (profile[scope]) todo.push(`claude mcp remove ${SERVER} -s ${scope}, once no other project uses it`);
+  for (const scope of ['user', 'local']) if (profile[scope]) todo.push(`claude mcp remove ${SERVER} -s ${scope}, once no other project uses it${runs || mode === 'uninstall' ? `; to stop it only here, turn ${SERVER} off in /mcp` : ''}`);
   // `live`: the mode ends with a running server.
-  const live = ['install', 'enable'].includes(mode) || (mode === 'upgrade' && !asked.off && !rejected);
+  const live = ['install', 'enable'].includes(mode) || (mode === 'upgrade' && !asked.off && !rejected && !muted);
   if (live || status) {
+    if (muted) todo.push(`turn ${SERVER} on in /mcp`);
+    const denied = [settings, local].flatMap((json) => json.permissions?.deny ?? []).filter((name) => [...COVERS, ...TOOLS].includes(name));
+    if (denied.length) todo.push(`permissions.deny blocks the search, take out: ${denied.join(', ')}`);
     const user = join(env.CLAUDE_CONFIG_DIR || join(env.HOME, '.claude'), 'settings.json');
     if ([readLoose(user)[OFF]].flat().includes(SERVER)) todo.push(`${user} turns ${SERVER} off in every project, take it out of ${OFF}`);
-    const git = spawnSync('git', ['check-ignore', '--', MCP, SETTINGS, RULE, IGNORE, ...actions.map((action) => action.name).filter((name) => name.endsWith('.md'))], { cwd: root, encoding: 'utf8' });
-    if (git.status === 0) for (const name of new Set(git.stdout.trim().split('\n'))) todo.push(`${name} is ignored by git, clones will not have it: git add -f ${name}`);
+    for (const name of new Set([MCP, SETTINGS, RULE, IGNORE, ...actions.map((action) => action.name).filter((name) => name.endsWith('.md'))])) {
+      if (spawnSync('git', ['check-ignore', '-q', '--', name], { cwd: root }).status === 0) todo.push(`${name} is ignored by git, clones will not have it: git add -f ${name}`);
+    }
   }
-  return { state, reason, actions, kept, todo, live, server: own ? entry : { ...ENTRY, ...entry, args: (entry ?? ENTRY).args.map(newerPin) } };
+  return { state, reason, actions, kept, todo, live, own, server: own ? entry : { ...ENTRY, ...entry, args: (entry ?? ENTRY).args.map(newerPin) } };
 }
 
 async function main([mode, flag, ...more]) {
@@ -317,10 +328,12 @@ async function main([mode, flag, ...more]) {
     const root = projectRoot();
     if (isProfileParent(root)) return fail(`${root} is your home or profile folder, not a project`);
     if (mode !== 'status' && !existsSync(env.CLAUDE_PROJECT_DIR ?? '') && !['.git', '.claude'].some((name) => existsSync(join(root, name)))) return fail(`${root} has no .git and no .claude`);
-    const first = plan(root, env, mode), { live, server, actions } = first;
+    const first = plan(root, env, mode), { live, own, server, actions } = first;
     if (live && server.command === 'uvx' && !hasUvx(env)) return fail('uvx is missing', 3);
-    const lacksPackages = () => pinOf(server) && fetchPackages(server, root, '--offline') !== '';
-    const download = 'download the semble packages (about 400 MB, once per machine)';
+    const lacksPackages = () => pinOf(server) && !hasPackages(server, root);
+    // What the proof run does besides searching; only Claude Code can start an entry with a variable or a URL.
+    const starts = live && server.command && !JSON.stringify(server).includes('${');
+    const byProof = () => [starts && own && `start the project's own server: ${[server.command].concat(server.args ?? []).join(' ')}`, starts && lacksPackages() && 'download the semble packages (about 400 MB, once per machine)'].filter(Boolean);
 
     if (mode === 'status') {
       if (['ready', 'outdated'].includes(first.state) && lacksPackages()) first.todo.push('packages are not downloaded yet, the first start can exceed 30 s: run upgrade');
@@ -332,7 +345,7 @@ async function main([mode, flag, ...more]) {
       return 0;
     }
     if (flag) {
-      print('WILL', [...actions.map((action) => action.say), ...(live && lacksPackages() ? [download] : [])]);
+      print('WILL', [...actions.map((action) => action.say), ...byProof()]);
       return report(first);
     }
 
@@ -344,16 +357,13 @@ async function main([mode, flag, ...more]) {
     const now = plan(root, env, mode);
     if (now.actions.length) return fail(`not done: ${now.actions.map((action) => action.say).join('; ')}`);
     suffix = '';
-    if (live && (!server.command || JSON.stringify(server).includes('${'))) now.todo.push(`not checked: only Claude Code can start this ${SERVER} entry, see /mcp in a new session`);
+    if (live && !starts) now.todo.push(`not checked: only Claude Code can start this ${SERVER} entry, see /mcp in a new session`);
     else if (live) {
-      if (lacksPackages()) {
-        const error = fetchPackages(server, root);
-        if (error) return fail(`server: ${error}`);
-        print('DID', [download]);
-      }
+      const extra = byProof();
       let proof = await proveServer(server, root);
       if (!proof.error && proof.readyMs > 25_000) proof = await proveServer(server, root);
       if (proof.error) return fail(`server: ${proof.error}`);
+      print('DID', extra);
       print('NOTE', [`${SERVER} answered a real search, ready after ${Math.round(proof.readyMs / 1000)} s`]);
       if (proof.readyMs > 25_000) now.todo.push('start Claude Code with MCP_TIMEOUT=60000');
     }
