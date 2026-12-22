@@ -108,7 +108,7 @@ Before the report read `git diff -- '<path>'`: every changed line is a comment o
 
 Deliberate typos are automatic only in a personal chat message or reply (chat, comment, forum answer) that needed a rewrite. Never automatic in promotion, announcements, product posts, articles or mail; a comment that advertises something is promotion; in doubt, none. `--typos` allows them there too, `--no-typos` forbids them everywhere. Docs, commits and code never get one, whatever the flag.
 
-One per full 100 words of output, three at most; estimate the length and round down. A shorter text gets none, or one with `--typos`. Mistakes already in the text count and stay. Take a plain common word in the middle of the text and do what a fast typist does: drop, double or swap a letter, in English also lose an apostrophe (dont), in Russian a comma before «что» or «который». Never in a protected span, a name, a number, a negation or a heading, and never so that another word comes out. Report each: `+1 typo: definately`.
+How many, by words of output: under 25 none, 25-150 one, 151-250 two, more three; an estimate of the length is enough. Mistakes already in the text count and stay. Take a plain common word in the middle of the text and do what a fast typist does: drop, double or swap a letter, in English also lose an apostrophe (dont), in Russian a comma before «что» or «который». Never in a protected span, a name, a number, a negation or a heading, and never so that another word comes out. Report each: `+1 typo: definately`.
 
 ## Folders and commits
 

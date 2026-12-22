@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# eval.sh trigger|quality [model]: opt-in paid checks (not in run.sh), 8 or 5 headless runs, rc 1 on any miss.
-# trigger: six natural phrasings fire the skill, two near misses do not. quality: five texts, facts kept, tells gone.
+# eval.sh trigger|quality [model]: opt-in paid checks (not in run.sh), 8 or 6 headless runs, rc 1 on any miss.
+# trigger: six natural phrasings fire the skill, two near misses do not. quality: six texts, facts kept, tells gone, typos only in chat.
 # shellcheck disable=SC2016  # backticks in the samples are text
 set -uo pipefail
 MODE="${1:-}"; MODEL="${2:-sonnet}"
@@ -55,7 +55,7 @@ TSV
   [ "$FAIL" -eq 0 ]; exit
 fi
 
-# sample <id> <request>: the text is on stdin. <id>.keep = one protected token per line, <id>.gone = ERE of tells.
+# sample <id> <request>: the text is on stdin. <id>.keep = one protected token per line, <id>.gone = ERE of tells, <id>.typos = how many (default 0).
 sample() { printf '%s' "$2" > "$OUT/$1.ask"; cat > "$OUT/$1.in"; }
 keep() { local id="$1"; shift; printf '%s\n' "$@" > "$OUT/$id.keep"; }
 gone() { printf '%s\n' "$2" > "$OUT/$1.gone"; }
@@ -97,6 +97,13 @@ gone readme-en 'fast-paced|crucial|powerful|omprehensive|eamless|treamline|mpowe
 sample chat-clean 'Humanize this message please:' <<'TXT'
 We moved the nightly job to 02:00 because it kept colliding with the backup. Two runs since then, both fine. The report still arrives late on Mondays, about 40 minutes, and I haven't found out why yet. If someone remembers what changed in October, tell me.
 TXT
+
+sample chat-ru 'Очеловечь мой ответ коллеге в личном чате:' <<'TXT'
+Отличный вопрос! Важно отметить, что доступ к стенду предоставляется исключительно через VPN. Для осуществления подключения необходимо выполнить команду `vpnctl up --profile stage`, после чего стенд станет доступен по адресу https://stage.example/login. Следует учитывать, что сессия завершается через 30 минут, а не через час. Кроме того, данный профиль не предоставляет доступ к боевой базе. Если подключение не удастся, пришли, пожалуйста, последние 20 строк лога. Надеюсь, это поможет!
+TXT
+keep chat-ru '`vpnctl up --profile stage`' 'https://stage.example/login' '30 минут' '20 строк' 'VPN'
+gone chat-ru 'тличный вопрос|ажно отметить|существлен|ледует учитывать|данный|Надеюсь'
+echo 1 > "$OUT/chat-ru.typos"
 
 sample commit-en 'Humanize this commit message:' <<'TXT'
 ✨ feat(cache): Implement comprehensive and robust cache invalidation strategy
@@ -155,8 +162,10 @@ for f in "$OUT"/*.ask; do
       while IFS= read -r t; do grep -qF -- "$t" "$OUT/$id.text" || why="$why lost: $t;"; done < "$OUT/$id.keep"
       tells="$(grep -oE -f "$OUT/$id.gone" "$OUT/$id.text" | sort -u | tr '\n' ' ')"; [ -z "$tells" ] || why="$why still there: $tells;"
       [ "$(wc -c < "$OUT/$id.text")" -le "$(wc -c < "$OUT/$id.in")" ] || why="$why longer than the input;"
-      # None of these texts is a personal chat reply, so an automatic typo is a miss.
-      if grep -qE '\+[0-9]+ (typo|опечат)' "$OUT/$id.answer"; then why="$why typo in a public text;"; fi
+      # Only a personal chat reply gets typos by itself, one for 25-150 words; in any other text one is a miss.
+      want="$(cat "$OUT/$id.typos" 2>/dev/null || echo 0)"
+      got="$(grep -oE '\+[0-9]+ [^:]{0,20}(typo|опечат)' "$OUT/$id.answer" | head -1 | tr -cd '0-9')"
+      [ "${got:-0}" = "$want" ] || why="$why typos reported: ${got:-0}, want $want;"
     elif ! grep -qxF 'No humanization required' "$OUT/$id.answer" && ! grep -qxF -f "$OUT/$id.in" "$OUT/$id.answer"; then
       why=" clean text was edited;"
     fi
