@@ -49,7 +49,7 @@ Start from the Template: strict mode, usage line, temp dir removed by a trap. A 
 
 ## Paths
 
-`${CLAUDE_PLUGIN_ROOT}` (plugin skill and agent text, `allowed-tools`) and `${CLAUDE_SKILL_DIR}` (a skill's own files) are filled in only in that text, brace form only; hook and MCP processes get `CLAUDE_PLUGIN_ROOT` as a variable. A script takes the root as an argument or derives it from `SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"`: from `skills/X/scripts/` three `dirname` up.
+`CLAUDE_PLUGIN_ROOT` (plugin skill and agent text, `allowed-tools`) and `CLAUDE_SKILL_DIR` (a skill's own files) are filled in only in that text, `${...}` form only; hook and MCP processes get the first as a variable. A script takes the root as an argument or derives it from `SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"`: from `skills/X/scripts/` three `dirname` up.
 
 ## Platform differences
 
