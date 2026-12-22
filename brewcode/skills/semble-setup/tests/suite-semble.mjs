@@ -184,9 +184,9 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'edited rule, ignore file and block, upgrade', tree: EDITED, modes: ['upgrade'], states: ['broken', 'ready'], want: EDITED_AFTER, kept: [F.rule, F.ignore, F.memory] },
     { name: 'edited rule, ignore file and block, uninstall', tree: EDITED, modes: ['uninstall'], states: ['broken', 'absent'],
       want: { ...without(EDITED_AFTER, F.rule, F.mcp), [`${F.rule}.bak.<epoch>`]: EDITED[F.rule], [F.settings]: own([]) }, kept: [F.ignore, F.memory] },
-    { name: 'approval and permissions in settings.local.json, uninstall', tree: { ...NEW, ...APPROVAL }, modes: ['uninstall'], states: ['ready', 'absent'], want: { [F.settings]: {}, [F.local]: {} } },
+    { name: 'approval and permissions in settings.local.json, uninstall', tree: { ...NEW, ...APPROVAL }, modes: ['uninstall'], states: ['ready', 'absent'], want: { '/': 'empty' } },
     { name: 'links stay and their targets are cleaned, uninstall', tree: { ...NEW, ...LINKS, 'team.json': NEW[F.mcp], 'AGENTS.md': /<!-- BEGIN[^]*END brewcode:semble -->\n/.exec(old('CLAUDE.md'))[0] }, modes: ['uninstall'],
-      states: ['outdated', 'absent'], want: { ...LINKS, 'team.json': {}, 'AGENTS.md': '', [F.settings]: {} }, kept: ['.claude/agents'] },
+      states: ['outdated', 'absent'], want: { ...LINKS, 'team.json': {}, 'AGENTS.md': '' }, kept: ['.claude/agents'] },
     { name: 'private state file of an old install beside a tracked server, upgrade', tree: { ...NEW, '.claude/semble/state.json': { enabled: false } }, modes: ['upgrade'], states: ['outdated', 'ready'], want: NEW },
     { name: 'both rule copies, the same text, disable', tree: { ...NEW, [PARKED]: RULE }, modes: ['disable'], states: ['ready', 'disabled'], want: NEW_OFF },
     { name: 'both rule copies, the parked one edited, disable', tree: { ...NEW, [PARKED]: 'my words\n' }, modes: ['disable'], states: ['ready', 'disabled'], want: { ...NEW_OFF, [F.rule]: RULE, [PARKED]: 'my words\n' }, kept: [PARKED] },
@@ -204,8 +204,8 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'an entry with a variable is not started', tree: { ...NEW, [F.mcp]: VARIABLE }, modes: ['upgrade'], env: { FAIL: '1' }, states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: VARIABLE }, changes: 0, kept: [F.mcp], todo: ['unchecked'] },
     { name: 'rejected in settings.local.json and in the profile, enable', tree: { ...NEW, ...REJECTED, [F.local]: { disabledMcpjsonServers: ['x', 'semble_code'] } }, modes: ['enable'],
       states: ['disabled', 'ready'], want: { ...NEW, ...REJECTED, [F.local]: { disabledMcpjsonServers: ['x'] } }, todo: ['rejected'] },
-    { name: 'settings.json is a symlink and stays one', tree: { ...NEW, [F.settings]: '-> ../shared.json', 'shared.json': {} }, modes: ['install'],
-      states: ['outdated', 'ready'], want: { ...NEW, [F.settings]: '-> ../shared.json', 'shared.json': NEW[F.settings] } },
+    { name: 'settings.json is a symlink and stays one', tree: { [F.settings]: '-> ../shared.json', 'shared.json': {} }, modes: ['install', 'uninstall'],
+      states: ['absent', 'ready', 'absent'], want: { [F.settings]: '-> ../shared.json', 'shared.json': {} } },
     { name: 'server dies at start: files stay, rc 1', tree: {}, modes: ['install'], env: { FAIL: '1' }, rc: 1, fail: 'FAIL server: boom', states: ['absent', 'ready'], want: NEW },
     { name: 'packages not on this machine yet: the download is announced and done', tree: {}, modes: ['install'], env: { FAIL: 'offline' }, states: ['absent', 'ready'], want: NEW, changes: 5 },
     { name: 'server answers the search with an error: rc 1', tree: {}, modes: ['install'], env: { FAIL: 'tool' }, rc: 1, fail: 'FAIL server: boom', states: ['absent', 'ready'], want: NEW },
@@ -315,7 +315,7 @@ describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists 
     for (const mode of ['install', 'uninstall']) got.push([(await run(w, [mode])).kept, snapshot(w)]);
     assert.deepEqual(got, [
       [names('denied', 'empty', 'latin', 'open', 'quoted', 'twice'), expected({ ...NEW, ...tree(([before, installed = before]) => installed) })],
-      [names('denied', 'only', 'open'), expected({ [F.settings]: {}, ...tree(([before, , after = before]) => after) })],
+      [names('denied', 'only', 'open'), expected(tree(([before, , after = before]) => after))],
     ], 'names are added to plain lists only and taken out again');
   });
 });

@@ -23,7 +23,7 @@ export const ROSTER = [
     copies: { 'rules/semble-first.md': 'assets/semble-first.md.template' },
     flag: ['semble/state.json', 'opt-out'], mcp: 'semble_code', fix: 'upgrade' }, // flag: installs up to 6.16.1
   // The rule is optional: CLAUDE.md or AGENTS.md may load the documents instead. Unstamped documents are the project's own.
-  { plugin: 'brewcode', skill: 'convention-setup', anchor: 'convention/reference-patterns.md', park: [CONVENTION], handmade: true,
+  { plugin: 'brewcode', skill: 'convention-setup', anchor: 'convention/reference-patterns.md', park: [CONVENTION],
     files: md('convention', 'reference-patterns', 'testing-conventions', 'project-architecture'), loader: '.claude/convention/' },
   { plugin: 'brewcode', skill: 'teams-setup', anchor: 'teams/*/team.md', team: true, fix: 'status' },
   { plugin: 'brewtools', skill: 'agent-deadline-setup', anchor: 'hooks/agent-deadline-guard.mjs',
@@ -45,9 +45,9 @@ export const ROSTER = [
 // Setups that no longer ship: a line follows the table while a path or a handler of theirs is left.
 export const RETIRED = [
   { skill: 'agent-router-setup', paths: ['hooks/agent-router.mjs'],
-    say: 'An installed hook keeps working as before. Take it out while you still have the old version: `/brewtools:agent-router-setup purge`. After updating: delete `.claude/hooks/agent-router.mjs` and `.claude/brewtools/agent-router.json`, and in `.claude/settings.json` every handler that contains `agent-router`.' },
+    say: 'An installed hook keeps working as before. To take it out, delete every handler that contains `agent-router` from `.claude/settings.json`, then the files `.claude/hooks/agent-router.mjs` and `.claude/brewtools/agent-router.json`.' },
   { skill: 'docsync-setup', paths: ['docsync', ...['track', 'watch', 'gate'].map((n) => `hooks/docsync-${n}.mjs`)],
-    say: 'Before updating run `/brewdoc:docsync-setup uninstall`. Already updated: delete the `docsync-*.mjs` handlers from `.claude/settings.json`, the files `.claude/hooks/docsync-*.mjs` and the folder `.claude/docsync/`. Stale docs are now listed by `/memory-sync full`.' },
+    say: 'To take it out, delete the `docsync-*.mjs` handlers from `.claude/settings.json`, then the files `.claude/hooks/docsync-*.mjs` and the folder `.claude/docsync/`. Stale docs are now listed by `/memory-sync full`.' },
 ];
 
 const ICONS = { broken: '🔴', stale: '🔵', modified: '⚪', custom: '⚪', disabled: '⚪', current: '🟢', missing: '⚪', 'n/a': '⚪' };
@@ -142,8 +142,7 @@ function inspect(s, ctx) {
   if (mine.length) return [row('broken', `settings run ${[...new Set(mine.map((h) => h.script))].join(', ')}, the file is missing`, run('install'))];
   const found = left.map(label).join(', ');
   if (keeps.some(ours) || (left.length && s.record && here(s.record))) return [row('missing', `uninstalled, your data is kept: ${found}`, run(keeps.every(live) ? 'upgrade' : 'status'))];
-  // Only convention's `install` can work around files of the project.
-  return [row('missing', found && `own files at the same paths: ${found}`, found && !s.handmade ? '' : run('install'))];
+  return [row('missing', found && `own files at the same paths: ${found}`, found ? '' : run('install'))];
 
   function judge(anchor, name = '') {
     const bad = [], behind = [], edited = [], gone = [], record = s.record && text(s.record);
@@ -172,6 +171,8 @@ function inspect(s, ctx) {
     }
     if (!V.test(source ?? '')) damage(`cannot compare: plugin ${s.plugin} states no content_version`, '');
     if (record && older(seen)) behind.push(`${label(s.record)} ${seen ?? 'unstamped'}`);
+    // `upgrade` records `user` for a kit file whose own text the project keeps, and for one the user deleted.
+    if (record) edited.push(...Object.entries(json(at(s.record))?.files ?? {}).filter(([p, hash]) => hash === 'user' && here(p)).map(([p]) => label(p)));
     // Absent from an older install = that release did not have it yet (every board had both files); from a current one = damage.
     if (older(seen) && !s.record) behind.push(...gone.map((p) => `${label(p)} absent`));
     else gone.forEach((p) => damage(`${p} is missing`, s.lost?.[p]));
@@ -201,7 +202,7 @@ function inspect(s, ctx) {
       else if (asleep.length) damage(`${asleep.length} of ${parts.length} entry files are .disabled`, 'enable');
     }
 
-    const drift = [behind.length && `behind: ${few(behind, 3, ', ')}`, edited.length && `edited here: ${edited.join(', ')}`].filter(Boolean).join('; ');
+    const drift = [behind.length && `behind: ${few(behind, 3, ', ')}`, edited.length && `edited here: ${few(edited, 3, ', ')}`].filter(Boolean).join('; ');
     const out = (state, found, mode) => row(state, found, mode && run(mode, name), { setup: s.skill + name, installed: seen ?? '-', plugin: source ?? '-' });
     if (off) return out('disabled', drift, 'enable');
     if (s.mcp && ctx.mcp.has(s.mcp) && ctx.muted.has(s.mcp)) return out('disabled', [`${s.mcp} is turned off in /mcp`, drift].filter(Boolean).join('; '));

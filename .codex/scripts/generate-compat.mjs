@@ -57,6 +57,13 @@ export const PATCHES = {
     ['A notification names its batch: `Agent "text-optimizer: 2/3 {rel}" finished`. One batch can notify twice, so count batches. Still missing -> the same line again, end the turn.',
       'One batch can report twice, so count batches.'],
     ['The approval of guard calls ends with the turn that started the skill, so the user may be asked. Refused -> stop', 'A guard call is refused -> stop'],
+    // Here Read is a shell command, so `cat` is the way to read.
+    ['Read with the Read tool, never `cat`: first ', 'Read '],
+    ['read-only: Read tool, never `cat`; Bash one plain command. Read', 'read-only. Read'],
+  ],
+  [WORKER]: [
+    ['Read with the Read tool, never with `cat`. Bash only as one plain command with literal paths: `wc -c FILE`', 'Run plain commands with literal paths: `cat FILE`, `wc -c FILE`'],
+    [' A variable, loop or script waits for an approval that nobody gives.', ''],
   ],
 };
 

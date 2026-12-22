@@ -83,7 +83,7 @@ const CASES = {
     'loaded by AGENTS.md': [(p) => { p.drop('rules/convention.md'); put(join(p.dir, 'AGENTS.md'), 'Read `.claude/convention/` first.'); }, OK],
     'uninstalled': [(p) => p.drop('rules/convention.md'), 'missing | NOW | NOW | your documents are kept, nothing loads them: no rules/convention.md, no .claude/convention/ in CLAUDE.md or AGENTS.md | /brewcode:convention-setup install'],
     'rule parked': [(p) => p.park('rules/convention.md'), 'disabled | NOW | NOW |  | /brewcode:convention-setup enable'],
-    'own documents': [(p) => { p.drop('rules/convention.md'); DOCS.forEach((d) => p.put(d, '# Ours\n')); }, 'missing | - | - | own files at the same paths: reference-patterns.md, testing-conventions.md, project-architecture.md | /brewcode:convention-setup install'],
+    'own documents': [(p) => { p.drop('rules/convention.md'); DOCS.forEach((d) => p.put(d, '# Ours\n')); }, 'missing | - | - | own files at the same paths: reference-patterns.md, testing-conventions.md, project-architecture.md | '],
     'anchor document gone': [(p) => p.drop(DOCS[0]), 'broken | - | - | incomplete, only testing-conventions.md, project-architecture.md, convention.md left | /brewcode:convention-setup install'],
   },
   'teams-setup': {
@@ -139,6 +139,7 @@ const CASES = {
   'task-board-setup': {
     'fresh, no spec layer': [(p) => p.drop('skills/task-spec'), OK],
     'record newer than the files': [(p) => { p.old(BOARD, 'rules/tasks.md'); p.put('features/.kit.json', JSON.stringify({ content_version: now(ROSTER.find((s) => s.record)) })); }, OK],
+    'own texts kept by the upgrade': [(p) => p.put('features/.kit.json', JSON.stringify({ content_version: now(ROSTER.find((s) => s.record)), files: { [BOARD]: 'user', 'agents/task-tracker.md': '1f', 'skills/gone/SKILL.md': 'user', 'rules/tasks.md': 'user', 'skills/task-spec/SKILL.md': 'user', 'features/TRACKER.md': 'user' } })), 'modified | NOW | NOW | edited here: task-board/SKILL.md, tasks.md, task-spec/SKILL.md +1 | '],
     'old record': [(p) => p.put('features/.kit.json', '{"content_version": "1.0.0"}'), 'stale | 1.0.0 | NOW | behind: .kit.json 1.0.0 | /brewtools:task-board-setup upgrade'],
     'tracker lost': [(p) => p.drop('features/TRACKER.md'), 'broken | NOW | NOW | features/TRACKER.md is missing | /brewtools:task-board-setup upgrade --take features/TRACKER.md'],
     'board lost from an old install': [(p) => { p.drop('features/board.md'); p.old(BOARD); }, 'broken | 1.0.0 | NOW | features/board.md is missing | /brewtools:task-board-setup status'],

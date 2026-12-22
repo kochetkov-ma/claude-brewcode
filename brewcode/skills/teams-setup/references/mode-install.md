@@ -4,9 +4,11 @@
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
 
+With that turn this skill's `model` and tool approval end too, so every `Agent` call below carries `model: "opus"`.
+
 ## 1. Facts
 
-Read the root instructions, the rules and the existing agents in `.claude/agents/` and `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents`. Spawn two `Explore` agents in one message: one for the code domains and their borders, one for tests, CI, deployment, docs and operations. Read a small repo yourself.
+Read the root instructions, the rules and the existing agents in `.claude/agents/` and `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agents`. Spawn two `Explore` agents (`model: "opus"`) in one message: one for the code domains and their borders, one for tests, CI, deployment, docs and operations. Read a small repo yourself.
 
 Collect per domain: its paths; files it shares with another domain; rules, limits and numbers the code does not show, each with its source file; the commands that build, test and check it. Collect for the project: where requirements, specs, plans and policy live, the planned scale, the testing and dependency policy. What nobody found is `none`, never a guess.
 
@@ -18,7 +20,7 @@ Check all names: `node "<skill>/scripts/team.mjs" owners <agent>...`. Only `FREE
 
 ## 3. The one question
 
-Ask with the roster table (agent, domain, mission) in the preview, and the names you changed and why in the question: create / only the core N / change it. Show `intent-guard` as a fixed review-only member that compares what was asked with what was delivered; the user may decline it. If the project instructions name two different report folders, ask that in the same call.
+The user approves only what he can read there, so the question text itself holds the roster, one line per agent: `<agent> - <domain>`, then the names you changed and why, and that outside auto mode the agents will often ask for permission. Options: create / only the core N, named in the option / change it. Show `intent-guard` as a fixed review-only member that compares what was asked with what was delivered; the user may decline it. If the project instructions name two different report folders, ask that in the same call.
 
 ## 4. Contract and roster
 
@@ -37,15 +39,15 @@ This runs before step 5, so that no profile ever points to a missing contract.
 
 ## 5. Writers
 
-One `brewcode:agent-creator` per up to three neighbouring domains, all in one message. `<PLUGIN>` and `<date>` are the `Version` and `Last update` rows of `team.md`. A model the user asked for goes into CONTEXT.
+One `brewcode:agent-creator` (`model: "opus"`) per up to three neighbouring domains, all in one message. `<PLUGIN>` and `<date>` are the `Version` and `Last update` rows of `team.md`. A model the user asked for the team goes into CONTEXT.
 
 ```text
 GOAL: write the profiles <names> for team <team>. They are loaded on every task of that domain, so each line must change what the agent does.
-ROLE: you own .claude/agents/{<names>}.md and .claude/teams/<team>/refs/{<names>}.md only. Others write the remaining agents now. No git, no further agents.
+ROLE: you own .claude/agents/{<names>}.md and .claude/teams/<team>/refs/{<names>}.md only. Others write the remaining agents now. No git, no further agents. Read with Read, change files with Write and Edit; a Bash call is one plain command without loop, variable or script, because any other stops to ask the user.
 SCOPE: read <domain paths>, <rules, conventions, docs>, .claude/teams/<team>/team.md. Not team.md itself, not project code.
 CONTEXT: roster <name: domain, for all agents>. Findings: <facts of these domains>.
 CONSUMER: the main session picks an agent by its description; the agent works from its profile.
-DONE: files follow <abs path>/references/agent-template.md; every path, command and number was checked in the repo; version <PLUGIN>, last_updated <date>. Return per file: path, description, open doubts.
+DONE: files follow <abs path>/references/agent-template.md; every path, command and number was checked in the repo; nothing trimmed to reach a size; version <PLUGIN>, last_updated <date>. Return per file: path, description, open doubts.
 ```
 
 Go on when every writer has reported. A profile that is missing gets one more writer. If that fails too, delete its row from `team.md` and say so in the report.
@@ -78,7 +80,7 @@ Run `verify <team>`, then `claude plugin validate .claude/agents`. Fix every `FA
 
 ## 8. Review
 
-Skip it only if the user declined it. One `general-purpose` agent reads the new profiles with their `refs/`, `team.md` and the code they name, and changes nothing. `intent-guard` and agents outside the team are not its subject. It returns, each with `path:line` and a fix:
+Skip it only if the user declined it. One `general-purpose` agent (`model: "opus"`) reads the new profiles with their `refs/`, `team.md` and the code they name, and changes nothing. Its brief has the sentence on Read and Bash from step 5. `intent-guard` and agents outside the team are not its subject. It returns, each with `path:line` and a fix:
 
 - two agents that own the same path or share a trigger;
 - a path, command or number the repo contradicts;

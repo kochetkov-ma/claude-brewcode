@@ -198,7 +198,7 @@ function changes(root, env, mode) {
   const putJson = (name, json, next, what = `${SERVER} in ${Object.keys({ ...json, ...next }).filter((key) => !isDeepStrictEqual(json[key], next[key])).join(', ')}`) => {
     const [a, b] = [json, next].map((value) => cutJson(value, (part, path) => isEmpty(part) || isOurs(part, path)));
     if (!isDeepStrictEqual(a, b)) throw new Error(`${name}: this would change lines that are not ours`);
-    if (!isDeepStrictEqual(json, next)) put(name, name === MCP && isEmpty(next) && !isLink(name) ? null : jsonText(next, read(name)), what);
+    if (!isDeepStrictEqual(json, next)) put(name, isEmpty(next) && !isLink(name) ? null : jsonText(next, read(name)), what);
   };
 
   // Leftovers of 4.5.0-6.16.1. `fix` = repair the files too; `enable` and `disable` do so only on an old layout.

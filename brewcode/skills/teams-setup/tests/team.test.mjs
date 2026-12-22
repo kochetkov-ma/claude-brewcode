@@ -175,12 +175,12 @@ test('init', async (t) => {
     .replace('{INTENT_GUARD_POLICY}', guard).replace('{REPORT_ROOT}', reports).replace(guard === 'required' ? '' : `${GUARD}\n`, '')
     .replace('{ROWS}', () => ['| api-dev | api/ | Owns the API & $& {TEAM_NAME} |', '| web-dev | web/ | UI |', ...(guard === 'required' ? [GUARD_ROW] : [])].join('\n'));
   for (const [guard, reports] of [['required', '.claude/reports'], ['legacy-absent', 'docs/reports']]) {
-    await t.test(`GIVEN guard ${guard} WHEN init runs THEN team.md is the filled template`, () => {
+    await t.test(`GIVEN guard ${guard} WHEN init runs THEN team.md is the filled template beside an empty refs folder`, () => {
       const root = world({});
       const say = (last) => ({ rc: 0, out: [`CREATE .claude/teams/pay/team.md (2 agents, guard ${guard}, reports ${reports}, ${Buffer.byteLength(text(guard, reports))} bytes)`, last] });
       const args = `init pay --guard ${guard} --reports ${reports}`;
       const got = [team(root, args, { stdin: () => rows }), tree(root), team(root, `${args} --apply`, { stdin: () => rows }), tree(root)];
-      assert.deepEqual(got, [say(DRY), {}, say('DONE'), { '.claude/teams/pay/team.md': text(guard, reports) }], 'plan first, exact file after --apply');
+      assert.deepEqual(got, [say(DRY), {}, say('DONE'), { '.claude/teams/pay/refs': null, '.claude/teams/pay/team.md': text(guard, reports) }], 'plan first, exact files after --apply');
     });
   }
   const files = { [T1]: simple('legacy-absent', 'api-dev'), [`${AG}mine.md`]: 'hand-written\n' };

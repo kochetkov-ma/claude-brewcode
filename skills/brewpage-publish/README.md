@@ -4,7 +4,7 @@ Prepare a local draft, share HTML, Markdown, JSON, files or a built site, or edi
 
 ## Install
 
-Copy the entire `brewpage-publish` folder into a skills directory your agent host loads. Keep [SKILL.md](SKILL.md), `scripts/` and all four `references/` files together. Supported operations depend on the tools and permissions available in your session.
+Copy the entire `brewpage-publish` folder into a skills directory your agent host loads. Keep [SKILL.md](SKILL.md), `scripts/` and all `references/` files together. Supported operations depend on the tools and permissions available in your session.
 
 ## Use the skill
 

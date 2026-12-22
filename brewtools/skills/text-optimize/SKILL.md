@@ -41,7 +41,7 @@ Read-only. A folder means its `.md` files.
 
 `unfinished <RUN_DIR>`: a draft nobody committed. Offer to `continue <RUN_DIR>` without a new worker, or a new run; nobody to ask -> continue.
 
-Drop files marked `SEEN`. Stop when no file is left or `TOTAL:`, which leaves those out, says `SMALL`. "again", "force", `--to-en` and a size target such as "cut it by half" override both. A run that stops here prints only one of the first two lines and then the third:
+Drop files marked `SEEN`. Stop when no file is left or `TOTAL:`, which leaves those out, says `SMALL`. "again", "force", `--to-en` and a size target such as "cut it by half" override both. "force" also lifts the workers' 3% floor; the report then says so. A run that stops here prints only one of the first two lines and then the third:
 
 - `Nothing to gain: <file> was processed in run <date>, <N>% of it is new since. Say "again" to run it anyway.`
 - `Nothing to gain: <N> bytes in total; under 4,000 an agent costs more than it saves.`
@@ -67,11 +67,11 @@ Name an owner in the briefs in two cases. `REPEAT` row between two batches -> th
 
 ```
 Agent(subagent_type: "general-purpose", model: "{sonnet | opus for deep}", description: "text-optimizer: {i}/{n} {first rel}", run_in_background: false, prompt: "
-WORKER: Read ${CLAUDE_SKILL_DIR}/agents/text-optimizer.md whole and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.
+WORKER: Read with the Read tool, never `cat`: first ${CLAUDE_SKILL_DIR}/agents/text-optimizer.md, whole, and follow it; unreadable -> stop, return `❌ worker prompt not loaded`.
 GOAL: make the files below cheaper to load; no fact is lost, no reader acts differently.
 RUN_DIR: {RUN_DIR}
 FILES: {FILE and DRAFT rows of these files}
-MODE: {standard | deep}, to-en={on | off}
+MODE: {standard | deep}, to-en={on | off}, force={on | off}
 SCAN: {SECTION and REPEAT rows of these files}
 OWNERS: {repeat | owner file; `file: replaced by owner, orig/ path of the owner`; or none: what another batch also says stays}
 CONSUMER: the skill reviews and commits your drafts; then {who reads the files}.
@@ -105,9 +105,9 @@ Files left out -> name the remaining ones after the run folder, here and below a
 
 ```
 Agent(subagent_type: "general-purpose", model: "sonnet", description: "verify: {i}/{n} {first rel}", run_in_background: false, prompt: "
-GOAL: find what a rewrite lost before it replaces {files}; you did not write it.
-SCOPE: read-only. Read {DIFF paths}; open the file of that name in orig/ or draft/ only around a hunk.
-CONTEXT: a removed line is fine when the same fact stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
+GOAL: find what a rewrite lost before it replaces {files}.
+SCOPE: read-only: Read tool, never `cat`; Bash one plain command. Read {DIFF paths}; open the file of that name in orig/ or draft/ only around a hunk.
+CONTEXT: a removed line is fine when the same fact stands elsewhere for the same reader, or it is history, default behavior, an impossible case or a repeated example. A mark that says who ruled and when is never history. Check what the guard cannot see: must/should/may, only and other scope words, before/after, conditions, exceptions, swapped values, table cells, links, plain file names, translations; then numbers, names, negations, reasons. MOVED rows: {rows | none}: is that file always loaded with this one?
 CONSUMER: the skill puts back what you list.
 DONE: per file PASS, or `orig line | lost or changed fact | words to put back`. No list of kept facts.
 agent-router: skip")

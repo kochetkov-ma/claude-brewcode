@@ -1,8 +1,9 @@
 <!-- Stable deep links, shared outside the repo: #demo and #full-text-demo. Keep the ids. -->
+<p align="center"><img src="../assets/brewmods/placeholders-bottle.gif" width="260" alt="ASCII glass fermenter, bubbling; the tape label reads ++r · batch 01"></p>
 <p align="center"><a id="demo"></a><img src="../assets/brewmods/placeholders.gif" width="800" alt="Claude Code: ++ opens the placeholder list and ++r goes in; the band shows the exact text Claude receives; the ++r review finds three DB bugs; /placeholders global add ++db saves a new placeholder after one question; in plan mode ++db shapes the plan, and ++db ++m together add the manager task graph (teal plan part)."></p>
 <h1 align="center">Prompt placeholders</h1>
 <p align="center">Type <code>++r</code> in a Claude Code prompt and a saved instruction block goes along with it.</p>
-<p align="center"><img src="https://img.shields.io/badge/Claude_Code-2.1.333%2B-d97706" alt="Requires Claude Code 2.1.333+"> <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></p>
+<p align="center"><a href="https://github.com/kochetkov-ma/claude-brewcode/stargazers"><img src="https://badgen.net/github/stars/kochetkov-ma/claude-brewcode?icon=github&label=stars" alt="GitHub stars"></a> <img src="https://img.shields.io/badge/Claude_Code-2.1.333%2B-d97706" alt="Requires Claude Code 2.1.333+"> <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></p>
 
 > [!NOTE]
 > **Looking for ++m, ++r or +++?** The codewords `++m`, `++a`, `++r`, `++rr` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see the [docs page](https://doc-claude.brewcode.app/mods/placeholders/).

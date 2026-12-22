@@ -20,7 +20,7 @@ A skill that spawns subagents itself: `agent-context-and-execution.md` Execution
 
 ## Tool pre-approval
 
-`allowed-tools` approves the listed calls for the turn that invokes the skill; the next user message ends the grant, while the instructions stay. It restricts nothing: every other tool stays callable under the normal permissions, and deny and ask rules win. It applies even in `-p` in a folder nobody trusted. It does not reach background subagents (2.1.325, changelog), and in auto mode the classifier can still refuse a listed command.
+`allowed-tools` approves the listed calls for the turn that invokes the skill; the next user message or a task notification ends the grant and the skill's `model` (2.1.354, probe), while the instructions stay. So a flow that waits for its agents and needs that model names it in every `Agent` call, and its later commands may ask. It restricts nothing: every other tool stays callable under the normal permissions, and deny and ask rules win. It applies even in `-p` in a folder nobody trusted. It does not reach background subagents (2.1.325, changelog), and in auto mode the classifier can still refuse a listed command.
 
 - Only `Bash`, `Write`, `Edit`, `Skill`, `WebFetch` and `WebSearch` need a grant. `Read`, `Agent` and `AskUserQuestion` never prompt in the working directory. `Edit(/docs/**)` covers `Write` too.
 - A bare `Bash`, `Write` or `Edit` approves every call of the turn, destructive ones included.

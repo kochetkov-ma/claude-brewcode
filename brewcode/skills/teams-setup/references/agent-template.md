@@ -39,8 +39,8 @@ Commands that prove the work, and what their output must be.
 ```
 
 - Keep these six headings in this order. Write plain full sentences; a prohibition gives its reason.
-- `description`: about 200 characters or less, no trigger that another agent of the roster has. The main session chooses by this line.
-- Body: about 3,200 bytes or less. More detail goes to `.claude/teams/<team>/refs/<agent>.md`, named in Must-load references with when to read it.
+- `description`: one line, no trigger that another agent of the roster has. The main session chooses by this line.
+- Body: what the agent needs on every task. Detail that only some tasks need goes to `.claude/teams/<team>/refs/<agent>.md`, named in Must-load references with when to read it. There is no size to reach: never trim a fact or a reason to save bytes.
 - Do not repeat rules of `team.md` or `CLAUDE.md`: the agent has both.
 - `tools`: a read-only agent gets no `Write, Edit`. Add the MCP tools, `WebFetch`, `WebSearch` or `Skill` the domain uses: an agent cannot use what is not listed.
 - `maxTurns`: from the Turn budget of `agent-creator`. Another `model` only on request.

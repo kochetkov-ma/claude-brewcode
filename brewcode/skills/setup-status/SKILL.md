@@ -16,7 +16,7 @@ Read-only: it prints a report, changes nothing and asks nothing.
 node "${CLAUDE_SKILL_DIR}/scripts/setup-status.mjs" --project "${CLAUDE_PROJECT_DIR}"
 ```
 
-2. Show its output unchanged, then say in one or two sentences, in the user's language, what to run first: `broken` before `stale`, one command per session, top to bottom. Never run those commands yourself.
+2. Show its output unchanged, as Markdown and not in a code block, then say in one or two sentences, in the user's language, what to run first: `broken` before `stale`, one command per session, top to bottom. Never run those commands yourself.
 3. Exit code 1 or 2: show the message. It means "not checked", never "all fine".
 
 A `modified` or `custom` row is the user's own version: report it, do not offer to replace it. A `broken`, `disabled` or `missing` row without a command says in Found what only the user can do.

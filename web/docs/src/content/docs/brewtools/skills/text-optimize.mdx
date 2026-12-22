@@ -62,9 +62,9 @@ If two places contradict each other, both stay and the report names them. The re
 
 ## What to expect
 
-Well-kept files give little. In a test on four sets of instruction files and documents, 81 KB in all, the skill saved 3.5% of the Claude tokens; the single sets gave between 1% and 11%. The `CLAUDE.md` of a private project gave 8%, nine linked design documents of 622 KB gave 4%. More comes only from files with many repeats or much history, or from moving a section to a file that is read on demand. The report names the largest sections, and the decision is yours.
+Well-kept files give little. In a test on four sets of instruction files and documents, 81 KB in all, the skill saved 1.4% and 1.9% of the Claude tokens in two runs; the single sets gave between 0% and 6%, because it leaves a file alone when the safe cuts come to less than 3%. The `CLAUDE.md` of a private project gave 6%, nine linked design documents of 622 KB gave 7%. More comes only from files with many repeats or much history, or from moving a section to a file that is read on demand. The report names the largest sections, and the decision is yours.
 
-One subagent works per group of related files. A run on 8 to 34 KB took one to four minutes and 6,000 to 30,000 output tokens.
+One subagent works per group of related files. A run on 8 to 34 KB took one to three minutes and 6,000 to 19,000 output tokens.
 
 ## When it does nothing
 
@@ -75,6 +75,8 @@ Nothing to gain: 1,997 bytes in total; under 4,000 an agent costs more than it s
 ```
 
 The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway.
+
+A file whose safe cuts come to less than 3% also stays as it is. Say "force" to make them all the same; the report then says so.
 
 A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back.
 

@@ -48,12 +48,12 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 
 ## upgrade
 
-1. Run `upgrade <team>`. `NOTHING TO DO`: say so, name leftover `JOURNAL` files and stop.
+1. Run `upgrade <team>`. `NOTHING TO DO`: say so, name leftover `JOURNAL` files and stop, unless the prompt also names an agent to add or change.
 2. Ask once, with the printed diff in the preview and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines in the questions: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks.
 3. Run it with `--apply`; add `--drop-trace` only if the user chose to delete the journal. If cleaning was chosen, remove with Edit only the words about the trace journal. Never delete a line because it names the journal: some hold the agent's only pointer to `team.md`. Leave `.gitignore` alone while the journal stays.
 4. `verify <team>` and report.
 
-Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` the file, the wanted change and the rule "change nothing else", then show the diff.
+Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` (`model: "opus"`) the file, the wanted change and the rule "change nothing else", then show the diff.
 
 A new member, only on request: `owners <agent>` must say `FREE`; add its row to the agent table of `team.md` with Edit, then do steps 5 and 7 of `${CLAUDE_SKILL_DIR}/references/mode-install.md` for it. A row whose file is missing: the user decides between a new profile and deleting the row.
 

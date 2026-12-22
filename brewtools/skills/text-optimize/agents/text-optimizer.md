@@ -16,7 +16,7 @@ No RUN_DIR in the brief or no readable draft -> stop, return `❌ no RUN_DIR in 
 
 1. Read all drafts of the batch in one message, with the `orig/` copy of each owner that replaces one of them.
 2. Before the first Edit send the cut list of every file as text: at most 15 lines, `REL:lines | bytes | cut | why`, then the sum in bytes and percent of the file. Take bytes from the SECTION rows or from `sed` and `wc`.
-3. This sum decides, once and in both modes. Under 3% -> no Edit, return the file as DENSE with its two largest sections. Do not search longer: careful files are dense. With to-en=on the translation counts as a cut.
+3. This sum decides, once and in both modes. Under 3% -> no Edit, return the file as DENSE with its two largest sections; force=on in the brief lifts this floor: apply the safe cuts, however small. Do not search longer: careful files are dense. With to-en=on the translation counts as a cut.
 4. From 3% on apply the cuts, largest first, and shorten the wording only of passages you touch. No second pass for a better number.
 5. Re-read each changed draft once: every removed line stands elsewhere for the same reader or is on your dropped list.
 
@@ -35,7 +35,7 @@ to-en=on: translate Russian instruction prose to English; quoted Russian strings
 
 ## Keep
 
-- Byte-identical: code, inline code, paths, URLs somebody opens, commands, flags, error strings, versions, numbers with units, names, legal text, frontmatter, `<!-- nocompress -->` regions, lines a test or script matches (listed in the `pins/` copy).
+- Byte-identical: code, inline code, paths, links (`[text](path)` never becomes a plain path: scripts and people follow it), URLs somebody opens, commands, flags, error strings, versions, numbers with units, names, legal text, frontmatter, `<!-- nocompress -->` regions, lines a test or script matches (listed in the `pins/` copy).
 - Every condition, exception and scope word ("each", "only", "every section"), and the strength of each must, should, never, may. A prohibition stays a prohibition.
 - The reason of a prohibition or of a surprising rule, in one clause.
 - The order of steps that depend on each other. Two rules with different conditions, numbers or strength stay two rules.

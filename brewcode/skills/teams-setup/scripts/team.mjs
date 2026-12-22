@@ -388,7 +388,7 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     });
     say(`CREATE ${teamFile(team)} (${rows.length} agents, guard ${guard}, reports ${reports}, ${Buffer.byteLength(text)} bytes)`);
     if (!apply) return;
-    fs.mkdirSync(abs(`${TEAMS}/${team}`), { recursive: true });
+    fs.mkdirSync(abs(`${TEAMS}/${team}/refs`), { recursive: true });
     fs.writeFileSync(abs(teamFile(team)), text, { flag: 'wx' });
   }
 
