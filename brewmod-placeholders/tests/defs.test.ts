@@ -141,7 +141,7 @@ test('GIVEN the shipped m.plan.md WHEN parsed THEN it is the plan add part of m:
       legacy: 'planmode',
     },
     issues: [],
-    head: '[ADDON: PLAN MODE]',
+    head: 'Stay read-only, no',
   })
 })
 

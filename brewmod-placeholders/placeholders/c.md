@@ -5,7 +5,6 @@ insert: context
 order: 50
 header: "User typed `{token}` — Clean-up is due for this work:"
 ---
-[DIRECTIVE: CLEAN UP]
 Once the work is done (now, if it is) remove everything you and your agents left behind and prove that all is closed. In Plan mode change nothing: make this the plan's last step, naming what the plan will create.
 Only your own things from this work, by exact name; no `prune`, no wildcard over shared places. Unsure whose it is: leave it and name it. Project rules win.
 1) Remove: temp files and folders, background processes, timers; containers, volumes and networks you started; images you pulled or built only for this; extra builds; your temporary reports, unless still needed or kept by an instruction.

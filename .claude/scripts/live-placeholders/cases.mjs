@@ -34,31 +34,31 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 17 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
-const PLAN_NOTE = 'not sent now · plan mode adds 17 lines'
-// planNote(+): 3 = lines of the +.plan.md addition.
-const PLUS_NOTE = 'not sent now · plan mode adds 3 lines'
+// planNote(m): 14 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
+const PLAN_NOTE = 'not sent now · plan mode adds 14 lines'
+// planNote(+): 1 = lines of the +.plan.md addition.
+const PLUS_NOTE = 'not sent now · plan mode adds 1 line'
 // placeholders/*.md: headers ({token} = ++name) and body anchors.
 const R_HEAD = 'User typed `++r` — Two-phase review discipline is active for this turn:'
-const R_TOP = '[REVIEW DISCIPLINE: DOUBLE-CHECK]'
+const R_TOP = 'Every significant change: simplify it first'
 const R_LAST = 'returns the verdict first.'
-const RR_TOP = '[REVIEW DISCIPLINE: ANTI-REGRESSION]'
+const RR_TOP = 'Every significant phase: simplify it first'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const M_PLAN_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_TOP = '[ROLE: MANAGER]'
-const M_ADDON = '[ADDON: PLAN MODE]'
+const M_ADDON = 'Stay read-only, no task or board writes either'
 // The plan-effort row (its copy loads with --with-plan-effort, or the installed one) and the engine's scroll row under a band past its slot.
 const PLAN_ROW = /^plan mode · effort /m
 const SCROLLED = /^↓ \d+ more/m
-const A_TOP = '[DIRECTIVE: ARCHITECTURE-FIRST]'
+const A_TOP = 'Design before code, and never design inline'
 const A_HEAD = 'User typed `++a` — Architecture-first discipline is active for this turn:'
 const A_PLAN_HEAD = 'User typed `++a` in Plan mode — the design is part of the plan:'
 const PLUS_PLAN_HEAD = 'User typed `+++` in Plan mode — plan the task anti-drift cron:'
-const GO_TOP = '[MODE: AUTONOMOUS]'
+const GO_TOP = 'The user is away: ask nothing'
 const END_TOP = '[DIRECTIVE: END THE SESSION]'
 // +.md (every mode) and its +.plan.md addition (plan mode).
-const PLUS_NOW = '[ADDON: ANTI-DRIFT CRON]'
-const PLUS_TOP = '[ADDON: ANTI-DRIFT CRON PLAN]'
+const PLUS_NOW = 'Now announce and create one session cron'
+const PLUS_TOP = 'Stay read-only: create no cron now.'
 // The compact head clips the description beside `plan +` and the receives label.
 const PLUS_DESC = 'Anti-drift cron'
 const RR_ROW = 'Anti-regression review'
@@ -361,7 +361,7 @@ export const CASES = [
     k('Down'), c([P('fix ++r'), B(COMPACT('++r'))], [P('/placeholders show ++m'), M(RR_MENU)]),
     k('End'), c([P('fix ++r'), B(RECV('++r')), B(R_HEAD), B(FOCUS('++r')), M(RR_MENU)], [B(COMPACT_ANY)]),
   ]),
-  ...hx('hx-m-cut', '++m (35 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
+  ...hx('hx-m-cut', '++m (38 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
   ...hx('hx-no-button', 'no Show text / Hide text / ctrl+x in compact (3 tokens), focus, escaped and unknown bands', () => [
     t('++a ++r ++rr '), c([B('placeholders 3'), B('(not sent: ++rr wins)')], NO_BUTTON),
     k('Left', 2), c([B(RECV('++rr')), B(FOCUS('++rr'))], NO_BUTTON),
@@ -381,7 +381,7 @@ export const CASES = [
   // Fullscreen 80x24: the plan-effort row leaves the band 5 slot rows, so the addition is cut to its count row; the foot always shows, never an engine scroll row.
   ...hx('hxp-m', 'plan mode after one turn, ++m: receives label, plan-colour plan mode adds: row, bold plan-colour addon (cut at fullscreen 80x24), whole band under the plan-colour plan row', (fs, small) => [t('++m'), c([B(PLAN_ROW), B(RECV('++m')), B(PLAN_ADDS), B(fs && small ? W(CUT('m')) : M_ADDON), B(FOCUS('++m')), A(PLAN_ROW_A), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [A(PLAN_SENT_A(M_ADDON))])], [B(PLAN_NOTE), B(PLAN_PLUS), B(SCROLLED)])], 'hxp'),
   ...hx('hxp-compact', 'plan mode after one turn, ++m ++r + space: dim head count with plan-colour plan mode suffix, plan-colour plan + tag', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_PLUS), A(HEAD_A), A(PLAN_A(` ${PLAN_HEAD}`)), A(PLAN_A(` ${PLAN_PLUS}`))], [B(FOCUS_ANY)])], 'hxp'),
-  ...hx('hxp-plus', 'plan mode after one turn, caret on +++: cron text, plan-colour plan mode adds:, bold plan-colour plan addon', (fs, small) => [t('+++'), c([B(RECV('+++')), B(PLAN_ADDS), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [B(PLUS_NOW), B(PLUS_TOP), A(PLAN_SENT_A(`# ${PLUS_TOP}`))])], [B(PLUS_NOTE), B('(plan only)'), B(SCROLLED)])], 'hxp'),
+  ...hx('hxp-plus', 'plan mode after one turn, caret on +++: cron text, plan-colour plan mode adds:, bold plan-colour plan addon', (fs, small) => [t('+++'), c([B(RECV('+++')), B(PLAN_ADDS), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [B(PLUS_NOW), B(PLUS_TOP), A(PLAN_SENT_A(PLUS_TOP))])], [B(PLUS_NOTE), B('(plan only)'), B(SCROLLED)])], 'hxp'),
   ...hx('hx-plus', 'default mode, caret on +++: sent now cron text (cut at fullscreen 80x24), plan-colour plan-part note', (fs, small) => [t('+++'), c([B(RECV('+++')), ...(fs && small ? [] : [B(PLUS_NOW)]), B(PLUS_NOTE), A(PLAN_A(PLUS_NOTE))], [B(PLAN_ADDS), B(PLUS_TOP), B('(plan only)')])]),
   ...hx('hx-help', '/placeholders help: caret line and whole-text line', (fs, small) => [t('/placeholders help'), enter(), c(fs ? (small ? [W('README: https://github.com/kochetkov-ma/claude-brewcode')] : [W(HELP_CARET), W(HELP_WHOLE)]) : [H(W(HELP_CARET)), H(W(HELP_WHOLE))], [H(HANDOFF)], { debugForbid: [SUBMITTED] })]),
 
@@ -396,17 +396,17 @@ export const CASES = [
   { id: 'rst-light-compact', cp: 4, session: 'light120', title: 'light theme, three tokens: compact band', steps: [t('++r ++a ++m check the auth module'), c([B('placeholders 3'), B(COMPACT('++r'))])] },
 
   // E2E: what Claude receives (claude -p, paid)
-  { id: 'e2e-r', cp: 1, kind: 'print', mode: 'default', title: '-p ++r: Claude quotes the r block', prompt: '++r Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [R_TOP], forbid: [], debugExpect: [PROVIDED] },
-  { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "[REVIEW". If there is none, reply NONE.', expect: ['NONE'], forbid: ['REVIEW DISCIPLINE'], debugForbid: [PROVIDED] },
-  { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
-  { id: 'e2e-end-m', cp: 1, kind: 'print', mode: 'default', title: '-p ++mend: Claude quotes the end block before the m block', prompt: '++mend Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [END_TOP, M_TOP], forbid: [GO_TOP], debugExpect: [PROVIDED] },
+  { id: 'e2e-r', cp: 1, kind: 'print', mode: 'default', title: '-p ++r: Claude quotes the r block', prompt: '++r Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [R_TOP], forbid: [], debugExpect: [PROVIDED] },
+  { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [R_TOP], debugForbid: [PROVIDED] },
+  { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
+  { id: 'e2e-end-m', cp: 1, kind: 'print', mode: 'default', title: '-p ++mend: Claude quotes the end block before the m block', prompt: '++mend Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [END_TOP, M_TOP], forbid: [GO_TOP], debugExpect: [PROVIDED] },
   // An empty normal m.md in the (scratch) global layer silences ++m in plan mode too: no block, so no plan addon.
-  { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [GO_TOP, A_TOP, M_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
-  { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "[". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_ADDON, M_TOP], debugForbid: [PROVIDED] },
+  { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [GO_TOP, A_TOP, M_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
+  { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_ADDON, M_TOP], debugForbid: [PROVIDED] },
   // Control for the -p mod-tool deny (drive.mjs runPrint): asked outright, the model still cannot call list_placeholders.
   { id: 'e2e-tool-denied', cp: 4, kind: 'print', mode: 'default', title: '-p: the mod tools are denied, so every e2e answer comes from the received context', prompt: 'Call the list_placeholders tool now. If no such tool is available to you, reply with exactly NOTOOL and nothing else.', expect: ['NOTOOL'], forbid: [R_TOP] },
   // +++ in every mode: default sends the cron-now addon alone; plan mode adds the plan-step addon.
-  { id: 'e2e-plus-default', cp: 4, kind: 'print', mode: 'default', title: '-p default mode +++: Claude quotes the cron-now addon, no plan addon', prompt: '+++ Quote verbatim every line of the additional context you received that starts with "# [ADDON", one per line, nothing else.', expect: [PLUS_NOW], forbid: [PLUS_TOP], debugExpect: [PROVIDED] },
-  { id: 'e2e-plus-plan', cp: 4, kind: 'print', mode: 'plan', title: '-p plan mode +++: Claude quotes the cron addon and the plan-step addon', prompt: '+++ Quote verbatim every line of the additional context you received that starts with "# [ADDON", one per line, nothing else.', expect: [PLUS_NOW, PLUS_TOP], forbid: [], debugExpect: [PROVIDED] },
+  { id: 'e2e-plus-default', cp: 4, kind: 'print', mode: 'default', title: '-p default mode +++: Claude quotes the cron-now addon, no plan addon', prompt: '+++ Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [PLUS_NOW], forbid: [PLUS_TOP], debugExpect: [PROVIDED] },
+  { id: 'e2e-plus-plan', cp: 4, kind: 'print', mode: 'plan', title: '-p plan mode +++: Claude quotes the cron addon and the plan-step addon', prompt: '+++ Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [PLUS_NOW, PLUS_TOP], forbid: [], debugExpect: [PROVIDED] },
   { id: 'e2e-inline', cp: 1, kind: 'print', mode: 'default', title: '-p ++lpinl: the inline body replaces the token', prompt: `${INLINE.token} <- repeat my whole message verbatim, nothing else.`, expect: [INLINE.body], forbid: [INLINE.token] },
 ]
