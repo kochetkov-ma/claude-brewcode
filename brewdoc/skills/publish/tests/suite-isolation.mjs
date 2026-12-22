@@ -147,12 +147,12 @@ describe('publish isolation', PARALLEL, () => {
     const w = workspace();
     const body = { requestMaxBytes: 26214400, sites: { maxFiles: 200, maxFileBytes: 5242880, maxTotalBytes: 20971520, maxArchiveExpansionBytes: 41943040,
       maxPathChars: 380, maxPathBytes: 900, maxNameBytes: 200, defaultTtlDays: 15 } };
-    const limits = response => w.command(fill(' limits', {}), { CURL_RESPONSE: JSON.stringify(response) });
-    const results = [await limits(body), await limits({ status: 404, message: 'Resource not found' })];
+    const results = [];
+    for (const answer of [JSON.stringify(body), '{"status":404,"message":"Resource not found"}', '']) results.push(await w.command(fill(' limits', {}), { CURL_RESPONSE: answer }));
     assert.deepEqual([results.map(r => [r.status, r.stdout]), w.calls().map(call => call.args)], [[
       [0, 'REQUEST_MAX_MB: 25\nSITE_MAX_FILES: 200\nSITE_MAX_FILE_MB: 5\nSITE_MAX_TOTAL_MB: 20\nSITE_MAX_ARCHIVE_EXPANSION_MB: 40\nPATH_MAX_CHARS: 380\nPATH_MAX_BYTES: 900\nNAME_MAX_BYTES: 200\n'],
-      [1, 'FAILED: limits unavailable (unexpected response)\n'],
-    ], Array(2).fill(['-q', '-s', '-A', UA, 'https://brewpage.app/api/limits'])], 'one GET per call, a changed body is never half-printed');
+      ...Array(2).fill([1, 'FAILED: limits unavailable (unexpected response)\n']),
+    ], Array(3).fill(['-q', '-s', '-A', UA, 'https://brewpage.app/api/limits'])], 'one GET per call; a changed body is never half-printed, an empty one never reads as success');
   });
 
   test('GIVEN a .claude that belongs to a profile WHEN the history path is resolved THEN the key never goes into the global profile', async () => {

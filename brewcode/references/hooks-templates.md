@@ -14,7 +14,8 @@ Decide first, print once at the end: `{}` printed before a decision makes two ob
 set -euo pipefail
 INPUT=$(cat)
 DECISION='{}'   # no verdict, which is not an approval
-if ! COMMAND=$(printf '%s' "$INPUT" | jq -er '
+if ! COMMAND=$(printf '%s' "$INPUT" | jq -ser '
+  select(length == 1) | .[0] |   # -s: with jq 1.6 plain -e returns 0 on empty input
   select(.hook_event_name == "PreToolUse" and .tool_name == "Bash") |
   .tool_input.command | select(type == "string")'); then
   printf '%s\n' 'Invalid PreToolUse Bash input; refusing the call' >&2
@@ -76,7 +77,7 @@ Change three places: the event check, the payload, and the refusal of bad input 
 | PTU: change input, JS only (jq: `updatedInput:(.tool_input + {command:$command})` on `$INPUT`) | `{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",updatedInput:{...input.tool_input,command:$command}}}` |
 
 - `allow` approves the changed call without a prompt, `ask` shows it. Where `allow` is ignored: `hooks-io-contract.md`, PTU: decision details.
-- Stop and SubagentStop start with the loop guard, before the event check. Bash, after `INPUT`: `if jq -e '.stop_hook_active == true' <<<"$INPUT" >/dev/null; then printf '{}\n'; exit 0; fi`. JS, first line of `decide`: `if (input.stop_hook_active) return {};`
+- Stop and SubagentStop start with the loop guard, before the event check. Bash, after `INPUT`: `if jq -se '.[0].stop_hook_active == true' <<<"$INPUT" >/dev/null; then printf '{}\n'; exit 0; fi`. JS, first line of `decide`: `if (input.stop_hook_active) return {};`
 - Context for every subagent: SubagentStart with `additionalContext`, it adds up across hooks; never `updatedInput` on the `Agent` call, where one rewrite silently replaces another. Log of tool calls: PostToolUse (successes only) plus PostToolUseFailure, `async:true`.
 
 ## Best Practices

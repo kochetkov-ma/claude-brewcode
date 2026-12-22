@@ -18,7 +18,7 @@ export const STATUS_ARGS = ['-w', '\nBP_HTTP_STATUS:%{http_code}'];
 // Independent tests of one suite overlap; every test owns its workspace.
 export const PARALLEL = { concurrency: 4 };
 // Hang guard only: no assertion depends on how long a child takes.
-const HANG_MS = 120000;
+const HANG_MS = 600000;
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'publish-suite-')));
 process.on('exit', () => rmSync(base, { recursive: true, force: true }));
@@ -27,7 +27,7 @@ export const folder = name => mkdtempSync(join(base, name + '-'));
 Object.assign(process.env, { HOME: folder('home'), XDG_CONFIG_HOME: folder('config') });
 delete process.env.CLAUDE_PROJECT_DIR;
 
-/** spawnSync's result shape without blocking the other tests. */
+/** spawnSync's result shape without blocking the other tests. A child killed by the hang guard rejects: a kill is no verdict. */
 export function exec(command, args, { input, ...options } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { timeout: HANG_MS, killSignal: 'SIGKILL', ...options });
@@ -36,6 +36,12 @@ export function exec(command, args, { input, ...options } = {}) {
     child.on('error', reject);
     child.stdin.on('error', () => {}); // a child that never reads its input is a valid case
     child.stdin.end(input);
+    // On 'exit', not 'close': a grandchild may keep the pipes open. Nothing else calls child.kill.
+    child.on('exit', () => {
+      if (!child.killed) return;
+      child.stdout.destroy(); child.stderr.destroy();
+      reject(new Error(`killed by the hang guard, no verdict: ${command} ${args.join(' ')}`));
+    });
     child.on('close', (status, signal) => resolve({ status, signal,
       stdout: Buffer.concat(out.stdout).toString('utf8'), stderr: Buffer.concat(out.stderr).toString('utf8') }));
   });

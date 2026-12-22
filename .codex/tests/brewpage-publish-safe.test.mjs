@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { exec, pool } from '../../brewdoc/skills/publish/tests/harness.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const safe = 'skills/brewpage-publish-safe';
@@ -79,7 +80,7 @@ process.stdout.write(JSON.stringify(receipt) + '\\nBP_HTTP_STATUS:' + status);
     const launch = { ...env, ...extra };
     const settings = Object.fromEntries(['TRAFFIC', 'SYNTHETIC_OWNER', 'SYNTHETIC_RECEIPT', 'TEST_HTTP_STATUS', 'WIRE_DIGEST', 'DAMAGE_HISTORY', 'CHECK_PASSWORD', 'CHECK_ENV', 'HOST_CHECK', 'REDIRECT_URL'].map(key => [key, launch[key]]));
     writeFileSync(controls, JSON.stringify(settings), { mode: 0o600 });
-    return spawnSync('bash', [join(repo, variant, 'scripts/brewpage-run.sh'), ...args], { cwd, env: launch, encoding: 'utf8', timeout: 10000 });
+    return exec('bash', [join(repo, variant, 'scripts/brewpage-run.sh'), ...args], { cwd, env: launch });
   };
   return { root, env, project, store, run,
   traffic: () => existsSync(traffic) ? readFileSync(traffic, 'utf8').trim().split('\n').map(JSON.parse) : [],
@@ -90,25 +91,25 @@ function disclosure(result) {
   return [syntheticToken, syntheticManagement].map(value => (result.stdout + result.stderr).includes(value));
 }
 
-test('Skillstore Safe saves and recovers exact ownership without exposing capabilities', () => {
+test('Skillstore Safe saves and recovers exact ownership without exposing capabilities', async () => {
   // GIVEN isolated native user storage and synthetic REST receipts.
   const first = fixture();
   const fallback = fixture();
   try {
     // WHEN separate processes publish, update, restore a fallback and update again.
-    const created = first.run(safe, publish);
-    const updated = first.run(safe, update);
-    const refused = first.run(safe, [...publish, '--private-output', syntheticToken]);
-    const failedSave = fallback.run(safe, publish, { DAMAGE_HISTORY: fallback.store });
+    const created = await first.run(safe, publish);
+    const updated = await first.run(safe, update);
+    const refused = await first.run(safe, [...publish, '--private-output', syntheticToken]);
+    const failedSave = await fallback.run(safe, publish, { DAMAGE_HISTORY: fallback.store });
     const fallbackPath = join(fallback.savedDir(), 'brewpage-recovery.json');
     const historyPath = join(fallback.savedDir(), 'brewpage-history.md');
     assert.equal(statSync(fallbackPath).mode & 0o777, 0o600, 'the fallback is owner-only');
     assert.equal(JSON.parse(readFileSync(fallbackPath, 'utf8')).ownerToken === syntheticToken, true, 'the exact proof survives protected storage failure');
     chmodSync(historyPath, 0o600);
-    const blocked = fallback.run(safe, update);
-    const recovered = fallback.run(safe, ['owner-recover']);
+    const blocked = await fallback.run(safe, update);
+    const recovered = await fallback.run(safe, ['owner-recover']);
     const receiptConsumed = !existsSync(fallbackPath);
-    const recoveryUpdate = fallback.run(safe, update);
+    const recoveryUpdate = await fallback.run(safe, update);
     // THEN the runner performs only exact authorized writes and keeps recovery in private application state.
     const results = [created, updated, refused, failedSave, blocked, recovered, recoveryUpdate];
     assert.deepEqual(results.map(r => [r.status, disclosure(r)]), [0, 0, 1, 1, 1, 0, 0].map(status => [status, [false, false]]), 'no completed or failed command exposes a capability');
@@ -121,16 +122,16 @@ test('Skillstore Safe saves and recovers exact ownership without exposing capabi
   } finally { for (const f of [first, fallback]) rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('Skillstore Safe refuses unsafe storage and inconsistent receipts without logging them', () => {
+test('Skillstore Safe refuses unsafe storage and inconsistent receipts without logging them', async () => {
   // GIVEN a protected store with incorrect permissions and a separate valid-looking error body.
   const blocked = fixture();
   const error = fixture();
   try {
     mkdirSync(blocked.store, { recursive: true, mode: 0o755 });
     // WHEN the user requests publish in each workspace.
-    const unavailable = blocked.run(safe, publish);
-    const rejected = error.run(safe, publish, { TEST_HTTP_STATUS: '503' });
-    const retry = error.run(safe, publish);
+    const unavailable = await blocked.run(safe, publish);
+    const rejected = await error.run(safe, publish, { TEST_HTTP_STATUS: '503' });
+    const retry = await error.run(safe, publish);
     // THEN no unsafe upload dispatches and an inconsistent receipt stays pending.
     assert.deepEqual([[unavailable.status, blocked.traffic().length], [rejected.status, retry.status, error.traffic().length],
       [unavailable, rejected, retry].map(disclosure), [rejected, retry].map(r => r.stdout.startsWith('OK '))],
@@ -138,16 +139,16 @@ test('Skillstore Safe refuses unsafe storage and inconsistent receipts without l
   } finally { for (const f of [blocked, error]) rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('regular skills deliver declined-history receipts only to a protected file', () => {
+test('regular skills deliver declined-history receipts only to a protected file', async () => {
   // GIVEN three regular skill distributions and isolated synthetic anonymous creates.
-  const deliveries = regular.map(variant => {
+  const deliveries = await pool(regular, async variant => {
     const f = fixture();
     try {
       // WHEN history is declined without, then with, an owner-only receipt directory outside the workspace.
-      const refused = f.run(variant, [...publish, '--no-save', '--private-output']);
+      const refused = await f.run(variant, [...publish, '--no-save', '--private-output']);
       const receipts = join(f.root, 'receipts');
       mkdirSync(receipts, { mode: 0o700 });
-      const result = f.run(variant, [...publish, '--no-save', '--receipt-dir', receipts, '--private-output']);
+      const result = await f.run(variant, [...publish, '--no-save', '--receipt-dir', receipts, '--private-output']);
       const file = join(receipts, 'brewpage-recovery.json');
       return [refused.status, result.status, result.stdout.includes('OWNER RECOVERY SAVED\n'), [refused, result].map(disclosure), f.traffic().length,
         statSync(file).mode & 0o777, JSON.parse(readFileSync(file, 'utf8')).ownerToken === syntheticToken];
@@ -158,20 +159,20 @@ test('regular skills deliver declined-history receipts only to a protected file'
     'regular declined-history receipts stay in an owner-only file');
 });
 
-test('uncertain creates stay bound to their exact request and selected authority', () => {
+test('uncertain creates stay bound to their exact request and selected authority', async () => {
   // GIVEN first-owner and reused-owner attempts with missing definitive receipts.
-  const cases = [false, true].map(reuse => {
+  const cases = await pool([false, true], async reuse => {
     const f = fixture();
     try {
-      const setup = reuse ? f.run(safe, publish).status : 0;
+      const setup = reuse ? (await f.run(safe, publish)).status : 0;
       const payload = '{\n  "label": "fixture"\n}\n';
       const wireDigest = join(f.root, 'wire-digest');
-      const unknown = f.run(safe, ['publish', 'json', '--ns', 'fixture', '--password-file', '', '--text', payload], { TEST_HTTP_STATUS: '503', WIRE_DIGEST: wireDigest });
+      const unknown = await f.run(safe, ['publish', 'json', '--ns', 'fixture', '--password-file', '', '--text', payload], { TEST_HTTP_STATUS: '503', WIRE_DIGEST: wireDigest });
       const pendingPath = join(f.savedDir(), 'brewpage-pending-create.json');
       const pending = JSON.parse(readFileSync(pendingPath, 'utf8'));
-      const status = JSON.parse(f.run(safe, ['owner-pending']).stdout);
+      const status = JSON.parse((await f.run(safe, ['owner-pending'])).stdout);
       const attempt = status.pending[0];
-      const blocked = f.run(safe, publish);
+      const blocked = await f.run(safe, publish);
       const callsWhilePending = f.traffic().length;
       const file = join(f.savedDir(), 'brewpage-reconciliation.json');
       const evidence = { source: 'owner-verified-first-party', verifiedByOperator: true, reference: 'Synthetic first-party operator finding' };
@@ -182,14 +183,14 @@ test('uncertain creates stay bound to their exact request and selected authority
       const contradictory = reuse ? { ...record, receipt: { ...protectedReceipt, ownerToken: 'B'.repeat(32) } } : { ...record, requestSha256: '0'.repeat(64) };
       // WHEN the runner receives mismatched and then verified outcomes in separate processes.
       writeFileSync(file, JSON.stringify(contradictory), { mode: 0o600 });
-      const rejected = f.run(safe, ['owner-reconcile']);
+      const rejected = await f.run(safe, ['owner-reconcile']);
       const otherReader = 'https://brewpage.app/fixture/Different001';
       writeFileSync(file, JSON.stringify({ ...record, outcome: 'publication-owned', receipt: { ...protectedReceipt, readerUrl: otherReader } }));
-      const badReader = f.run(safe, ['owner-reconcile']);
-      const wrongTarget = f.run(safe, ['update', 'json', '--target', otherReader, '--password-file', '', '--text', payload]);
+      const badReader = await f.run(safe, ['owner-reconcile']);
+      const wrongTarget = await f.run(safe, ['update', 'json', '--target', otherReader, '--password-file', '', '--text', payload]);
       writeFileSync(file, JSON.stringify(reuse ? { ...record, receipt: protectedReceipt } : record));
-      const reconciled = f.run(safe, ['owner-reconcile']);
-      const fresh = f.run(safe, publish);
+      const reconciled = await f.run(safe, ['owner-reconcile']);
+      const fresh = await f.run(safe, publish);
       // THEN neither failure nor recovery dispatches a repeat write and the exact proof stays private.
       return { setup, unknown: unknown.status, blocked: blocked.status, rejected: rejected.status, reconciled: reconciled.status, fresh: fresh.status,
         wire: [pending.request.payloadSha256, readFileSync(wireDigest, 'utf8')], permission: statSync(f.savedDir()).mode & 0o777,
@@ -204,7 +205,7 @@ test('uncertain creates stay bound to their exact request and selected authority
   'every POST journals exact payload bytes, and only a verified request and owner match closes that attempt');
 });
 
-test('contradictory response authority never poisons saved proof', () => {
+test('contradictory response authority never poisons saved proof', async () => {
   // GIVEN a saved synthetic owner and possible invalid update receipt fields.
   const conflictingProof = 'B'.repeat(32);
   const cases = [
@@ -216,15 +217,15 @@ test('contradictory response authority never poisons saved proof', () => {
     [update, 'PUT', { link: 'https://example.test/fixture/Receipt001' }],
     [update, 'PUT', { link: 'https://wrong-abcde12345.brewpage.app/' }],
   ];
-  const decisions = cases.map(([action, method, conflict]) => {
+  const decisions = await pool(cases, async ([action, method, conflict]) => {
     const f = fixture();
     try {
-      const first = f.run(safe, publish);
+      const first = await f.run(safe, publish);
       const receipt = { ...JSON.parse(f.env.SYNTHETIC_RECEIPT), ...conflict };
       // WHEN a contradictory receipt is returned and another explicit update uses a correct receipt.
-      const bad = f.run(safe, action, { SYNTHETIC_RECEIPT: JSON.stringify(receipt) });
-      const recover = f.run(safe, ['owner-recover']);
-      const valid = f.run(safe, update);
+      const bad = await f.run(safe, action, { SYNTHETIC_RECEIPT: JSON.stringify(receipt) });
+      const recover = await f.run(safe, ['owner-recover']);
+      const valid = await f.run(safe, update);
       return [method, first.status, bad.status, recover.status, valid.status, /^OK /m.test(bad.stdout),
         (bad.stdout + bad.stderr).includes(conflictingProof), disclosure(bad), f.traffic().map(row => [row[0], row[2]])];
     } finally { rmSync(f.root, { recursive: true, force: true }); }
@@ -234,7 +235,7 @@ test('contradictory response authority never poisons saved proof', () => {
     'conflicting tokens, ownership flags, types and reader links fail without replacing the verified original owner');
 });
 
-test('Safe limits launchers, Git discovery, and the private password snapshot', () => {
+test('Safe limits launchers, Git discovery, and the private password snapshot', async () => {
   // GIVEN trusted test tools, an owner-only password and a separate Git-backed state fixture.
   const f = fixture();
   const blocked = fixture();
@@ -256,11 +257,11 @@ test('Safe limits launchers, Git discovery, and the private password snapshot', 
     assert.equal(spawnSync('git', ['init', '-q', gitRoot]).status, 0, 'the restricted state fixture is in an actual local Git repository');
     // WHEN the user selects a valid password, a readable-by-others password, and a Git-backed state location.
     const options = [...publish.slice(0, 4), '--password-file', source, '--text', 'Fixture text'];
-    const allowed = f.run(safe, options, { CLAUDE_PROJECT_DIR: '', PATH: `.:${linkedBin}:${workspaceBin}:${f.env.PATH}`,
+    const allowed = await f.run(safe, options, { CLAUDE_PROJECT_DIR: '', PATH: `.:${linkedBin}:${workspaceBin}:${f.env.PATH}`,
       CHECK_PASSWORD: password, CHECK_ENV: '1', BREWPAGE_FIXTURE_AMBIENT: 'sentinel' }, nested);
     chmodSync(source, 0o644);
-    const unsafePassword = f.run(safe, options);
-    const unsafeGit = blocked.run(safe, publish, { GIT_CEILING_DIRECTORIES: gitRoot });
+    const unsafePassword = await f.run(safe, options);
+    const unsafeGit = await blocked.run(safe, publish, { GIT_CEILING_DIRECTORIES: gitRoot });
     // THEN only the verified descriptor reaches a file-backed header and Git overrides cannot hide unsafe state.
     assert.deepEqual([allowed.status, unsafePassword.status, unsafeGit.status, f.traffic().length, blocked.traffic().length,
       [allowed, unsafePassword, unsafeGit].some(result => (result.stdout + result.stderr).includes(password))],
@@ -268,7 +269,7 @@ test('Safe limits launchers, Git discovery, and the private password snapshot', 
   } finally { for (const item of [f, blocked]) rmSync(item.root, { recursive: true, force: true }); }
 });
 
-test('Safe reviews exact archive metadata and rejects credential-like or opaque bytes', () => {
+test('Safe reviews exact archive metadata and rejects credential-like or opaque bytes', async () => {
   // GIVEN authorized public site content, a skipped multiline name and one reviewable asset.
   const f = fixture();
   try {
@@ -281,21 +282,21 @@ test('Safe reviews exact archive metadata and rejects credential-like or opaque 
       link: 'https://fixture-abcde12345.brewpage.app/', fileCount: 2 });
     const fixtureKey = 'synthetic-only-credential-101';
     // WHEN the user reviews a checked ZIP and separate selected inputs contain a fixture key or nested compression.
-    const review = f.run(safe, options);
+    const review = await f.run(safe, options);
     const manifest = JSON.parse(review.stdout.split('\n')[1]);
     const digest = /^REVIEW_SHA256: ([a-f0-9]{64})$/m.exec(review.stdout)?.[1];
     assert.match(digest ?? '', /^[a-f0-9]{64}$/, 'verified manifest identifies exact review bytes');
-    const inline = f.run(safe, [...publish.slice(0, -1), `{"api_key":"${fixtureKey}"}`]);
+    const inline = await f.run(safe, [...publish.slice(0, -1), `{"api_key":"${fixtureKey}"}`]);
     const nested = join(site, 'opaque.txt'); writeFileSync(nested, gzipSync('Synthetic compressed file'));
-    const opaque = f.run(safe, options); rmSync(nested);
+    const opaque = await f.run(safe, options); rmSync(nested);
     const captured = join(site, 'fixture.txt'); writeFileSync(captured, `{"api_key":"${fixtureKey}"}`);
-    const credential = f.run(safe, options); rmSync(captured);
+    const credential = await f.run(safe, options); rmSync(captured);
     const password = 'entry';
     const passwordFile = join(f.root, 'visitor-source.txt');
     writeFileSync(passwordFile, password + '\n', { mode: 0o600 });
     const protectedOptions = options.slice();
     protectedOptions[protectedOptions.indexOf('--password-file') + 1] = passwordFile;
-    const sent = f.run(safe, [...protectedOptions, '--confirmed', '--review-sha256', digest], { SYNTHETIC_RECEIPT: receipt, CHECK_PASSWORD: password });
+    const sent = await f.run(safe, [...protectedOptions, '--confirmed', '--review-sha256', digest], { SYNTHETIC_RECEIPT: receipt, CHECK_PASSWORD: password });
     // THEN only the reviewed clean ZIP reaches the API and arbitrary skipped text does not enter the manifest.
     assert.deepEqual([manifest.entries, manifest.entry, manifest.skipped, review.stdout.includes('text.txt'),
       [review, inline, opaque, credential, sent].map(r => r.status), f.traffic().length,
@@ -305,7 +306,7 @@ test('Safe reviews exact archive metadata and rejects credential-like or opaque 
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('Safe verifies subdomain ownership before showing a reader or updating the bound item', () => {
+test('Safe verifies subdomain ownership before showing a reader or updating the bound item', async () => {
   // GIVEN an owned subdomain receipt, a different item on the same namespace, and a foreign merge.
   const f = fixture();
   const foreign = fixture();
@@ -316,20 +317,20 @@ test('Safe verifies subdomain ownership before showing a reader or updating the 
     const mismatch = JSON.stringify({ isOwner: true, type: 'html', namespace: 'fixture', id: 'Different001' });
     const wrong = { SYNTHETIC_RECEIPT: receipt, HOST_CHECK: mismatch };
     const correct = { SYNTHETIC_RECEIPT: receipt };
-    const initial = f.run(safe, publish, wrong);
-    const blockedRecovery = f.run(safe, ['owner-recover'], wrong);
-    const recovered = f.run(safe, ['owner-recover'], correct);
+    const initial = await f.run(safe, publish, wrong);
+    const blockedRecovery = await f.run(safe, ['owner-recover'], wrong);
+    const recovered = await f.run(safe, ['owner-recover'], correct);
     const history = join(f.savedDir(), 'brewpage-history.md');
     const retained = readFileSync(history, 'utf8');
     const legacyAlias = retained.split('\n').filter(line => line.includes(link)).join('\n').replaceAll(link, 'https://example.test/legacy');
     writeFileSync(history, retained + legacyAlias + '\n');
     // WHEN the saved reader is used and a duplicate offers a reader without owner proof.
     const replacement = ['update', 'html', '--target', link, '--password-file', '', '--text', 'Updated fixture'];
-    const blockedUpdate = f.run(safe, replacement, wrong);
-    const updated = f.run(safe, replacement, correct);
+    const blockedUpdate = await f.run(safe, replacement, wrong);
+    const updated = await f.run(safe, replacement, correct);
     const merge = JSON.stringify({ ...response, ownerToken: null, result: { action: 'merged', extras: { isOwner: false } } });
-    const noProof = foreign.run(safe, publish, { SYNTHETIC_RECEIPT: merge, TEST_HTTP_STATUS: '200' });
-    const proven = foreign.run(safe, publish, { SYNTHETIC_RECEIPT: merge, TEST_HTTP_STATUS: '200', REDIRECT_URL: link });
+    const noProof = await foreign.run(safe, publish, { SYNTHETIC_RECEIPT: merge, TEST_HTTP_STATUS: '200' });
+    const proven = await foreign.run(safe, publish, { SYNTHETIC_RECEIPT: merge, TEST_HTTP_STATUS: '200', REDIRECT_URL: link });
     // THEN only a matching first-party item or public redirect can confirm the reader, with prior private data preserved.
     assert.deepEqual([[initial, blockedRecovery, recovered, blockedUpdate, updated, noProof, proven].map(r => [r.status, /^OK /m.test(r.stdout), disclosure(r)]),
       f.traffic().map(row => row[0]), foreign.traffic().length, readFileSync(history, 'utf8').includes(legacyAlias)],

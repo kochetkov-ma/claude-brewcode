@@ -38,7 +38,7 @@ const status=process.env.HTTP_STATUS||(method==='POST'?'201':'200');
 const receipt=JSON.parse(process.env.RECEIPT);
 const data=Number(status)>=400&&!process.env.RETURN_RECEIPT_ON_ERROR?{status:Number(status),message:'Synthetic unavailable'}:method==='GET'?(url.endsWith('/api/limits')?{reach:process.env.PROFILE_REACH||'profile',customDomains:{enabled:true,limit:1}}:{entryFile:process.env.SITE_ENTRY||'landing.html'}):receipt;
 if(method==='PUT'&&url.includes('/api/sites/'))data.ownerLink='https://brewpage.app/api/sites/fixture/Receipt001';
-process.stdout.write(JSON.stringify(data)+(process.env.MISSING_HTTP_STATUS?'':'\\nBP_HTTP_STATUS:'+status));
+process.stdout.write((process.env.PROFILE_REACH===''&&url.endsWith('/api/limits')?'':JSON.stringify(data))+(process.env.MISSING_HTTP_STATUS?'':'\\nBP_HTTP_STATUS:'+status));
 `, { mode: 0o700 });
   const run = (...args) => exec('bash', [runner, ...args], { cwd: root, env });
   const wire = () => readFileSync(traffic, 'utf8').trim().split('\n').map(JSON.parse);
@@ -277,12 +277,14 @@ describe('owner key lifecycle', PARALLEL, () => {
     const secret = join(secretDir, '.credentials.json'); writeFileSync(secret, '{"fixture":true}');
     const html = '<!doctype html><html><body>Exact supplied HTML</body></html>';
     // WHEN the selected owner creates HTML, replaces the site without an entry change and preflights a reserved store.
-    const created = await f.run('publish', 'html', '--ns', 'fixture', '--password-file', '', '--text', html, '--owner-token-file', proof, '--domain', 'example.org');
+    const domainCreate = () => f.run('publish', 'html', '--ns', 'fixture', '--password-file', '', '--text', html, '--owner-token-file', proof, '--domain', 'example.org');
+    const created = await domainCreate();
     const converted = await f.run('update', 'html', '--target', ownerApi, '--password-file', '', '--owner-token-file', proof, '--text', html);
     assert.deepEqual([converted.status, JSON.parse(readFileSync(f.env.EFFECT, 'utf8'))], [0, { format: 'html', content: html }],
       'explicit whole HTML replaces a stored Markdown fixture through the documented format query without repairing supplied bytes');
-    f.env.PROFILE_REACH = 'token';
-    const unlinked = await f.run('publish', 'html', '--ns', 'fixture', '--password-file', '', '--text', html, '--owner-token-file', proof, '--domain', 'example.org');
+    // A proof without a profile, then an empty answer with status 200: neither may lead to a create.
+    const unproven = [];
+    for (const reach of ['token', '']) { f.env.PROFILE_REACH = reach; unproven.push((await domainCreate()).status); }
     const preflight = await f.run('preflight', 'site-dir', '--path', site);
     const zip = /^CHECKED_PATH: (.+)$/m.exec(preflight.stdout)?.[1];
     assert.match(zip ?? '', /\/site\.zip$/, 'complete benign site passes preflight');
@@ -293,11 +295,11 @@ describe('owner key lifecycle', PARALLEL, () => {
     const refused = await f.run('preflight', 'file', '--path', secret);
     const requests = f.wire();
     // THEN each separately requested replacement retains all supported assets and its verified existing entry.
-    assert.deepEqual({ results: [created.status, unlinked.status, preflight.status, replaced.status, spaced.status, refused.status], names: [names.status, names.stdout.trim().split('\n').sort()],
+    assert.deepEqual({ results: [created.status, ...unproven, preflight.status, replaced.status, spaced.status, refused.status], names: [names.status, names.stdout.trim().split('\n').sort()],
       mcpFiles: /^MCP_FILES_PATH:/m.test(preflight.stdout), wire: requests.map(({ method, url }) => [method, url]), reserved: /reserved credential input/.test(refused.stdout),
       expiry: readFileSync(f.history, 'utf8').split('\n').filter(line => /^\| \d/.test(line)).map(line => line.split(' | ')[3]) },
-    { results: [0, 1, 0, 0, 0, 1], names: [0, Object.keys(sources).sort()], mcpFiles: false,
-      wire: [['GET', 'https://brewpage.app/api/limits'], ['POST', 'https://brewpage.app/api/html?ns=fixture&ttl=15&domain=example.org&format=html&verbatim=true'], ['PUT', ownerApi + '?format=html&verbatim=true'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=landing.html'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=pages%2FA%20%26%20B.html']], reserved: true, expiry: ['15d', '—', '—', '—'] },
+    { results: [0, 1, 1, 0, 0, 0, 1], names: [0, Object.keys(sources).sort()], mcpFiles: false,
+      wire: [['GET', 'https://brewpage.app/api/limits'], ['POST', 'https://brewpage.app/api/html?ns=fixture&ttl=15&domain=example.org&format=html&verbatim=true'], ['PUT', ownerApi + '?format=html&verbatim=true'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=landing.html'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=pages%2FA%20%26%20B.html']], reserved: true, expiry: ['15d', '—', '—', '—'] },
     'safe route selection preserves explicit HTML and site bytes without a second create or reserved transfer');
   });
 

@@ -106,6 +106,7 @@ test('GIVEN the two templates as printed WHEN fired THEN allow, deny and bad inp
     ['a destructive command', call('cd /x && rm  -rf y'), 'deny'],
     ['malformed JSON', '{malformed', 'refuse'],
     ['empty stdin', '', 'refuse'],
+    ['a second object behind a harmless one', call('pwd') + call('rm -rf /x'), 'refuse'],
     ['null', 'null', 'refuse'],
     ['another tool', call('pwd', 'Read'), 'refuse'],
     ['no command', call(undefined), 'refuse'],
@@ -121,14 +122,15 @@ test('GIVEN the two templates as printed WHEN fired THEN allow, deny and bad inp
   });
 });
 
-test('GIVEN the Stop loop guards as printed WHEN put into the templates THEN only a repeated Stop passes', (t) => {
+test('GIVEN the Stop loop guards as printed WHEN put into the templates THEN only a repeated Stop passes, empty stdin does not', (t) => {
   const guard = (re) => templates.match(re)?.[1] ?? assert.fail(`guard ${re} must be printed`);
-  const bash = BASH.replace('INPUT=$(cat)\n', (line) => `${line}${guard(/`(if jq -e .+? fi)`/)}\n`);
+  const bash = BASH.replace('INPUT=$(cat)\n', (line) => `${line}${guard(/`(if jq .+? fi)`/)}\n`);
   const js = JS.replace('function decide(input) {\n', (line) => `${line}${guard(/`(if \(input\.stop_hook_active\) .+?;)`/)}\n`);
   const stop = (active) => JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: active });
   assert.deepEqual([[bash, 'hook.sh'], [js, 'hook.js']].map(([source, name]) =>
-    [true, false].map((active) => runHook(t, name, source, stop(active))).map(({ rc, out }) => [rc, out])),
-  [[[0, '{}\n'], [2, '']], [[0, '{}\n'], [0, denied(`Hook validation failed: ${INVALID}`)]]], 'guard before the event check');
+    [stop(true), stop(false), ''].map((input) => runHook(t, name, source, input)).map(({ rc, out }) => [rc, out])),
+  [[[0, '{}\n'], [2, ''], [2, '']], [[0, '{}\n'], ...[INVALID, 'Unexpected end of JSON input'].map((reason) => [0, denied(`Hook validation failed: ${reason}`)])]],
+  'guard before the event check');
 });
 
 test('GIVEN the payload table WHEN each row runs in jq and in JS THEN both build the same object', () => {

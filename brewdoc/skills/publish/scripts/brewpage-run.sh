@@ -89,7 +89,8 @@ cmd_limits() {
   command -v jq >/dev/null || die "jq required"
   local body
   body=$(curl -q -s -A "$BP_UA" https://brewpage.app/api/limits) || die "limits request failed"
-  printf '%s' "$body" | jq -er '(.sites // empty) as $s | def mb: . / 1048576 * 10 | round / 10;
+  # -s: jq 1.6 -e returns 0 on an empty body.
+  printf '%s' "$body" | jq -ser '.[0] | (.sites // empty) as $s | def mb: . / 1048576 * 10 | round / 10;
     "REQUEST_MAX_MB: \(.requestMaxBytes | mb)", "SITE_MAX_FILES: \($s.maxFiles)", "SITE_MAX_FILE_MB: \($s.maxFileBytes | mb)",
     "SITE_MAX_TOTAL_MB: \($s.maxTotalBytes | mb)", "SITE_MAX_ARCHIVE_EXPANSION_MB: \($s.maxArchiveExpansionBytes | mb)",
     "PATH_MAX_CHARS: \($s.maxPathChars)", "PATH_MAX_BYTES: \($s.maxPathBytes)", "NAME_MAX_BYTES: \($s.maxNameBytes)"' 2>/dev/null ||
@@ -410,7 +411,7 @@ cmd_publish() {
     local domain_limits
     domain_limits=$(bp_request GET https://brewpage.app/api/limits) || die "cannot verify selected profile domain support; no publication sent"
     [ "$(bp_response_status)" = 200 ] || die "cannot verify selected profile domain support; no publication sent"
-    printf '%s' "$domain_limits" | jq -e '.reach == "profile" and .customDomains.enabled == true and (.customDomains.limit | type == "number" and . > 0)' >/dev/null 2>&1 ||
+    printf '%s' "$domain_limits" | jq -se '.[0] | .reach == "profile" and .customDomains.enabled == true and (.customDomains.limit | type == "number" and . > 0)' >/dev/null 2>&1 ||
       die "selected proof does not establish an active profile with custom domains; no publication sent"
   fi
   bp_prepare_recovery "$receipt_dir" || die "cannot prepare a protected owner recovery destination"
