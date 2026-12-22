@@ -28,7 +28,7 @@ last_updated: "2026-12-22"
 
 | Path | Why it stays |
 |---|---|
-| `brewmod-placeholders/codex/bridge.mjs::matchers` | Repeats the TypeScript scanner: Node cannot import TypeScript on the older supported runtimes |
+| `brewmod-placeholders/hooks/inject.mjs::scanTokens` | Repeats the TypeScript scanner for the hook and Codex: Node cannot import TypeScript on the older supported runtimes |
 | `brewmod-reminders/hooks/register.ts::validatePrefix` | Local copy of the placeholders function, stricter: a prefix that starts with `/` is refused, not only warned about |
 | `brewtools/skills/task-board-setup/scripts/board.mjs::isProfileParent` | Same check in the deadline, semble and memory-sync setup scripts, copied from `brewcode/references/hooks-env.md`: a fix goes into every copy |
 | `web/docs/astro.config.mjs` | `assetsInlineLimit: 0` keeps the CSP free of inline scripts, `cssTarget` keeps old Safari, `compressHTML: true` keeps spaces between inline elements |
