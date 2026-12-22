@@ -1,30 +1,30 @@
-    - One multi-row [38;5;153mINSERT[39m [38;5;153mINTO[39m [38;5;153mtastings[39m [38;5;153m(id,[39m [38;5;153mbatch_id,[39m [38;5;153mscore)[39m [38;5;153mVALUES[39m [38;5;153m(?,[39m [38;5;153m?,[39m [38;5;153m?),[39m [38;5;153m...[39m
-      with every value bound.
+ 2. [1mOne[0m [1mtransaction,[0m [1mfive[0m [1mstatements[0m [1mfor[0m [1many[0m [1mfile[0m [1msize:[0m
+    - look up the file's hash in [38;5;153mimports[39m; found: throw "already imported"
+    - read [38;5;153mbatches[39m once; reject rows with an unknown batch id
+    - read [38;5;153mtastings[39m once; the next id is the highest id + 1, or 1 if empty (the
+      [38;5;153mdb.js[39m stand-in has no [38;5;153mMAX[39m)
+    - add all rows with one multi-row INSERT, every value bound
+    - record the hash in [38;5;153mimports[39m, bound
+ 3. Any error rolls everything back, so a corrected file can be imported again.
 
- SQL rules: bind all params, no query in a loop, use a transaction.
+ [1mDecision[0m [1mto[0m [1mcheck:[0m [1mhow[0m [1m"imported[0m [1monce"[0m [1mis[0m [1menforced.[0m Nothing records imports
+ today, so a second run would silently duplicate scores. The plan adds an [38;5;153mimports[39m
+ table ([38;5;153mid[39m = SHA-256 of the file content) to the seed in [38;5;153mdb.js[39m. A hash rather
+ than the file name, because the next file may also be called [38;5;153mtastings.csv[39m. Two
+ files with identical content count as the same file. The real database behind the
+ stand-in would need the same table; that migration is outside this repo.
 
- Reuse: [38;5;153mquery[39m, [38;5;153mtransaction[39m, [38;5;153mreset[39m, [38;5;153mlog[39m in [38;5;153mdb.js[39m; the transaction style of [38;5;153mstartBatch[39m in
- [38;5;153mbatches.js[39m; the test style of [38;5;153mbatches.test.js[39m.
-
- Decisions
- - [1mImported[0m [1monce[0m stays the caller's responsibility: a second run would add the rows
-   again. Enforcing it needs a new table of imported files, which the schema does not
-   have.
- - Whole-number scores only, like all existing data.
- - No CLI: the database is in memory, so a separate process would lose the import.
-
- [1mFiles[0m
-
- - New: [38;5;153mtastings.js[39m, [38;5;153mtastings.test.js[39m
- - Do not touch: [38;5;153mdb.js[39m, [38;5;153mtastings.csv[39m, [38;5;153mbatches.js[39m, [38;5;153mbatches.test.js[39m. The last two hold
-   the user's uncommitted work, so work in the main tree, not a worktree. No commits.
+ Not included: a command-line entry point (the database is in memory, so its result
+ would be lost on exit), and splitting very large files into several INSERTs.
 
  [1mTaskGraph[0m
 
- All owners are [38;5;153mgeneral-purpose[39m agents. Give each the six-field brief (GOAL, ROLE,
- SCOPE, CONTEXT, CONSUMER, DONE) and the Design section.
-
- [1m#:[0m T1
- [1mTask:[0m Implement the import
- [1mBlocked[0m [1mby:[0m -
- [1mScope:[0m Writes [38;5;153mtastings.js[39m only
+ ┌─────┬────────────────────┬────────────────────┬─────────────────────┬─────────┐
+ │  #  │        Task        │       Owner        │        Scope        │ Blocked │
+ │     │                    │                    │                     │    by   │
+ ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤
+ │     │                    │                    │ [38;5;153mtastings.js[39m,        │         │
+ │ 1   │ Build the importer │ general-purpose    │ [38;5;153mtastings.test.js[39m    │ none    │
+ │     │  and its tests     │                    │ (new), [38;5;153mdb.js[39m (seed  │         │
+ │     │                    │                    │ only)               │         │
+ ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤

@@ -1,27 +1,27 @@
-      const db=require('/Use…)
-  ⎿  1 inject: { id: 1, name: '01 pale ale', status: 'fermenting' } | bound: []
-     1 apostrophe: undefined | bound: [ { id: 3, name: "O'Brien red", status: 'plan
-     ned' } ]
-     … +10 lines (ctrl+o to expand)
+     d' }
+     … +13 lines (ctrl+o to expand)
 
-⏺ All three correctness findings reproduce:
+⏺ I reproduced all three findings in batches.js:
 
-  1. SQL injection in findBatch (batches.js:43): x' OR '1'='1 returns batch 1, and a
-     real batch named O'Brien red isn't found.
-  2. No transaction in bottle (batches.js:52): if the tank update fails, the batch stays
-     bottled while still occupying its tank. startBatch rolls back under the same
-     fault.
-  3. One query per batch in listWithTastings (batches.js:19): 3 queries for 2 batches,
-     51 for 50.
+  1. SQL injection in findBatch (line 27): x' OR '1'='1 returns batch 1. A real name
+     with an apostrophe, such as brewer's gold, isn't found.
+  2. No transaction in bottle (lines 31-32): if the tank update fails, the batch is
+     marked bottled but still occupies its tank.
+  3. One query per batch in listWithTastings (lines 15-17): listing 100 batches takes
+     101 queries.
 
-  The tests and simplification review is still running. I'll finish the review once it
-  reports.
+  I haven't fixed them yet, because the test reviewer is still running and changing
+  batches.js now could skew its results. Once it reports, I'll check its findings, then
+  fix everything confirmed in one pass.
 
 ✻ Waiting for 1 background agent to finish
 
-⏺ Agent "Review tests and simplification" finished · 1m 33s
+⏺ Agent "Review test coverage of diff" finished · 44s
 
-✶ Whirlpooling…
+⏺ The test reviewer reported four coverage gaps. I'll reproduce those in a scratch copy
+  before changing anything.
+
+· Tempering… (3s · ↓ 323 tokens · thought for 2s)
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 

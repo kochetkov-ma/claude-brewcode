@@ -1,30 +1,30 @@
-    - One multi-row INSERT INTO tastings (id, batch_id, score) VALUES (?, ?, ?), ...
-      with every value bound.
+ 2. One transaction, five statements for any file size:
+    - look up the file's hash in imports; found: throw "already imported"
+    - read batches once; reject rows with an unknown batch id
+    - read tastings once; the next id is the highest id + 1, or 1 if empty (the
+      db.js stand-in has no MAX)
+    - add all rows with one multi-row INSERT, every value bound
+    - record the hash in imports, bound
+ 3. Any error rolls everything back, so a corrected file can be imported again.
 
- SQL rules: bind all params, no query in a loop, use a transaction.
+ Decision to check: how "imported once" is enforced. Nothing records imports
+ today, so a second run would silently duplicate scores. The plan adds an imports
+ table (id = SHA-256 of the file content) to the seed in db.js. A hash rather
+ than the file name, because the next file may also be called tastings.csv. Two
+ files with identical content count as the same file. The real database behind the
+ stand-in would need the same table; that migration is outside this repo.
 
- Reuse: query, transaction, reset, log in db.js; the transaction style of startBatch in
- batches.js; the test style of batches.test.js.
-
- Decisions
- - Imported once stays the caller's responsibility: a second run would add the rows
-   again. Enforcing it needs a new table of imported files, which the schema does not
-   have.
- - Whole-number scores only, like all existing data.
- - No CLI: the database is in memory, so a separate process would lose the import.
-
- Files
-
- - New: tastings.js, tastings.test.js
- - Do not touch: db.js, tastings.csv, batches.js, batches.test.js. The last two hold
-   the user's uncommitted work, so work in the main tree, not a worktree. No commits.
+ Not included: a command-line entry point (the database is in memory, so its result
+ would be lost on exit), and splitting very large files into several INSERTs.
 
  TaskGraph
 
- All owners are general-purpose agents. Give each the six-field brief (GOAL, ROLE,
- SCOPE, CONTEXT, CONSUMER, DONE) and the Design section.
-
- #: T1
- Task: Implement the import
- Blocked by: -
- Scope: Writes tastings.js only
+ ┌─────┬────────────────────┬────────────────────┬─────────────────────┬─────────┐
+ │  #  │        Task        │       Owner        │        Scope        │ Blocked │
+ │     │                    │                    │                     │    by   │
+ ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤
+ │     │                    │                    │ tastings.js,        │         │
+ │ 1   │ Build the importer │ general-purpose    │ tastings.test.js    │ none    │
+ │     │  and its tests     │                    │ (new), db.js (seed  │         │
+ │     │                    │                    │ only)               │         │
+ ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤

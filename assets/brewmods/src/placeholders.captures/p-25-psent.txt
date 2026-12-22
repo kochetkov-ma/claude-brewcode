@@ -1,9 +1,9 @@
 
-✻ Crunched for 2s · done 2:04 PM
+✻ Cooked for 3s · done 11:11 PM
 
 ❯ plan the tasting import ++db ++m
 
-✽ Processing…
+✢ Herding…
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 

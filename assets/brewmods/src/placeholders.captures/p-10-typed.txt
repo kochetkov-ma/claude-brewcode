@@ -1,13 +1,13 @@
-  fixes; I checked those with the tests and by rerunning the reproductions.
+  myself with the tests, not with a second agent review.
 
-  Left alone, since nothing in the repo says what's intended:
-  - Missing scores: averageScore counts a null score as 0. No current data has one.
-  - Batches without tastings loaded: averageScore throws on a batch from getBatch or
-    findBatch, because only listWithTastings attaches tastings.
-  - No checks in bottle: it will bottle a batch that is still planned, and silently does
-    nothing for an unknown id. startBatch has no checks either.
+  I also shortened listWithTastings, averageScore and findBatch before the review, so
+  your diff looks different from what you wrote.
 
-✻ Cogitated for 2m 44s · done 2:03 PM
+  listWithTastings now uses Map.groupBy, which needs Node 21 or later. You're on v24,
+  but package.json doesn't set a minimum version, so check this if you deploy on
+  something older.
+
+✻ Sautéed for 1m 34s · done 11:10 PM
 placeholders 1                                                                      [-]
 ++db  unknown placeholder
 more: put the caret on ++db · send as typed: ++/ · help: /placeholders help

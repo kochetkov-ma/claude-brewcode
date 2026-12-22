@@ -1,6 +1,6 @@
-     [38;5;153mbefore implementing[39m
-     [38;5;153m++c     plugin          Clean up: remove what this work left behind and prove that
-[39m     [38;5;153mit[39m [38;5;153mis[39m [38;5;153mmerged[39m [38;5;153mand[39m [38;5;153mclosed[39m
+     [38;5;153mit is merged and closed[39m
+     [38;5;153m++end   plugin          End the session: start nothing new, write a hand-over and [39m
+     [38;5;153mthe prompt for the next session[39m
      [38;5;153m++go[39m    [38;5;153mplugin[39m  [38;5;153mplan[39m [38;5;153m+[39m  [38;5;153mAutonomous[39m [38;5;153mwork:[39m [38;5;153mno[39m [38;5;153mquestions,[39m [38;5;153mown[39m [38;5;153mdecisions,[39m [38;5;153mdelivered[39m [38;5;153mto[39m
      [38;5;153mproduction[39m [38;5;153mby[39m [38;5;153mthe[39m [38;5;153mproject's[39m [38;5;153mflow[39m
      [38;5;153m++m[39m     [38;5;153mplugin[39m  [38;5;153mplan[39m [38;5;153m+[39m  [38;5;153mManager[39m [38;5;153mmode:[39m [38;5;153morchestrate[39m [38;5;153mand[39m [38;5;153mdelegate,[39m [38;5;153mnever[39m [38;5;153mcode[39m [38;5;153min[39m [38;5;153mthe[39m

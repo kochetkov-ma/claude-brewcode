@@ -1,27 +1,27 @@
-      const db=require('/Use…)
-[38;5;248m  ⎿  [39m1 inject: { id: 1, name: '01 pale ale', status: 'fermenting' } | bound: []
-     1 apostrophe: undefined | bound: [ { id: 3, name: "O'Brien red", status: 'plan
-     ned' } ]
-     [38;5;248m… +10 lines (ctrl+o to expand)[39m
+     d' }
+     [38;5;248m… +13 lines (ctrl+o to expand)[39m
 
-[38;5;231m⏺[39m All three correctness findings reproduce:
+[38;5;231m⏺[39m I reproduced all three findings in [38;5;153mbatches.js[39m:
 
-  1. [1mSQL injection in [38;5;153mfindBatch[0m ([38;5;153mbatches.js:43[39m): [38;5;153mx' OR '1'='1[39m returns batch 1, and a
-     real batch named [38;5;153mO'Brien red[39m isn't found.
-  2. [1mNo transaction in [38;5;153mbottle[0m ([38;5;153mbatches.js:52[39m): if the tank update fails, the batch stays
-     [38;5;153mbottled[39m while still occupying its tank. [38;5;153mstartBatch[39m rolls back under the same
-     fault.
-  3. [1mOne query per batch in [38;5;153mlistWithTastings[0m ([38;5;153mbatches.js:19[39m): 3 queries for 2 batches,
-     51 for 50.
+  1. [1mSQL injection in [38;5;153mfindBatch[39m (line 27):[0m [38;5;153mx' OR '1'='1[39m returns batch 1. A real name
+     with an apostrophe, such as [38;5;153mbrewer's gold[39m, isn't found.
+  2. [1mNo transaction in [38;5;153mbottle[39m (lines 31-32):[0m if the tank update fails, the batch is
+     marked [38;5;153mbottled[39m but still occupies its tank.
+  3. [1mOne query per batch in [38;5;153mlistWithTastings[39m (lines 15-17):[0m listing 100 batches takes
+     101 queries.
 
-  The tests and simplification review is still running. I'll finish the review once it
-  reports.
+  I haven't fixed them yet, because the test reviewer is still running and changing
+  [38;5;153mbatches.js[39m now could skew its results. Once it reports, I'll check its findings, then
+  fix everything confirmed in one pass.
 
 [38;5;248m✻[39m [38;5;248mWaiting[39m [38;5;248mfor[39m [1m[38;5;248m1[0m[38;5;248m background[39m [38;5;248magent[39m [38;5;248mto[39m [38;5;248mfinish[39m
 
-[38;5;114m⏺[39m Agent "Review tests and simplification" finished[38;5;248m · 1m 33s[39m
+[38;5;114m⏺[39m Agent "Review test coverage of diff" finished[38;5;248m · 44s[39m
 
-[38;5;174m✶[39m [38;5;174mWhirlpo[38;5;216moli[38;5;174mng… [39m
+[38;5;231m⏺[39m The test reviewer reported four coverage gaps. I'll reproduce those in a scratch copy
+  before changing anything.
+
+[38;5;174m·[39m [38;5;174mTempering… [38;5;248m(3s · ↓[39m [38;5;248m323 tokens · thought for 2s)[39m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
 [38;5;248m❯ [39m

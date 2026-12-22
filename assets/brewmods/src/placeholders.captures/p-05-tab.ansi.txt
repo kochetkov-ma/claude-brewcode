@@ -6,13 +6,13 @@
 [1m[38;5;153m++r[0m[38;5;248m  Two-phase review: review every significant… · Claude receives these lines now:[39m
   [1m[38;5;231mUser typed `++r` — Two-phase review discipline is active for this turn:[0m
   [1m[38;5;231m [0m
-  [1m[38;5;231m[REVIEW DISCIPLINE: DOUBLE-CHECK][0m
-  [1m[38;5;231mEvery[0m [1m[38;5;231msignificant[0m [1m[38;5;231mchange:[0m [1m[38;5;231msimplify[0m [1m[38;5;231mit[0m [1m[38;5;231mfirst,[0m [1m[38;5;231mthen[0m [1m[38;5;231ma[0m [1m[38;5;231mreview[0m [1m[38;5;231mby[0m [1m[38;5;231mseveral[0m [1m[38;5;231mmatching[0m
+  [1m[38;5;231mEvery significant change: simplify it first, then a review by several matching[0m
   [1m[38;5;231mreviewer[0m [1m[38;5;231magents,[0m [1m[38;5;231melse[0m [1m[38;5;231mgeneral-purpose;[0m [1m[38;5;231msplit[0m [1m[38;5;231ma[0m [1m[38;5;231mbig[0m [1m[38;5;231mone[0m [1m[38;5;231mby[0m [1m[38;5;231marea.[0m
   [1m[38;5;231m1)[0m [1m[38;5;231mReview:[0m [1m[38;5;231ma[0m [1m[38;5;231mfinding[0m [1m[38;5;231mis[0m [1m[38;5;231ma[0m [1m[38;5;231mdefect[0m [1m[38;5;231mwith[0m [1m[38;5;231mpath:line[0m [1m[38;5;231mand[0m [1m[38;5;231mevidence[0m [1m[38;5;231m(a[0m [1m[38;5;231mfailing[0m [1m[38;5;231mcommand[0m
   [1m[38;5;231m [0m  [1m[38;5;231mor[0m [1m[38;5;231minput).[0m
-  [1m[38;5;231m2)[0m [1m[38;5;231mDouble-check:[0m [1m[38;5;231mreproduce[0m [1m[38;5;231meach[0m [1m[38;5;231mfinding.[0m
-  [38;5;248m...[39m [38;5;248m3[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++r[0m[38;5;248m or[39m [4m[38;5;231m++r?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
+  [1m[38;5;231m2)[0m [1m[38;5;231mDouble-check:[0m [1m[38;5;231msomeone[0m [1m[38;5;231mother[0m [1m[38;5;231mthan[0m [1m[38;5;231mits[0m [1m[38;5;231mfinder[0m [1m[38;5;231mreproduces[0m [1m[38;5;231meach[0m [1m[38;5;231mfinding.[0m
+  [1m[38;5;231m3)[0m [1m[38;5;231mFix[0m [1m[38;5;231mconfirmed[0m [1m[38;5;231mfindings[0m [1m[38;5;231monly.[0m
+  [38;5;248m...[39m [38;5;248m2[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++r[0m[38;5;248m or[39m [4m[38;5;231m++r?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
 [38;5;248mmore:[39m [4m[38;5;231mput the caret on ++r[0m[38;5;248m ·[39m [38;5;248msend[39m [38;5;248mas[39m [38;5;248mtyped:[39m [4m[38;5;231m++/[0m[38;5;248m ·[39m [38;5;248mhelp:[39m [4m[38;5;231m/placeholders help[0m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────

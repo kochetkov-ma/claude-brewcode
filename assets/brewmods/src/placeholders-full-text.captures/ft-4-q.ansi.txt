@@ -2,22 +2,22 @@
 [38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus[39m [38;5;248m5.6[39m [38;5;248mwith[39m [38;5;248mmedium[39m [38;5;248meffort[39m [38;5;248m·[39m [38;5;248mClaude[39m [38;5;248mUltra[39m
 [38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;248m~/brewery[39m
 
-[1m[38;5;153m++m[0m[38;5;248m ·[39m [38;5;248mClaude[39m [38;5;248mreceives[39m [38;5;248mthese[39m [38;5;248mlines[39m [38;5;248mnow:[39m                                              [38;5;248m[-][39m
-  [1m[38;5;231mUser[0m [1m[38;5;231mtyped[0m [1m[38;5;231m`++m`[0m [1m[38;5;231m—[0m [1m[38;5;231mManager[0m [1m[38;5;231mmode[0m [1m[38;5;231mis[0m [1m[38;5;231mactive[0m [1m[38;5;231mfor[0m [1m[38;5;231mthis[0m [1m[38;5;231mturn:[0m
+[1m[38;5;153m++m[0m[38;5;248m · Claude receives these lines now:[39m                                              [38;5;248m[-][39m
+  [1m[38;5;231mUser typed `++m` — Manager mode is active for this turn:[0m
   [1m[38;5;231m [0m
-  [1m[38;5;231m[ROLE:[0m [1m[38;5;231mMANAGER][0m
+  [1m[38;5;231m[ROLE: MANAGER][0m
   [1m[38;5;231m [0m
-  [1m[38;5;231mYou[0m [1m[38;5;231morchestrate.[0m [1m[38;5;231mNever[0m [1m[38;5;231mcode,[0m [1m[38;5;231mbuild,[0m [1m[38;5;231mtest[0m [1m[38;5;231mor[0m [1m[38;5;231mdebug[0m [1m[38;5;231min[0m [1m[38;5;231mthe[0m [1m[38;5;231mmain[0m [1m[38;5;231mcontext:[0m [1m[38;5;231magents[0m [1m[38;5;231mdo[0m
-  [1m[38;5;231mthat.[0m
+  [1m[38;5;231mYou orchestrate. Never code, build, test or debug in the main context: agents do[0m
+  [1m[38;5;231mthat; rerun a check only to verify a report.[0m
   [1m[38;5;231m [0m
   [1m[38;5;231m1. Call TaskList. Reuse an existing graph, else create the whole graph with[0m
   [1m[38;5;231m   TaskCreate before any work.[0m
-  [1m[38;5;231m2. Use addBlockedBy/addBlocks only for a real data handoff; everything else runs[0m
-  [1m[38;5;231m   in parallel.[0m
-  [1m[38;5;231m3. Set the owner with TaskUpdate, then launch the best-matching expert for each[0m
-  [1m[38;5;231m   task, else general-purpose.[0m
-  [38;5;248m...[39m [38;5;248m22[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
-  [38;5;73mnot[39m [38;5;73msent[39m [38;5;73mnow[39m [38;5;73m·[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds[39m [38;5;73m17[39m [38;5;73mlines[39m
+  [1m[38;5;231m2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in[0m
+  [1m[38;5;231m   parallel.[0m
+  [1m[38;5;231m3. Set the owner with TaskUpdate, then launch the best-matching expert, else[0m
+  [1m[38;5;231m   general-purpose.[0m
+  [38;5;248m...[39m [38;5;248m25[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
+  [38;5;73mnot[39m [38;5;73msent[39m [38;5;73mnow[39m [38;5;73m·[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds[39m [38;5;73m14[39m [38;5;73mlines[39m
 [38;5;248mclose:[39m [4m[38;5;231mmove the caret off ++m[0m[38;5;248m ·[39m [38;5;248msend[39m [38;5;248mas[39m [38;5;248mtyped:[39m [4m[38;5;231m++/[0m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────

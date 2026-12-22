@@ -1,30 +1,30 @@
-[38;5;231m⏺[39m The original diff wasn't ready to ship: two agents found three bugs and weak tests. I
-  reproduced every finding, then fixed them all, since [38;5;153m++r[39m calls for fixing confirmed
-  findings. All 8 tests now pass, and nothing is committed.
+[38;5;231m⏺[39m The review found three bugs in [38;5;153mbatches.js[39m and four test gaps. I reproduced all of them
+  and fixed them. All 8 tests pass, and nothing is committed.
 
   [1mBugs fixed in [38;5;153mbatches.js[0m
+  1. [1mSQL injection in [38;5;153mfindBatch[39m:[0m [38;5;153mx' OR '1'='1[39m returned batch 1, and a name like [38;5;153mbrewer's
+[39m     [38;5;153mgold[39m was never found. The name is now passed as a bound parameter.
+  2. [1mHalf-finished[0m [1mwrites[0m [1min[0m [1m[38;5;153mbottle[39m:[0m if the tank update failed, the batch was marked
+     [38;5;153mbottled[39m but still occupied its tank. Both updates now run in one transaction, as in
+     [38;5;153mstartBatch[39m.
+  3. [1mOne[0m [1mquery[0m [1mper[0m [1mbatch[0m [1min[0m [1m[38;5;153mlistWithTastings[39m:[0m 100 batches took 101 queries. It now
+     always takes two.
 
-  [1mSeverity:[0m High
-  [1mFunction:[0m [38;5;153mfindBatch[39m
-  [1mProblem:[0m The name was pasted into the SQL. [38;5;153mx'[39m [38;5;153mOR[39m [38;5;153m'1'='1[39m returned batch 1, and a
-    batch named [38;5;153mO'Brien[39m [38;5;153mred[39m couldn't be found.
-  [1mFix:[0m Uses a [38;5;153m?[39m parameter
-  ────────────────────────────────────────
-  [1mSeverity:[0m High
-  [1mFunction:[0m [38;5;153mbottle[39m
-  [1mProblem:[0m If the tank update failed, the batch stayed [38;5;153mbottled[39m but still occupied its
-    tank. I had to force that failure to show it.
-  [1mFix:[0m Both updates run in one transaction, as in [38;5;153mstartBatch[39m
-  ────────────────────────────────────────
-  [1mSeverity:[0m Medium
-  [1mFunction:[0m [38;5;153mlistWithTastings[39m
-  [1mProblem:[0m It ran one query per batch: 51 queries for 50 batches.
-  [1mFix:[0m Always 2 queries, or 1 if there are no batches
+  [1mTest[0m [1mgaps[0m [1mclosed[0m [1min[0m [1m[38;5;153mbatches.test.js[0m
+  - [1m[38;5;153mbottle[39m:[0m nothing checked that it frees the right tank and leaves other batches alone.
+    I also added a rollback test.
+  - [1m[38;5;153mfindBatch[39m:[0m it had no tests at all. The new one includes the injection input.
+  - [1m[38;5;153mlistWithTastings[39m:[0m only the first batch was checked. The new test covers every batch,
+    one with no tastings, and the query count.
+  - [1m[38;5;153maverageScore[39m:[0m the case with no tastings wasn't covered.
 
-  I also shortened [38;5;153maverageScore[39m and [38;5;153mfindBatch[39m without changing what they're meant to do.
+  To check the new tests, I broke the code in nine ways in a scratch copy, and the suite
+  caught each one. The reviewers saw the code before these fixes; I checked the fixes
+  myself with the tests, not with a second agent review.
 
-  [1mTests:[0m the original tests missed all 11 bugs I deliberately introduced, such as [38;5;153mbottle
-[39m  never freeing the tank, and [38;5;153mfindBatch[39m had no test at all. The new tests catch all 14
-  bugs I introduced into the fixed code. The agents reviewed your original diff, not my
-  fixes; I checked those with the tests and by rerunning the reproductions.
+  I also shortened [38;5;153mlistWithTastings[39m, [38;5;153maverageScore[39m and [38;5;153mfindBatch[39m before the review, so
+  your diff looks different from what you wrote.
 
+  [38;5;153mlistWithTastings[39m now uses [38;5;153mMap.groupBy[39m, which needs Node 21 or later. You're on v24,
+  but [38;5;153mpackage.json[39m doesn't set a minimum version, so check this if you deploy on
+  something older.
