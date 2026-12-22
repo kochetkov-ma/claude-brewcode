@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-// bump-version.sh content_version: moves only when a non-license body changed; one harness runs its own functions on git fixtures.
+// bump-version.sh: content_version moves only with a non-license body change; whole releases on a small repo and on a clone of this one.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BUMP = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'bump-version.sh'), 'utf8');
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SCRIPT = join(REPO, '.claude/scripts/bump-version.sh');
+const BUMP = readFileSync(SCRIPT, 'utf8');
 const COPYRIGHT_MD = '<!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->';
 const DIRS = [];
 process.on('exit', () => DIRS.forEach(d => rmSync(d, { recursive: true, force: true })));
@@ -130,23 +132,89 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
     assert.deepEqual(declared, { sh: want, bash: want }, 'a declared skill moves content_version only when an emitted unit changes');
 }
 
-// GIVEN the repo's own EMITTED_SETS WHEN each declared unit is resolved THEN its SKILL.md is a stamped marker, the unit exists, an opener is found
+// GIVEN the repo's own EMITTED_SETS WHEN rows and folders are compared THEN each row resolves, each stamped *-setup SKILL.md has rows,
+// and every file in references/, templates/, assets/ of those skills has a row or is listed here as read by the setup itself or written once
 {
-    const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+    const notEmitted = ['superreview-setup/references/slots.md', 'task-board-setup/references/migrate-docs.md', 'task-board-setup/templates/METHODOLOGY.md',
+        'task-board-setup/templates/PROGRESS.md', 'task-board-setup/templates/board.md', 'teams-setup/references/agent-template.md', 'teams-setup/references/mode-install.md'];
     const decl = (BUMP.match(/^EMITTED_SETS='([\s\S]*?)'$/m)?.[1] ?? '').split('\n').map(line => line.split('|'));
-    const markers = (BUMP.match(/^STAMPED_FILES='([\s\S]*?)'$/m)?.[1] ?? '').split('\n').filter(l => l.endsWith('|marker|' + l.split('|')[2])).map(l => l.split('|')[0]);
-    const unit = ([skillMd, rel, opener]) => {
-        const file = join(repo, dirname(skillMd), rel);
-        let body = '';
-        try { body = readFileSync(file, 'utf8'); } catch { return 'missing'; }
-        return !markers.includes(skillMd) ? 'not a marker SKILL.md' : opener && !body.includes(opener) ? 'opener not found' : 'ok';
+    const read = file => { try { return readFileSync(join(REPO, file), 'utf8'); } catch { return null; } };
+    const names = dir => { try { return readdirSync(join(REPO, dir)); } catch { return []; } };
+    const setups = ['brewcode', 'brewdoc', 'brewtools'].flatMap(p => names(`${p}/skills`).map(s => `${p}/skills/${s}/SKILL.md`))
+        .filter(f => f.endsWith('-setup/SKILL.md') && /^<!-- brewcode-meta: version=/m.test(read(f) ?? ''));
+    const files = setups.flatMap(f => ['references', 'templates', 'assets'].flatMap(d => names(join(dirname(f), d)).map(n => join(dirname(f), d, n))));
+    const units = decl.map(([skillMd, rel]) => join(dirname(skillMd), rel));
+    assert.deepEqual({
+        broken: decl.filter(([, , opener], i) => !read(units[i])?.includes(opener)).map(row => row.join('|')),
+        skills: [...new Set(decl.map(([skillMd]) => skillMd))].sort(),
+        noRow: files.filter(f => !units.includes(f)).map(f => f.split('/skills/')[1]).sort(),
+    }, { broken: [], skills: setups.sort(), noRow: notEmitted }, 'a missing or dangling row freezes content_version: installs never read stale');
+}
+
+const release = (repo, version) => spawnSync('bash', [SCRIPT, version], { cwd: repo, encoding: 'utf8', env: SANDBOX_ENV });
+const tagged = (repo, version) => { git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', version); git(repo, 'tag', `v${version}`); };
+
+// GIVEN a small plugin repo at 1.0.0 WHEN it is released after no change; a new template line, a deleted hook, a dropped User-Agent; a lost stamp
+// and a renamed header; a refusing generator THEN shipped numbers move, one content_version moves, only the defects end with rc 1
+{
+    const repo = join(ROOT, 'release');
+    const hook = version => `#!/usr/bin/env node\n// brewcode-meta: version=${version} content_version=1.0.0 generated_by=x\ncode();\n`;
+    const paths = {
+        manifest: 'brewcode/.claude-plugin/plugin.json', market: '.claude-plugin/marketplace.json', pkg: 'brewcode/package.json', readme: 'brewcode/README.md',
+        lib: 'skills/copy/lib.sh', page: 'web/docs/page.mdx', agent: 'brewcode/agents/a.md', team: 'brewcode/skills/teams-setup/SKILL.md', hook: 'brewcode/skills/h-setup/assets/h.mjs',
+        fixture: 'brewcode/skills/h-setup/tests/h.mjs', installed: '.sembleignore', slots: 'brewcode/skills/teams-setup/assets/team.md.template', mirror: '.codex/scripts/generate-compat.mjs',
     };
-    const actual = Object.fromEntries(decl.map(d => [`${d[0]}|${d[1]}`, unit(d)]));
-    const skills = [...new Set(decl.map(([skillMd]) => skillMd.split('/').at(-2)))].sort();
-    assert.deepEqual({ actual, skills }, {
-        actual: Object.fromEntries(decl.map(d => [`${d[0]}|${d[1]}`, 'ok'])),
-        skills: ['convention-setup', 'docsync-setup', 'e2e', 'memory-sync-setup', 'superreview-setup', 'task-board-setup', 'teams-setup'],
-    }, 'a declared unit that is gone snapshots empty on both sides and freezes content_version; every setup that emits declares its set');
+    const generator = rc => `import { appendFileSync } from 'node:fs';\nappendFileSync('mirror.log', \`[\${process.argv.slice(2)}]\`);\nprocess.exit(${rc});\n`;
+    const put = (key, body) => { const f = join(repo, paths[key]); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body); };
+    const start = {
+        manifest: '{"version":"1.0.0"}', market: '{"metadata":{"version":"1.0.0"},"plugins":[{"name":"brewcode","version":"1.0.0"}]}', pkg: '{"version":"1.0.0","claude-plugin":{"version":"1.0.0"}}',
+        readme: '| Version | 1.0.0 |\ndropped in v1.0.0\n', lib: 'BP_UA="ClaudeCode/1.0.0 (+https://brewpage.app)"\n', page: '```yaml\ncontent_version: "1.0.0"\n```\n', agent: fmd('1.0.0', 'Body.'), team: skill('1.0.0', '', '# T'),
+        hook: hook('1.0.0'), fixture: hook('1.0.0'), installed: '# brewcode-meta: version=1.0.0 content_version=1.0.0 generated_by=x\n', slots: 'content_version: "{CONTENT_VERSION}"\n', mirror: generator(0),
+    };
+    mkdirSync(repo);
+    git(repo, 'init', '-q');
+    git(repo, 'config', 'user.email', 'test@example.com');
+    git(repo, 'config', 'user.name', 'test');
+    for (const [key, body] of Object.entries(start)) put(key, body);
+    writeFileSync(join(repo, '.gitignore'), 'mirror.log\n');
+    tagged(repo, '1.0.0');
+    // Every number each file states, in order; `-` = no file.
+    const state = () => Object.fromEntries(Object.entries(paths).filter(([key]) => key !== 'mirror')
+        .map(([key, path]) => [key, existsSync(join(repo, path)) ? (readFileSync(join(repo, path), 'utf8').match(/\d+\.\d+\.\d+/g) ?? []).join(' ') : '-']));
+    const all = (v, more = {}) => ({ manifest: v, market: `${v} ${v}`, pkg: `${v} ${v}`, readme: `${v} 1.0.0`, lib: v, agent: `${v} 1.0.0`, team: `${v} 1.0.0`, hook: `${v} 1.0.0`,
+        page: '1.0.0', fixture: '1.0.0 1.0.0', installed: '1.0.0 1.0.0', slots: '', ...more });
+    const step = version => { const r = release(repo, version); return { rc: r.status, failed: r.stdout.match(/FAILED: .*/g) ?? [], state: state() }; };
+
+    const actual = { first: step('2.0.0'), again: step('2.0.0') };
+    tagged(repo, '2.0.0');
+    put('slots', 'content_version: "{CONTENT_VERSION}"\nnew line\n');
+    rmSync(join(repo, paths.hook));
+    put('lib', '# no request any more\n');
+    actual.second = step('2.1.0');
+    tagged(repo, '2.1.0');
+    put('agent', '---\nname: a\n---\n\nBody.\n');
+    put('readme', '| **Version** | 2.1.0 |\n');
+    actual.lost = step('2.2.0');
+    put('readme', start.readme);
+    put('agent', fmd('2.1.0', 'Body.'));
+    put('mirror', generator(1));
+    actual.refused = step('2.2.0');
+    const gone = { team: '2.1.0 2.1.0', hook: '-', lib: '' }, last = { ...gone, team: '2.2.0 2.1.0' };
+    assert.deepEqual({ ...actual, mirror: readFileSync(join(repo, 'mirror.log'), 'utf8') }, {
+        first: { rc: 0, failed: [], state: all('2.0.0') }, again: { rc: 0, failed: [], state: all('2.0.0') }, second: { rc: 0, failed: [], state: all('2.1.0', gone) },
+        lost: { rc: 1, failed: ['FAILED: no versioned doc found', ...[paths.readme, paths.agent].map(f => `FAILED: ${f} had a version line in v2.1.0, now none is found`)],
+            state: all('2.2.0', { ...last, agent: '', readme: '2.1.0' }) },
+        refused: { rc: 1, failed: [`FAILED: ${paths.mirror} stopped, its message is above`], state: all('2.2.0', last) },
+        mirror: '[][--check][][--check][][--check][][--check][]',
+    }, 'one release moves every shipped number, a content_version only with its own text, and stops on a lost line or a refusing generator');
+}
+
+// GIVEN a clone of this repo at HEAD WHEN the next release is made THEN nothing fails: every stamp, doc, manifest and Codex copy follows
+{
+    const repo = join(ROOT, 'clone');
+    git(ROOT, 'clone', '-q', REPO, repo);
+    const r = release(repo, '999.0.0');
+    assert.deepEqual({ rc: r.status, stderr: r.stderr, failed: r.stdout.match(/FAILED: .*/g) ?? [] }, { rc: 0, stderr: '', failed: [] }, 'the next release of this tree works');
 }
 
 console.log('suite-bump-content-version: all assertions passed');

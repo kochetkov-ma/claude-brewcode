@@ -67,9 +67,8 @@ fi
 
 node .github/scripts/check-hook-targets.mjs
 node --test .github/scripts/tests/brewmod-launchers.test.mjs
-bash .github/scripts/check-shards.sh .claude/scripts/test-full.sh
 bash .claude/skills/docs/scripts/check-links.sh
-node .codex/scripts/validate-compat.mjs
+node .codex/scripts/generate-compat.mjs --check
 node .codex/scripts/validate-setup.mjs
 # Pin allowlist: remote `uses:` ends @vX.Y.Z or a 40-hex SHA, docker:// needs a digest or X.Y.Z tag, ./ is local.
 pins=$(grep -HnE '^[[:space:]-]*uses:' /dev/null .github/workflows/*.yml .github/workflows/*.yaml |

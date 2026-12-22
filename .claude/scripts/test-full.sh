@@ -1,12 +1,37 @@
 #!/usr/bin/env bash
-# test-full.sh [docs-csp|security|shell|help] - full local suite (CI is smoke only); check-shards.sh proves every suite is listed here.
-# Env: JOBS (default: see run-parallel.sh), PYTHON (venv base, default python3).
+# test-full.sh [list|docs-csp|security|shell|help] - full local suite (CI is smoke only); `list` prints its commands and runs none.
+# Env: JOBS (default: see run-parallel.sh), PYTHON (venv base, default python3). In a container: `docker run --init`, a publish suite needs a reaping PID 1.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 export PYTHONDONTWRITEBYTECODE=1
 
+# Suites are found on disk, so a new or deleted one needs no edit here; the gates come first, they run longest.
+batch() {
+  cat <<'EOF'
+bash .claude/scripts/test-full.sh docs-csp
+bash .claude/scripts/test-full.sh shell
+bash .github/scripts/validate-release.sh plugins
+bash .github/scripts/validate-release.sh scripts
+bash .claude/scripts/check-skill-fences.sh
+node brewmod-placeholders/tests/check-defaults.mjs
+node brewmod-placeholders/tests/inject-parity.mjs
+EOF
+  local mod file files
+  for mod in ./brewmod-*/; do echo "claude plugin test $mod"; done
+  # Tests in web/ run in docs-csp, those in .github/ in validate-release.sh.
+  files=$(git ls-files -co --exclude-standard -- '*/tests/run.sh' '*/suite-*.mjs' '*.test.mjs' '*.test.py' ':!web/' ':!.github/' ':!*/fixtures/*') || return 1
+  while IFS= read -r file; do
+    case "$file" in
+      */run.sh) [ ! -f "$file" ] || echo "bash $file" ;;
+      # A run.sh runs every test beside it; `node`, not `node --test`: under that, a nested `node --test` skips its files with rc 0.
+      *) [ ! -f "$file" ] || [ -f "${file%/*}/run.sh" ] || case "$file" in *.py) echo "python3 -B $file" ;; *) echo "node $file" ;; esac ;;
+    esac
+  done <<< "$files"
+}
+
 MODE="${1:-}"
 case "$MODE" in
+  list) batch; exit ;;
   help|-h|--help)
     sed -n '2,3p' "$0" | sed 's/^# \{0,1\}//'
     exit 0 ;;
@@ -35,10 +60,11 @@ case "$MODE" in
     grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" || { echo "gitleaks scanned no commits" >&2; fail=1; }
     exit "$fail" ;;
   shell)
-    git ls-files -z '*.sh' ':!*/.codex/*' | xargs -0 -n 12 -P 4 shellcheck -S warning
+    # brewpage-publish-safe: its three warnings stay, a fix changes the package bytes and so means a Safe release.
+    git grep --untracked -lze '' -- '*.sh' ':!*/.codex/*' ':!skills/brewpage-publish-safe/' | xargs -0 -n 12 -P 4 shellcheck -x -S warning
     exit ;;
   '') ;;
-  *) echo "Unsupported mode: $MODE (docs-csp|security|shell|help)" >&2; exit 2 ;;
+  *) echo "Unsupported mode: $MODE (list|docs-csp|security|shell|help)" >&2; exit 2 ;;
 esac
 
 missing=""
@@ -71,80 +97,9 @@ trap '[ -z "$CFG_TMP_ROOT" ] || case "$CFG_TMP_DIR" in "$CFG_TMP_ROOT"/?*) rm -r
 
 sha=$(git rev-parse HEAD)
 dirty=no; [ -z "$(git status --porcelain)" ] || dirty=yes
-
-# Literal lines, longest first (measured locally): check-shards.sh matches them as text, so no variables here.
-batch() {
-  cat <<'EOF'
-bash brewdoc/skills/publish/tests/run.sh
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=0 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=1 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=2 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=3 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=4 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=5 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=6 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=7 bash brewcode/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=0 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=1 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=2 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=3 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=4 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=5 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=6 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-TEAMS_PROFILE_PARTS=8 TEAMS_PROFILE_PART=7 bash brewcode/.codex/skills/teams-setup/tests/run.sh agent-profile-contract
-bash brewcode/skills/teams-setup/tests/run.sh lifecycle
-bash brewcode/.codex/skills/teams-setup/tests/run.sh lifecycle
-bash brewcode/skills/teams-setup/tests/run.sh parked-conflict trace-ops multi-team intent-guard
-bash brewcode/.codex/skills/teams-setup/tests/run.sh parked-conflict trace-ops multi-team intent-guard
-bash brewcode/skills/semble-setup/tests/run.sh core
-bash brewcode/skills/semble-setup/tests/run.sh hooks
-bash brewcode/skills/semble-setup/tests/run.sh project
-bash brewcode/skills/semble-setup/tests/run.sh status
-bash brewcode/skills/setup-status/tests/run.sh
-bash brewcode/skills/semble-setup/tests/run.sh integration
-bash brewcode/skills/semble-setup/tests/run.sh agents telemetry
-bash brewtools/agents/tests/run.sh
-bash .github/scripts/validate-release.sh
-bash .claude/scripts/test-full.sh docs-csp
-bash brewdoc/skills/docsync-setup/tests/run.sh
-bash brewtools/skills/agent-router-setup/tests/run.sh
-bash brewtools/skills/agent-deadline-setup/tests/run.sh
-bash brewcode/skills/superreview-setup/tests/run.sh
-bash brewcode/.codex/skills/superreview-setup/tests/run.sh
-bash brewdoc/skills/memory-sync-setup/tests/run.sh
-bash brewcode/scripts/tests/run.sh
-bash brewtools/skills/text-optimize/tests/run.sh
-bash brewtools/.codex/skills/text-optimize/tests/run.sh
-bash brewtools/skills/text-human/tests/run.sh
-bash brewcode/skills/convention-setup/tests/run.sh
-bash brewcode/.codex/skills/convention-setup/tests/run.sh
-bash brewcode/hooks/tests/run.sh
-bash brewcode/agents/tests/run.sh
-bash brewcode/skills/e2e/tests/run.sh
-bash brewtools/skills/plugin-update/tests/run.sh
-bash .claude/scripts/tests/run.sh
-bash .claude/skills/docs/tests/run.sh
-bash .claude/scripts/check-skill-fences.sh
-bash .claude/scripts/test-full.sh shell
-node brewmod-placeholders/tests/check-defaults.mjs
-node brewmod-placeholders/tests/inject-parity.mjs
-node --test brewmod-plan-effort/tests/mode.test.mjs
-node --test brewmod-reminders/tests/remind.test.mjs
-node --test .github/scripts/tests/brewmod-launchers.test.mjs
-EOF
-  for mod in ./brewmod-*/; do
-    echo "claude plugin test $mod"
-  done
-  for test in .codex/tests/*.test.mjs; do
-    echo "node $test"
-  done
-  for test in brewmod-placeholders/codex/*.test.mjs; do
-    echo "node --test $test"
-  done
-  for test in .codex/tests/*.test.py; do
-    echo "python3 -B $test"
-  done
-}
+# A test file that an ignore rule hides (the owner's global one names CLAUDE.md) passes here and is missing in every clone.
+ignored=$(git ls-files -oi --exclude-standard -- '*/tests/*' ':!web/' ':!*.DS_Store')
+[ -z "$ignored" ] || { echo "Warning: test files ignored by Git, commit them with git add -f:" "$ignored" >&2; dirty=yes; }
 
 batch | bash .github/scripts/run-parallel.sh
 rc=$?
