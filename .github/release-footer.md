@@ -1,25 +1,21 @@
-**New: Claude Code mods.** Type `++r` before your request and Claude reviews each significant change, double-checks every finding and fixes only the confirmed ones. [Watch it in the console (GIF)](https://brewcode.app/mods/placeholders.gif) · [Prompt placeholders](https://brewcode.app/mods/placeholders/)
+**Claude Code mods.** Type `++r` before your request and Claude reviews each significant change, double-checks every finding and fixes only the confirmed ones. [Watch it in the console (GIF)](https://brewcode.app/mods/placeholders.gif) · [Prompt placeholders](https://brewcode.app/mods/placeholders/)
 
 ❗ **Update Claude Code first:** the mods need Claude Code 2.1.333 or newer. Run `claude update`, restart Claude Code (exit, run `claude`), check with `claude --version`.
 
 **Update with Claude: paste this prompt into Claude Code**
 
 ```text
-Check `claude --version`. Below 2.1.333 (the mods need it), run `claude update`, then stop and tell me to restart Claude Code and paste this prompt again. Otherwise run `claude plugin list` and note the installed brewcode plugin and mod versions. To update to the latest release (__TAG__ or newer): if brewtools is installed, run `/brewtools:plugin-update` and show me its report; if not, read https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/UPDATE.md and follow it. Then explain in plain words what changed (the report's "What changed for you", else the sections of https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/RELEASE-NOTES.md for every version newer than the one I had), recommend what I should try first, and tell me to type `/reload-plugins` and, in each project, `/brewcode:setup-status`.
+Update my brewcode plugins to __TAG__ or newer: read https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/UPDATE.md and follow it.
 ```
 
 How to update and use it well: [UPDATE.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/)
 
-**Update by hand** (Claude Code):
+**Update by hand:** type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status` in each project. Without brewtools:
 
 ```bash
-claude --version
-claude update      # if it is older; restart Claude Code afterwards
 claude plugin marketplace update claude-brewcode
 claude plugin update <name>@claude-brewcode   # once per installed plugin: brewmod-placeholders, brewmod-plan-effort, brewmod-reminders, brewcode, brewdoc, brewtools
 ```
-
-Or run `/brewtools:plugin-update`: it updates every installed plugin and mod without questions, sums up what changed in your language and lists what else you can install. Either way, finish with `/reload-plugins` and, in each project, `/brewcode:setup-status` (it prints the command for each stale setup).
 
 **Install** (Claude Code 2.1.333 or newer), then run `/reload-plugins`. A paste-in prompt for the same commands: [Install in 30 seconds](https://github.com/kochetkov-ma/claude-brewcode#install-in-30-seconds).
 

@@ -53,7 +53,7 @@ export const navigation: NavSection[] = [
           { title: 'superreview-setup', slug: 'brewcode/skills/superreview-setup' },
           { title: 'teams-setup', slug: 'brewcode/skills/teams-setup' },
           { title: 'convention-setup', slug: 'brewcode/skills/convention-setup' },
-          { title: 'review (dynamic)', slug: 'brewcode/skills/review' },
+          { title: '/superreview', slug: 'brewcode/skills/review' },
           { title: 'e2e', slug: 'brewcode/skills/e2e' },
           { title: 'semble-setup', slug: 'brewcode/skills/semble-setup' },
         ],
@@ -83,7 +83,6 @@ export const navigation: NavSection[] = [
         slug: 'brewtools/skills',
         children: [
           { title: 'agent-deadline-setup', slug: 'brewtools/skills/agent-deadline-setup' },
-          { title: 'agent-router-setup', slug: 'brewtools/skills/agent-router-setup' },
           { title: 'plugin-update', slug: 'brewtools/skills/plugin-update' },
           { title: 'task-board-setup', slug: 'brewtools/skills/task-board-setup' },
           { title: 'text-human', slug: 'brewtools/skills/text-human' },
@@ -94,7 +93,6 @@ export const navigation: NavSection[] = [
         title: 'Agents',
         slug: 'brewtools/agents',
         children: [
-          { title: 'ssh-admin', slug: 'brewtools/agents/ssh-admin' },
           { title: 'deploy-admin', slug: 'brewtools/agents/deploy-admin' },
         ],
       },
@@ -110,7 +108,6 @@ export const navigation: NavSection[] = [
         title: 'Skills',
         slug: 'brewdoc/skills',
         children: [
-          { title: 'docsync-setup', slug: 'brewdoc/skills/docsync-setup' },
           { title: 'memory-sync-setup', slug: 'brewdoc/skills/memory-sync-setup' },
           { title: 'publish', slug: 'brewdoc/skills/publish' },
         ],

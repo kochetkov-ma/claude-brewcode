@@ -1,109 +1,71 @@
 ---
 title: "Quick Start"
-description: "Start with project conventions and domain agents, then prepare task methodology, specifications and a project-tailored review skill."
+description: "Try brewcode on your own project: a review with the ++r placeholder, then written conventions and a review command made for your code."
 order: 3
 ---
 
-import { Card, CardGrid, Callout, Steps, Spoiler, UpdateNotice } from '../../components/mdx';
+import { Card, CardGrid, Steps, UpdateNotice } from '../../components/mdx';
 
 # Quick Start
 
-The first ten minutes: conventions, domain agents, a task board and a project-tailored review skill. Run each setup generator in its own fresh session. New here? Follow the [recommended flow](/recommended-flow/).
-
-<Callout type="note" title="Before you begin">
-  Install Claude Code and the plugins first: see [Installation](/installation/). A skill ending in `-setup` installs a mechanism you use afterwards; the ordered list lives in [Full Setup](/full-setup/).
-</Callout>
-
-## Full workflow
+You need the mods and plugins from the [Installation](/installation/) page and a project with some code in Git.
 
 <Steps>
-  <li class="step step-primary">
+  <li>
     <div>
-      <strong>Install the plugins</strong>
-      <p>Add the marketplace and install brewcode once per machine. The task board needs brewtools, so install it too.</p>
-      <pre><code>claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-claude plugin install brewcode@claude-brewcode
-claude plugin install brewtools@claude-brewcode</code></pre>
+      <strong>Review your last change</strong>
+      <p>Works in any project, without setup. Claude reviews the change, reproduces each finding and fixes only the confirmed ones. Before you press Enter, a band above the prompt shows the instruction that <code>++r</code> adds.</p>
+      <pre><code>++r review my last commit</code></pre>
     </div>
   </li>
-  <li class="step step-primary">
+  <li>
     <div>
-      <strong>Check the setup dashboard</strong>
-      <p>The dashboard probes nine setups and prints the command for each. It installs nothing; it only offers to upgrade setups that are already stale.</p>
+      <strong>See what your project has</strong>
+      <p>A table of all setups with the command for each. It changes nothing.</p>
       <pre><code>/brewcode:setup-status</code></pre>
     </div>
   </li>
-  <li class="step step-primary">
+  <li>
     <div>
-      <strong>Write the project conventions</strong>
-      <p>Parallel agents extract etalon classes and coding, testing and architecture patterns into `.claude/convention/`.</p>
+      <strong>Write down your conventions</strong>
+      <p>Claude reads the code and writes three short documents: what to copy, how to test, where things live. New sessions read them before they write code.</p>
       <pre><code>/brewcode:convention-setup install</code></pre>
     </div>
   </li>
-  <li class="step step-primary">
+  <li>
     <div>
-      <strong>Create a domain agent team</strong>
-      <p>Generates 5-20 project agents with self-selection and performance tracking, built on the conventions.</p>
-      <pre><code>{"/brewcode:teams-setup install core \"one agent per bounded context, plus a migrations specialist\""}</code></pre>
+      <strong>Get a review command</strong>
+      <p>In a new session. It is made for this project: your agents, rules, build and test commands.</p>
+      <pre><code>/brewcode:superreview-setup install</code></pre>
     </div>
   </li>
-  <li class="step step-primary">
+  <li>
     <div>
-      <strong>Set up the task board</strong>
-      <p>Deploys a file-based Kanban and a project-tailored `/task-spec` skill. Select the optional spec layer when asked.</p>
-      <pre><code>{"/brewtools:task-board-setup install . \"one lane per service\""}</code></pre>
-    </div>
-  </li>
-  <li class="step step-primary">
-    <div>
-      <strong>Add your first task</strong>
-      <p>Create the task, then resolve it by its unique title. <code>/task-spec</code> needs an existing task record and creates none.</p>
-      <pre><code>{"/task-board add \"Implement JWT authorization with role-based access\"\n/task-spec \"Implement JWT authorization with role-based access\""}</code></pre>
-    </div>
-  </li>
-  <li class="step step-primary">
-    <div>
-      <strong>Generate the deep review skill</strong>
-      <p>Writes a project-tailored `/superreview` skill into `.claude/skills/`. The default depth runs your build, lint and test gates plus an intent check; a depth word such as `deep` adds domain experts and a validator.</p>
-      <pre><code>{"/brewcode:superreview-setup install \"QUICK depth; gate on the existing build and lint commands\""}</code></pre>
+      <strong>Use it</strong>
+      <p>The first line is a quick review, the second calls the experts as well.</p>
+      <pre><code>{"/superreview the refund flow\n/superreview deep review"}</code></pre>
     </div>
   </li>
 </Steps>
 
-<Spoiler id="step-details" title="Step details: reload, teams, tasks and timers">
-  Run `/reload-plugins` inside a session after installing.
+Read what the setups wrote and commit it, so that your team has it too.
 
-  Remove a team later by name: `uninstall core`, or `purge core` to drop its archive and trace files too.
+## What next
 
-  The board returns the task ID, which `/task-spec` accepts if titles overlap. If the spec layer was omitted, run task-board setup's `upgrade` and select it. `/task-spec` researches the codebase, asks clarifying questions and fans out to domain agents; methodology, spec and design land under `.claude/features/`.
-
-  When a top-level task becomes active, the main session's task-board announces its hourly anti-drift cron, with a cadence you choose or an opt-out. Timers depend on the active session and runtime limits.
-
-  Distributed plugin skills run only on your explicit command. Three exceptions: Claude can run `/brewdoc:publish`, `/brewtools:text-optimize` and `/brewtools:text-human` mid-task.
-</Spoiler>
-
-## What's next
-
-<Callout type="warning" title="Update Claude Code first">
-  The mods in the last row need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code (`exit`, then `claude`).
-</Callout>
-
-| Goal | Command |
+| You want | Page |
 |------|---------|
-| [Deep review](/brewcode/skills/superreview-setup/): invoke the generated skill | `/superreview` |
-| [Extract rules](/brewcode/skills/convention-setup/) from the convention documents | `/brewcode:convention-setup rules` |
-| [Optimize prompts](/brewtools/skills/text-optimize/) and agents | `/brewtools:text-optimize .claude/agents/` |
-| [Stay current](/brewtools/skills/plugin-update/): update plugins and mods, then upgrade the stale setups | `/brewtools:plugin-update`<br />`/reload-plugins`<br />[`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) |
-| [Brewcode mods](/mods/overview/): prompt placeholders, plan-mode effort, durable reminders | `claude plugin install brewmod-placeholders@claude-brewcode`<br />`claude plugin install brewmod-plan-effort@claude-brewcode`<br />`claude plugin install brewmod-reminders@claude-brewcode` |
-
-All 15 skills are listed on the plugin pages: [brewcode](/brewcode/overview/), [brewtools](/brewtools/overview/), [brewdoc](/brewdoc/overview/).
+| the way these pieces work together every day | [Recommended flow](/recommended-flow/) |
+| search by meaning, project agents, a task board | [Full Setup](/full-setup/) |
+| shorter prompts and rules | [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) |
+| a file as a link for a colleague | [`/brewdoc:publish`](/brewdoc/skills/publish/) |
+| your own `++` texts | [Prompt placeholders](/mods/placeholders/) |
 
 <CardGrid>
-  <Card title="Full Setup" icon="clipboard" href="/full-setup/">
-    All 9 `-setup` skills in one ordered run list.
+  <Card title="Recommended flow" icon="refresh-cw" href="/recommended-flow/">
+    From one task to the next.
   </Card>
-  <Card title="View on GitHub" icon="link" href="https://github.com/kochetkov-ma/claude-brewcode">
-    Source code, README, and releases.
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode">
+    Source code and releases.
   </Card>
 </CardGrid>
 

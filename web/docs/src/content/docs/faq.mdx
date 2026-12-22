@@ -1,184 +1,96 @@
 ---
 title: "FAQ"
-description: "Frequently asked questions about installing, updating, and using the brewcode plugin suite."
+description: "Short answers about brewcode: updating, removing, why Claude does not start a skill by itself, where files are kept, what is sent out."
 order: 5
 tocItems:
   - slug: "update-plugins"
-    text: "How do I update brewcode plugins?"
-  - slug: "install-too-old"
-    text: "My install is too old — the skill isn't available"
-  - slug: "claude-refuses"
-    text: "Claude refuses to run the update commands"
-  - slug: "which-plugins"
-    text: "Which plugins are in the suite?"
-  - slug: "brewcode-mods"
-    text: "What are brewcode mods?"
-  - slug: "setup-suffix"
-    text: "Why do some skills end in -setup?"
+    text: "How do I update?"
   - slug: "auto-invoke"
-    text: "Why doesn't Claude run these skills on its own?"
-  - slug: "restart-after-update"
-    text: "Do I need to restart after updating?"
-  - slug: "install-missing"
-    text: "How do I install missing plugins?"
-  - slug: "where-cached"
-    text: "Where are plugins cached?"
+    text: "Why does Claude not run a skill by itself?"
+  - slug: "plugins-and-mods"
+    text: "What is the difference between a plugin and a mod?"
+  - slug: "codewords"
+    text: "++r does nothing. Why?"
   - slug: "check-version"
-    text: "How do I check my installed version?"
+    text: "Which versions do I have?"
+  - slug: "uninstall"
+    text: "How do I remove everything?"
+  - slug: "data"
+    text: "Is anything sent out?"
+  - slug: "where-cached"
+    text: "Where are the plugins on my disk?"
 ---
 
-import { Callout, Steps, InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
+import { InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
 
 # FAQ
 
-Click a question to expand the answer, or jump to it from the table of contents.
+<Spoiler id="update-plugins" title="How do I update?">
 
-<Spoiler id="update-plugins" title="How do I update brewcode plugins?">
+Type these one after the other:
 
-<Callout type="tip" title="Recommended: use the skill">
-  Run [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) in any Claude Code session. It updates every installed plugin and mod, then prints versions before and after, what changed for you and the next steps.
-</Callout>
+| Command | What it does |
+|---------|--------------|
+| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | updates every installed plugin and mod without questions and tells you what changed for you |
+| `/reload-plugins` | loads the new versions into this session |
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | in each project: shows which setups are out of date and the command for each |
 
-The update chain, in order. The report from step 1 lists the next steps:
-
-| Step | Command | What it does |
-|------|---------|--------------|
-| 1 | [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | Updates every installed plugin and mod without questions; summarizes the changes in your language and lists what is still available to install |
-| 2 | `/reload-plugins` | Loads the new versions into the running session |
-| 3 | [`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) | Upgrades the stale setups of this project; repeat in every project that uses brewcode |
-
-If the skill is unavailable (very old install, plugin not yet installed, or Claude refuses to invoke it), paste the prompt below directly into the chat. It starts with a check that Claude Code is 2.1.301 or newer (the mods need it) and stops with an instruction if it is not; otherwise Claude Code runs every command for you:
+Without brewtools paste this prompt instead. It also works for a very old installation:
 
 <InstallPrompt plugin="all" mode="update" />
 
-After all commands succeed, run `/reload-plugins` inside your Claude Code session, then continue with step 3 above.
-If `/reload-plugins` is unavailable, or you ran `claude update`, type `exit` and run `claude` again.
+A restart is needed only after `claude update`, which updates Claude Code itself.
 
 </Spoiler>
 
-<Spoiler id="install-too-old" title="My install is too old — the skill isn't available">
+<Spoiler id="auto-invoke" title="Why does Claude not run a skill by itself?">
 
-If [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) is missing (very old or partial install), paste the update prompt from [How do I update brewcode plugins?](#update-plugins). It runs the marketplace update and every plugin update, no skill required. Afterwards the skill is available for all future updates.
+On purpose. Most skills write files into your project or update your installation, so they run only when you type the command. Asking for one in other words does not start it.
 
-</Spoiler>
-
-<Spoiler id="claude-refuses" title="Claude refuses to run the update commands">
-
-Paste the update prompt from [How do I update brewcode plugins?](#update-plugins) into the chat. Its coercive phrasing is intentional: it stops Claude from summarizing or skipping steps.
-
-Once an update has succeeded, switch to [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/): the skill runs the same `claude plugin` commands itself, so there is nothing to paste.
+Three skills are different: `/brewdoc:publish`, `/brewtools:text-optimize` and `/brewtools:text-human`. "Share this as a link" or "make this README sound human" is enough.
 
 </Spoiler>
 
-<Spoiler id="which-plugins" title="Which plugins are in the suite?">
+<Spoiler id="plugins-and-mods" title="What is the difference between a plugin and a mod?">
 
-<Callout type="warning" title="Update Claude Code first">
-  The three mods in this table need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code (`exit`, then `claude`).
-</Callout>
-
-| Plugin | Purpose | Install command |
-|--------|---------|----------------|
-| **brewcode** | Convention setup, teams, deep review, semantic search, e2e: 6 skills, 5 agents, 2 registered hooks | `claude plugin install brewcode@claude-brewcode` |
-| **brewdoc** | Documentation tools: docsync-setup, memory-sync-setup, publishing: 3 skills, 0 agents, 0 hooks | `claude plugin install brewdoc@claude-brewcode` |
-| **brewtools** | Text utilities, [plugin-update](/brewtools/skills/plugin-update/), task board, the opt-in subagent guards, [SSH](/brewtools/agents/ssh-admin/) and [deploy](/brewtools/agents/deploy-admin/) agents: 6 skills, 2 agents, no registered hooks | `claude plugin install brewtools@claude-brewcode` |
-| [**brewmod-placeholders**](/mods/placeholders/) | Mod (Claude Code 2.1.301+): expands `++` tokens such as `++r` into instruction blocks | `claude plugin install brewmod-placeholders@claude-brewcode` |
-| [**brewmod-plan-effort**](/mods/plan-effort/) | Mod (Claude Code 2.1.301+): raises main-loop effort while Claude plans | `claude plugin install brewmod-plan-effort@claude-brewcode` |
-| [**brewmod-reminders**](/mods/reminders/) | Mod (Claude Code 2.1.301+): durable file-based reminders that any later session in the repo shows | `claude plugin install brewmod-reminders@claude-brewcode` |
-
-All six install from the same `claude-brewcode` marketplace on GitHub. The three plugins total 15 skills, 7 agents and 2 registered plugin hooks; optional setup-installed hooks are separate. Mods are covered in [Brewcode mods](/mods/overview/).
+You install, update and remove both in the same way. A plugin adds commands and agents that you call. A [mod](/mods/overview/) changes Claude Code itself: it adds a row above the prompt, reads `++r` in what you type or raises the effort in plan mode. Mods need Claude Code 2.1.333 or newer.
 
 </Spoiler>
 
-<Spoiler id="brewcode-mods" title="What are brewcode mods?">
+<Spoiler id="codewords" title="++r does nothing. Why?">
 
-Mods are plugins that change how Claude Code itself behaves, through the hooks module API. There are three. `brewmod-placeholders` expands tokens such as `++r` into instruction blocks and is the only provider of the codewords `++m`, `++a`, `++r`, `++rr` and `+++`. `brewmod-plan-effort` raises the effort of the main loop while Claude plans. `brewmod-reminders` keeps reminders as Markdown files in the repo and shows the due ones at the start of a session.
-
-<Callout type="warning" title="Update Claude Code first">
-  The mods need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code (`exit`, then `claude`).
-</Callout>
-
-They are separate from the three suite plugins, and the recommended install adds all three: `claude plugin install brewmod-placeholders@claude-brewcode`, then `claude plugin install brewmod-plan-effort@claude-brewcode` and `claude plugin install brewmod-reminders@claude-brewcode`. [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) updates them once installed and lists a missing mod with its install command at the end of the report. Details: [Brewcode mods](/mods/overview/).
+The codewords come with the mod [brewmod-placeholders](/mods/placeholders/). Look for it in `claude plugin list`; if it is there, run `/reload-plugins`. With the mod loaded, typing `++` opens a list of names.
 
 </Spoiler>
 
-<Spoiler id="setup-suffix" title="Why do some skills end in -setup?">
+<Spoiler id="check-version" title="Which versions do I have?">
 
-A `-setup` suffix marks a skill that installs a mechanism into the project: agents, hooks, a generated skill, a board. After it runs you use the installed thing, not the skill. Skills without the suffix are recurring tools: running them repeatedly is the intended usage.
-
-There are nine `-setup` skills. All share one mode vocabulary, `status | install | upgrade | enable | disable | uninstall | purge`; skill-specific verbs come after it. A bare call picks its own default: convention-setup runs install; semble-setup, agent-deadline-setup and agent-router-setup run status; the other five run status when installed and install when absent. Use explicit modes. Enable and disable work through a live config flag (semble, agent-deadline, agent-router, docsync) or entry-file parking, renaming the discovery file to `<name>.disabled` (teams, superreview, task-board, convention, memory-sync).
-
-Eight of the nine accept `--unattended`, which `/brewcode:setup-status upgrade` sets so a setup upgrades without asking questions ([details](/brewcode/skills/setup-status/#the-unattended-flag)); `convention-setup` does not take it, its interview stays with you.
-
-<Callout type="warning" title="Install them one at a time">
-  Each install is an interactive generator that fans out subagents and asks you real questions, so run one per fresh session. Stale setups are different: [`/brewcode:setup-status upgrade`](/brewcode/skills/setup-status/) upgrades them in one run ([Full Setup](/full-setup/)).
-</Callout>
+Run `claude plugin list` in a terminal, and `claude --version` for Claude Code.
 
 </Spoiler>
 
-<Spoiler id="auto-invoke" title="Why doesn't Claude run these skills on its own?">
+<Spoiler id="uninstall" title="How do I remove everything?">
 
-By design. 12 of the 15 skills are user-invoked only: they carry `user-invocable: true` and `disable-model-invocation: true`. The model never sees their descriptions and never auto-activates one; they run only when **you** type `/plugin:skill`.
+First the setups, while the plugins still exist: in each project run `uninstall` for every setup that `/brewcode:setup-status` shows, for example `/brewcode:teams-setup uninstall`. Then the plugins, one name per command:
 
-Three skills are the exception (`disable-model-invocation: false`): `/brewdoc:publish`, `/brewtools:text-optimize` and `/brewtools:text-human`. Claude can run them mid-task: publishing returns a shareable URL, and the text skills are leaf edits on files you name. Other suite skills also call `text-optimize` through `Skill`.
-
-The other twelve keep installation and scope decisions with you. The nine `-setup` skills write real files into your repo, and recurring tools such as `e2e`, `setup-status` and `plugin-update` run when and where you choose.
-
-So "can you sync my docs?" will not trigger `/brewdoc:docsync-setup`; type the command. "Publish this" or "humanize this README" can trigger the three exceptions. Tab completion after `/` lists everything installed.
-
-</Spoiler>
-
-<Spoiler id="restart-after-update" title="Do I need to restart after updating?">
-
-Yes. Plugin changes only take effect after a reload, and a new Claude Code version (`claude update`) needs a restart.
-
-<Steps>
-  <li class="step step-primary">
-    <div>
-      <strong>Preferred: reload in session</strong>
-      <p>After plugin installs and updates, run <code>/reload-plugins</code> inside your active Claude Code session. This applies them without closing the terminal.</p>
-    </div>
-  </li>
-  <li class="step step-secondary">
-    <div>
-      <strong>Fallback: restart the CLI</strong>
-      <p>After <code>claude update</code>, or when <code>/reload-plugins</code> is unavailable, type <code>exit</code> to close the session, then run <code>claude</code> to start a new one. The new session loads every update.</p>
-    </div>
-  </li>
-</Steps>
-
-Reload before anything else: the order of the commands after an update is on the [Plugin Update](/brewtools/skills/plugin-update/) page.
-
-</Spoiler>
-
-<Spoiler id="install-missing" title="How do I install missing plugins?">
-
-Paste the prompt below into any Claude Code session. Claude checks that Claude Code is 2.1.301 or newer, adds the marketplace and installs the three mods and all three plugins for you:
-
-<InstallPrompt plugin="all" mode="install" />
-
-With brewtools already installed, [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) lists the missing mods and plugins with their install commands at the end of its report (mods need Claude Code 2.1.301 or newer), and runs every later update without questions.
-
-</Spoiler>
-
-<Spoiler id="where-cached" title="Where are plugins cached?">
-
-Plugins are stored locally after installation:
-
-```
-~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/
+```bash
+claude plugin uninstall brewcode@claude-brewcode
+claude plugin list
 ```
 
-For example `~/.claude/plugins/cache/claude-brewcode/brewcode/<version>/`. Marketplace metadata lives in `~/.claude/plugins/marketplaces/`.
+A plugin whose scope is `project` in the list needs `--scope project`, in that project. When the list shows none of them any more, remove the marketplace with `claude plugin marketplace remove claude-brewcode`. A plugin you want to switch off for a while: `claude plugin disable <name>@claude-brewcode`.
 
 </Spoiler>
 
-<Spoiler id="check-version" title="How do I check my installed version?">
+<Spoiler id="data" title="Is anything sent out?">
 
-Run `claude plugin list` (below). [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) has no check-only mode: it updates every installed plugin and mod without questions, then reports versions before and after and summarizes the changes in your language.
+Nothing collects data about you. The start hook of brewcode asks GitHub for the newest version, at most once a day. `/brewdoc:publish` sends what you publish to brewpage.app. `semble-setup` downloads the search program and its model; the search itself runs on your machine.
 
-<Callout type="note" title="CLI version check (CC 2.1.163+)">
-  Run `claude plugin list` (`--json` for machine-readable output); it works inside an active Claude session. Older CC lacks the command: use the cache path above or [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/).
-</Callout>
+</Spoiler>
+
+<Spoiler id="where-cached" title="Where are the plugins on my disk?">
+
+In `~/.claude/plugins/cache/claude-brewcode/<plugin>/<version>/`. If you use `CLAUDE_CONFIG_DIR`, that folder takes the place of `~/.claude`. Do not edit files there: the next update brings a new folder.
 
 </Spoiler>
 
