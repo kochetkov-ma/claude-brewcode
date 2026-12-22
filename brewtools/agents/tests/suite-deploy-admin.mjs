@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENT = join(PLUGIN, 'agents/deploy-admin.md');
 const agentText = readFileSync(AGENT, 'utf8');
-const FILES = Object.fromEntries(['agents/deploy-admin.md', 'references/release-best-practices.md', 'references/docker-auth-flow.md', 'references/ssh-best-practices.md']
+const FILES = Object.fromEntries(['agents/deploy-admin.md', 'references/docker-auth-flow.md', 'references/ssh-best-practices.md']
   .map((name) => [name, readFileSync(join(PLUGIN, name), 'utf8')]));
 
 let passed = 0;
@@ -25,7 +25,7 @@ function check(name, actual, expected, message) {
 // ── 1. every cited file and section exists ────────────────────────────────
 {
   const cited = [...agentText.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^`\s]+)/g)].map((m) => m[1]);
-  check('refs.cited', cited, Object.keys(FILES).slice(1), 'the agent cites exactly its three references');
+  check('refs.cited', cited, Object.keys(FILES).slice(1), 'the agent cites exactly its two references');
   const sections = Object.values(FILES).flatMap((text) => [...text.matchAll(/`(## (?:Safety Rules|Auth|Appro)[^`]*)`/g)].map((m) => m[1]));
   check('refs.sections', [...new Set(sections)].filter((h) => h !== '## APPROVAL REQUIRED' && !agentText.includes(`\n${h}\n`)), [],
     'every gate section the agent and its references point to exists in the agent');
@@ -189,10 +189,10 @@ check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh r
   const banned = [
     { re: /git add -A/, paired: /banned|git add -- / },
     { re: /git push --tags/, paired: /banned|git push origin refs\/tags\// },
-    { re: /StrictHostKeyChecking=no/, paired: /Never/ },
+    { re: /StrictHostKeyChecking(=no| accept-new)/, paired: /Never/ },
   ];
   check('banned', Object.entries(FILES).flatMap(([name, text]) => text.split('\n').filter((l) => banned.some((b) => b.re.test(l) && !b.paired.test(l))).map((l) => `${name}: ${l}`)), [],
-    '`git add -A`, `git push --tags` and `StrictHostKeyChecking=no` never stand as advice');
+    '`git add -A`, `git push --tags` and trust in an unseen host key never stand as advice');
 }
 
 // ── 5. envelope ids match the `APPROVED: A1 A3` round-trip ────────────────
@@ -211,7 +211,7 @@ check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh r
     ...text.replace(/^```[\s\S]*?^```/gm, '').split('\n').flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1].replaceAll('\\|', '|'))),
   ].filter(pred).map((l) => `${name}: ${l.trim()}`));
   const logins = lines((l) => /docker login \S/.test(l) && !/docker login (-p TOKEN|ghcr\.io)$/.test(l));
-  check('login.count', logins.length, 9, 'seven fenced logins of docker-auth-flow and two table rows of the agent are covered');
+  check('login.count', logins.length, 4, 'two fenced logins of docker-auth-flow and two table rows of the agent are covered');
   check('login.stdin-only', logins.filter((l) => !/: printf '%s' "\$\w+" \| .*docker login [^|]*--password-stdin/.test(l) || / -p \S/.test(l)), [],
     'every docker login reads the secret from stdin');
   check('token.no-leak', lines((l) => /\$\{?\w*TOKEN\b/.test(l) && !/^\s*printf '%s' "\$\w+" \| (.*--password-stdin|\.\.\.$)/.test(l) && l !== 'echo $TOKEN'), [],

@@ -24,7 +24,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | Mode | What it does | Mutates? |
 |---|---|---|
 | `status` | says whether search works here and which command fixes it | no |
-| `install` | adds what is missing: server in `.mcp.json`, approval and permissions in `.claude/settings.json`, rule, `.sembleignore`, semble tools in project agents; then runs one real search | yes |
+| `install` | adds what is missing: server in `.mcp.json`, approval and permissions in `.claude/settings.json`, rule, `.sembleignore`, semble tools in project agents except the task board's; then runs one real search | yes |
 | `upgrade` | repairs the server entry, updates files nobody edited, removes parts of older versions; adds nothing the user removed | yes |
 | `enable`, `disable` | turns the project's server and the rule on or off, files stay; a server in the user's profile (installs up to 6.16.1) runs on until it is turned off in `/mcp` | yes |
 | `uninstall` | removes everything above and this project's index; the uv package cache stays | yes, destructive |
@@ -52,6 +52,7 @@ echo "RC=$RC"; [ "$RC" -eq 0 ] && echo "✅" || echo "❌ FAILED"
 In the user's language, from the script's lines only, no invented results:
 
 - `STATE`: `ready`, `disabled`, `absent`, `outdated` or `broken`, with the reason. `ready` means the files are complete; only `NOTE semble_code answered a real search` proves the search.
+- `ABOVE=`: installed in a folder above; Claude Code finds that server here too and asks once to approve it -> say so and ask before a second install; never install by default.
 - `DID` / `WILL`: what changed or would change. `KEPT`: a file or line the user edited and the script left alone; give its `diff` command.
 - `TODO`: steps for the user, word for word. After any change: start a new session in this project; if Claude Code asks about `semble_code`, approve it; `/mcp` shows the server.
 - The changed files are normal project files: commit them, then clones and worktrees have search too.

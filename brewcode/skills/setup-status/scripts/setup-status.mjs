@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run as teamRun } from '../../teams-setup/scripts/team.mjs';
+import { foldersAbove, run as teamRun, teamsIn } from '../../teams-setup/scripts/team.mjs';
 
 const MARKET = 'claude-brewcode';
 const PLUGINS = ['brewcode', 'brewdoc', 'brewtools'];
@@ -62,6 +62,7 @@ const few = (items, max, sep) => items.slice(0, max).join(sep) + (items.length >
 const V = /^\d+\.\d+\.\d+$/;
 const cmp = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 
+const isProfile = (dir, home, config) => Boolean((home && real(home) === real(dir)) || (config && real(config) === join(real(dir), '.claude')));
 const isPlugin = (dir) => typeof dir === 'string' && existsSync(join(dir, '.claude-plugin/plugin.json'));
 const versionOf = (root) => root && (json(join(root, '.claude-plugin/plugin.json'))?.version ?? basename(root));
 
@@ -116,6 +117,8 @@ function handlers(settings) {
     return ([h?.command, ...list(h?.args)].join(' ').match(/[\w-]+\.mjs/g) ?? []).map((script) => ({ event, script, custom }));
   }));
 }
+
+const holds = (dir, s) => (s.team ? teamsIn(dir).length > 0 : ['', '.disabled'].some((end) => existsSync(join(dir, '.claude', s.anchor + end))));
 
 function inspect(s, ctx) {
   const at = (p) => join(ctx.project, '.claude', p);
@@ -236,6 +239,14 @@ export function report({ project, config, home = homedir(), self = SELF, filter 
     memory: ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'].map((f) => read(join(project, f)) ?? '').join('\n') };
 
   const rows = ROSTER.filter((s) => !filter.length || filter.includes(s.plugin) || filter.includes(s.skill)).flatMap((s) => inspect(s, ctx));
+  const above = foldersAbove(project).filter((d) => !isProfile(d, home, config)), notes = new Map();
+  for (const r of rows.filter((x) => x.state === 'missing')) {
+    const dir = above.find((d) => holds(d, ROSTER.find((s) => s.skill === r.setup)));
+    if (!dir) continue;
+    const limit = r.setup === 'agent-deadline-setup' ? ' From this folder the subagent time limit does not run.' : '';
+    notes.set(dir, (notes.get(dir) ?? `NOTE setups are installed in ${dir}: start Claude Code there to manage them.`) + limit);
+    Object.assign(r, { run: '', found: [r.found, 'installed in a folder above'].filter(Boolean).join('; ') });
+  }
   const shown = todo ? rows.filter((r) => r.state === 'broken' || r.state === 'stale') : rows;
   const [loaded, installed] = [self, roots.brewcode].map(versionOf);
   const text = [`${PLUGINS.map((p) => `${p} ${versionOf(roots[p]) ?? 'n/a'}`).join(', ')} | ${project}`];
@@ -243,6 +254,7 @@ export function report({ project, config, home = homedir(), self = SELF, filter 
   if (shown.length) text.push('', '| Setup | State | Installed | Plugin | Found | Run |', '|---|---|---|---|---|---|',
     ...shown.map((r) => `| ${r.setup} | ${ICONS[r.state]} ${r.state} | ${r.installed} | ${r.plugin} | ${r.found} | ${r.run && `\`${r.run}\``} |`), '');
   else text.push('No setup here needs work.');
+  text.push(...notes.values());
   for (const r of RETIRED) {
     const left = r.paths.some((p) => existsSync(join(project, '.claude', p)) || ctx.handlers.some((h) => p.endsWith(`/${h.script}`)));
     if (left) text.push(`REMOVED ${r.skill}, still installed here: ${r.say}`);
@@ -259,10 +271,9 @@ export function report({ project, config, home = homedir(), self = SELF, filter 
 function projectRoot() {
   const { CLAUDE_PROJECT_DIR: dir, HOME: home, CLAUDE_CONFIG_DIR: config } = process.env, start = resolve(process.cwd());
   if (dir && existsSync(dir)) return dir;
-  const isProfile = (d) => (home && real(home) === real(d)) || (config && real(config) === join(real(d), '.claude'));
   let claude = '';
   for (let d = start; ; d = dirname(d)) {
-    if (!isProfile(d)) {
+    if (!isProfile(d, home, config)) {
       if (existsSync(join(d, '.git'))) return d;
       if (!claude && existsSync(join(d, '.claude'))) claude = d;
     }

@@ -46,7 +46,7 @@ TypeScript 5.4 or newer, pinned exactly. A relative import with a `.ts` suffix p
 
 ### Ship
 
-- **This repo.** `marketplace.json` entry shaped like `brewmod-placeholders`, no `hooks` key in the entry (`validate --strict` fails on it). README and docs page through `/docs`, without a version row. Versions, gates and release: `AGENTS.md` "Validation and release".
+- **This repo.** `marketplace.json` entry shaped like `brewmod-placeholders`, no `hooks` key in the entry (`validate --strict` fails on it). README and docs page by `.claude/rules/docs.md`, without a version row. Versions, gates and release: `AGENTS.md` "Checks" and "Release".
 - **Own repository**, only when asked: the mod is the root, `.claude-plugin/marketplace.json` = `{ name, owner, plugins: [{ name, source: "./" }] }`. Run `mcp__plugin-authoring__scan_secrets` before the first commit, then `gh repo create`. README line: `/plugin install <mod> --marketplace <owner>/<repo>`.
 - **Floor.** The highest build any used event or call needs, proved on that npm build in `-p` and in the TUI; README and manifest `description` state it, plus "early access". `engines["claude-code"]` in `plugin.json` blocks install, update and load below it: set it when the mod cannot work there (`brewmod-plan-effort`). A mod that only loses a feature documents the loss.
 - **Install check.** `Installed <mod>. Plugin is now active.`: a mod without other parts runs at once. After a shell install an open session needs `/reload-plugins`. A marketplace added from a local folder runs in place: it tests neither the installed copy nor `engines`.

@@ -203,9 +203,6 @@ exit "$fail"
 
 Exit 3 → "CI not observed"; exit 1 → release NOT verified, name each `CI_FAILED` run.
 
-> Worked multi-package example (own bump script, plugin cache verification, doc links), a pattern,
-> not commands to run: `${CLAUDE_PLUGIN_ROOT}/references/release-best-practices.md`.
-
 ## Docker / GHCR / SSH
 
 | Task | Command |

@@ -165,6 +165,7 @@ const crlf = (body) => body.replaceAll('\n', '\r\n');
 const LINKS = { [F.mcp]: '-> team.json', [F.memory]: '-> AGENTS.md', '.claude/agents': '-> ../crew', 'crew/a.md': '---\nname: a\ntools: Read\n---\n' };
 const REJECTED = { '../cfg/settings.json': { disabledMcpjsonServers: ['semble_code'] } };
 const VARIABLE = servers({ command: '${HOME}/semble.sh' });
+const BOARD = '.claude/agents/task-tracker.md', agentOf = (tools) => `---\nname: task-tracker\ntools: ${tools}\ngenerated_by: "brewtools:task-board-setup"\n---\nBody\n`;
 const TRIMMED = { ...without(NEW, F.ignore), '.claude/agents/a.md': USER['.claude/agents/sub/a.md'] };
 
 describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected one', { concurrency: 8 }, () => {
@@ -196,6 +197,8 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'two marker blocks, upgrade', tree: { ...NEW, [F.memory]: old('CLAUDE.md') + old('CLAUDE.md') }, modes: ['upgrade'],
       states: ['ready', 'ready'], want: { ...NEW, [F.memory]: old('CLAUDE.md') + old('CLAUDE.md') }, kept: [F.memory] },
     { name: 'parts the user removed, upgrade does not add them', tree: TRIMMED, modes: ['upgrade'], states: ['ready', 'ready'], want: TRIMMED, changes: 0, todo: ['add'] },
+    { name: 'semble tools an older install put into the task board\'s agent, upgrade takes them out', tree: { ...NEW, [BOARD]: agentOf(`Read, Bash, ${TOOLS.join(', ')}`) }, modes: ['upgrade'],
+      states: ['outdated', 'ready'], want: { ...NEW, [BOARD]: agentOf('Read, Bash') }, raw: true, changes: 1 },
     { name: 'older pin, upgrade changes only the pin and starts the entry with its own env', tree: { ...NEW, [F.mcp]: servers(EXTRA) }, modes: ['upgrade'], env: { FAIL: '1' },
       states: ['outdated', 'ready'], want: { ...NEW, [F.mcp]: servers({ ...EXTRA, args: entry(PIN).args }) }, changes: 1 },
     { name: 'newer pin stays', tree: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, changes: 0 },
@@ -291,6 +294,21 @@ describe('GIVEN an install that cannot search WHEN status runs THEN it is named,
   }
 });
 
+test('GIVEN a folder without an install WHEN status runs THEN ABOVE names the install further up in the same repository and no second one is offered', async () => {
+  const SUB = { 'sub/a.py': '' }, GIT = { '.git/HEAD': '' }, OFFER = 'TODO run /brewcode:semble-setup install';
+  const rows = {
+    'at the Git top': [{ ...NEW, ...GIT, ...SUB }, 'ABOVE=<root>'],
+    'at the Git top, only the server': [{ [F.mcp]: NEW[F.mcp], ...GIT, ...SUB }, 'ABOVE=<root>'],
+    'above the Git top': [{ ...NEW, 'sub/.git': 'gitdir: x' }, OFFER],
+    'no Git': [{ ...NEW, ...SUB }, OFFER],
+  };
+  const got = await Promise.all(Object.entries(rows).map(async ([name, [tree]]) => {
+    const w = world(tree);
+    return [name, (await run(w, ['status'], { CLAUDE_PROJECT_DIR: join(w.root, 'sub') })).out.replace(w.root, '<root>')];
+  }));
+  assert.deepEqual(got, Object.entries(rows).map(([name, [, line]]) => [name, `STATE absent: semble search is not set up in this project\n${line}\n`]), 'one line after the state');
+});
+
 describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists change', () => {
   const [S, R] = TOOLS;
   const agent = (file, head) => `---\nname: a\n${head}\n---\nBody\ntools: Read\n`.replaceAll('\n', file === 'crlf.md' ? '\r\n' : '\n');
@@ -301,6 +319,7 @@ describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists 
     'block.md': ['tools:\n    - Read\n    - Bash\nmodel: opus', `tools:\n    - Read\n    - Bash\n    - ${S}\n    - ${R}\nmodel: opus`],
     'quote.md': ['description: |\n  Writes agents, e.g.\n  tools: Read, Bash\ntools: Read, Bash', `description: |\n  Writes agents, e.g.\n  tools: Read, Bash\ntools: Read, Bash, ${S}, ${R}`],
     'crlf.md': ['tools: Read', `tools: Read, ${S}, ${R}`],
+    'board.md': ['tools: Read, Bash\ngenerated_by: "brewtools:task-board-setup"'],
     'half.md': [`tools: ${S}, Read`, `tools: ${S}, Read, ${R}`, 'tools: Read'],
     'all.md': ['model: opus'], 'star.md': ['tools: Read, mcp__semble_code__*'],
     'only.md': [`tools: ${S}, ${R}`],
@@ -309,7 +328,7 @@ describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists 
   const OPEN = { '.claude/agents/open.md': '---\ntools: Read\n', '.claude/agents/latin.md': Buffer.from('---\ntools: Read\n---\nR\xe9sum\xe9\n', 'latin1') };
   const tree = (pick) => ({ ...OPEN, ...Object.fromEntries(Object.entries(rows).map(([file, heads]) => [`.claude/agents/${file}`, agent(file, pick(heads))])) });
   const names = (...files) => files.map((file) => `.claude/agents/${file}.md`);
-  test('17 agents', async () => {
+  test('18 agents', async () => {
     const w = world(tree(([before]) => before));
     const got = [];
     for (const mode of ['install', 'uninstall']) got.push([(await run(w, [mode])).kept, snapshot(w)]);

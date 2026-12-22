@@ -30,7 +30,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | `enable` / `disable` | un-parks / parks all agents, nothing is deleted | yes |
 | `uninstall` (also `purge`) | deletes the team's agents and folder | yes, destructive |
 
-Start every mode with this. A name in the prompt that is close to a listed team means that team; a new name is ASCII, `default` if none is given. With one team no name is needed; with several, `status` without a name covers all and any other mode asks.
+Start every mode with this. A name in the prompt that is close to a listed team means that team; a new name is ASCII, `default` if none is given. With one team no name is needed; with several, `status` without a name covers all and any other mode asks. `ABOVE=`: installed in a folder above, which Claude Code already uses here -> say so and ask before a second install; never install by default.
 
 ```bash
 cd "${CLAUDE_PROJECT_DIR}" && node "${CLAUDE_SKILL_DIR}/scripts/team.mjs" list
@@ -49,7 +49,7 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 ## upgrade
 
 1. Run `upgrade <team>`. `NOTHING TO DO`: say so, name leftover `JOURNAL` files and stop, unless the prompt also names an agent to add or change.
-2. Ask once, with the printed diff in the preview and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines in the questions: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks.
+2. Ask once, with the printed diff and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines in the question text; over about 2,000 characters write them to a file outside the repository and put its path and a summary there. An option takes only `label` and `description`. Choices: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks.
 3. Run it with `--apply`; add `--drop-trace` only if the user chose to delete the journal. If cleaning was chosen, remove with Edit only the words about the trace journal. Never delete a line because it names the journal: some hold the agent's only pointer to `team.md`. Leave `.gitignore` alone while the journal stays.
 4. `verify <team>` and report.
 

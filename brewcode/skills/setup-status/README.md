@@ -12,4 +12,4 @@ Run the printed commands yourself, one per session, `broken` rows before `stale`
 
 States and special lines: [setup-status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/).
 
-For contributors: a new setup is one object in `ROSTER` of [setup-status.mjs](scripts/setup-status.mjs); tests: `bash tests/run.sh`.
+For contributors: a new setup is one object in `ROSTER` of [setup-status.mjs](scripts/setup-status.mjs); tests: `node tests/setup-status.test.mjs`.

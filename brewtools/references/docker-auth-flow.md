@@ -77,19 +77,9 @@ printf '%s' "$DOCKER_TOKEN" | docker login -u USERNAME --password-stdin >/dev/nu
 
 [Official Docker Hub usage](https://docs.docker.com/docker-hub/usage/), checked 2026-09-30. Fair use can impose throttling/restrictions/charges; a separate abuse limit applies to all tiers/requests. Do not infer a user's account tier or promise unrestricted traffic.
 
-## Multi-Registry Setup
+## Where the login is stored
 
-```bash
-set -o pipefail
-# GHCR
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u GH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-
-# DockerHub
-printf '%s' "$DH_TOKEN" | docker login -u DH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-
-# Custom registry
-printf '%s' "$REG_TOKEN" | docker login registry.example.com -u REG_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-```
+Another registry: the same line with its host.
 
 Without a credential helper/store, Docker keeps base64-encoded auth in `~/.docker/config.json`; base64 is not encryption. With a helper, secrets are stored by that helper. This JSON is an illustrative shape only; never dump real config:
 
@@ -114,25 +104,6 @@ For production servers, use credential helpers instead of plain config:
     "registry.example.com": "secretservice"
   }
 }
-```
-
-## Token Refresh
-
-### Check if token is valid
-
-```bash
-set -o pipefail
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
-  && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
-```
-
-### Automated refresh in CI/deploy scripts
-
-```bash
-# Only within an approved workflow/rotation; no silent fresh-token acquisition.
-set -o pipefail
-printf '%s' "$FRESH_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
-  && docker pull ghcr.io/OWNER/IMAGE:TAG || { rc=$?; printf 'FAILED registry refresh\n' >&2; exit "$rc"; }
 ```
 
 ## Security Rules

@@ -40,7 +40,7 @@ Host vps-main
     User deploy
     Port 22
     IdentityFile ~/.ssh/id_ed25519_vps-main
-    StrictHostKeyChecking accept-new
+    StrictHostKeyChecking yes
 ```
 
 ### Jump Host (ProxyJump)
@@ -172,12 +172,12 @@ ssh-keygen -H -f ~/.ssh/known_hosts
 
 ```
 HashKnownHosts yes
-StrictHostKeyChecking accept-new
+StrictHostKeyChecking yes
 ```
 
 | Setting | Behavior |
 |---------|----------|
-| `accept-new` | Auto-accept new hosts, reject changed keys |
+| `accept-new` | Reject changed keys, but trust the first key unseen: not before the check above |
 | `yes` | Reject unknown hosts (most secure) |
 | `no` | Accept everything (insecure) |
 | `ask` | Interactive prompt (default) |

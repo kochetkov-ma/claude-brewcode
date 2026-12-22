@@ -57,7 +57,7 @@ In the report a mark stands before the state: `🔴` broken, `🔵` stale, `🟢
 | **modified** | you edited a copied file | none, your version stays |
 | **custom** | the project starts the hook with its own launcher | none |
 | **disabled** | switched off; the row also says if it is behind | `enable`. None for a server that is off in `/mcp`: switch it on there |
-| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while files of your own stand at the same paths |
+| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while files of your own stand at the same paths, or while a folder above has the setup |
 | **n/a** | the plugin is not installed for this project | `claude plugin install ...` |
 
 A new release alone does not make a row `stale`: the version compared is that of the text a setup writes ([Artifact metadata](/brewcode/overview/#artifact-metadata)).
@@ -67,6 +67,7 @@ A new release alone does not make a row `stale`: the version compared is that of
 | Line | Meaning |
 |------|---------|
 | `This session runs brewcode <old>, installed is <new>: run /reload-plugins first.` | do that, then run the skill again |
+| `NOTE setups are installed in <folder>: ...` | you asked in a subfolder, and the setups stand further up in the same repository. Claude Code uses their skills and agents here too; start it in that folder to upgrade or remove them. The time limit for subagents is the exception: it runs only in sessions started there |
 | `REMOVED <setup>, still installed here: ...` | this setup no longer ships, but its files or hooks are still in the project. The line says how to take them out |
 | `Note: Opus and Sonnet 5.x get no Task tools; ...` | shown with a task board. The named setting gives them back |
 | `ERROR ...` | nothing was checked, for example because `.claude/settings.json` is not valid JSON |

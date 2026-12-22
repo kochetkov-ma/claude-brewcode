@@ -22,7 +22,7 @@ Add a command hook beside `modules` only when the text must also arrive without 
     "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run-node.sh", "${CLAUDE_PLUGIN_ROOT}/hooks/inject.mjs"], "timeout": 5 }] }] } }
 ```
 
-- Never a bare `"command": "node"`: a GUI launch has no version-manager `PATH`, and every prompt shows `Executable not found in $PATH: "node"`. Copy `run-node.sh` from a shipped `brewmod-*`: it finds Node and exits 0 when there is none.
+- In a plugin never a bare `"command": "node"`: a GUI launch has no version-manager `PATH`, and every prompt shows `Executable not found in $PATH: "node"`. Copy `run-node.sh` from a shipped `brewmod-*`: it finds Node and exits 0 when there is none.
 - Input and output: `hooks-io-contract.md`. On any error print `{}` and exit 0. A prompt typed mid-turn fires the hook once, when queued.
 - Its environment: `mods-api.md` "Mod Or Classic Hook". Share files through `CLAUDE_PLUGIN_DATA`, kept across updates; the module gets it from `$.process.hookEnv()`.
 - No UI, no TypeScript: logic both sides need is ported to `.mjs` and held equal by a test (`brewmod-placeholders/tests/inject-parity.mjs`).

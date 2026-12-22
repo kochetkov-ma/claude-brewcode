@@ -118,12 +118,23 @@ function roster(text) {
   return readable ? rows : null;
 }
 
+// Folders above, up to the Git top, nearest first: a session started here gets their skills and agents too, not their hooks.
+export function foldersAbove(start) {
+  const dirs = [];
+  for (let dir = start; !fs.existsSync(join(dir, '.git')); dirs.push(dir)) {
+    if (dirname(dir) === dir) return [];
+    dir = dirname(dir);
+  }
+  return dirs;
+}
+export const teamsIn = (dir) => names(join(dir, TEAMS)).filter((team) => fs.existsSync(join(dir, teamFile(team))));
+
 export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKILL, date = today() } = {}) {
   const out = [];
   const say = (...lines) => out.push(...lines);
   const abs = (path) => join(root, path);
   const has = (path) => Boolean(lstat(abs(path)));
-  const teams = () => names(abs(TEAMS)).filter((team) => fs.existsSync(abs(teamFile(team))));
+  const teams = () => teamsIn(root);
   const unreadable = (team) => `${teamFile(team)}: no readable "## Agents" table`;
 
   // The other setup that owns this agent, or ''. The live file decides, else the parked one.
@@ -410,7 +421,8 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
 
     if (command === 'list') {
       const own = versions(skill);
-      say(`PLUGIN ${own.plugin} CONTENT ${own.content}`, ...teams().map((t) => check(t).line));
+      const above = !teams().length && foldersAbove(root).find((dir) => teamsIn(dir).length);
+      say(`PLUGIN ${own.plugin} CONTENT ${own.content}`, ...teams().map((t) => check(t).line), ...(above ? [`ABOVE=${above}`] : []));
     } else if (command === 'owners') {
       const ownedBy = owners();
       say(...rest.map((id) => `${id} ${status(id, ownedBy)}`));

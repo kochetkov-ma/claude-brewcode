@@ -56,7 +56,7 @@ The server needs `uv`; if it is missing, the skill offers `brew install uv`. On 
 | `.claude/settings.json` | the approval of the server and permission for its two search tools |
 | `.claude/rules/semble-first.md` | when Claude should use this search, language server or `rg` |
 | `.sembleignore` | what the search skips, on top of `.gitignore`; add your own lines |
-| `.claude/agents/*.md` | the two tool names, only in agents that have a `tools:` list |
+| `.claude/agents/*.md` | the two tool names, only in agents that have a `tools:` list, and never in the agent of the [task board](/brewtools/skills/task-board-setup/) |
 
 All of it is meant to be committed: a clone or a worktree then has the search too, and a teammate needs only `uv`. If one of the files is ignored by Git, the report says so and gives the `git add -f` command.
 
@@ -86,6 +86,7 @@ Run `/brewcode:semble-setup`. The first line is the state, `TODO` lines are your
 | You see | What to do |
 |---------|-----------|
 | the server failed in the first session on a new machine | the download takes longer than Claude Code waits. Run `upgrade`, or start with `MCP_TIMEOUT=60000` |
+| `ABOVE=<folder>` | you are in a subfolder, and the search is set up further up in the repository. Claude Code finds that server here too and asks once to approve it. Install here only if this folder needs a setup of its own |
 | `permissions.deny blocks the search` | take the named entries out of `permissions.deny` |
 | `disabled`, but the search still runs | the server is also registered in your Claude Code profile. Switch it off for this project in `/mcp`, or remove it with the `claude mcp remove` command from the report |
 | `KEPT .mcp.json: semble_code is the project's own server` | the project starts the server with its own command. The skill leaves that entry alone in every mode |

@@ -40,6 +40,7 @@ const OLD_BLOCK = /\n?(?:\n|^)<!-- BEGIN brewcode:semble -->\n([^]*?)\n<!-- END 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const readText = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 const readLoose = (path) => { try { return JSON.parse(readFileSync(path, 'utf8').trim()) ?? {}; } catch { return {}; } };
+const BOARD_AGENT = /^generated_by:[ \t]*["']?brewtools:task-board-setup\b/m;
 const lastLine = (text) => text?.trim().split('\n').pop();
 
 // Both copied from hooks-env.md, "Canonical project-root resolution".
@@ -61,6 +62,16 @@ function projectRoot(cwd) {
     }
     if (dirname(dir) === dir) return claude || start;
   }
+}
+
+// The nearest folder above, up to the Git top, that has the server or the rule.
+function installedAbove(root) {
+  const dirs = [];
+  for (let dir = root; !existsSync(join(dir, '.git')); dirs.push(dir)) {
+    if (dirname(dir) === dir) return undefined;
+    dir = dirname(dir);
+  }
+  return dirs.find((dir) => [RULE, PARKED].some((name) => existsSync(join(dir, name))) || readLoose(join(dir, MCP)).mcpServers?.[SERVER]);
 }
 
 function writeText(path, text) {
@@ -267,9 +278,10 @@ function changes(root, env, mode) {
   const blind = [];
   if (isLink('.claude/agents')) kept.push('.claude/agents: a symlink, its agents were not changed');
   for (const name of gone && own ? [] : walk('.claude/agents')) {
-    const [text, odd] = editAgent(read(name), !gone);
+    // The task board compares its own agent with its template: no tools there, and those an older install added go.
+    const board = BOARD_AGENT.test(read(name)), [text, odd] = editAgent(read(name), !gone && !board);
     if (odd) kept.push(`${name}: ${odd}`);
-    if (add || gone) put(name, text, 'semble tools');
+    if (add || gone || board) put(name, text, board ? 'without semble tools, the task board owns this file' : 'semble tools');
     else if (text !== read(name)) blind.push(name);
   }
   if (blind.length) todo.push(`these agents have no semble tools, run install to add them: ${blind.join(', ')}`);
@@ -299,8 +311,8 @@ function plan(root, env, mode) {
       : !server || (server.command === 'uvx' && !hasUvx(env)) ? ['broken', `${server ? 'uvx' : `the MCP server ${SERVER}`} is missing`, 'upgrade']
         : repair ? ['outdated', `upgrade repairs ${repair}`, 'upgrade'] : ['ready', own ? "the project's own server" : pinOf(entry), ''];
 
-  const status = mode === 'status', idle = state === 'absent' && !['install', 'uninstall'].includes(mode);
-  if (idle) return { state, reason, actions: [], kept: [], todo: [`run /brewcode:semble-setup ${next}`] };
+  const status = mode === 'status', idle = state === 'absent' && !['install', 'uninstall'].includes(mode), above = state === 'absent' && installedAbove(root);
+  if (idle) return { state, reason, above, actions: [], kept: [], todo: above ? [] : [`run /brewcode:semble-setup ${next}`] };
   if (status && next) todo.unshift(`run /brewcode:semble-setup ${next}`);
   for (const scope of ['user', 'local']) if (profile[scope]) todo.push(`claude mcp remove ${SERVER} -s ${scope}, once no other project uses it${runs || mode === 'uninstall' ? `; to stop it only here, turn ${SERVER} off in /mcp` : ''}`);
   // `live`: the mode ends with a running server.
@@ -315,14 +327,14 @@ function plan(root, env, mode) {
       if (spawnSync('git', ['check-ignore', '-q', '--', name], { cwd: root }).status === 0) todo.push(`${name} is ignored by git, clones will not have it: git add -f ${name}`);
     }
   }
-  return { state, reason, actions, kept, todo, live, own, server: own ? entry : { ...ENTRY, ...entry, args: (entry ?? ENTRY).args.map(newerPin) } };
+  return { state, reason, above, actions, kept, todo, live, own, server: own ? entry : { ...ENTRY, ...entry, args: (entry ?? ENTRY).args.map(newerPin) } };
 }
 
 async function main([mode, flag, ...more]) {
   const { env } = process, print = (word, lines) => lines.forEach((line) => console.log(`${word} ${line}`));
   let suffix = ', nothing written';
   const fail = (message, rc = 1) => { print('FAIL', [message + suffix]); return rc; };
-  const report = ({ state, reason, kept, todo }) => { print('STATE', [`${state}: ${reason}`]); print('KEPT', kept); print('TODO', todo); return 0; };
+  const report = ({ state, reason, above, kept, todo }) => { print('STATE', [`${state}: ${reason}`]); if (above) console.log(`ABOVE=${above}`); print('KEPT', kept); print('TODO', todo); return 0; };
   if (!MODES.includes(mode) || ![undefined, '--dry-run'].includes(flag) || more.length) return fail(`usage: semble.mjs <${MODES.join('|')}> [--dry-run]`, 2);
   try {
     const root = projectRoot();

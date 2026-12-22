@@ -75,7 +75,7 @@ Same shape in every settings file and a plugin's `hooks/hooks.json`; skill and a
 | Field | Req | Description |
 |-------|:---:|-------------|
 | `command` | yes | shell command; with `args`, the one executable to start (`node script.js` there fails to spawn) |
-| `args` | no | argument list -> **exec form**: `command` is found on `PATH` and started without a shell, each element is one argument as written. `[]` counts too: `command` is then the script itself (shebang + `chmod +x`) |
+| `args` | no | argument list -> **exec form**: `command` is found on the `PATH` Claude Code starts with (a GUI launch has no version manager's `node`) and started without a shell, each element is one argument as written. `[]` counts too: `command` is then the script itself (shebang + `chmod +x`) |
 | `async` | no | `true` = background, never blocks; its output reaches Claude on the next turn. Ignored on Interrupt. `hooks-events.md`, Async Hooks |
 | `asyncRewake` | no | `true` = background, exit 2 wakes Claude even when idle; same section. Ignored on Interrupt |
 | `shell` | no | shell form only: `"bash"` (default; runs `sh -c` on macOS and Linux, Git Bash on Windows) or `"powershell"` (default on Windows without Git Bash) |

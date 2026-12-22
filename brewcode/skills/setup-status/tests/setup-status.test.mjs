@@ -181,6 +181,26 @@ test('GIVEN a project without .claude WHEN the report runs THEN every setup is m
     ROSTER.map((s) => `${s.skill}: missing | - | - |  | /${s.plugin}:${s.skill} install`), 'one missing row per setup, in run order');
 });
 
+test('GIVEN a subfolder of a project with setups WHEN the report runs there THEN one note names the folder and no second install is offered', (t) => {
+  const RUN = 'missing | - | - |  | ', UP = 'missing | - | - | installed in a folder above | ', NOTE = 'NOTE setups are installed in <top>: start Claude Code there to manage them.', LIMIT = ' From this folder the subagent time limit does not run.';
+  const OFFER = ['brewcode:semble-setup', 'brewtools:agent-deadline-setup', 'brewtools:task-board-setup'].map((s) => `${RUN}/${s} install`);
+  // case -> [change to the project, state of semble, deadline and board, the note]
+  const cases = {
+    'seven setups at the Git top': [() => {}, [UP, UP, UP], NOTE + LIMIT],
+    'parked rule, no time limit': [(p) => { p.park(RULE); p.drop(GUARD); }, [UP, OFFER[1], UP], NOTE],
+    'board uninstalled here, tasks kept': [(p) => put(join(p.dir, 'sub/.claude/features/board.md'), stamped(ROSTER.find((s) => s.record), '1.0.0')), [UP, UP, 'missing | - | - | uninstalled, your data is kept: board.md; installed in a folder above | '], NOTE + LIMIT],
+    'folder above is the profile': [(p) => { p.home = p.dir; }, OFFER, ''],
+  };
+  const actual = Object.fromEntries(Object.entries(cases).map(([name, [change]]) => {
+    const p = healthy(scratch(t)), sub = join(p.dir, 'sub');
+    for (const d of [join(p.dir, '.git'), sub]) mkdirSync(d);
+    change(p);
+    const { rows, text } = report({ project: sub, config: p.config, home: p.home, self: SELF, env: {} });
+    return [name, [['semble-setup', 'agent-deadline-setup', 'task-board-setup'].map((s) => line(rows.find((r) => r.setup === s))), text.split('\n').filter((l) => l.startsWith('NOTE ')).join('\n').replaceAll(p.dir, '<top>')]];
+  }));
+  assert.deepEqual(actual, Object.fromEntries(Object.entries(cases).map(([name, [, states, note]]) => [name, [states, note]])), 'the note names what the folder above holds; a profile never counts');
+});
+
 test('GIVEN install records, cache folders and a checkout WHEN plugin roots resolve THEN the install of this project wins and a stale session is named', (t) => {
   const user = (version) => ({ scope: 'user', version }), here = (scope, version) => ({ scope, version, projectPath: 'HERE' }), away = (version) => ({ scope: 'project', version, projectPath: '/elsewhere' });
   // plugin, version of the running script, cached versions (`!` = orphaned), records -> root version and the reload line
