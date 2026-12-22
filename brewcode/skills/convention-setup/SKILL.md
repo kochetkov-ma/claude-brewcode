@@ -22,16 +22,7 @@ A mode named as a command wins; else choose by meaning; else `status` if the pro
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewcode:convention-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <folders, documents, number of workers>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <folders, documents>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -57,7 +48,7 @@ Write and Edit under `.claude/` ask the user in most permission modes and are de
 ## install
 
 1. **State.** Run `status`. With `owned_docs` 3 run `install` (it restores a missing loader), then follow `upgrade`. "Start over" is `purge` with its question, then a new `install`. If only some of the three exist, go on and leave those out of `docs=` in step 3.
-2. **Facts.** Run `facts`, with `--paths a,b` if the prompt names folders. `src=0`: say that there is no code to read and stop. `hand-written`: the project has its own file with one of our names; report the message and stop, the user renames that file first. Then print the PLAN.
+2. **Facts.** Run `facts`, with `--paths a,b` if the prompt names folders. `src=0`: say that there is no code to read and stop. `hand-written`: the project has its own file with one of our names; report the message and stop, the user renames that file first.
 3. **Workers.** One message, one `Agent` per `WORKER` line. Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. With several workers wait for the last one.
 
 ```
@@ -112,5 +103,5 @@ ROWS
 
 1. Run `upgrade`. It changes version stamps only. If it says that a document is missing or hand-written, offer `install`; the same if `loader` is `none`. Pass a `LOADER duplicate` line on.
 2. `dead=0 nosym=0` and no wish to read the code again: report and stop.
-3. For each `DEAD` and `NOSYM` row find the new place with `rg`. A name pattern, an abbreviation or a generated file is not dead: leave that row. Show old -> new for every other row, then change it with `row`, bottom line first; delete a row only if its code is gone.
+3. For each `DEAD` and `NOSYM` row find the new place with `rg`. A name pattern, an abbreviation or a generated file is not dead: leave that row. Change every other row with `row`, bottom line first, and report old -> new; delete a row only if its code is gone.
 4. "Read the code again": run `facts --since <the SINCE date>`. No `WORKER` line: nothing changed, stop. Else do steps 3-6 of `install` and put `UPDATE run.` at the start of GOAL. `build` adds new rows under `## Added <date>`; existing rows stay as they are.

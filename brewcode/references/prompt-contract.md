@@ -7,13 +7,12 @@ A skill loads alone and never sees this file: its own section carries the rules.
 
 ## Which skill carries what
 
-| Skill | `argument-hint` | Section | Mode table | PLAN block |
-|---|---|---|---|---|
-| 2+ modes, at least one writes | `"[prompt] [mode1\|mode2] [extras]"` | yes | yes | yes |
-| no modes, writes | `"[prompt] [extras]"` | yes, without the mode sentences | no | yes, `MODE: single` |
-| 2+ modes, all read-only | as row 1 | yes, without the PLAN part | yes | no |
-| no modes, writes nothing | no | no | no | no |
-| shared with Codex or another runtime | no | optional; without `argument-hint` | optional | no |
+| Skill | `argument-hint` | Section | Mode table |
+|---|---|---|---|
+| 2+ modes | `"[prompt] [mode1\|mode2] [extras]"` | yes | yes |
+| no modes, writes | `"[prompt] [extras]"` | yes, without the mode sentences; report line without `<mode> (...)` | no |
+| no modes, writes nothing | no | no | no |
+| shared with Codex or another runtime | no | optional; without `argument-hint` | optional |
 
 In the hint write targets and levels in `<...>`, flags with `-`: `[<session|branch|all>]`. A bare `[a|b]` declares modes.
 The last two rows lose nothing: Claude Code appends the prompt as `ARGUMENTS: <value>` to a skill without `$ARGUMENTS`.
@@ -31,21 +30,12 @@ A mode named as a command wins; else choose by meaning; else `<default>`. The re
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — <plugin>:<skill>
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <targets and options>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <targets and options>`.
 ~~~
 
 - `<default>` may carry a condition: `status` if installed, else `install`.
 - A mode name inside the description of a target is not a command: "write tests for the order status page" is `create`.
-- PLAN names the skill as the user calls it: `brewtools:plugin-update` in a plugin, `task-spec` in a project. One block per run, none in a read-only mode.
+- No plan before the first write: text before a tool call reaches the user as one sentence or not at all (2.1.354, terminal and `-p`). What he must see before he decides goes into the question or its options, the rest into the final report.
 - The one question covers mode and scope. A later confirmation (delete, per-file review) is the skill's own. Put a question last in the reply: calls planned beside it do not run (2.1.345).
 
 ## Mode table

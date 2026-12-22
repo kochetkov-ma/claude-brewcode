@@ -18,16 +18,7 @@ A mode named as a command wins; else choose by meaning; else `full`. The rest is
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Print once after P0, before the first write, values in the user's language:
-
-```
-PLAN — task-spec
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <ID>; <domain -> agent, ...>
-DO:     <2-5 steps>
-RESULT: <documents of this mode>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <ID>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -56,7 +47,7 @@ Per domain, the first that exists: the roster of a `.claude/teams/*/team.md`, th
 1. Id: a token like `T-{{FIRST_DOMAIN}}-SLUG` anywhere in the prompt; else match its words to `id` and `title` of the task files; else the only task in `progress/`, then in `todo/`. Several candidates: ask. Id not found: stop, create no task here.
 2. Read the task file, TRACKER 10, both templates in `.claude/features/specs/` and the task's existing documents. A template is missing: stop.
 3. `refresh`: collect the existing ids with their text and the `status` cells. They are input, not drafts to overwrite.
-4. No `## Scope`: derive rows `S1..Sn` from the task, have the user confirm them, write the table in P7. Declined: stop, coverage cannot be checked without scope ids.
+4. No `## Scope`: derive rows `S1..Sn` from the task, have the user confirm them (the question lists them), write the table in P7. Declined: stop, coverage cannot be checked without scope ids.
 5. Touched domains = task text and scope matched to: {{DOMAINS}}. They set the number of agents in P1, P2 and P6.
 6. Decisions already fixed in an existing spec go into every brief.
 7. Clarify before research, at most 4 questions per call, together with 4: only what would change the architecture (scope borders, required libraries, compatibility, contracts, edge cases). The answers are settled; do not reopen them.
@@ -123,7 +114,7 @@ G1 passes: `status: agreed` is allowed; else `draft`, and the report names the i
 1. The documents of this mode.
 2. Task file: `spec:`, `updated`, `links:` only where the field exists; a minted `## Scope` before `## Acceptance` (`in` = `not-started`, `out` = `--`). An existing table stays as it is.
 3. `board.md`: the task's row and its row in Feature specs.
-4. Report exactly this block; every row is filled or `--`:
+4. Report the line of the prompt contract, then exactly this block; every row is filled or `--`:
 
 ```markdown
 # Spec ready -- <ID> <title>

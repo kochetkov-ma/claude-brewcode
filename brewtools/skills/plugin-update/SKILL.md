@@ -14,16 +14,7 @@ license: MIT
 
 `$ARGUMENTS` is a free-form prompt in any language. It only sets the report language (empty: the language the user writes in); the update always covers every installed claude-brewcode plugin in every scope. Never ask a question: an open point goes into the report.
 
-Before the first tool call print once, values in the user's language:
-
-```
-PLAN — brewtools:plugin-update
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   single
-SCOPE:  every installed claude-brewcode plugin, every scope
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<how many plugins, in which scopes>`.
 
 ## Run
 

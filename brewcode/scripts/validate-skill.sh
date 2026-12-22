@@ -205,15 +205,12 @@ elif [ -n "$WHY" ]; then check fail "## Prompt contract section missing, require
 else check ok "No prompt contract (right only without modes and writes, or for a skill shared with other runtimes)"
 fi
 
-# 9. PLAN block with its five labels; not required when every mode is read-only.
+# 9. The line that opens the final report. A PLAN block before a tool call never reaches the user (prompt-contract.md).
 if [ "$HAS_SECTION" -eq 1 ]; then
-    MISSING=""
-    echo "$BODY" | grep -qE '^PLAN( |$)' || MISSING=" PLAN"
-    for LABEL in "INPUT:" "MODE:" "SCOPE:" "DO:" "RESULT:"; do echo "$BODY" | grep -q "^$LABEL" || MISSING="$MISSING $LABEL"; done
-    if [ -z "$MISSING" ]; then check ok "PLAN block present with all 5 labels"
-    elif [ "$MODE_ROWS" -ge 1 ] && [ "$MUTATING" -eq 0 ]; then check ok "PLAN block not required: every mode is read-only"
-    else check fail "PLAN block incomplete, missing:$MISSING"
+    if echo "$BODY" | grep -q '^Start the final report with one line'; then check ok "Report line present"
+    else check fail "Report line missing: 'Start the final report with one line ...' (prompt-contract.md)"
     fi
+    if echo "$BODY" | grep -qE '^PLAN( |$)'; then check fail "PLAN block: text before a tool call is condensed, use the report line"; fi
 fi
 
 # 10. Mode table: required when the hint declares modes.

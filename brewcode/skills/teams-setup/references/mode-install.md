@@ -18,7 +18,7 @@ Check all names: `node "<skill>/scripts/team.mjs" owners <agent>...`. Only `FREE
 
 ## 3. The one question
 
-Print the PLAN, then ask with the roster table (agent, domain, mission) in the preview, and say which names you changed and why: create / only the core N / change it. Show `intent-guard` as a fixed review-only member that compares what was asked with what was delivered; the user may decline it. If the project instructions name two different report folders, ask that in the same call.
+Ask with the roster table (agent, domain, mission) in the preview, and the names you changed and why in the question: create / only the core N / change it. Show `intent-guard` as a fixed review-only member that compares what was asked with what was delivered; the user may decline it. If the project instructions name two different report folders, ask that in the same call.
 
 ## 4. Contract and roster
 

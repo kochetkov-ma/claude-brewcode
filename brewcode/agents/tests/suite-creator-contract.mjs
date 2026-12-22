@@ -58,23 +58,21 @@ describe('creators', { concurrency: true }, () => {
   });
 
   test('GIVEN the first table of the contract WHEN a skill follows each row THEN validate-skill.sh has nothing to say', async () => {
-    const section = block(CONTRACT, '~~~md').replace('<plugin>:<skill>', 'probe:skill');
-    const beforePlan = section.split('```')[0].trim().split('\n\n').slice(0, -1).join('\n\n');
+    const section = block(CONTRACT, '~~~md');
     const modes = read(CONTRACT).split('\n\n').find((part) => /^\|.*Mutates\?/.test(part)) ?? '';
-    // Rows 1-4, the first two write; cells: argument-hint, section, mode table, PLAN block.
-    const rows = read(CONTRACT).split('\n').filter((l) => /^\|.*\| (yes|no)\b[^|]*\|$/.test(l)).slice(0, 4).map((l) => l.split(/(?<!\\)\|/).slice(2, 6));
+    // Rows 1-3, the first two write; cells: argument-hint, section, mode table.
+    const rows = read(CONTRACT).split('\n').filter((l) => /^\|.*\| (yes|no)\b[^|]*\|$/.test(l)).slice(0, 3).map((l) => l.split(/(?<!\\)\|/).slice(2, 5));
     const quoted = (cell) => /"(.*)"/.exec(cell)?.[1].replaceAll('\\|', '|');
     const actual = await Promise.all(rows.map(async ([hint, ...cells], i) => {
-      const [hasSection, hasModes, hasPlan] = cells.map((cell) => / yes\b/.test(cell));
-      const text = hasPlan ? section : beforePlan;
+      const [hasSection, hasModes] = cells.map((cell) => / yes\b/.test(cell));
       write(`kind-${i}/SKILL.md`, ['---', `name: kind-${i}`, 'description: "Probe skill."', 'user-invocable: true', 'disable-model-invocation: true',
-        ...(/^ no\b/.test(hint) ? [] : [`argument-hint: "${quoted(hint) ?? quoted(rows[0][0])}"`]), `allowed-tools: [Read${i < 2 ? ', Write' : ''}]`, '---',
-        !hasSection ? 'Text.' : hasModes ? text.replace('<default>', '`status`') : text.replace(/^.*<default>.*\n/m, '').replace(/^MODE:.*/m, 'MODE:   single'),
-        !hasModes ? '' : i < 2 ? modes : modes.replace(/\| yes[^|]*\|$/gm, '| no |'), `\`\`\`bash\n${block(CONTRACT, '```bash')}\`\`\``].join('\n'));
+        ...(/^ no\b/.test(hint) ? [] : [`argument-hint: "${quoted(hint)}"`]), `allowed-tools: [Read${i < 2 ? ', Write' : ''}]`, '---',
+        !hasSection ? 'Text.' : hasModes ? section.replace('<default>', '`status`') : section.replace(/^.*<default>.*\n/m, '').replace(/<mode> \(.*?\): /, ''),
+        hasModes ? modes : '', `\`\`\`bash\n${block(CONTRACT, '```bash')}\`\`\``].join('\n'));
       const { rc, out, err } = await run('sh', [join(PLUGIN, 'scripts/validate-skill.sh'), join(WORK, `kind-${i}`)]);
       return [rc, ...`${out}${err}`.split('\n').filter((line) => line !== '' && !/^(✅|=== Result)/.test(line))];
     }));
-    assert.deepEqual(actual, [[0], [0], [0], [0]], 'contract and validator agree');
+    assert.deepEqual(actual, [[0], [0], [0]], 'contract and validator agree');
   });
 
   test('GIVEN a hostile prompt WHEN pasted into the contract fence THEN both shells read it unchanged', async () => {

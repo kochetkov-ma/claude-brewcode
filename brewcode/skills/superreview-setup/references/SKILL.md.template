@@ -1,6 +1,6 @@
 ---
 name: superreview
-description: "Reviews {{PROJECT_NAME}} changes and writes one merged report; changes no project file. Quick: mechanical gates and an asked-versus-delivered check. Deep: also domain experts, scope discipline (blast radius against the sanctioned task or issue) and validation of every finding. Triggers: review code, deep review, superreview, super review, quick review, validate changes, check architecture, check standards, check reuse, check scope, blast radius, scope creep, drift check, did I build what was asked."
+description: "Reviews {{PROJECT_NAME}} changes, one report, changes no project file. Quick: gates and intent check. Deep: also domain experts, scope, validated findings. Triggers: review code, deep review, superreview, super review, quick review, validate changes, check architecture, check standards, check reuse, check scope, blast radius, scope creep, drift check, did I build what was asked."
 user-invocable: true
 argument-hint: "[prompt] [quick|deep] [commit|branch|folder]"
 allowed-tools: Read, Bash, Agent, AskUserQuestion
@@ -29,16 +29,7 @@ A mode named as a command wins; else choose by meaning; else `QUICK`. The rest i
 - What the prompt says about neither depth nor the scope to review is `{FOCUS}`.
 - A run asks at most one question: the narrowing in step 1, or else the scope gate in step 4. Each stands alone and last in the reply. Nobody to ask (`-p`, subagent): go on and report the open point.
 
-Print once, at the start of step 3, values in the user's language:
-
-```
-PLAN — superreview
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <QUICK | EXTENDED> — <explicit | meaning | default>
-SCOPE:  <{MODE}, branch, range, exact {COUNT}, first files; focus>
-DO:     <gates; intent pass, or why it cannot run; experts as group -> agent, DEGRADED groups; scope baseline; every WARN line>
-RESULT: <one validated report in {REPORT_DIR}; at QUICK: "say 'deep review' for the expert pass">
-```
+Start the final report with one line in the user's language: the first line of "Summary in the chat".
 
 ## Steps by depth — the ONE place the QUICK/EXTENDED fork is defined
 
@@ -46,7 +37,7 @@ RESULT: <one validated report in {REPORT_DIR}; at QUICK: "say 'deep review' for 
 |---|---|---|
 | 1 Scope of the review | yes | yes, with the scope baseline |
 | 2 Route file groups to experts | — | yes |
-| 3 PLAN, then gates and `intent-guard` in one message | yes | yes, with experts, one scope pass and up to two general agents |
+| 3 Gates and `intent-guard` in one message | yes | yes, with experts, one scope pass and up to two general agents |
 | 4 Validate every finding, scope gate | — | yes |
 | 5 Merge, verdict, report, summary | yes, compact | yes |
 
@@ -111,7 +102,15 @@ Run `bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" roster` and choose the agents 
 
 ## Step 3: gates and reviewers
 
-Start all calls of this step in one message and print the filled PLAN block: before the calls, or at the latest as the text that ends this turn. The user checks scope and depth there while the agents work.
+Start all calls of this step in one message. End the turn with this note in the user's language; the user checks scope and depth there while the agents work:
+
+```
+Review started
+Depth:  <QUICK | EXTENDED> (<named in the prompt | by meaning | default>)
+Scope:  <{MODE}, branch, range, exact {COUNT}, first files; focus>
+Runs:   <gates; intent pass, or why it cannot run; experts as group -> agent, DEGRADED groups; scope baseline; every WARN line>
+Result: <one validated report in {REPORT_DIR}; at QUICK: "say 'deep review' for the expert pass">
+```
 
 **Gates:** one Bash call with `run_in_background: true`, so that they run beside the agents. Its last line is `GATES done`; the output is also in `{REPORT_DIR}/gates.txt`.
 
@@ -203,7 +202,7 @@ SUPERREVIEW_REPORT
 ## Summary in the chat
 
 ```
-Super Review: {QUICK | EXTENDED}, {MODE}, branch {BRANCH}, {COUNT} files, {N} agents
+{QUICK | EXTENDED} ({named in the prompt | by meaning | default}): {MODE}, branch {BRANCH}, {COUNT} files, focus {FOCUS}, {N} agents
 
 DRIFT: {verdict of intent-guard, verbatim | not run — <reason>}
        Sources: {its Sources line}

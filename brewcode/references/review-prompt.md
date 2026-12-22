@@ -3,7 +3,7 @@
 > verified_on: 2.1.354
 
 Review the skill at `{SKILL_PATH}`: read `SKILL.md` and every file under `references/`, `scripts/` and `tests/`.
-`validate-skill.sh` already judges contract section, PLAN block, mode table, fence spelling and the frontmatter values, `claude plugin validate <skills folder>` whether the frontmatter parses. Check what they cannot:
+`validate-skill.sh` already judges contract section, report line, mode table, fence spelling and the frontmatter values, `claude plugin validate <skills folder>` whether the frontmatter parses. Check what they cannot:
 
 1. The skill carries exactly what its row in the first table of `prompt-contract.md` asks for. A skill that writes only through `Bash` and has no contract passes the validator.
 2. Every mode that deletes or overwrites the user's own content is marked `yes, destructive`.

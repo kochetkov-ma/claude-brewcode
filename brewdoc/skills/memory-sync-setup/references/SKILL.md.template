@@ -31,16 +31,7 @@ Every brief names them, the report names the layers they skip. The rest is `{FOC
 
 Standing emphasis: {FOCUS_EMPHASIS}. The order facts, duplicates, compression never changes.
 
-Print once before the first write, values in the user's language; then per phase `[memory-sync] Phase {N} <name> - done: <key numbers>`.
-
-```
-PLAN — memory-sync
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   {SCOPE} — <explicit | meaning | default>
-SCOPE:  level={LEVEL}; depth={DEPTH}; reach={REACH}; focus={FOCUS}; write limits=<limits | none>
-DO:     <2-5 steps>
-RESULT: <report, files that may change>
-```
+Start the final report with one line in the user's language: the first line of the Phase 5 block. Per phase print `[memory-sync] Phase {N} <name> - done: <key numbers>`.
 
 ## Surface
 
@@ -186,14 +177,14 @@ Does the project need an agent or skill it lacks, by the bar in House invariants
 
 ## Phase 5 - Report
 
-In chat, no file. A positive total comes first, justified line by line. Only the root `CLAUDE.md` touched: incomplete, unless the user limited the run to it.
+In chat, no file. A positive total comes right after the first line, justified line by line. Only the root `CLAUDE.md` touched: incomplete, unless the user limited the run to it.
 
 ```
-memory-sync complete - scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH}. {N} files scanned, {M} edited.
+{SCOPE} (<named in the prompt | by meaning | default>): level {LEVEL}, depth {DEPTH}, reach {REACH}, focus {FOCUS}, write limits <limits | none>. {N} files scanned, {M} edited.
 | File | Added | Removed | Fixed | Dedup | Lines | Verified |
 | Layer | Lines before | Lines after | Delta |   last row TOTAL {K} from bounds
 ```
 
 Then, `none` where empty: skipped batches and why; the 5 longest files, before and after; open violations; cross-batch duplicates and LOST rows; broken references, rule links, outside files edited; uncertain facts; stale documents; audit counts and seat contradictions; prompt rewrites; per memory home rows kept, merged, promoted, deleted; stores by verdict, removed, salvaged; self-sync; proposal.
 
-Then `bash "$V" mark "$RUN" {LEVEL} {DEPTH}` records the sync and removes `$RUN`. With unresolved violations, or layers the user limited out, run `bash "$V" drop "$RUN"` instead: the next run selects those files again. Nothing changed: say exactly `memory already in sync for {SCOPE} (level {LEVEL})`.
+Then `bash "$V" mark "$RUN" {LEVEL} {DEPTH}` records the sync and removes `$RUN`. With unresolved violations, or layers the user limited out, run `bash "$V" drop "$RUN"` instead: the next run selects those files again. Nothing changed: after the first line say only `memory already in sync for {SCOPE} (level {LEVEL})`.

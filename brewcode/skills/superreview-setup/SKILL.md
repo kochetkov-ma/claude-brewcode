@@ -39,16 +39,7 @@ A mode named as a command wins; else choose by meaning; else `status` if install
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewcode:superreview-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <project, focus, wishes>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project, focus, wishes>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -78,7 +69,7 @@ Report the state, then each `❌` and `⚠️` line with what to do about it. `d
    - Sort the source files into groups by folder or module. An agent owns a group if its description claims these paths. An agent that only inspects live external systems never owns source files, and `intent-guard` is no expert.
    - A group without an owner is a gap: its review goes to `Explore` for good, and the report calls it `DEGRADED`. The remedy is a new project agent.
    - Never invent an agent name. `install` refuses a name that is neither in `.claude/agents/` nor built in.
-3. **Ask once,** after the PLAN and as the last thing in the reply, with at most four questions, only about what the project does not tell: create the missing experts (recommended when there is a gap); which tracker sanctions work and how a branch names its issue; which surfaces are shared by everyone; which agent owns a disputed group; which commands are the gates when CI does not settle it. Nothing open: no question. A guessed tracker is worse than a question: without a known baseline the emitted review caps every scope finding at P2.
+3. **Ask once,** as the last thing in the reply, with at most four questions, only about what the project does not tell: create the missing experts (recommended when there is a gap; the option names each group and its paths); which tracker sanctions work and how a branch names its issue; which surfaces are shared by everyone; which agent owns a disputed group; which commands are the gates when CI does not settle it. Nothing open: no question. A guessed tracker is worse than a question: without a known baseline the emitted review caps every scope finding at P2.
 4. **Create the approved experts,** one `brewcode:agent-creator` per group, all in one message. Each brief has GOAL, ROLE, SCOPE (the paths of the group), CONTEXT (the rules that bind it, the other agents), CONSUMER and DONE. Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
 5. **Write.** Read `${CLAUDE_SKILL_DIR}/references/slots.md`, then pass all slots in one call:
 
@@ -110,8 +101,8 @@ A second `install` is refused. For a clean start the user runs `uninstall`, then
    | `ORPHAN` | the file is no longer part of the review | the user deletes it, or keeps it with `accept <file>` |
    | `NO-BASELINE` | installed by a release up to 6.16.1: nothing to merge against, nothing is written | the user decides: `accept <file>` keeps a file and lets it take part from now on, or `uninstall` and `install` for a clean start |
 
-2. **Apply.** Only `SAME` lines: run `upgrade --apply` to refresh the version stamps. Otherwise show the PLAN with these lines and what changes in the user's words, ask once, then run it.
-3. **Conflicts.** Such a file stays untouched and counts as outdated until it is settled. For each one show the hunks and let the user choose per hunk. `--apply` prints the path of a copy with conflict markers outside the project: edit that copy, then run `accept <file> --stdin < <copy>`. To keep the user's file as it is, run `accept <file>`. After a conflict in `SKILL.md` run `upgrade --apply` once more: it adds the files that the new text names.
+2. **Apply.** Only `SAME` lines: run `upgrade --apply` to refresh the version stamps. Otherwise ask once: the question holds these lines and says what changes in the user's words. Then run it.
+3. **Conflicts.** Such a file stays untouched and counts as outdated until it is settled. For each one ask with the hunks in the previews, one choice per hunk. `--apply` prints the path of a copy with conflict markers outside the project: edit that copy, then run `accept <file> --stdin < <copy>`. To keep the user's file as it is, run `accept <file>`. After a conflict in `SKILL.md` run `upgrade --apply` once more: it adds the files that the new text names.
 4. **Facts from the prompt,** such as "the database moved to infra/db" or a `SETUP DRIFT` line of a review: find the slot in `references/slots.md`, take its present value from `.claude/skills/superreview/slots.txt`, and pass the whole new value. The script changes only the files that use it and prints the diff. Except for `NEEDS-SLOT`, only after step 3: `accept` ends a conflict on the current template, so a file that is still outdated would lose its new parts.
 
    ```bash

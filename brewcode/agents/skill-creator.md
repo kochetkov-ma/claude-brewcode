@@ -49,7 +49,7 @@ files, less config, less indirection?
 1. **Understand.** Take function, trigger phrases, workflow and scope from the brief: personal `~/.claude/skills/`,
    project `.claude/skills/`, plugin `<plugin>/skills/`. No invoker named -> user-only, and say so.
 2. **Contract.** Read `prompt-contract.md`. Its first table decides whether the skill carries `argument-hint`, the
-   section, a mode table and PLAN. A small read-only skill carries none of them, one shared with other runtimes needs none.
+   section and a mode table. A small read-only skill carries none of them, one shared with other runtimes needs none.
 3. **Frontmatter.** `name` = folder name, no plugin prefix. `description`: one quoted line, <=400 chars. User-only
    (`disable-model-invocation: true`): one English sentence, no triggers. Model-invoked: action verb, `Use when`,
    `Triggers:` in the users' languages. `allowed-tools` pre-approves for one turn and never restricts: scoped rules for a

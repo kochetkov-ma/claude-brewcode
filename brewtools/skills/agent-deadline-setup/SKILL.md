@@ -20,16 +20,7 @@ A mode named as a command wins; else choose by meaning; else `status`. The rest 
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewtools:agent-deadline-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <the project= line of the dry run>
-DO:     <its WILL, KEEP and WARN lines>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project, minutes>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -45,7 +36,7 @@ RESULT: <what the user ends up holding>
 1. Run the block with `ARGS=(status)`. Mode `status`: report, stop.
 2. `install` without minutes: take `minutes=` of the status line; if it is `-`, ask once: 20 (recommended), 30, 45 or 60. Allowed: 1-600.
 3. Dry run: `ARGS=(<mode>)`, for install `ARGS=(install --minutes <n>)`. No `WILL` line -> say that nothing needs to change, stop. A `delete` line that says `edited here` removes the user's own text: ask before `--apply`.
-4. Write the filled PLAN block as a message to the user. Only after it repeat the call with `--apply` added, then run `ARGS=(status)` again and report both.
+4. Repeat the call with `--apply` added, then run `ARGS=(status)` again and report both.
 
 An old machine-wide install (`scope=profile`) still works, new ones are not offered. To remove it add `--profile` to `uninstall` or `purge`.
 

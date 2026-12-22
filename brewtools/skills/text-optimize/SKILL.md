@@ -20,16 +20,7 @@ Never guess a destructive mode: ask. At most one `AskUserQuestion` call before w
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 Fired by Claude mid-task (`Skill` tool), `args` is the prompt. `-s`, `-m` and "medium" mean `standard`, `-d` means `deep`.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewtools:text-optimize
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <targets and options>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <targets and options>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -50,17 +41,15 @@ Read-only. A folder means its `.md` files.
 
 `unfinished <RUN_DIR>`: a draft nobody committed. Offer to `continue <RUN_DIR>` without a new worker, or a new run; nobody to ask -> continue.
 
-Drop files marked `SEEN`. Stop when no file is left or `TOTAL:`, which leaves those out, says `SMALL`. "again", "force", `--to-en` and a size target such as "cut it by half" override both. A run that stops here prints no PLAN, only one of the first two lines and then the third:
+Drop files marked `SEEN`. Stop when no file is left or `TOTAL:`, which leaves those out, says `SMALL`. "again", "force", `--to-en` and a size target such as "cut it by half" override both. A run that stops here prints only one of the first two lines and then the third:
 
 - `Nothing to gain: <file> was processed in run <date>, <N>% of it is new since. Say "again" to run it anyway.`
 - `Nothing to gain: <N> bytes in total; under 4,000 an agent costs more than it saves.`
 - `A larger saving needs your decision: move "<largest section>" (<bytes>) to a file that is read on demand.`
 
-No target: started by Claude -> stop with "no target"; typed by the user -> scan `CLAUDE.md`, `AGENTS.md` and `.claude/{rules,agents,skills}/**/*.md`, show the result and ask which files.
+No target: started by Claude -> stop with "no target"; typed by the user -> scan `CLAUDE.md`, `AGENTS.md` and `.claude/{rules,agents,skills}/**/*.md`, then ask which files, with the result in the question.
 
 ## Phase 0: Preconditions + Snapshot
-
-Print PLAN, then:
 
 ```bash
 bash ${CLAUDE_SKILL_DIR}/scripts/text-guard.sh snapshot '<file>'...

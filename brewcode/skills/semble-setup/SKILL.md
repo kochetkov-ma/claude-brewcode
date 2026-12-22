@@ -19,16 +19,7 @@ A mode named as a command wins; else choose by meaning; else `status`. The rest 
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewcode:semble-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <project root>
-DO:     <the WILL lines of the dry run>
-RESULT: <what works or is gone afterwards>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project root>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -42,7 +33,7 @@ RESULT: <what works or is gone afterwards>
 
 1. `status`: run the block with `ARGS=(status)`, report, stop.
 2. Any other mode: run it with `ARGS=(<mode> --dry-run)`. It writes nothing. No `WILL` line: `disable`, `uninstall` -> say that nothing needs to change, stop; `install`, `upgrade`, `enable` -> still do step 3, only its real search proves the server.
-3. Print PLAN, then run it with `ARGS=(<mode>)`, Bash timeout 600000: `install`, `upgrade` and `enable` may download about 400 MB once (Python packages, a small model).
+3. Run it with `ARGS=(<mode>)`, Bash timeout 600000: `install`, `upgrade` and `enable` may download about 400 MB once (Python packages, a small model).
 
 **EXECUTE** using Bash tool:
 ```bash

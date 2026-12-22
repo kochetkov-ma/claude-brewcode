@@ -15,7 +15,7 @@ WORK_ROOT="${TMPDIR:-/tmp}"; WORK_ROOT="${WORK_ROOT%/}"
 readonly WORK WORK_ROOT
 trap 'case "$WORK" in "$WORK_ROOT"/?*|/tmp/?*) rm -rf -- "$WORK" || true ;; esac' EXIT
 
-# variant <name> [sed program] -> skill dir: the valid 24-line fixture (2 modes, one writes), edited.
+# variant <name> [sed program] -> skill dir: the valid 19-line fixture (2 modes, one writes), edited.
 variant() {
   local dir="$WORK/$1"
   mkdir -p "$dir"
@@ -38,12 +38,7 @@ allowed-tools: [Read]
 | `check` | reports | no |
 | `fix` | repairs | yes |
 
-PLAN — fixture
-INPUT: x
-MODE: x
-SCOPE: x
-DO: x
-RESULT: x
+Start the final report with one line in the user's language: `<mode> (<why>): <targets>`.
 MD
   printf '%s\n' "$dir"
 }
@@ -64,7 +59,7 @@ expect() {
 }
 
 # Rows of the applicability table in prompt-contract.md; row = label%want-rc%exact line%sed program.
-NONE='/^argument-hint/d;/^## Prompt/d;/^|/d;/^PLAN/,/^RESULT/d'
+NONE='/^argument-hint/d;/^## Prompt/d;/^|/d;/^Start/d'
 SHARED="$NONE;/^user-inv/d;/^disable-/d"
 SECTION_FAIL='❌ ## Prompt contract section missing, required by:'
 TAB="$(printf '\t')"
@@ -76,12 +71,12 @@ modes-write%0%✅ Mode table (2 modes, 1 mutating)%
 no-section%1%$SECTION_FAIL argument-hint (prompt-contract.md)%/^## Prompt/d
 no-section-no-hint%1%$SECTION_FAIL mode table (prompt-contract.md)%/^## Prompt/d;/^argument-hint/d
 no-table%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%/^|/d
-no-plan%1%❌ PLAN block incomplete, missing: PLAN INPUT: MODE: SCOPE: DO: RESULT:%/^PLAN/,/^RESULT/d
+no-report-line%1%❌ Report line missing: 'Start the final report with one line ...' (prompt-contract.md)%/^Start/d
+plan-block%1%❌ PLAN block: text before a tool call is condensed, use the report line%s/^# Fixture/PLAN — fixture/
 keyword-table%0%⚠️  mode table has keyword columns: contract v2 chooses by meaning, drop them%s/What it does/EN keywords/
-single-write%0%✅ PLAN block present with all 5 labels%s/check|fix/<quick|full>] [--dry-run|-n/;/^|/d
+single-write%0%✅ Report line present%s/check|fix/<quick|full>] [--dry-run|-n/;/^|/d
 hyphen-mode%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%s/check/re-check/;/^|/d
 write-grant%1%$SECTION_FAIL Write/Edit in allowed-tools (prompt-contract.md)%$NONE;s/Read/Read, Write/
-readonly-modes%0%✅ PLAN block not required: every mode is read-only%s/| yes/| no/;/^PLAN/,/^RESULT/d
 bare%0%$NO_CONTRACT%$NONE
 shared%0%✅ \$ARGUMENTS in prose only at the canonical slot%$SHARED;s/^# Fixture/# Do \$ARGUMENTS/
 shared-write%0%$NO_CONTRACT%$SHARED;s/Read/Read, Write/
@@ -101,6 +96,7 @@ done <<'ROWS'
 superreview|brewcode/skills/superreview-setup/references/SKILL.md.template
 task-board|brewtools/skills/task-board-setup/templates/skill.md
 task-spec|brewtools/skills/task-board-setup/templates/task-spec.md
+memory-sync|brewdoc/skills/memory-sync-setup/references/SKILL.md.template
 ROWS
 expect "modes-write" "$WORK/modes-write" '✅ Mode table (2 modes, 1 mutating)' 0 bash
 REF_TABLE="$(variant table-in-reference '/^|/d')"
@@ -174,7 +170,7 @@ for loc in "LC_ALL=C" ""; do
   expect "fm-over-limit" "$OVER" '❌ frontmatter 65537 chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)' 1 sh "$@"
 done
 
-# Check 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 24 lines, body at 27.
+# Check 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 19 lines, body at 22.
 ZSH_FAIL="-- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
 while IFS='%' read -r label want line body; do
   dir="$(variant "zsh-$label")"
@@ -182,11 +178,11 @@ while IFS='%' read -r label want line body; do
   printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
   expect "zsh-$label" "$dir" "${line/@F/$ZSH_FAIL}" "$want"
 done <<'ROWS'
-sc2086%1%❌ zsh-unsafe shell fence line(s) 27 @F%# shellcheck disable=SC2086\ncmd $A
-eqeq%1%❌ zsh-unsafe shell fence line(s) 27,28 @F%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
-eqeq-word%1%❌ zsh-unsafe shell fence line(s) 27 @F%test "$a" == b\necho $(( 1 == 1 ))
-bashonly%1%❌ zsh-unsafe shell fence line(s) 27,28,29 @F%echo "${PIPESTATUS[1]}"\nD=$(dirname "$BASH_SOURCE")\necho $BASH_REMATCH
-idx0%1%❌ zsh-unsafe shell fence line(s) 28 @F%A=(x y)\necho "${A[0]}"
+sc2086%1%❌ zsh-unsafe shell fence line(s) 22 @F%# shellcheck disable=SC2086\ncmd $A
+eqeq%1%❌ zsh-unsafe shell fence line(s) 22,23 @F%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
+eqeq-word%1%❌ zsh-unsafe shell fence line(s) 22 @F%test "$a" == b\necho $(( 1 == 1 ))
+bashonly%1%❌ zsh-unsafe shell fence line(s) 22,23,24 @F%echo "${PIPESTATUS[1]}"\nD=$(dirname "$BASH_SOURCE")\necho $BASH_REMATCH
+idx0%1%❌ zsh-unsafe shell fence line(s) 23 @F%A=(x y)\necho "${A[0]}"
 dbl-bracket%0%✅ No zsh-unsafe spelling in shell fences%[[ $a == b ]] && echo x
 quoted%0%✅ No zsh-unsafe spelling in shell fences%[ "$a" = "==" ] && awk '{ if (NR == 1) print }' f && echo '$PIPESTATUS ${A[0]}'
 comment%0%✅ No zsh-unsafe spelling in shell fences%echo hi  # not $PIPESTATUS or ${A[0]}
@@ -196,15 +192,15 @@ heredoc%0%✅ No zsh-unsafe spelling in shell fences%cat <<'EOF' > s.sh\necho "$
 multiline-sq%0%✅ No zsh-unsafe spelling in shell fences%bash -c '\n[ "$x" == y ]\n'
 multiline-brackets%0%✅ No zsh-unsafe spelling in shell fences%a=b; c=d\nif [[ $a == b &&\n      $c == d ]]; then echo ok; fi\nif (( a == 1 &&\n  a == 1 )); then echo ok; fi
 escaped-names%0%✅ No zsh-unsafe spelling in shell fences%bash -c "a | b; echo \\${PIPESTATUS[0]}"\necho "\\$BASH_SOURCE is bash-only" \\${A[0]}
-comment-char-in-dq%1%❌ zsh-unsafe shell fence line(s) 27,28 @F%echo "a # b" && [ $a == b ]\necho "x # $PIPESTATUS"
-apostrophe-in-dq%1%❌ zsh-unsafe shell fence line(s) 27 @F%echo "it's" && [ a == b ] && echo 'x'
-lazy-dbl-bracket%1%❌ zsh-unsafe shell fence line(s) 27 @F%[[ -n a ]] && [ a == b ] && [[ -n c ]]
-heredoc-word-in-comment%1%❌ zsh-unsafe shell fence line(s) 28 @F%# write with <<EOF\necho "${PIPESTATUS[1]}"
-heredoc-word-in-string%1%❌ zsh-unsafe shell fence line(s) 28 @F%echo "use <<EOF"\necho "${PIPESTATUS[1]}"
-arith-shift%1%❌ zsh-unsafe shell fence line(s) 28 @F%(( x = 1 << y ))\necho "${PIPESTATUS[1]}"
-heredoc-in-cmdsub%1%❌ zsh-unsafe shell fence line(s) 31 @F%Y="$(cat <<'P'\n[ a == b ] $PIPESTATUS\nP\n)"\n[ a == b ]
-ansi-c-quote%1%❌ zsh-unsafe shell fence line(s) 28 @F%echo $'it\\'s'\necho "$PIPESTATUS"
-heredoc-unquoted-body%1%❌ zsh-unsafe shell fence line(s) 28 @F%cat <<EOF\n${A[0]} \\$PIPESTATUS\nEOF
+comment-char-in-dq%1%❌ zsh-unsafe shell fence line(s) 22,23 @F%echo "a # b" && [ $a == b ]\necho "x # $PIPESTATUS"
+apostrophe-in-dq%1%❌ zsh-unsafe shell fence line(s) 22 @F%echo "it's" && [ a == b ] && echo 'x'
+lazy-dbl-bracket%1%❌ zsh-unsafe shell fence line(s) 22 @F%[[ -n a ]] && [ a == b ] && [[ -n c ]]
+heredoc-word-in-comment%1%❌ zsh-unsafe shell fence line(s) 23 @F%# write with <<EOF\necho "${PIPESTATUS[1]}"
+heredoc-word-in-string%1%❌ zsh-unsafe shell fence line(s) 23 @F%echo "use <<EOF"\necho "${PIPESTATUS[1]}"
+arith-shift%1%❌ zsh-unsafe shell fence line(s) 23 @F%(( x = 1 << y ))\necho "${PIPESTATUS[1]}"
+heredoc-in-cmdsub%1%❌ zsh-unsafe shell fence line(s) 26 @F%Y="$(cat <<'P'\n[ a == b ] $PIPESTATUS\nP\n)"\n[ a == b ]
+ansi-c-quote%1%❌ zsh-unsafe shell fence line(s) 23 @F%echo $'it\\'s'\necho "$PIPESTATUS"
+heredoc-unquoted-body%1%❌ zsh-unsafe shell fence line(s) 23 @F%cat <<EOF\n${A[0]} \\$PIPESTATUS\nEOF
 ROWS
 
 # Check 24 also scans the skill's references/**/*.md; hits are named by relative path.

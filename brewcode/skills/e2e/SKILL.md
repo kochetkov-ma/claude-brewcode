@@ -21,16 +21,7 @@ A mode named as a command wins; else choose by meaning; else `create`. The rest 
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewcode:e2e
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <flows, domains, paths>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <flows, domains, paths>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -42,7 +33,7 @@ An empty prompt: ask which flow, in the same call as anything step 1 could not f
 ## create
 
 1. **Ground.** Read `e2e-rules.md`, `e2e-architecture.md`, and the project's own rules in `.claude/e2e/**/*.md` outside `scenarios/`; a project row that names a base id wins. Find test folder, framework, exact compile and run commands from existing tests and CI. None found -> one question.
-2. **Scenarios.** One file per scenario, `.claude/e2e/scenarios/<domain>/<id>.md` or the project's existing place, frontmatter `id title priority status`, Given/When/Then with concrete values. Changing an existing flow edits its scenario. Print the table; one question: approve / change / stop. No approval, no test (S1).
+2. **Scenarios.** One file per scenario, `.claude/e2e/scenarios/<domain>/<id>.md` or the project's existing place, frontmatter `id title priority status`, Given/When/Then with concrete values. Changing an existing flow edits its scenario. One question with the table in the preview: approve / change / stop. No approval, no test (S1).
 3. **Tests.** One author per domain, all in one message: the project's own e2e agent when its description claims it, else `general-purpose`; six-field brief naming both references by absolute path, scenario ids, folder and compile command. Done = compiles, last lines pasted.
 4. **Run** only the new tests. Each failure: test defect / product bug / environment, with evidence. Test defects: at most 2 fix rounds. A product bug is reported; never weaken, skip or delete a test.
 5. **Review.** One fresh reviewer per domain, checklist = Review Question column, rows `file:line | rule id | severity | fix`. A second agent of another type tries to disprove every critical and high row before anyone fixes it (P2). Then one fix round and a re-run.

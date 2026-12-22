@@ -17,6 +17,8 @@ A mode named as a command wins; else choose by meaning; else `view`. The rest is
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <task ids, folders>`.
+
 | Mode | What it does | Mutates? |
 |---|---|---|
 | `view` | counts, focus, Progress and Todo tables, then `Blocked` and `Next` from `PROGRESS.md`; say if `PROGRESS.md` is older than the newest `updated:`<!-- if spec -->. Asked about specs: per task `spec:`, which documents exist, blocking questions, uncovered ids<!-- end --> | no |
@@ -24,16 +26,5 @@ written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and 
 | `move` | start, close or park one task: the row of TRACKER 3 from top to bottom, timer included (11) | yes |
 | `backlog` | write the raw idea to `backlog/<slug>.md`, no questions | yes |
 | `groom` | TRACKER 7; more than ~5 items -> the `task-tracker` agent | yes |
-
-Before the first write print once, values in the user's language:
-
-```
-PLAN — task-board
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <task ids, folders>
-DO:     <2-5 steps>
-RESULT: <board rows and files afterwards>
-```
 
 After a `task-tracker` run do its `CRON:`<!-- if spec -->, `NEXT:`<!-- end --> and `COMMIT:` lines here; the agent cannot.

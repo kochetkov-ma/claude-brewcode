@@ -20,16 +20,7 @@ A mode named as a command wins; else choose by meaning; else `status` if the tar
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewtools:task-board-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <target; files named by the dry run>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <target, options>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -64,14 +55,14 @@ All commands run the same way: `<mode> <target> [options]`. They print a plan an
    - `architectAgent`: the project agent best at system design, else `Plan`.
    - `methods`: one row per domain. `checks`: only commands that ran once, by you or in CI; else `missing`.
 2. Ask once: are the domains right (name those without an agent: `Plan` designs them); spec layer (recommended with two or more domain agents); closed tasks to keep (10 recommended, or all); old task documents found: move them onto the board?
-3. Write the values to a file in a fresh `mktemp -d` directory. Run `install <target> --vars <file> --keep <10|all>`, print the PLAN, run it again with `--apply`.
+3. Write the values to a file in a fresh `mktemp -d` directory. Run `install <target> --vars <file> --keep <10|all> --apply`; no dry run, it refuses conflicts itself.
 4. Documents to move: follow `${CLAUDE_SKILL_DIR}/references/migrate-docs.md`.
 5. Report: files; domains without an agent (`brewcode:agent-creator` can write one); `/reload-skills` when `.claude/skills/` is new; commit `.claude/features/**`, the agent, the skills and the rule (`git -C <target> check-ignore -q .claude/features/board.md` exits 0: Git ignores the board, and no close can be committed until `.gitignore` allows it); first command `/task-board add <task>`; a long `CLAUDE.md`: `/brewtools:text-optimize CLAUDE.md`.
 
 ## upgrade
 
-1. Run `upgrade <target>` and show its table: `current`, `update` (will be replaced), `new` (will be added), `yours` (edited by the user or of unknown origin, kept), `removed` (deleted by the user, stays away). All `current`: say so and stop. A board without `.claude/features/.kit.json` also needs `--vars <file>`: fill it from `detect`, section 5 of its `TRACKER.md` and the exclusions in its `agents/task-tracker.md`; `spec` is true when it has a `task-spec` skill or the user wants one. With `.kit.json`, `--vars` holds only values that change, such as a new domain list.
-2. With `yours` or `removed` files ask once: safe updates only (recommended), also take the new rule set, or stop. The rule set is one choice, because its files point to each other: `TRACKER.md`, the rule, the agent and both skills. Offer other `yours` files by name. Say that a taken file loses the user's edits; `diff <target> --take <path>` shows them.
+1. Run `upgrade <target>` and read its table: `current`, `update` (will be replaced), `new` (will be added), `yours` (edited by the user or of unknown origin, kept), `removed` (deleted by the user, stays away). All `current`: say so and stop. A board without `.claude/features/.kit.json` also needs `--vars <file>`: fill it from `detect`, section 5 of its `TRACKER.md` and the exclusions in its `agents/task-tracker.md`; `spec` is true when it has a `task-spec` skill or the user wants one. With `.kit.json`, `--vars` holds only values that change, such as a new domain list.
+2. With `yours` or `removed` files ask once, with the changed rows of the table in the question: safe updates only (recommended), also take the new rule set, or stop. The rule set is one choice, because its files point to each other: `TRACKER.md`, the rule, the agent and both skills. Offer other `yours` files by name. Say that a taken file loses the user's edits; `diff <target> --take <path>` shows them.
    Without `.kit.json` ask in the same call: keep all closed tasks (recommended) or the newest 10, with the counts and sizes from the dry run.
 3. Run with `--apply`, one `--take <path>` per chosen file, and `--keep` as answered.
 4. Report. `legacy` files are no longer part of the kit: delete none, the user can once the new rule set is in. Old closed tasks go later, with `node .claude/features/prune.mjs` in the project; `--assets` only when the user names the screenshots.
@@ -80,6 +71,6 @@ All commands run the same way: `<mode> <target> [options]`. They print a plan an
 
 First stop the timers: `CronList`, then `CronDelete` for each timer whose prompt names this absolute target and a task id of its board, then `CronList` again. Touch no other timer. A timer that cannot be stopped: report it and stop here. Timers of other sessions are not visible: say so when a task file names one.
 
-`disable` then runs with `--apply`; the request is the consent, and `enable` reverses it. For `uninstall` and `purge` show the dry run and ask once: name the files marked `yours`, they hold the user's edits; for `purge` also state the task counts and the uncommitted files and offer `uninstall` instead.
+`disable` then runs with `--apply`; the request is the consent, and `enable` reverses it. For `uninstall` and `purge` do the dry run and ask once. The question names what it deletes and the files marked `yours`, they hold the user's edits; for `purge` also state the task counts and the uncommitted files and offer `uninstall` instead.
 
 After any change run `status` again and report it.

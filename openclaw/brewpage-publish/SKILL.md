@@ -21,16 +21,7 @@ Use the owner's free-form prompt. Decide the wanted effect first: 'do not publis
 2. Scope: extract the material, exact requested text, target, changes and options. “Publish this draft” supplies material for a create. “Draft this for BrewPage” requests preparation only. A request to revise an existing local file does not identify a live publication.
 3. Ask: ask once (up to four scope questions) for scope choices that change the work. Ask only for missing material, a missing exact update target, or an unresolved consequential choice. Drafts need no ownership or visibility questions. If nobody can answer, write nothing to BrewPage and report the open question.
 
-Print once before the first action. Redact credentials, private management links and password values.
-
-```text
-PLAN — brewpage-publish
-INPUT:  <request, or (empty)>
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <artifact or target and requested options>
-DO:     <2–5 actions>
-RESULT: <local artifact or confirmed publication outcome>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <artifact or target and requested options>`. Redact credentials, private management links and password values.
 
 ## Perform the requested work
 

@@ -20,16 +20,7 @@ A mode named as a command wins; else choose by meaning; else `status` if a team 
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewcode:teams-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <team, agents, paths>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <team, agents, paths>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -58,7 +49,7 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 ## upgrade
 
 1. Run `upgrade <team>`. `NOTHING TO DO`: say so, name leftover `JOURNAL` files and stop.
-2. Show the PLAN with the printed diff and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks. Ask once: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines.
+2. Ask once, with the printed diff in the preview and the `KEEP`, `NOT ADDED`, `JOURNAL` and `MENTION` lines in the questions: apply or cancel; delete or keep the `JOURNAL` files, the old trace journal nothing writes to any more; clean or leave the `MENTION` lines. A `NOT ADDED` rule was trimmed or replaced by the owner: add it only if the user asks.
 3. Run it with `--apply`; add `--drop-trace` only if the user chose to delete the journal. If cleaning was chosen, remove with Edit only the words about the trace journal. Never delete a line because it names the journal: some hold the agent's only pointer to `team.md`. Leave `.gitignore` alone while the journal stays.
 4. `verify <team>` and report.
 
@@ -72,4 +63,4 @@ Run with `--apply`; the request is the consent. The change counts from the user'
 
 ## uninstall
 
-Run `remove <team>`, show the printed files, ask once, then `--apply`. Report the `KEPT` lines and any `MENTION` of the team left in the project.
+Run `remove <team>`, ask once with the printed files in the question, then `--apply`. Report the `KEPT` lines and any `MENTION` of the team left in the project.

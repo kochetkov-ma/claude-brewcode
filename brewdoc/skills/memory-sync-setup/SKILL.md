@@ -23,16 +23,7 @@ A mode named as a command wins; else choose by meaning; else `status` if install
 Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 
-Before the first write print once, values in the user's language:
-
-```
-PLAN — brewdoc:memory-sync-setup
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   <mode> — <explicit | meaning | default>
-SCOPE:  <project folder; emphasis; on upgrade each file or section that will change, and why>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project folder, emphasis>`.
 
 Put a question last in the reply: calls planned beside it do not run. On `install` the rest of the prompt is the emphasis of the new skill. It may sharpen the order facts, duplicates, compression, never invert it.
 
@@ -149,19 +140,19 @@ Check by reading that every `owner=` is `general-purpose` or a `name:` from the 
 > **Scope (normative):** `upgrade` edits only this setup's owned paths: `.claude/skills/memory-sync/`. Any other change (application source, tests, docs, CI, mirrors, `CLAUDE.md`, rules, agents, other setups' files) is a defect to report, never to apply: the drift it finds there is the emitted `/memory-sync`'s job, run later by the user.
 
 1. `generate.sh status`. Not installed, parked, own or no drift: say so and stop; nothing is written.
-2. Snapshot, then print the PLAN: SCOPE lists each file or section that will change and why; everything else stays as the project has it.
+2. Snapshot:
    ```bash
    bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "<the TARGET path>" memory-sync-upgrade
    ```
 3. Edit only what a drift row names. Never re-add other template text the project lacks.
    - `surface`: run `generate.sh scan` and correct the rows of the skill's own tables that name files which are gone or miss a new group of files. An older install has more than four tables; keep its layout.
    - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 2 and 3 and the text after the END marker, and let step 1 restore the fact from the `dedup_cross` row. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief.
-4. For files that are `edited` while `content_version` is behind, ask once: keep yours (default), take the shipped file, or show the diff. Say that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
+4. For files that are `edited` while `content_version` is behind, ask once and name the files in the question: keep yours (default), take the shipped file, or see the diff (then ask again with it in the preview). Say there that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
 5. Run `generate.sh restamp`, then `generate.sh validate`, then the check. A ❌ or an `OUTSIDE` row: stop and report it as a defect of this run.
    ```bash
    bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "<the TARGET path>" memory-sync-upgrade .claude/skills/memory-sync/
    ```
-6. Report the `REF` rows as printed. `REF KEPT` and `REF DROPPED` are the project's decisions, not failures.
+6. Report each file or section that changed and why, then the `REF` rows as printed. `REF KEPT` and `REF DROPPED` are the project's decisions, not failures.
 
 To take the whole new text instead: `uninstall`, then `install`. The same for an install older than 5.0.
 

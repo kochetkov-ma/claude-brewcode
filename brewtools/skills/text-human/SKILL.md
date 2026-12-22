@@ -19,16 +19,7 @@ At most one `AskUserQuestion` call before work, only if the answer changes what 
 written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
 Fired by Claude mid-task (`Skill` tool), `args` is the prompt. `--typos` and `--no-typos` force deliberate typos on or off; without a flag "Typos" below decides.
 
-Before the first write to a file print once, values in the user's language:
-
-```
-PLAN — brewtools:text-human
-INPUT:  <prompt verbatim, or "(empty)">
-MODE:   single
-SCOPE:  <targets and options>
-DO:     <2-5 steps>
-RESULT: <what the user ends up holding>
-```
+Start the final report with one line in the user's language: `<targets and options>: <what changed>`, for printed text only what changed.
 
 ## Steps
 
@@ -46,7 +37,7 @@ RESULT: <what the user ends up holding>
    Changes there that the user did not authorize -> ask; unanswered -> only the clean files. Not a Git repository, or a line with `!!` (ignored) or `??` (untracked): Git holds no copy, and Git is the undo -> write only on an explicit go-ahead.
 3. **Decide.** There are two answers. A: the single line `No humanization required`, no file touched. B: a rewrite. B needs a tell from the lists below that you can point at, or an explicit wish ("shorter", "more formal"); a plain "humanize" is neither. A casual, lower-case or bumpy text that somebody typed («короче», "ok so") gets A: do not tidy it, do not print it again. If your report would have to admit that nothing sounded artificial, the answer is A.
 4. **Rewrite** by the rules below. Pasted text needs no tool call. Then read the result once against the input: every protected span and fact is there, nothing was added, and no tell survived; they survive most often in the first line, in headings and in the last line.
-5. **Output.** Printed text: no PLAN, and the whole answer has this shape, with nothing before the text, not even "Here is the rewrite:":
+5. **Output.** Printed text: the whole answer has this shape, with nothing before the text, not even "Here is the rewrite:":
 
    ```
    <the rewritten text>
@@ -112,7 +103,7 @@ How many, by words of output: under 25 none, 25-150 one, 151-250 two, more three
 
 ## Folders and commits
 
-Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; a name in quotes there is octal UTF-8. Of a folder: `git ls-files -z -- '<folder>'`, real names, one space between them. Edits land on today's content of these files, not on the commit; say so in the PLAN. Skip binary, generated, vendored, lock and data files. Typos are off.
+Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; a name in quotes there is octal UTF-8. Of a folder: `git ls-files -z -- '<folder>'`, real names, one space between them. Edits land on today's content of these files, not on the commit; say so in the report. Skip binary, generated, vendored, lock and data files. Typos are off.
 
 Up to 5 files: do them yourself. More: one `sonnet` agent per 5 files, all in one message, described as `humanize: 2/3 <first path>`. Its brief: run the skill `brewtools:text-human` with the file list, the user's instructions and `--no-typos`; edit only these files, spawn nobody; return `path | edited or unchanged | what` per file and `path:line | needs a human` per open point.
 
