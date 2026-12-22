@@ -11,10 +11,9 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SAFE = 'import sys; sys.path[:] = [p for p in sys.path if p]';
 // Historical reports, the lockfile, and this file's own detector rows (bad shapes on purpose).
 const SKIP = [/^\.codex\/reports\//, /^web\/docs\/package-lock\.json$/, /^\.codex\/tests\/python-isolation\.test\.mjs$/];
-// Test data, never executed: an indexed fixture file and a telemetry reject-list command string.
+// Printed, not run here: the test command for a user's Python project, which must import that project from its folder.
 const DATA = new Set([
-  'brewcode/skills/semble-setup/tests/fixtures/repo-b/run.sh\0exec python3 -c "print(\'entry point main function\')"',
-  'brewcode/skills/semble-setup/tests/suite-telemetry.mjs\0    \'python3 -c "import re"\',',
+  'brewcode/skills/superreview-setup/scripts/generate.sh\0      pyproject.toml) echo "gate test $d pyproject.toml python3 -m pytest -q" ;;',
 ]);
 
 function startsSafe(text) {

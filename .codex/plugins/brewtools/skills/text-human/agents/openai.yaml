@@ -1,6 +1,0 @@
-interface:
-  display_name: "Text Human"
-  short_description: "Rewrites AI-sounding, robotic or salesy text so it reads human"
-  default_prompt: "Use $brewtools:text-human for this task."
-policy:
-  allow_implicit_invocation: true
