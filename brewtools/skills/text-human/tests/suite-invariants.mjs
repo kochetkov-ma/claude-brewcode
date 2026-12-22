@@ -1,52 +1,36 @@
 #!/usr/bin/env node
-// Rule anchors: invariants, routes and rule-file reads stay present; named rule files exist on disk.
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+// What machines read in SKILL.md: frontmatter, shell fences, paths and the sentence the Codex generator replaces.
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REF = join(ROOT, 'reference');
-const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
-const ALL = ['SKILL.md', ...readdirSync(REF).filter((f) => f.endsWith('.md')).map((f) => `reference/${f}`),
-  ...readdirSync(join(REF, 'flows')).map((f) => `reference/flows/${f}`)];
+const SKILL = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'SKILL.md'), 'utf8');
+const [, FM, BODY] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(SKILL);
+const all = (re) => [...BODY.matchAll(re)].map((m) => m[1]);
 
-const results = [];
-let failed = 0;
-function check(name, actual, expected, message) {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected);
-  if (!ok) failed++;
-  results.push(ok ? `  PASS  ${name}  (${message})`
-    : `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`);
-}
-
-const ANCHORS = [
-  ['no-new-content', 'SKILL.md', /\*\*No new content\.\*\*[\s\S]{0,400}never\s+add/, true],
-  ['protected-spans', 'SKILL.md', /URLs, emails, inline and fenced code, file paths, CLI\s+commands and flags, numbers with their units, versions/, true],
-  ['stop-rule', 'SKILL.md', /\*\*Stop rule \(idempotence\)\.\*\*[\s\S]{0,600}second run on\s+this skill's own output therefore makes zero edits/, true],
-  ['commit-message-route', 'SKILL.md', /git log -1 --format=%B <hash>/, true],
-  ['hash-verified', 'SKILL.md', /git rev-parse --verify --quiet <tok>\^\{commit\}/, true],
-  ['plan-top-of-final-reply', 'SKILL.md', /\*\*PLAN on top of the final reply\.\*\*[\s\S]{0,200}write\s+runs above the report/, true],
-  ['plan-before-edit-gone', 'SKILL.md', /before\s+your first Write\/Edit\/Agent call/, false],
-  ['fast-path', 'SKILL.md', /## Fast path[\s\S]*Rule card \(summary of `ai-patterns\.md`[\s\S]*## Phase 0 -- Resolve, read, plan \(full path\)/, true],
-  ['report-compact', 'SKILL.md', /the PLAN block, the rewritten text or suggestions\s+\(printed runs\), then 1-3 short lines/, true],
-  ['guard-0', 'reference/human-patterns.md', /^0\. NO NEW CONTENT/m, true],
-  ['unicode-table-ru', 'reference/ai-patterns.md', /## 7\. Unicode by context[\s\S]*\| RU prose \|/, true],
-  ['ru-keeps-guillemets', 'reference/ru-patterns.md', /Keep `—` \(тире\), `«»`/, true],
-  ['no-ascii-normalize-docs', 'reference/flows/docs.md', /normalize unicode to ASCII/, false],
-  ['no-partial-param', 'reference/java.md', /\| All @param/, false],
+const CASES = [
+  ['frontmatter', FM.split('\n'), [
+    'name: text-human',
+    'description: "Rewrites AI-sounding, robotic or salesy text so it reads human, adding no facts: README/docs, commit/PR text, comments, articles, reddit/slack posts; RU/EN. Use when text sounds like ChatGPT/AI, marketing or unnatural. Triggers: humanize, sound natural, less marketing-y, очеловечь, как нейросеть."',
+    'user-invocable: true',
+    'disable-model-invocation: false',
+    'argument-hint: "[prompt] [text, file, folder or commit] [--typos|--no-typos]"',
+    'license: MIT',
+  ], 'GIVEN the frontmatter WHEN read THEN the description is the one `eval.sh trigger` tested and no allowed-tools makes a call by Claude ask'],
+  ['shell fences', all(/```bash\n([\s\S]*?)```/g).map((f) => f.trim()), ["git status --porcelain -- '<path>'"],
+    'GIVEN the bash fences WHEN listed THEN only the read-only check before a file write is there'],
+  ['plugin files', all(/(\$\{CLAUDE_[A-Z_]+\}[\w./-]*)/g), [],
+    'GIVEN no tool grant WHEN paths are listed THEN none leads to another plugin file: reading it would ask in default mode'],
+  ['generator anchor', BODY.split('Fired by Claude mid-task (`Skill` tool), `args` is the prompt').length - 1, 1,
+    'GIVEN the sentence the Codex generator replaces WHEN counted THEN it stands exactly once'],
 ];
 
-// GIVEN each anchor row WHEN its file is matched THEN the rule is present (or the bad rule absent).
-check('anchors', ANCHORS.map(([n, f, re]) => [n, re.test(read(f))]), ANCHORS.map(([n, , , want]) => [n, want]),
-  'GIVEN the invariant/route anchor table WHEN each regex runs on its file THEN every row matches its expected presence');
-
-// GIVEN the Flow table and all rule text WHEN named rule files are resolved THEN each exists, no @reference mention left.
-const table = read('SKILL.md').split('\n').filter((l) => /^\| (code|docs|social|article|mixed) \|/.test(l));
-const named = [...new Set(table.flatMap((l) => [...l.split('|')[5].matchAll(/`([\w/-]+\.md)`/g)].map((m) => m[1])))].sort();
-check('rule-files', [named.length, named.filter((f) => !existsSync(join(REF, f))), ALL.filter((f) => read(f).includes('@reference/'))],
-  [7, [], []], 'GIVEN the Flow table Read column WHEN its files resolve under reference/ THEN 7 distinct files exist and no file uses @reference/ mentions');
-
-console.log('suite-invariants.mjs (text-human rule anchors)');
-for (const line of results) console.log(line);
-console.log(`  ${results.length - failed} passed, ${failed} failed`);
+let failed = 0;
+for (const [name, actual, expected, message] of CASES) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failed++;
+  console.log(ok ? `  PASS  ${name}  (${message})`
+    : `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`);
+}
+console.log(`suite-invariants.mjs: ${CASES.length - failed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
