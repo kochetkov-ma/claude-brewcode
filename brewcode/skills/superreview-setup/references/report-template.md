@@ -60,7 +60,7 @@ At `QUICK` write only the header, Intent, Gates, Findings, Verdict, Numbers and 
 | Gate | Result | First errors, or why it did not run |
 |---|---|---|
 
-{Pre-existing gate failures, each with its proof from the commit before the change}
+{Pre-existing gate failures, each with its proof from the commit before the change; for a folder, a file or the whole project the failures "outside the reviewed files", without a priority}
 
 ## Findings, P0 to P3
 

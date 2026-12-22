@@ -33,7 +33,7 @@ A plugin agent's body gets `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${
 ## Execution modes
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
-`run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm, so a skill that waits for reports passes it in every call: the turn stays open, and with it the skill's tool approval and `model` (`execution-model.md` Tool pre-approval).
+`run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm; why a skill that waits passes it in every call: `execution-model.md` Tool pre-approval.
 
 A spawn runs in the background, except:
 

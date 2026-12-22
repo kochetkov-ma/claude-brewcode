@@ -218,6 +218,8 @@ const RULES = '.claude/rules/avoid.md';
 // The same columns, for `add`.
 const ADD = {
   'rows go behind the text, also after a missing last newline': [{ [RULES]: '| 1 | a |' }, {}, RULES, '| 2 | {b} |\n', { status: 0, out: `PUT ${RULES} 22 bytes`, body: '| 1 | a |\n| 2 | {b} |\n' }],
+  'empty lines at the end go, those in the middle stay': [{ [RULES]: '# A\n\n| 1 | a |\n\n\n' }, {}, RULES, '| 2 | b |\n', { status: 0, out: `PUT ${RULES} 25 bytes`, body: '# A\n\n| 1 | a |\n| 2 | b |\n' }],
+  'no rows': [{ [RULES]: '| 1 | a |\n\n' }, {}, RULES, '', { status: 2, out: '', body: '| 1 | a |\n\n' }],
   'a file that does not exist': [{}, {}, RULES, '| 2 |\n', { status: 2, out: '', body: 'ABSENT' }],
   'a file outside our folders': [{ 'CLAUDE.md': 'x\n' }, {}, 'CLAUDE.md', 'y\n', { status: 2, out: '', body: 'x\n' }],
 };

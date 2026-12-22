@@ -26,7 +26,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 | `design` | only the design; `spec: design-only` | yes |
 | `refresh` | brings the documents in line with the current `## Scope`; every `S#`, `D#`, `Q#`, `AQ#` id and `status` cell stays | yes |
 
-Nobody to ask, or the user wants no questions: skip the questions of P0.7, P5 and P6, write `Skipped (not asked)` in `## User Q&A` and `## Resolved questions`, and leave every question open with its `blocking:` value. P0.1 and P0.4 then stop and report; they never guess. `claude -p` refuses every write below `.claude/` unless it runs with `--permission-mode auto`: report that and the command that resumes this session.
+Nobody to ask, or the user wants no questions: skip the questions of P0.7, P5 and P6, write `Skipped (not asked)` in `## User Q&A` and `## Resolved questions`, and leave every question open with its `blocking:` value. P0.1 and P0.4 then stop and report; they never guess. In `claude -p` a refused write below `.claude/` needs `--permission-mode auto`: report that and the command that resumes this session.
 
 ## Rules
 

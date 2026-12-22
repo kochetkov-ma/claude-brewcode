@@ -187,6 +187,7 @@ test('GIVEN a subfolder of a project with setups WHEN the report runs there THEN
   // case -> [change to the project, state of semble, deadline and board, the note]
   const cases = {
     'seven setups at the Git top': [() => {}, [UP, UP, UP], NOTE + LIMIT],
+    'only the search server, no rule': [(p) => p.drop(RULE), [UP, UP, UP], NOTE + LIMIT],
     'parked rule, no time limit': [(p) => { p.park(RULE); p.drop(GUARD); }, [UP, OFFER[1], UP], NOTE],
     'board uninstalled here, tasks kept': [(p) => put(join(p.dir, 'sub/.claude/features/board.md'), stamped(ROSTER.find((s) => s.record), '1.0.0')), [UP, UP, 'missing | - | - | uninstalled, your data is kept: board.md; installed in a folder above | '], NOTE + LIMIT],
     'folder above is the profile': [(p) => { p.home = p.dir; }, OFFER, ''],

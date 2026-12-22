@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,11 +138,13 @@ test('status names what loads the documents, and install writes the rule only wh
   }
 });
 
-// [git at the top?, .gitignore, where install runs, where status runs, own .git there?, lines after the JSON of [install, status]]
+// [git at the top? null = a .git that Git refuses, .gitignore, where status runs, own .git there?, lines after the JSON of install, of status]
 const PLACES = {
   'a folder below the documents names the folder that holds them': [true, '', 'app', false, [], ['ABOVE=ROOT']],
   'a repository of its own below the documents stands alone': [true, '', 'app', true, [], []],
   'without git nothing is said about folders above': [false, '', 'app', false, [], []],
+  'a repository that Git refuses still names the folder above': [null, '', 'app', false, [], ['ABOVE=ROOT']],
+  'the nearest of two folders counts': [true, '', 'near/app', false, [], ['ABOVE=ROOT/near']],
   'an ignored folder comes with the command that commits it': [true, '.claude/\n', '.', false, [`IGNORED by git: 'git add -f .claude/convention ${RULE}', else a clone has no documents`], []],
 };
 
@@ -151,6 +153,8 @@ test('status names an install in a folder above, install names documents that gi
     // GIVEN documents at the top and the row's folder.
     const root = realpathSync(fixture(t)), below = join(root, where);
     mkdirSync(below, { recursive: true });
+    if (git === null) mkdirSync(join(root, '.git'));
+    if (where.startsWith('near/')) cpSync(join(root, '.claude'), join(root, 'near/.claude'), { recursive: true });
     for (const dir of [...(git ? [root] : []), ...(own ? [below] : [])]) assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0, 'git init');
     writeFileSync(join(root, '.gitignore'), ignore);
     // WHEN install runs at the top and status in the folder.

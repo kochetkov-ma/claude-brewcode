@@ -11,6 +11,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { foldersAbove } from '../../teams-setup/scripts/team.mjs';
 
 const PIN = '0.9.2';
 const PYTHON = '>=3.10,<3.15';
@@ -65,14 +66,7 @@ function projectRoot(cwd) {
 }
 
 // The nearest folder above, up to the Git top, that has the server or the rule.
-function installedAbove(root) {
-  const dirs = [];
-  for (let dir = root; !existsSync(join(dir, '.git')); dirs.push(dir)) {
-    if (dirname(dir) === dir) return undefined;
-    dir = dirname(dir);
-  }
-  return dirs.find((dir) => [RULE, PARKED].some((name) => existsSync(join(dir, name))) || readLoose(join(dir, MCP)).mcpServers?.[SERVER]);
-}
+const installedAbove = (root) => foldersAbove(root).find((dir) => [RULE, PARKED].some((name) => existsSync(join(dir, name))) || readLoose(join(dir, MCP)).mcpServers?.[SERVER]);
 
 function writeText(path, text) {
   const real = existsSync(path) ? realpathSync(path) : path, temp = `${real}.${process.pid}.tmp`;

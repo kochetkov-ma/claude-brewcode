@@ -66,7 +66,7 @@ ENUM
 
 Below, `$RUN` stands for the printed `RUN=` path and `$V` for `${CLAUDE_SKILL_DIR}/scripts/verify.sh`. Write both out in every later command: shell state does not last between calls, and a variable makes Claude Code ask the user. One `verify.sh` call is one Bash call, with nothing before or after it. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
 
-- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`, Git with `git -C "<ROOT>"`, each brief with `Paths count from <ROOT>, Git runs as git -C "<ROOT>".`
+- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`; Git runs where you are and takes absolute paths. Each brief gets `Paths count from <ROOT>; give Git absolute paths, no -C.`
 - `MEMORY=` (only with the memory dir in scope): that of this session's profile and repository. `none`: this profile has none here, say so in the report.
 - `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
 - `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.

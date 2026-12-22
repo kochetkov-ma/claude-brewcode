@@ -96,6 +96,6 @@ Directory `${CLAUDE_PLUGIN_ROOT}/references/`:
 | `mods-testing.md` | writing tests; live, Team-seat and tmux checks |
 | `hooks-io-contract.md`, `hooks-templates.md`, `hooks-env.md` | writing the bundled command hook |
 
-`mods-symbols.md` is input of the drift check, not reading.
+Reading one was refused -> go on without it and name the file in the return. `mods-symbols.md` is input of the drift check, not reading.
 
 <!-- Copyright (c) 2025-2026 Maksim Kochetkov, https://github.com/kochetkov-ma/claude-brewcode. SPDX-License-Identifier: MIT -->

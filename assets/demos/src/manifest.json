@@ -10,7 +10,7 @@
       },
       "scenario": "4dc6aa91e43e701a21c54b227255b90435b0440ad5e6fafc0e40068456c6e2f5",
       "sources": {
-        "brewcode/skills/superreview-setup/references/SKILL.md.template": "e44c4e3ffb88e6c3b07cebc91ecb97ed73ab62fedea3eb7159cb857e190971f4",
+        "brewcode/skills/superreview-setup/references/SKILL.md.template": "0798abfd03d0ed52f83bba0d5aa745fa198b86309ec5821e44c09bdc8ea7c6fc",
         "brewcode/skills/superreview-setup/references/scope.md.template": "b07acbf178d658dc0c1db523565068cfa5fe05f68c5a2cbb63c36a0f45bb20cd",
         "brewcode/skills/superreview-setup/references/intent-guard.md.template": "bb94be38caf4ffa922bb279bba989b0fe7b7262ff726b2c4e5602a43e1507b5e",
         "brewcode/skills/superreview-setup/SKILL.md": "10e2e0e6c361a04bbd23c05e973e43b0f4642ed12220e8dc30486d2170d92b56"

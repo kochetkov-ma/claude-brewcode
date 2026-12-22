@@ -421,14 +421,15 @@ status_convention() {
   [ -z "$_above" ] || echo "ABOVE=$_above"
 }
 
-# Nothing here: _above = the folder above, up to the Git top, that holds our documents.
+# Nothing here: _above = the nearest folder above, up to the Git top, that holds our documents. No `git` call: Git may refuse the folder.
 above() {
-  in_git || return 0
-  _d=$PWD
-  while [ ! -e "$_d/.git" ] && [ "$_d" != / ]; do
+  _d=$PWD _hit=''
+  while [ ! -e "$_d/.git" ]; do
+    [ "$_d" != / ] || return 0
     _d=$(dirname "$_d")
-    if owned_doc "$_d/$DIR/reference-patterns.md"; then _above=$_d; return 0; fi
+    if [ -z "$_hit" ] && owned_doc "$_d/$DIR/reference-patterns.md"; then _hit=$_d; fi
   done
+  _above=$_hit
 }
 
 # Prints $1 with version and content_version refreshed and missing keys added; last_updated moves only to a date in $2.
@@ -557,7 +558,10 @@ case "${1:-}" in
   status) status_convention ;;
   facts|build|cite|row) "$@" ;;
   put) put_file "${2:-}" ;;
-  add) { awk 1 "${2:-}"; cat; } | put_file "${2:-}" ;; # awk ends the last line; no such file: nothing is written
+  add) # The rows go behind the last line with text, so they stay part of its table; no such file: awk fails, nothing is written.
+    _rows=$(cat)
+    [ -n "$_rows" ] || { err "add: empty input, ${2:-} left untouched"; exit 2; }
+    { awk 'NF { printf "%s", gap; gap = ""; print; next } { gap = gap $0 "\n" }' "${2:-}"; printf '%s\n' "$_rows"; } | put_file "${2:-}" ;;
   install) install_loading_rule ;;
   upgrade) upgrade_convention ;;
   enable|disable)

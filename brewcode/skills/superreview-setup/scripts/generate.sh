@@ -578,14 +578,15 @@ state() {
   if [ -s "$IG" ]; then echo "intent-guard: exists, install and emit-agent leave it as it is"; else echo "intent-guard: absent"; fi
 }
 
-# The review of a folder above, up to the Git top, is active here too.
+# The review of the nearest folder above, up to the Git top, is active here too. No `git` call: Git may refuse the folder.
 above() {
-  local d="$PWD"
-  git rev-parse --git-dir >/dev/null 2>&1 || return 0
-  while [ ! -e "$d/.git" ] && [ "$d" != / ]; do
+  local d="$PWD" hit=''
+  while [ ! -e "$d/.git" ]; do
+    [ "$d" != / ] || return 0
     d="$(dirname "$d")"
-    if [ -f "$d/$TARGET/SKILL.md" ] || [ -f "$d/$PARKED" ]; then echo "ABOVE=$d"; return 0; fi
+    if [ -z "$hit" ] && { [ -f "$d/$TARGET/SKILL.md" ] || [ -f "$d/$PARKED" ]; }; then hit="$d"; fi
   done
+  [ -z "$hit" ] || echo "ABOVE=$hit"
 }
 
 reports() { { find .claude/reports -maxdepth 1 -type d -name '*_superreview' 2>/dev/null || true; } | LC_ALL=C sort; }

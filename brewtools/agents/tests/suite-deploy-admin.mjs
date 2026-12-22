@@ -189,7 +189,7 @@ check('f18.no-newest-rows', agentText.split('\n').filter((l) => l.includes('gh r
   const banned = [
     { re: /git add -A/, paired: /banned|git add -- / },
     { re: /git push --tags/, paired: /banned|git push origin refs\/tags\// },
-    { re: /StrictHostKeyChecking(=no| accept-new)/, paired: /Never/ },
+    { re: /StrictHostKeyChecking[= ](no|accept-new)/, paired: /Never/ },
   ];
   check('banned', Object.entries(FILES).flatMap(([name, text]) => text.split('\n').filter((l) => banned.some((b) => b.re.test(l) && !b.paired.test(l))).map((l) => `${name}: ${l}`)), [],
     '`git add -A`, `git push --tags` and trust in an unseen host key never stand as advice');

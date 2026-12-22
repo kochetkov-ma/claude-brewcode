@@ -76,7 +76,7 @@ Claude uses the BrewPage MCP server if one is connected and can do the job, else
 
 - Files are checked on your machine first. From a folder the check leaves out hidden files, known credential files and types that BrewPage does not serve. It refuses a ZIP with credentials in it. If a file only looks sensitive, for example `secrets.json`, Claude shows you the list and asks.
 - A refused upload is not tried again another way. If the answer to an upload got lost, it is not sent again until it is clear whether the page exists.
-- In headless runs (`claude -p`) Claude can start the skill itself only if your settings allow `Skill(brewdoc:publish *)`.
+- In headless runs (`claude -p`) Claude can start the skill itself only if your settings allow `Skill(brewdoc:publish *)`. The first page without an account needs your answer on where to keep its owner key: say it in the prompt, else nothing is published.
 
 The size limits of today:
 

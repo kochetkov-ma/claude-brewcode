@@ -165,12 +165,13 @@ test('list and owners', async (t) => {
     ['a roster nobody can read', broken, 'owners free', { rc: 1, out: [unknown] }],
     ['a roster nobody can read', broken, 'remove t2 --apply', { rc: 1, out: [unknown] }],
   ]) await t.test(`GIVEN ${name} WHEN ${args.split(' ')[0]} runs THEN the answer is exact`, () => assert.deepEqual(team(world(given), args), expected, name));
-  await t.test('GIVEN a folder without a team WHEN list runs THEN ABOVE names the folder further up in the same repository that has one', () => {
-    const one = { [T1]: simple('legacy-absent') }, cases = {
-      'at the Git top': [{ ...one, '.git': null, sub: null }, ['ABOVE=<root>']], 'above the Git top': [{ ...one, 'sub/.git': 'gitdir: x' }, []], 'no Git': [{ ...one, sub: null }, []],
-      'here too': [{ ...one, '.git': null, 'sub/.claude/teams/t2/team.md': simple('legacy-absent') }, ['TEAM t2 agents=0 live=0 parked=0 missing=0 cv=9.1.0']],
+  await t.test('GIVEN a folder without a team WHEN list runs THEN ABOVE names the nearest folder further up in the same repository that has one', () => {
+    const one = { [T1]: simple('legacy-absent'), 'sub/deep': null }, cases = {
+      'at the Git top': [{ ...one, '.git': null }, ['ABOVE=<root>']], 'above the Git top': [{ ...one, 'sub/.git': 'gitdir: x' }, []], 'no Git': [one, []],
+      'at the Git top and in a nearer folder': [{ ...one, '.git': null, [`sub/${T1}`]: simple('legacy-absent') }, ['ABOVE=<root>/sub']],
+      'here too': [{ ...one, '.git': null, 'sub/deep/.claude/teams/t2/team.md': simple('legacy-absent') }, ['TEAM t2 agents=0 live=0 parked=0 missing=0 cv=9.1.0']],
     };
-    const got = Object.entries(cases).map(([name, [given]]) => { const root = world(given); return [name, team(join(root, 'sub'), 'list').out.slice(1).map((l) => l.replace(root, '<root>'))]; });
+    const got = Object.entries(cases).map(([name, [given]]) => { const root = world(given); return [name, team(join(root, 'sub/deep'), 'list').out.slice(1).map((l) => l.replace(root, '<root>'))]; });
     assert.deepEqual(Object.fromEntries(got), Object.fromEntries(Object.entries(cases).map(([name, [, want]]) => [name, want])), 'only an absent team is looked for above, and only up to the Git top');
   });
   await t.test('GIVEN a plugin without a version WHEN list runs THEN no stamp is invented', () => assert.deepEqual(run(['list'], { root: world({}), skill: join(BASE, 'none/skills/teams-setup') }),

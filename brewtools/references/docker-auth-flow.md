@@ -30,6 +30,8 @@ printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/
   && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
 ```
 
+Another registry: the same command with its host instead of `ghcr.io`.
+
 | Parameter | Source | Notes |
 |-----------|--------|-------|
 | `GHCR_TOKEN` (local, every login here) | PAT (classic) | `read:packages` for pull; `write:packages` for push; org SSO if required. Not `GH_TOKEN`/`gh auth token`: the gh CLI token may be OAuth without packages scope |
@@ -78,8 +80,6 @@ printf '%s' "$DOCKER_TOKEN" | docker login -u USERNAME --password-stdin >/dev/nu
 [Official Docker Hub usage](https://docs.docker.com/docker-hub/usage/), checked 2026-09-30. Fair use can impose throttling/restrictions/charges; a separate abuse limit applies to all tiers/requests. Do not infer a user's account tier or promise unrestricted traffic.
 
 ## Where the login is stored
-
-Another registry: the same line with its host.
 
 Without a credential helper/store, Docker keeps base64-encoded auth in `~/.docker/config.json`; base64 is not encryption. With a helper, secrets are stored by that helper. This JSON is an illustrative shape only; never dump real config:
 

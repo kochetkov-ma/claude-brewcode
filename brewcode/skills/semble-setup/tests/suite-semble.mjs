@@ -297,17 +297,18 @@ describe('GIVEN an install that cannot search WHEN status runs THEN it is named,
   }
 });
 
-test('GIVEN a folder without an install WHEN status runs THEN ABOVE names the install further up in the same repository and no second one is offered', async () => {
-  const SUB = { 'sub/a.py': '' }, GIT = { '.git/HEAD': '' }, OFFER = 'TODO run /brewcode:semble-setup install';
+test('GIVEN a folder without an install WHEN status runs THEN ABOVE names the nearest install further up in the same repository and no second one is offered', async () => {
+  const SUB = { 'sub/deep/a.py': '' }, GIT = { '.git/HEAD': '' }, OFFER = 'TODO run /brewcode:semble-setup install';
   const rows = {
     'at the Git top': [{ ...NEW, ...GIT, ...SUB }, 'ABOVE=<root>'],
     'at the Git top, only the server': [{ [F.mcp]: NEW[F.mcp], ...GIT, ...SUB }, 'ABOVE=<root>'],
-    'above the Git top': [{ ...NEW, 'sub/.git': 'gitdir: x' }, OFFER],
+    'at the Git top and in a nearer folder': [{ ...NEW, ...GIT, ...SUB, [`sub/${F.mcp}`]: NEW[F.mcp] }, 'ABOVE=<root>/sub'],
+    'above the Git top': [{ ...NEW, ...SUB, 'sub/.git': 'gitdir: x' }, OFFER],
     'no Git': [{ ...NEW, ...SUB }, OFFER],
   };
   const got = await Promise.all(Object.entries(rows).map(async ([name, [tree]]) => {
     const w = world(tree);
-    return [name, (await run(w, ['status'], { CLAUDE_PROJECT_DIR: join(w.root, 'sub') })).out.replace(w.root, '<root>')];
+    return [name, (await run(w, ['status'], { CLAUDE_PROJECT_DIR: join(w.root, 'sub/deep') })).out.replace(w.root, '<root>')];
   }));
   assert.deepEqual(got, Object.entries(rows).map(([name, [, line]]) => [name, `STATE absent: semble search is not set up in this project\n${line}\n`]), 'one line after the state');
 });

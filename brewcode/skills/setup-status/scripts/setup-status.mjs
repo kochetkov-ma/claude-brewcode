@@ -118,7 +118,8 @@ function handlers(settings) {
   }));
 }
 
-const holds = (dir, s) => (s.team ? teamsIn(dir).length > 0 : ['', '.disabled'].some((end) => existsSync(join(dir, '.claude', s.anchor + end))));
+const holds = (dir, s) => (s.team ? teamsIn(dir).length > 0 : ['', '.disabled'].some((end) => existsSync(join(dir, '.claude', s.anchor + end)))
+  || Boolean(s.mcp && json(join(dir, '.mcp.json'))?.mcpServers?.[s.mcp]));
 
 function inspect(s, ctx) {
   const at = (p) => join(ctx.project, '.claude', p);

@@ -324,15 +324,21 @@ const cases = [
     }];
   }],
 
-  ['GIVEN a review at the top of a repository WHEN status runs in folders below THEN it names the top, but not from a repository of its own and not without git', async () => {
+  ['GIVEN a review at the top of a repository WHEN status runs in folders below THEN it names the nearest review, live or disabled, also where Git refuses, but not from a repository of its own and not without git', async () => {
     const root = project('above'), sub = join(root, 'mod/deep'), own = join(root, 'other');
     await install(root);
     for (const dir of [sub, own]) mkdirSync(dir, { recursive: true });
     const plain = await gen(sub, V1, 'status');
+    mkdirSync(join(root, '.git')); // no repository yet: every git call fails here
+    const refused = await gen(sub, V1, 'status');
     for (const dir of [root, own]) await run(dir, 'git', ['init', '-q']);
-    const all = [plain, await gen(sub, V1, 'status'), await gen(sub, V1, 'scan'), await gen(own, V1, 'status'), await gen(root, V1, 'status')];
-    return [all.map(r => [r.lines[0], ...r.lines.filter(l => l.startsWith('ABOVE='))]), [['superreview: not installed'], ['superreview: not installed', `ABOVE=${root}`],
-      ['superreview: not installed', `ABOVE=${root}`], ['superreview: not installed'], ['superreview: enabled']]];
+    const all = [plain, await gen(sub, V1, 'status'), await gen(sub, V1, 'scan'), await gen(own, V1, 'status'), await gen(root, V1, 'status'), refused];
+    await gen(root, V1, 'disable');
+    all.push(await gen(sub, V1, 'status'));
+    write(join(root, 'mod', SR, 'SKILL.md'), '# own\n');
+    all.push(await gen(sub, V1, 'status'));
+    const none = 'superreview: not installed', top = [none, `ABOVE=${root}`];
+    return [all.map(r => [r.lines[0], ...r.lines.filter(l => l.startsWith('ABOVE='))]), [[none], top, top, [none], ['superreview: enabled'], top, top, [none, `ABOVE=${root}/mod`]]];
   }],
 
   ['GIVEN the shipped templates WHEN install gets exactly the slots of slots.md THEN the review is valid, upgrade finds nothing to do, and an arbiter must exist but owns no group', async () => {
