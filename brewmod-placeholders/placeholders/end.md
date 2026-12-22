@@ -18,8 +18,8 @@ sh "{plugin_root}/hooks/run-node.sh" "{plugin_root}/scripts/takeover.mjs" --own 
 READ IF NEEDED
 <decisions and why, failed attempts, reports>
 EOF
-   Send me the prompt it prints as one English code block, slots filled; all
-   else in the language I write. Mark it DRAFT, or FINAL if no agent runs.
+   Send me the prompt it prints: one English code block, slots filled. Above the
+   block, in the language of my messages: DRAFT, or FINAL if no agent runs.
 3. An agent returns: check its result, add it to HANDOVER.md.
 4. After the last one, always: the same call with HANDOVER-FINAL.md and complete
    notes, send its prompt as FINAL, end.

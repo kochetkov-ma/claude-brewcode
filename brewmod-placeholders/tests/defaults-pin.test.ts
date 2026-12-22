@@ -9,7 +9,7 @@ const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
   a: { sha256: '800bab117329ef84889a78f08497f20a92f11850f84869b6a81766729f7a40ec', len: 757 },
   'a.plan': { sha256: 'd9207bb45cc68aa19352e3aae72c3c183d16994dc6cd63b2424f8d63ed1db03f', len: 335 },
   c: { sha256: '9551b387dee300cea21a3d21be4d233328fb425c95274a6d7495d13cd932648c', len: 1186 },
-  end: { sha256: 'af48c14461223864164e7414194f3067baae70f3b2f1aa78c22c3f4138e4bf9f', len: 1147 },
+  end: { sha256: '6d7ff261df0d6fe2785463d5aa9a5b24edff9a1ff3b700a3fa5248b23d6599f9', len: 1152 },
   go: { sha256: '2e550c7f64f480a2af067e8381b758e56d6836e64709273acce56627d8a02a7e', len: 548 },
   'go.plan': { sha256: '8bf46fc242823459256b90baebf183fa746a2b3708a86b20bf599ec252e49f05', len: 392 },
   m: { sha256: '2b465866f9b4b9d585f81de5604ca74529386ebe2d5d0e0f021ad45de2a17615', len: 1428 },
