@@ -324,6 +324,7 @@ function closing() {
       user(5, `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n<summary>Agent "Agent ${id}" ${state}</summary>\n</task-notification>`, { origin: undefined })),
     user(6, '++end'),
     ...Array.from({ length: 60 }, (_, i) => user(7, `ruling ${i} ${'x'.repeat(200)}`)),
+    user(7, 'y'.repeat(900)),
   ], 8)
   Array.from({ length: 12 }, (_, i) => w.task(i + 1, 'completed', [], `done ${i + 1}`))
   w.task(13, 'in_progress', ['12'], 'rounding', 'about rounding')
@@ -353,7 +354,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
     assert.deepEqual({
       rc: r.status,
       notes: [must.includes('## MUST READ\n\nGOAL: корзина\n\n###'), later.startsWith('\n\nWhy no tax\n\n###')],
-      words: section(must, 'What the user said, word for word').slice(0, 2),
+      words: section(must, 'What the user said, word for word up to a "…" that marks a cut').filter((l, i, all) => i < 2 || i === all.length - 1),
       tasks: section(must, 'Tasks').slice(1).map((l) => l.replace(/ completed:.*/, '')),
       agents: section(must.replace(/cut off at \d\d:\d\d/, 'cut off'), 'Agents running or cut off'),
       jobs: section(must, 'Commands and timers in the background, not known to have ended'),
@@ -364,7 +365,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
     }, {
       rc: 0,
       notes: [true, true],
-      words: ['- [2026-01-05 10:00, line 1] Строй корзину. Push yes, deploy no.', '(37 earlier left out)'],
+      words: ['- [2026-01-05 10:00, line 1] Строй корзину. Push yes, deploy no.', '(40 earlier left out)', `- [2026-01-05 10:07, line 72] ${'y'.repeat(800)}…`],
       tasks: ['- #13 in_progress: rounding | about rounding', '- #14 pending after #13: deploy | about deploy', ...Array.from({ length: 10 }, (_, i) => `- #${i + 3}`)],
       agents: ['- a3 "Agent a3" RUNNING: word of a3', '- a5 "Agent a5" RUNNING: word of a5', '- a4 "Agent a4" RUNNING: word of a4', '- a2 "Agent a2" CUT OFF: word of a2'],
       jobs: ['- Bash (line 4): Dev server'],

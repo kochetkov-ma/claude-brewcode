@@ -55,7 +55,7 @@ const A_HEAD = 'User typed `++a` — Architecture-first discipline is active for
 const A_PLAN_HEAD = 'User typed `++a` in Plan mode — the design is part of the plan:'
 const PLUS_PLAN_HEAD = 'User typed `+++` in Plan mode — plan the task anti-drift cron:'
 const GO_TOP = 'The user is away: ask nothing'
-const END_TOP = '[DIRECTIVE: END THE SESSION]'
+const END_TOP = 'Tokens are almost gone: hand the work over.'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = 'Now announce and create one session cron'
 const PLUS_TOP = 'Stay read-only: create no cron now.'

@@ -478,7 +478,7 @@ const RR_ROWS = [
   "project's conventions and patterns; 3) the new functionality works.",
   'a) Review: a finding is a defect on an axis with path:line and evidence (a',
   '   failing command or input, or a broken caller).',
-  'b) Double-check: reproduce each finding before acting.',
+  'b) Double-check: someone other than its finder reproduces each finding.',
 ]
 const RR_FOOT = 'close: move the caret off ++rr · send as typed: ++/'
 
@@ -756,10 +756,10 @@ const M_BODY = [
   ' ',
   '1. Call TaskList. Reuse an existing graph, else create the whole graph with',
   '   TaskCreate before any work.',
-  '2. Use addBlockedBy/addBlocks only for a real data handoff; everything else runs',
-  '   in parallel.',
-  '3. Set the owner with TaskUpdate, then launch the best-matching expert for each',
-  '   task, else general-purpose.',
+  '2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in',
+  '   parallel.',
+  '3. Set the owner with TaskUpdate, then launch the best-matching expert, else',
+  '   general-purpose.',
 ]
 const M_ADDITION = [
   'Stay read-only, no task or board writes either; agents only explore.',

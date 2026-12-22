@@ -537,7 +537,7 @@ function handOver(s, notes) {
   out.push(`# Hand-over of session ${s.id}\n\nProject ${d.home || s.project}. Facts below were read from its records at ${time(Date.now())} local time.\n\n## MUST READ`)
   if (must.trim() !== '') out.push(must.trim())
   const [first, ...more] = d.typed.map((m, i) => `- [${time(m.at)}, line ${m.n}] ${short(m.text, i === 0 ? 3000 : 800)}`)
-  if (first) add('What the user said, word for word', [first, ...newest(more, 6000)])
+  if (first) add('What the user said, word for word up to a "…" that marks a cut', [first, ...newest(more, 6000)])
   add('Tasks', ownTasks(s))
   add(`Agents running or cut off at ${time(Date.now()).slice(11)}`, [...atWork.map((x) => agent(x, 'RUNNING')), ...cutOff.map((x) => agent(x, 'CUT OFF'))])
   add('Commands and timers in the background, not known to have ended', openJobs(d, buf).slice(-10))

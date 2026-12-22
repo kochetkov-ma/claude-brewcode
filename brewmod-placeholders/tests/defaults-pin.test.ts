@@ -9,13 +9,13 @@ const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
   a: { sha256: 'd1a58ed459471ed929aed6dfe9ae1a607dfb041ed053ecd1aff10a149a53268d', len: 724 },
   'a.plan': { sha256: 'a5e5271c1465db688aeb1ecab7b85394370c0965098e0778cd70442fe403328c', len: 217 },
   c: { sha256: 'fa1bd9f2b5a19a2e9bb627f9023ed20dacdfda1b2ff6c5affdbd1021b80dad56', len: 1164 },
-  end: { sha256: '6d7ff261df0d6fe2785463d5aa9a5b24edff9a1ff3b700a3fa5248b23d6599f9', len: 1152 },
-  go: { sha256: '131784cc2f510e04d56853b25aedaf0c14b5b48255706e9bd4cb98d8e8ba1e43', len: 568 },
+  end: { sha256: '12794ca1f7925cc15206b7d79d61f152269d50d4e4e4f7ab169957ad2b422584', len: 1160 },
+  go: { sha256: 'd8965161cb38710557f795e7cede767f7e45d5df971085135da16bf43571df28', len: 596 },
   'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
-  m: { sha256: '8d6a8ac554d0002837ef730f12164571ef36c8872a947e432542e2e099f8c922', len: 1751 },
+  m: { sha256: '817372a010b1f847567e321104532e53e0733bfb10217676292650e8e80c646f', len: 1758 },
   'm.plan': { sha256: 'd98a0c7ac1fd7948eea80ab3675dd1cd6a195b3be2fd5d8b062cd23a00a7b396', len: 828 },
   r: { sha256: '52d7d428642e4e3872c79ffc3eae3fa07cd1f9388223c0ef5f4d0a9d1943b372', len: 444 },
-  rr: { sha256: '6f17035cbfd4d2be1e7f3cbac35ef9ce2e593b16becef7d8420652ba9207f084', len: 695 },
+  rr: { sha256: 'b9976ec885e9108375d4da782a6bb482da4f1ea23b84df59d2eb0e26a71c7b7a', len: 700 },
   take: { sha256: 'e0536f22dd93f0b3f920548c2ca5dd4be7933a098ef987eb0dbd37dfc49b0384', len: 826 },
 }
 

@@ -14,8 +14,8 @@ Axes: 1) no regression (primary): existing behavior stays intact; 2) the
 project's conventions and patterns; 3) the new functionality works.
 a) Review: a finding is a defect on an axis with path:line and evidence (a
    failing command or input, or a broken caller).
-b) Double-check: reproduce each finding before acting.
+b) Double-check: someone other than its finder reproduces each finding.
 c) Fix confirmed findings only, then review the fix.
-At the end of the task: a final cross-review of all phases, regression first.
+At the end: a final cross-review of all phases, regression first.
 Brief each agent with goal, area, acceptance and what is already reviewed; it
 returns the verdict first.

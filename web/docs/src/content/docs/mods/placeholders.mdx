@@ -104,7 +104,7 @@ Print the exact text of any of them with `/placeholders show`. While you plan, `
 
 ### Autonomous work
 
-[`++go`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/go.md) is for a task you hand over and leave. Claude asks nothing, takes the options it would recommend, fixes what is broken inside the task, delivers by your project's own flow up to production and checks the result there. It ends with a report, not with questions.
+[`++go`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/go.md) is for a task you hand over and leave. Claude asks nothing, takes the options it would recommend, fixes the defects it finds, those of medium severity or higher also outside the task, delivers by your project's own flow up to production and checks the result there. It ends with a report, not with questions.
 
 ```text
 Add discount codes to the cart. Deliver to production. ++go
@@ -117,9 +117,9 @@ User typed `++go` — Autonomous mode is active until this task is finished:
 
 The user is away: ask nothing, decide as you would recommend, stop only when the
 task is delivered and checked.
-No loose ends: fix whatever is broken inside the task or affects it, leave
-nothing for later, skip unrelated trifles silently. Break compatibility only if
-the task needs it, then migrate.
+No loose ends: fix every defect you find at once, medium severity or higher also
+outside the task; skip silently only outside trifles that affect nothing. Break
+compatibility only if the task needs it, then migrate.
 Deliver by the project's own flow up to production and smoke-test there, or on
 stage if production forbids it. Clean up after yourself.
 Never wipe data or use a right nobody gave. Report results and decisions, no
@@ -163,7 +163,7 @@ These are claims: check files and Git before you continue.
 
 | In the hand-over | |
 |---|---|
-| Must read | Goal, state and next step; your messages word for word; open tasks and the last 10 finished ones; agents, background commands and timers still at work; branches, worktrees and uncommitted files; the plan and the specs |
+| Must read | Goal, state and next step; your messages, long ones shortened and in a long session some early ones left out; open tasks and the last 10 finished ones; agents, background commands and timers still at work; branches, worktrees and uncommitted files; the plan and the specs |
 | Read if needed | Decisions and failed attempts, documents the session wrote, where to look in its transcripts and those of its agents, what finished agents reported |
 
 | Good to know | |
@@ -198,7 +198,7 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Manager mode
 
-[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the whole change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
+[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. Failures, findings of medium severity or higher and defects in the code it touches are fixed in the same run; only trifles that lie outside and affect nothing are skipped. This gives Claude no right to push, deploy or delete. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the whole change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
 
 ### Architecture-first
 
@@ -206,11 +206,11 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Two-phase review
 
-[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) simplifies every significant change, has agents review it, reproduces each finding and fixes only the confirmed ones.
+[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) simplifies every significant change, has agents review it and fixes only confirmed findings: someone other than the finder reproduces each one first.
 
 ### Anti-regression review
 
-[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter review: first that nothing that worked is broken, then project conventions, then the new behavior. Fixes are reviewed again, and the task ends with one review across all phases. With both `++r` and `++rr` in a message, only `++rr` is sent.
+[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter review: first that nothing that worked is broken, then project conventions, then the new behavior. Here too someone other than the finder reproduces each finding before it is fixed. Fixes are reviewed again, and the task ends with one review across all phases. With both `++r` and `++rr` in a message, only `++rr` is sent.
 
 ### Clean-up
 

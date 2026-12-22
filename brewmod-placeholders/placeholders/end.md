@@ -5,8 +5,6 @@ insert: context
 order: 2
 header: "User typed `{token}` — End this session and hand its work over:"
 ---
-[DIRECTIVE: END THE SESSION]
-
 Tokens are almost gone: hand the work over. This overrides every text here that
 starts agents or work.
 1. Start nothing new: no agents, no tasks. Never stop a running agent; tell a
@@ -14,7 +12,8 @@ starts agents or work.
 2. At once, before you wait, run this. It adds my words, tasks, agents, Git,
    plan, specs, transcripts:
 sh "{plugin_root}/hooks/run-node.sh" "{plugin_root}/scripts/takeover.mjs" --own .claude/reports/<YYYYMMDD-HHMMSS>_handover/HANDOVER.md - <<'EOF'
-<goal; my permissions, word for word; proven, not proven; next step>
+<goal; my permissions, word for word; proven, not proven; next step; open tasks
+if you have no task tools>
 READ IF NEEDED
 <decisions and why, failed attempts, reports>
 EOF
