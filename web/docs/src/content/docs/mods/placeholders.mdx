@@ -73,10 +73,31 @@ The text goes along with this message only and is not shown in the transcript, n
 | You want | You type |
 |---|---|
 | The list of names while you type | `++`, then arrows and `Tab` |
-| The text of one placeholder | `/placeholders show ++r` |
+| The text of one placeholder, or of several | `/placeholders show ++r`, `/placeholders show ++arm` |
 | The text of all of them | `/placeholders list` |
 | Your own placeholder | `/placeholders add ++db: always use the staging DB` |
 | One message with no placeholder expanded | `++/` anywhere in it, for example `++/ what does ++r do?` |
+
+### Several in one word
+
+Write the names behind one prefix:
+
+```text
++++arm Add discount codes to the cart
+```
+
+This is `+++ ++a ++r ++m`. Without the timer it is `++arm`. The order of the letters and their case change nothing, and it works in every permission mode. The rows above the prompt list each placeholder that was found, before you press Enter.
+
+| You type | Claude gets |
+|---|---|
+| `++armc` | `++a ++r ++m ++c` |
+| `+++armgo` | `+++ ++a ++r ++m ++go` |
+| `++dbm`, with a `++db` of your own | `++db ++m` |
+| `++rrm` | `++rr ++m`: the longest name is taken first |
+| `++go`, `++take` | One placeholder: a name that exists always wins |
+| `++armx` | Nothing: no name fits the `x`, so the whole word is unknown |
+
+Only placeholders that send their text next to the prompt combine, those with `insert: inline` do not.
 
 ## Built-in placeholders
 
@@ -144,7 +165,7 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Manager mode
 
-[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it.
+[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
 
 ### Architecture-first
 
@@ -283,7 +304,7 @@ Read the answer: Claude can still ask back and save nothing, and without those w
 |---|---|
 | `hooks are off, no Node.js >=14.13.1 found` | Install Node.js; until then Claude does not get the texts. See [Node runtime](/mods/overview/#node-runtime) |
 | `plugin files removed (updated?) · run /reload-plugins` | The mod was updated while the session was open. Run `/reload-plugins` |
-| Code in the prompt sets one off: `for (;;++a)` sends the `++a` text | Put `++/` in the message, or change the prefix. `a++` and `c++` are never matched |
+| Code in the prompt sets one off: `for (;;++a)` sends the `++a` text, `++arr[i]` those of `++a` and `++rr` | Put `++/` in the message, or change the prefix. `a++` and `c++` are never matched |
 | Nothing above the prompt on a very long draft | Over 20,000 characters the rows and the underline are off; the texts are still sent |
 | Team or Enterprise account: no extra part with a plan in the sidebar | Claude Code skips that step of an installed mod there. Plan with `claude --permission-mode plan` |
 | The rows never show plan mode | Claude Code is older than 2.1.333. The text Claude gets is still right |

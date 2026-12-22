@@ -25,6 +25,7 @@ Then run `/reload-plugins`. Needs Claude Code 2.1.333 and Node.js 14.13.1, or ne
 | `++take ++go` and the last screen of a session that hit its limit | The new session finds the old one in any profile, restores its tasks and finishes the work |
 | `++m`, `++a`, `+++` | Claude as a manager of agents; design before code; an hourly check against the goal |
 | `++c` | Clean-up after the work: leftovers removed, merge and closing checked, a short report |
+| `++arm`, `+++arm` | Several in one word: `++a ++r ++m`, and the same with `+++`. Your own names join in too |
 | <a id="full-text-demo"></a>`/placeholders show ++r` | The whole text of a placeholder, printed without asking Claude |
 | `/placeholders add ++db: always use the staging DB` | Your own placeholder, saved after one dialog |
 | `++/` anywhere in a message | The message goes out as typed |

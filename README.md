@@ -67,7 +67,7 @@ Each part works alone: leave out the lines you do not want.
 | `++c` | clean up after the work and check that it is merged and closed |
 | `+++` | check on a timer that a long task still follows its goal |
 
-Your own takes one line: `/placeholders add ++ship: run the tests, then list the release steps`. All about them: [mods](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/).
+Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/placeholders add ++ship: run the tests, then list the release steps`. All about them: [mods](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/).
 
 ## Skills and agents
 

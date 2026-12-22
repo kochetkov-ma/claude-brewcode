@@ -65,7 +65,7 @@ export function compileMatchers(prefix: string, names: Iterable<string>, single:
 }
 
 // A word run cut into names without a rest, the longest first; null = it does not come out even. From the right, so linear in the run.
-export function splitRun(words: readonly string[], run: string): string[] | null {
+function splitRun(words: readonly string[], run: string): string[] | null {
   const at: (string | undefined)[] = Array(run.length)
   for (let i = run.length - 1; i >= 0; i--) at[i] = words.find((w) => (i + w.length === run.length || at[i + w.length] !== undefined) && run.startsWith(w, i))
   const out: string[] = []
