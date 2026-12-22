@@ -186,7 +186,7 @@ yours   features/TRACKER.md: edited, or from a kit without a record; replaced, t
 kept    features/templates/task.md: edited, stays
 ```
 
-No upgrade and no close deletes these copies. If Git has your board, but an ignore rule hides new files in it, `upgrade` changes nothing, names the rule and shows the lines your `.gitignore` needs.
+No upgrade and no close deletes these copies. If Git has your board, but an ignore rule hides new files in it, `upgrade` changes nothing, names the rule and shows the lines your `.gitignore` needs. If Git hides files of an old board, such as `specs/`, and would show them at their new places, `upgrade` stops and names them, so that nothing private gets into a commit.
 
 A board from version 7 or older gets its folders this way; the [release notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md) say what changes for you.
 

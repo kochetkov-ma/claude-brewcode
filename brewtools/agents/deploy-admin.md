@@ -5,7 +5,7 @@ model: inherit
 maxTurns: 80
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "7.0.1"
+version: "8.0.0"
 content_version: "7.0.0"
 generated_by: "brewtools"
 last_updated: "2026-12-22"

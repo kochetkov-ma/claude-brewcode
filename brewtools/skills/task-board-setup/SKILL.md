@@ -7,7 +7,7 @@ allowed-tools: [Read, Bash]
 model: sonnet
 license: MIT
 ---
-<!-- brewcode-meta: version=7.0.1 content_version=7.0.0 generated_by=brewtools:task-board-setup -->
+<!-- brewcode-meta: version=8.0.0 content_version=8.0.0 generated_by=brewtools:task-board-setup -->
 
 # Task board setup
 
@@ -41,7 +41,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/board.mjs" status "${CLAUDE_PROJECT_DIR}"
 Every mode runs as `<mode> <target>` and changes nothing without `--apply`.
 
 - `state=foreign`: not our board, stop. `ABOVE=<dir>`: that board works here too; a second one only if the user asks for it.
-- Exit 1: nothing was written; show the reason, never work around it. Lines for `.gitignore` in it: append exactly these once the user agrees, under `auto` at once, and run the command again.
+- Exit 1: nothing was written; show the reason, never work around it. Lines for `.gitignore` in it: append exactly these once the user agrees, under `auto` at once, and run the command again. `ERROR Git ignores N files that it would show at their new places` gives no lines, as these files may be private: show them and stop, also under `auto` (then under `Open:`), until the user adds a rule for the new places or commits them.
 
 ## install
 
