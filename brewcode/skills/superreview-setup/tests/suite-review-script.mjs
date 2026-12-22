@@ -145,6 +145,9 @@ const SCOPE = [
   ['a rule file with letters outside ASCII in its name is found, a dead one named', all(root, (r) => { r.put('.claude/rules/стиль-ts.md');
     r.put(`${SKILL}/SKILL.md`, '## Project rules\n\n| File | What it decides |\n|---|---|\n| `.claude/rules/стиль-ts.md` | x |\n| [`нет-ts.md`](.claude/rules/нет-ts.md), every `**/CLAUDE.md` | x |\n\n## Next\n'); }), [],
     scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing rule file .claude/rules/нет-ts.md', 'missing rule file нет-ts.md'])],
+  ['a rule file with blanks, quotes and = in its name is found, a dead one named whole, two in one span apart', all(root, (r) => { r.put('.claude/rules/my "a=b" стиль.md'); r.put(".claude/rules/it's.md");
+    r.put(`${SKILL}/SKILL.md`, '## Project rules\n\n| File | What it decides |\n|---|---|\n| `.claude/rules/my "a=b" стиль.md` | x |\n| `.claude/rules/no style.md` and `src`, .claude/rules/it\'s.md | x |\n| `.claude/rules/avoid.md, gone.md`, `my */x.md` | x |\n\n## Next\n'); }), [],
+    scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing rule file .claude/rules/no style.md', 'missing rule file gone.md'])],
   ['missing parts are warnings', all(root, (r) => { r.put(`${SKILL}/references/scope.md`, ''); r.put('.claude/agents/intent-guard.md', 'no frontmatter\n'); rmSync(join(r.dir, '.claude/rules/avoid.md')); }), [],
     scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing references/scope.md: the step that reads it degrades',
       'no usable .claude/agents/intent-guard.md: intent pass not run, repair with /brewcode:superreview-setup', 'missing rule file .claude/rules/avoid.md'])],

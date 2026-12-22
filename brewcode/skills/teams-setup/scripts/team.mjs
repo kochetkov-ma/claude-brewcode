@@ -216,7 +216,7 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
       const p = fs.existsSync(abs(path)) && readProfile(read(abs(path)));
       if (!p) { fail.push(`${id}: no frontmatter`); return; }
       const { value, dropped } = p.description;
-      const token = UNFILLED.exec(p.head) ?? /<PLUGIN>|<YYYY-MM-DD>/.exec(p.head) ?? /\.claude\/teams\/(?:\{TEAM_NAME\}|<team>)/.exec(p.body);
+      const token = UNFILLED.exec(p.head) ?? /<PLUGIN>|<YYYY-MM-DD>|<what it owns, in one line>|<3-6 words a user would say>/.exec(p.head) ?? /\.claude\/teams\/(?:\{TEAM_NAME\}|<team>)/.exec(p.body);
       const bytes = Buffer.byteLength(p.body);
       if (p.name !== id) fail.push(`${id}: frontmatter name is "${p.name}"`);
       if (!value) fail.push(`${id}: empty description`);

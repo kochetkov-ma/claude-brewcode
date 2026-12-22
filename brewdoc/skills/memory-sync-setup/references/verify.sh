@@ -156,7 +156,7 @@ close_imports() {
   awk -F'\t' '$1 ~ /^(skill|command)$/ { print $3 }' "$1" > "$1.from2"
   { imports_of file < "$1.from"; imports_of root < "$1.from2"; } > "$1.found"
   while [ -s "$1.found" ] && [ "$hop" -lt 4 ]; do
-    hop=$((hop + 1)); : > "$1.from"
+    hop=$((hop + 1)); : > "$1.from"; as_git "$1.found"
     while IFS="$TAB" read -r at p tok; do
       if grep -qxF -- "$p" "$1.seen"; then continue; fi
       case "$p" in [~]/*) q="${HOME:-}/${p#??}" ;; *) q="$p" ;; esac
@@ -213,6 +213,18 @@ real() {
   printf '%s/%s\n' "$(cd -P "$(dirname "$q")" && pwd)" "${q##*/}"
 }
 
+# Paths in these files as Git writes them: on macOS it may join a letter and its accent (й), find never does; on Linux those are two files.
+# Git converts each part of a path alone and leaves one with an emoji, which iconv refuses.
+as_git() {
+  local f
+  if [ "$(uname)" != Darwin ] || [ "$(g config --type=bool core.precomposeunicode 2>/dev/null)" != true ]; then return 0; fi
+  for f in "$@"; do
+    awk -F/ '{ for (i = 1; i <= NF; i++) print ($i ~ /[\360-\367]/ ? "" : $i) }' "$f" | iconv -f UTF-8-MAC -t UTF-8 > "$f.x" 2>/dev/null || continue
+    awk -F/ -v parts="$f.x" '{ s = ""; for (i = 1; i <= NF; i++) { if ((getline p < parts) <= 0) exit 3; s = s (i > 1 ? "/" : "") ($i ~ /[\360-\367]/ ? $i : p) } print s }' "$f" > "$f.y" || die "awk cannot join the paths"
+    mv "$f.y" "$f"
+  done
+}
+
 # kind<TAB>treatment<TAB>path<TAB>reason<TAB>owner -> $1; $2 = docs adds the documentation.
 make_list() {
   local m p q made=.git
@@ -230,6 +242,7 @@ make_list() {
     elif [ -e "$p" ]; then printf '%s\n' "$p" | tee -a "$1.links"; else printf 'LINK\t%s\n' "$p" >> "$1.broken"; fi; done | sort -u > "$1.all" || die "cannot follow the links"
   while IFS= read -r p; do q=$(real "$p"); case "$q" in "$PWD"/*.md) printf '%s\t%s\n' "$p" "${q#"$PWD"/}" ;; esac; done < "$1.links" \
     | awk -F'\t' '$2 !~ /(^|\/)\.(codex|agents|cursor|gemini)\/|(^|\/)GEMINI\.md$|(^|\/)copilot-instructions\.md$/' > "$1.targets"
+  as_git "$1.all" "$1.links" "$1.targets"
   : > "$1.to"
   # A folder that Git ignores holds copies; `.claude` itself does not count, a global ignore often names it.
   sed -n -e 's|^\(.*\)/\.claude/.*|\1|p' -e '/\.claude\//!s|^\(.*\)/[^/]*$|\1|p' "$1.all" | sort -u > "$1.dirs"; : > "$1.ignored"

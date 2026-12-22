@@ -1,6 +1,6 @@
 ---
 doc_type: llm
-version: "8.1.0"
+version: "8.1.1"
 content_version: "8.1.0"
 generated_by: "brewcode:semble-setup"
 ---

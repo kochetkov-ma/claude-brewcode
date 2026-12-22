@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewcode:e2e -->
+<!-- brewcode-meta: version=8.1.1 content_version=8.1.0 generated_by=brewcode:e2e -->
 
 # E2E tests
 

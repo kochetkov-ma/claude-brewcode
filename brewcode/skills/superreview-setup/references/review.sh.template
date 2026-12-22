@@ -100,7 +100,7 @@ preflight() {
   grep -qs '^name:[[:space:]]*"\{0,1\}intent-guard"\{0,1\}[[:space:]]*$' "$SKILL/../../agents/intent-guard.md" ||
     echo "WARN no usable .claude/agents/intent-guard.md: intent pass not run, repair with /brewcode:superreview-setup"
   sed -n '/^## Project rules/,/^## /p' "$SKILL/SKILL.md" | awk -F'|' '/^\|/ { print $2 }' |
-    grep -oE '[^] `,;|(){}<>[]+\.md' | grep -vF '*' | sort -u | while IFS= read -r f; do
+    grep -oE '`[^`*,;]+\.md`|[^] `,;|(){}<>[]+\.md' | tr -d '`' | grep -vF '*' | sort -u | while IFS= read -r f; do
       [ -e "$f" ] || echo "WARN missing rule file $f"
     done
 }
