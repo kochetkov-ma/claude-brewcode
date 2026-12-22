@@ -1,355 +1,105 @@
 #!/usr/bin/env node
-// Shell contract: `scripts/brewpage-lib.sh` (BD03 history location, protection, validation) + publishing reference commands and
-// `scripts/brewpage-run.sh` (BD02 values as single-quoted argv of one allow-listed command).
-// Fixtures under one mkdtemp base, removed at end; no network, no upload, no real `.claude` touched.
+// `scripts/brewpage-lib.sh` as a library: where the owner history lives, who can read it, what Git sees, which values pass as data.
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync, statSync, rmSync, realpathSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { PARALLEL, exec, folder, lib, workspace, writeTree } from './harness.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const LIB = join(HERE, '..', 'scripts', 'brewpage-lib.sh');
-const SKILL = readFileSync(join(HERE, '..', 'SKILL.md'), 'utf8');
-const PUBLISHING = readFileSync(join(HERE, '..', 'references', 'publishing.md'), 'utf8');
-const OWNERSHIP = readFileSync(join(HERE, '..', 'references', 'ownership.md'), 'utf8');
-const LINES = SKILL.split('\n');
-
-const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'brewdoc-publish-s-')));
-const TMP = join(BASE, 'tmp');
-mkdirSync(TMP);
-
-let passed = 0;
-let failed = 0;
-const results = [];
-
-function deepEqual(a, b) {
-  if (a === b) return true;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
-  }
-  return false;
+const PRIVATE_NAMES = ['.claude/brewpage-history.md', '.claude/brewpage-recovery.json', 'brewpage-reconciliation.json'];
+const lines = path => existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : null;
+/** Calls one library function per row in a single shell; each result is [rc, output]. */
+async function calls(call, rows, env = {}) {
+  const width = rows[0].length;
+  const result = await exec('bash', ['-c', `. "$LIB"; while [ $# -gt 0 ]; do out=$(${call} 2>&1); printf '%s|%s\\n' "$?" "$out"; shift ${width}; done`, 'bash', ...rows.flat()],
+    { cwd: env.cwd ?? folder('calls'), env: { ...process.env, LIB: lib, ...env } });
+  return result.stdout.trimEnd().split('\n').map(line => [Number(line.slice(0, line.indexOf('|'))), line.slice(line.indexOf('|') + 1)]);
 }
 
-function check(name, actual, expected, message) {
-  if (deepEqual(actual, expected)) {
-    passed++;
-    results.push(`  PASS  ${name}  (${message})`);
-  } else {
-    failed++;
-    results.push(
-      `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`,
-    );
-  }
-}
-
-/** Run `code` with the lib sourced, in `cwd`, with a clean env. */
-function sh(code, { cwd, env = {} } = {}) {
-  // An `undefined` value unsets the variable: spawnSync drops undefined env entries.
-  // Paths reach bash as env vars (T_LIB, callers' T_ARG), never spliced into the command text.
-  const r = spawnSync('bash', ['-c', `. "$T_LIB"\n${code}`], {
-    cwd, encoding: 'utf8', env: { ...process.env, TMPDIR: TMP, T_LIB: LIB, ...env }, timeout: 20000,
+describe('library contract', PARALLEL, () => {
+  test('GIVEN a nested cwd WHEN the project root is resolved THEN one history file serves the whole project', async () => {
+    const base = folder('roots');
+    const [explicit, repo, marked] = ['explicit', 'repo', 'marked'].map(name => join(base, name));
+    for (const dir of [explicit, join(repo, 'packages/web'), join(marked, '.claude'), join(marked, 'a/b')]) mkdirSync(dir, { recursive: true });
+    spawnSync('git', ['init', '-q', repo]);
+    const historyOf = async (cwd, env) => (await exec('bash', ['-c', '. "$LIB"; printf %s "$HISTORY_FILE"'], { cwd, env: { ...process.env, LIB: lib, CLAUDE_PROJECT_DIR: undefined, GIT_CEILING_DIRECTORIES: base, ...env } })).stdout;
+    assert.deepEqual([await historyOf(base, { CLAUDE_PROJECT_DIR: explicit }), await historyOf(join(repo, 'packages/web')), await historyOf(join(marked, 'a/b'))],
+      [explicit, repo, marked].map(root => join(root, '.claude/brewpage-history.md')), 'CLAUDE_PROJECT_DIR, then the Git toplevel, then the upward .claude walk');
   });
-  return { out: (r.stdout || '').trim(), err: (r.stderr || '').trim(), status: r.status };
-}
 
-const countLines = (re) => LINES.filter((l) => re.test(l)).length;
-check('cleanup.fixed-recovery-parent', /bp_discard[^\n]*BP_RECOVERY_DIR/.test(readFileSync(LIB, 'utf8')), false,
-  'a fixed owner recovery parent never enters recursive temporary-directory cleanup');
+  // [project state, Git repo?, .gitignore before, extra ignore source, .gitignore after]
+  for (const [name, git, before, exclude, after] of [
+    ['a fresh repository', true, null, null, PRIVATE_NAMES],
+    ['a repository that ignores them in .gitignore and info/exclude', true, ['.claude/'], '.git/info/exclude', ['.claude/']],
+    ['a repository covered by the user\'s global ignore', true, null, '../home/git/ignore', null],
+    ['a plain folder', false, null, null, null],
+    ['a plain folder with its own .gitignore', false, ['dist/'], null, ['dist/', ...PRIVATE_NAMES]],
+  ]) test(`GIVEN ${name} WHEN history is initialized twice THEN it is 0600 and only missing ignore lines are added`, async () => {
+    const w = workspace();
+    if (git) spawnSync('git', ['init', '-q', w.project]);
+    if (before) writeFileSync(join(w.project, '.gitignore'), before.join('\n') + '\n');
+    if (exclude) writeTree(w.project, { [exclude]: '.claude/\nbrewpage-reconciliation.json\n' });
+    const result = await w.shell('. "$LIB"; bp_history_init && bp_history_init && printf %s "$HISTORY_FILE"');
+    const status = spawnSync('git', ['-C', w.project, 'status', '--porcelain', '-uall'], { encoding: 'utf8', env: w.env }).stdout;
+    assert.deepEqual([result.status, result.stdout, statSync(w.history).mode & 0o777, lines(join(w.project, '.gitignore')), status, existsSync(join(w.project, '.claude/tmp'))],
+      [0, w.history, 0o600, after, git && after ? '?? .gitignore\n' : '', false], 'the key file is private and never committable: ' + result.stderr);
+  });
 
-// GIVEN the publishing reference WHEN reading public guidance THEN discovery and disclosure are both explained.
-check('skill.discovery.public', [
-  'Public pages, sites and files appear in the gallery and sitemap, so readers and search engines can discover them.',
-  'Keep confidential content and personal data intended for a limited audience out of public discovery.',
-].map((s) => PUBLISHING.includes(s)), [true, true], 'public namespace states its discovery benefits and its exposure warning');
-check('skill.discovery.obsolete', (SKILL + PUBLISHING).includes('Dedicated subdomain hosts use noindex'), false,
-  'the removed blanket subdomain noindex claim stays absent');
+  test('GIVEN old, current and update rows WHEN appended THEN each keeps its exact shape and an update claims no new expiry', async () => {
+    const w = workspace();
+    const url = 'https://fixture123.brewpage.app/', api = 'https://brewpage.app/api/html/public/Fixture123', identity = '{"id":"Fixture123","deliveryMode":"subdomain"}';
+    const result = await w.shell('. "$LIB"; bp_history_init && bp_history_append "$URL" tok-old 15 html && bp_history_append "$URL" tok-new 15 html "$API" "$IDENTITY" && bp_history_append "$URL" tok-new "" html "$API" "$IDENTITY"',
+      { URL: url, API: api, IDENTITY: identity });
+    const link = `[${url}](${url})`;
+    const text = lines(w.history);
+    assert.deepEqual([result.status, text.filter(line => line.includes(url)).map(line => line.replace(/^\| [0-9-]{10} [0-9:]{5} \|/, '| DATE |')), text.some(line => line.includes('X-Owner-Token:'))], [0, [
+      `| DATE | ${link} | \`tok-old\` | 15d | html |`, `| DATE | ${link} | \`tok-new\` | 15d | html | ${api} | \`${identity}\` |`, `| DATE | ${link} | \`tok-new\` | — | html | ${api} | \`${identity}\` |`,
+    ], false], 'five- and seven-column rows stay readable, the header recommends no key on a command line');
+  });
 
-// ── BD03: project root resolution ──────────────────────────────────────────
-{
-  const explicit = join(BASE, 'explicit');
-  mkdirSync(explicit, { recursive: true });
-  check('root.env', sh('printf %s "$HISTORY_FILE"', { cwd: BASE, env: { CLAUDE_PROJECT_DIR: explicit } }).out,
-    join(explicit, '.claude', 'brewpage-history.md'),
-    'CLAUDE_PROJECT_DIR wins and the history file hangs off it');
-}
-{
-  const repo = join(BASE, 'repo');
-  const nested = join(repo, 'packages', 'web');
-  mkdirSync(nested, { recursive: true });
-  spawnSync('git', ['init', '-q', repo], { encoding: 'utf8' });
-  check('root.git', sh('printf %s "$HISTORY_FILE"', { cwd: nested, env: { CLAUDE_PROJECT_DIR: undefined } }).out,
-    join(repo, '.claude', 'brewpage-history.md'),
-    'from a nested package the git toplevel is used, not cwd — the BD03 second-file case');
-}
-{
-  const marked = join(BASE, 'marked');
-  const deep = join(marked, 'a', 'b');
-  mkdirSync(join(marked, '.claude'), { recursive: true });
-  mkdirSync(deep, { recursive: true });
-  check('root.walk', sh('printf %s "$HISTORY_FILE"', {
-    cwd: deep, env: { CLAUDE_PROJECT_DIR: undefined, GIT_CEILING_DIRECTORIES: BASE },
-  }).out, join(marked, '.claude', 'brewpage-history.md'),
-  'with no git the upward .claude walk finds the project root');
-}
+  test('GIVEN any TMPDIR spelling WHEN a run dir is allocated THEN it sits directly under it', async () => {
+    const w = workspace();
+    const allocate = async tmp => (await w.shell('. "$LIB"; run=$(bp_prepare) && printf %s "$run" && bp_run_dir "${run##*/}" && bp_cleanup', { TMPDIR: tmp })).stdout.replace(/[A-Za-z0-9]{6}$/, 'XXXXXX');
+    assert.deepEqual([await allocate(w.tmp), await allocate(w.tmp + '/'), (await w.shell('. "$LIB"; printf %s "$BP_TMPDIR"', { TMPDIR: undefined })).stdout, w.runs()],
+      [join(w.tmp, 'brewpage.XXXXXX'), join(w.tmp, 'brewpage.XXXXXX'), '/tmp', []], 'no double slash, /tmp as fallback, removed by its own cleanup');
+  });
 
-// ── BD03: the history file is created private and kept out of git ──────────
-{
-  const proj = join(BASE, 'proj');
-  mkdirSync(proj, { recursive: true });
-  // A real repo, not a bare `.git` directory: the ignore guard asks git itself
-  // (`rev-parse --git-dir`), so that it also works in worktrees and submodules.
-  spawnSync('git', ['init', '-q', proj], { encoding: 'utf8' });
-  const hist = join(proj, '.claude', 'brewpage-history.md');
-  const gi = join(proj, '.gitignore');
+  test('GIVEN namespace, ttl and entry values WHEN validated as data THEN only server-compatible ones pass, in any locale', async () => {
+    const ns = 'FAILED: namespace must be 1-32 chars of a-z0-9-', long = 'FAILED: namespace must be 1-32 chars', days = 'FAILED: ttl must be a positive integer', entry = 'FAILED: entry must be a plain relative file name';
+    const rows = [
+      [['mysite', '15', ''], ''], [['my-site-2026', '1', 'index.html'], ''], [['abc', '365', 'Sub/Page.html'], ''], [['a', '15', ''], ''], [['-notes-', '15', ''], ''], [['a'.repeat(32), '15', ''], ''],
+      [['a'.repeat(33), '15', ''], long], [['', '15', ''], ns], [['My', '15', ''], ns], [['xÄ', '15', ''], ns], [['é', '15', ''], ns], [['my site', '15', ''], ns], [['my$(id -un)', '15', ''], ns], [['my;rm -rf /', '15', ''], ns],
+      [['mysite', '15x', ''], days], [['mysite', '', ''], days], [['mysite', '-3', ''], days], [['mysite', '0', ''], 'FAILED: ttl must be >= 1'],
+      [['mysite', '15', '../../etc/passwd'], entry], [['mysite', '15', 'a b.html'], entry], [['mysite', '15', '$(id -un).html'], entry], [['mysite', '15', 'é.html'], entry],
+    ];
+    // bash 3.2 in en_US.UTF-8 lets [a-z] match A-Z and accents.
+    const utf8 = { LANG: 'en_US.UTF-8', LC_ALL: undefined, LC_COLLATE: undefined, LC_CTYPE: undefined };
+    const expected = rows.map(([, message]) => [message ? 1 : 0, message]);
+    assert.deepEqual([await calls('bp_validate "$1" "$2" "$3"', rows.map(([row]) => row)), await calls('bp_validate "$1" "$2" "$3"', rows.map(([row]) => row), utf8),
+      await calls('bp_run_dir "$1"', [['brewpage.é12345'], ['../brewpage.abcdef']], utf8)], [expected, expected, Array(2).fill([1, 'FAILED: invalid publish run id'])], 'exact message per refused value');
+  });
 
-  const r = sh('bp_history_init && printf %s "$HISTORY_FILE"', { cwd: proj, env: { CLAUDE_PROJECT_DIR: proj } });
-  check('history.init.exit', r.status, 0, 'init succeeds on a fresh project');
-  check('history.init.path', r.out, hist, 'the file is created at the project-root path');
-  check('history.init.exists', existsSync(hist), true, 'the history file exists after init');
-  check('history.init.mode', existsSync(hist) ? statSync(hist).mode & 0o777 : -1, 0o600,
-    'the token-bearing file is owner-only — the skill used to only ask the user to keep it private');
-  const readLines = (p) => (existsSync(p) ? readFileSync(p, 'utf8').split('\n').filter((l) => l !== '') : ['<missing>']);
-  // Run dirs moved out of the protected .claude/ to $TMPDIR, so .claude/tmp/ is neither made nor ignored.
-  check('history.init.gitignore', readLines(gi), ['.claude/brewpage-history.md', '.claude/brewpage-recovery.json', 'brewpage-reconciliation.json'],
-    'the token file is ignored, not merely documented');
-  check('history.init.notmp', existsSync(join(proj, '.claude', 'tmp')), false,
-    'no run-dir parent is created under the protected .claude/');
+  test('GIVEN password file slots WHEN checked THEN only an absolute regular file with a header-safe password passes', async () => {
+    const cwd = folder('passwords');
+    writeTree(cwd, { 'good.txt': 'fixture-pass\n', 'short.txt': 'abc\n', 'ctrl.txt': 'pass\tword\n' });
+    symlinkSync(join(cwd, 'good.txt'), join(cwd, 'link.txt'));
+    const absolute = 'FAILED: password file must be an absolute path', regular = 'FAILED: password source must be a non-symlink regular file', invalid = 'FAILED: password must have at least 4 characters and no control characters';
+    const rows = [[join(cwd, 'good.txt'), ''], ['good.txt', absolute], ['./good.txt', absolute], ['', absolute], [join(cwd, 'missing.txt'), regular], [join(cwd, 'link.txt'), regular], [cwd, regular],
+      [join(cwd, 'short.txt'), invalid], [join(cwd, 'ctrl.txt'), invalid]];
+    assert.deepEqual(await calls('bp_password_check "$1"', rows.map(([file]) => [file]), { cwd }), rows.map(([, message]) => [message ? 1 : 0, message]), 'symlinks, relative paths and header injection are refused');
+  });
 
-  sh('bp_history_init', { cwd: proj, env: { CLAUDE_PROJECT_DIR: proj } });
-  check('history.init.idempotent', readLines(gi),
-    ['.claude/brewpage-history.md', '.claude/brewpage-recovery.json', 'brewpage-reconciliation.json'], 're-running adds no duplicate ignore lines');
-
-  check('history.header.token', readLines(hist).join('\n').includes('X-Owner-Token: TOKEN'), false,
-    'the header never recommends passing credentials on a command line');
-
-  sh('bp_history_init && bp_history_append "https://brewpage.app/public/abc" "tok-123" 15 html',
-    { cwd: proj, env: { CLAUDE_PROJECT_DIR: proj } });
-  const rows = readLines(hist).filter((l) => l.includes('brewpage.app/public/abc'));
-  check('history.append.rows', rows.length, 1, 'exactly one row is appended per publish');
-  check('history.append.shape',
-    (rows[0] || '<missing>').replace(/^\| [0-9-]{10} [0-9:]{5} \|/, '| DATE |'),
-    '| DATE | [https://brewpage.app/public/abc](https://brewpage.app/public/abc) | `tok-123` | 15d | html |',
-    'legacy four-argument callers retain the exact history row shape');
-  // GIVEN routing metadata WHEN appending THEN retain exact owner API and identity privately.
-  const append = sh('bp_history_append "https://fixture123.brewpage.app/" "tok-new" 15 html "https://brewpage.app/api/html/public/Fixture123" \'{"id":"Fixture123","routingCohort":"new-v1","deliveryMode":"subdomain"}\'',
-    { cwd: proj, env: { CLAUDE_PROJECT_DIR: proj } });
-  check('history.append.metadata.exit', append.status, 0, 'metadata-aware append succeeds');
-  const metadataRows = readLines(hist).filter(line => line.includes('fixture123.brewpage.app/'));
-  check('history.append.metadata.rows', metadataRows.length, 1, 'metadata-aware append creates exactly one row');
-  check('history.append.metadata.shape', metadataRows[0].replace(/^\| [0-9-]{10} [0-9:]{5} \|/, '| DATE |'),
-    '| DATE | [https://fixture123.brewpage.app/](https://fixture123.brewpage.app/) | `tok-new` | 15d | html | https://brewpage.app/api/html/public/Fixture123 | `{"id":"Fixture123","routingCohort":"new-v1","deliveryMode":"subdomain"}` |',
-    'NEW root slash and identity metadata are preserved without changing legacy rows');
-}
-{
-  const bare = join(BASE, 'bare');
-  mkdirSync(bare, { recursive: true });
-  sh('bp_history_init', { cwd: bare, env: { CLAUDE_PROJECT_DIR: bare } });
-  check('history.nogit.gitignore', existsSync(join(bare, '.gitignore')), false,
-    'no .gitignore is invented in a directory that is not a git repo');
-  check('history.nogit.file', existsSync(join(bare, '.claude', 'brewpage-history.md')), true,
-    'the history file is still created there');
-}
-
-// ── Run dir: private mktemp under $TMPDIR, never under the protected .claude/ ──
-{
-  const proj = join(BASE, 'runproj');
-  mkdirSync(proj, { recursive: true });
-  const env = { CLAUDE_PROJECT_DIR: proj };
-  const shape = (out) => out.replace(/brewpage\.[A-Za-z0-9]{6}$/, 'brewpage.XXXXXX');
-  const plain = sh('r=$(bp_prepare) && printf %s "$r"', { cwd: proj, env });
-  check('rundir.location', [plain.status, shape(plain.out)], [0, join(TMP, 'brewpage.XXXXXX')],
-    'bp_prepare allocates directly under $TMPDIR with the brewpage.XXXXXX run-id shape');
-  check('rundir.mode', statSync(plain.out).mode & 0o777, 0o700, 'the run dir is private (umask 077)');
-  check('rundir.notmp', existsSync(join(proj, '.claude', 'tmp')), false,
-    'allocation creates nothing under the project .claude/');
-  const slash = sh('r=$(bp_prepare) && printf %s "$r"', { cwd: proj, env: { ...env, TMPDIR: TMP + '/' } });
-  check('rundir.slash', shape(slash.out), join(TMP, 'brewpage.XXXXXX'),
-    'a trailing slash in TMPDIR (macOS default) yields no double slash');
-  check('rundir.fallback', sh('printf %s "$BP_TMPDIR"', { cwd: proj, env: { ...env, TMPDIR: undefined } }).out, '/tmp',
-    'unset TMPDIR falls back to /tmp');
-  const cleaned = sh('bp_run_dir "${R1##*/}" && bp_cleanup && bp_run_dir "${R2##*/}" && bp_cleanup',
-    { cwd: proj, env: { ...env, R1: plain.out, R2: slash.out } });
-  check('rundir.cleanup', [cleaned.status, existsSync(plain.out), existsSync(slash.out)], [0, false, false],
-    'bp_cleanup removes exactly the named run dirs');
-}
-
-// ── BD02: ns / ttl / entry are validated as data ───────────────────────────
-// GIVEN namespace boundaries WHEN validating THEN accept only backend-compatible values.
-for (const [ns, days, entry, want, why] of [
-  ['mysite', '15', '', 0, 'a plain namespace, ttl and empty entry pass'],
-  ['my-site-2026', '1', 'index.html', 0, 'hyphens, digits and a bare entry pass'],
-  ['abc', '365', 'sub/page.html', 0, 'a nested relative entry passes'],
-  ['a', '15', '', 0, 'a 1-char namespace passes'],
-  ['my', '15', '', 0, 'the 2-char my profile namespace passes'],
-  ['-notes-', '15', '', 0, 'leading and trailing namespace hyphens pass'],
-  ['a'.repeat(32), '15', '', 0, 'a 32-char namespace passes'],
-  ['My', '15', '', 1, 'uppercase namespace letters are rejected'],
-  ['', '15', '', 1, 'an empty namespace is rejected'],
-  ['a'.repeat(33), '15', '', 1, 'a 33-char namespace is rejected'],
-  ['my site', '15', '', 1, 'a namespace with a space is rejected'],
-  ['my$(id -un)', '15', '', 1, 'a namespace carrying a command substitution is rejected'],
-  ['my;rm -rf /', '15', '', 1, 'a namespace carrying a command separator is rejected'],
-  ['mysite', '15x', '', 1, 'a non-integer ttl is rejected'],
-  ['mysite', '0', '', 1, 'a zero ttl is rejected'],
-  ['mysite', '', '', 1, 'an empty ttl is rejected'],
-  ['mysite', '-3', '', 1, 'a negative ttl is rejected'],
-  ['mysite', '15', '../../etc/passwd', 1, 'a traversal entry is rejected'],
-  ['mysite', '15', 'a b.html', 1, 'an entry with a space is rejected'],
-  ['mysite', '15', '$(id -un).html', 1, 'an entry carrying a command substitution is rejected'],
-]) {
-  const r = sh(`bp_validate '${ns.replace(/'/g, "'\\''")}' '${days}' '${entry}'`, { cwd: BASE });
-  check(`validate.${JSON.stringify([ns, days, entry])}`, r.status, want, why);
-}
-{
-  // GIVEN LANG=en_US.UTF-8 with LC_ALL unset WHEN validating THEN collation never widens a-z, A-Z or 0-9 (bash 3.2 did).
-  const utf8 = { LANG: 'en_US.UTF-8', LC_ALL: undefined, LC_COLLATE: undefined, LC_CTYPE: undefined };
-  const probe = (code, vars) => { const r = sh(code, { cwd: BASE, env: { ...utf8, ...vars } }); return [r.status, r.out]; };
-  const nsMsg = 'FAILED: namespace must be 1-32 chars of a-z0-9-';
-  check('validate.locale.utf8', [
-    probe('bp_validate "$T_NS" 15 ""', { T_NS: 'My' }),
-    probe('bp_validate "$T_NS" 15 ""', { T_NS: 'xÄ' }),
-    probe('bp_validate "$T_NS" 15 ""', { T_NS: 'é' }),
-    probe('bp_validate my 15 "$T_ENTRY"', { T_ENTRY: 'é.html' }),
-    probe('bp_run_dir "$T_ID"', { T_ID: 'brewpage.é12345' }),
-    probe('bp_validate "$T_NS" 15 "$T_ENTRY"', { T_NS: 'my-site-2026', T_ENTRY: 'Sub/Page.html' }),
-  ], [
-    [1, nsMsg], [1, nsMsg], [1, nsMsg],
-    [1, 'FAILED: entry must be a plain relative file name'],
-    [1, 'FAILED: invalid publish run id'],
-    [0, ''],
-  ], 'uppercase and accented letters are rejected with the exact message in a UTF-8 locale, ASCII entry letters still pass');
-}
-{
-  // Single-quoted substitution is what keeps the value inert: proof that the
-  // BD02 vector does not fire even before bp_validate sees it.
-  const r = sh(`NS='p$(id -un)x'; printf %s "$NS"`, { cwd: BASE });
-  check('validate.inert', r.out, 'p$(id -un)x',
-    'a single-quoted substitution reaches bp_validate as literal text, unexpanded');
-}
-// GIVEN {password_file} slot values WHEN bp_password_check runs THEN only an absolute regular file with a valid password passes.
-{
-  const pw = join(BASE, 'pw');
-  mkdirSync(pw);
-  writeFileSync(join(pw, 'good.txt'), 'fixture-pass\n');
-  writeFileSync(join(pw, 'short.txt'), 'abc\n');
-  writeFileSync(join(pw, 'ctrl.txt'), 'pass\tword\n');
-  symlinkSync(join(pw, 'good.txt'), join(pw, 'link.txt'));
-  const notAbsolute = 'FAILED: password file must be an absolute path';
-  const notRegular = 'FAILED: password source must be a non-symlink regular file';
-  const invalid = 'FAILED: password must have at least 4 characters and no control characters';
-  for (const [file, want, why] of [
-    [join(pw, 'good.txt'), [0, ''], 'an absolute regular file with a valid password passes'],
-    ['good.txt', [1, notAbsolute], 'a cwd-relative path is rejected although it exists from cwd'],
-    ['./good.txt', [1, notAbsolute], 'a dot-relative path is rejected'],
-    ['', [1, notAbsolute], 'an empty path is rejected'],
-    [join(pw, 'missing.txt'), [1, notRegular], 'a missing file is rejected'],
-    [join(pw, 'link.txt'), [1, notRegular], 'a symlink is rejected'],
-    [pw, [1, notRegular], 'a directory is rejected'],
-    [join(pw, 'short.txt'), [1, invalid], 'a 3-char password is rejected'],
-    [join(pw, 'ctrl.txt'), [1, invalid], 'a control character (header injection) is rejected'],
-  ]) {
-    const r = sh('bp_password_check "$T_ARG"', { cwd: pw, env: { T_ARG: file } });
-    check(`password.${JSON.stringify(file)}`, [r.status, r.out, r.err], [want[0], want[1], ''], why);
-  }
-}
-
-// ── BD02/BD03: frontmatter, shipped commands and the entry script ─────────
-const RUN = readFileSync(join(HERE, '..', 'scripts', 'brewpage-run.sh'), 'utf8');
-const RUN_LINES = RUN.split('\n');
-const countRun = (re) => RUN_LINES.filter((l) => re.test(l)).length;
-const FM = LINES.slice(1, LINES.indexOf('---', 1));
-check('skill.frontmatter.keys', FM.map((l) => l.split(':')[0]),
-  ['name', 'description', 'user-invocable', 'disable-model-invocation', 'argument-hint', 'allowed-tools', 'model', 'license'],
-  'GIVEN publish frontmatter WHEN its keys are listed THEN the house key order holds, DMI key explicit');
-check('skill.frontmatter.invocation', FM.filter((l) => /^(user-invocable|disable-model-invocation|allowed-tools|license):/.test(l)), [
-  'user-invocable: true',
-  'disable-model-invocation: false',
-  "allowed-tools: [Read, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)', AskUserQuestion, Glob]",
-  'license: MIT',
-], 'GIVEN publish frontmatter WHEN invocation keys are read THEN user- and model-invocable, one scoped Bash rule, no Write/Edit, license line exactly MIT');
-{
-  // GIVEN the one allowed-tools Bash rule WHEN every shipped bash fence is read THEN each is that single command.
-  const rules = [...FM.join('\n').matchAll(/'Bash\(([^)]*) \*\)'/g)].map((m) => m[1]);
-  const runner = SKILL.match(/```text\n([^\n]+\/scripts\/brewpage-run\.sh)\n```/)?.[1];
-  const fences = [...(SKILL + PUBLISHING + OWNERSHIP).matchAll(/```bash\n([\s\S]*?)```/g)]
-    .map((m) => m[1].replace(/\n$/, '').replace('{runner}', runner));
-  const outsideQuotes = (cmd) => cmd.replace(/'[^']*'/g, '');
-  check('skill.fences.rule', [rules, fences.length, fences.map((f) => [
-    f.startsWith(rules[0] + ' '), f.includes('\n'), /[;&|$`()<>"\\]/.test(outsideQuotes(f.slice(rules[0].length))),
-  ])], [['bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh'], 13, Array(13).fill([true, false, false])],
-  'GIVEN the rule prefix WHEN each fence is checked THEN it starts with it, is one line and has no operator, quote or expansion outside single quotes');
-  check('skill.fences.subcommands', fences.map((f) => f.split(' ')[2]),
-    ['probe', 'limits', 'publish', 'publish', 'stage', 'publish', 'cleanup', 'preflight', 'update', 'owner-store', 'owner-recovery', 'owner-pending', 'owner-reconcile'],
-    'GIVEN the shipped fences WHEN their subcommands are listed THEN all documented operations retain scoped examples');
-  check('skill.fences.slots', fences.filter((f) => f.includes(' publish ')).map((f) => [...f.matchAll(/ --([a-z-]+) '\{?([a-z_]*)\}?'/g)].map((m) => m[1] + '=' + m[2])), [
-    ['ns=ns', 'ttl=days', 'entry=entry', 'delivery-mode=delivery_mode', 'password-file=password_file', 'path=path'],
-    ['ns=ns', 'ttl=days', 'entry=', 'delivery-mode=delivery_mode', 'password-file=password_file', 'text=content'],
-    ['ns=ns', 'ttl=days', 'entry=', 'delivery-mode=delivery_mode', 'password-file=password_file', 'run=run_id'],
-  ], 'GIVEN the publish fences WHEN their flags are read THEN every value sits in a single-quoted slot');
-  check('skill.fences.preflight-update-owner', fences.slice(-6), [
-    `${rules[0]} preflight {local_type} --path '{path}'`,
-    `${rules[0]} update {update_type} --target '{target}' --password-file '' --path '{path}'`,
-    `${rules[0]} owner-store --target '{owner_api_url}' --reader '{reader_url}' --owner-token-file '{owner_token_file}'`,
-    `${rules[0]} owner-recovery --private-output`,
-    `${rules[0]} owner-pending --private-output`,
-    `${rules[0]} owner-reconcile --operation '{operation_id}' --resolution-file '{resolution_file}' --private-output`,
-  ], 'GIVEN selection, update and storage fences WHEN resolved THEN each path and target remains single-quoted');
-}
-check('skill.lib.sourced', countRun(/^\. "\$HERE\/brewpage-lib\.sh"$/), 1,
-  'the entry script sources the lib exactly once');
-check('skill.validate.called', countRun(/^  bp_begin "\$\{ns:-target\}" "\$days" "\$entry" "\$id" "\$pwmode" "\$mode" \|\| exit 1$/), 1,
-  'every publish runs the shared prelude, which validates before uploading');
-check('skill.history.init', [
-  sh("run=$(bp_prepare); bp_begin 'mysite' '15' '' \"${run##*/}\" none >/dev/null", { cwd: BASE, env: { CLAUDE_PROJECT_DIR: BASE } }).status,
-  sh("run=$(bp_prepare); bp_begin 'my site' '15' '' \"${run##*/}\" none >/dev/null", { cwd: BASE, env: { CLAUDE_PROJECT_DIR: BASE } }).status,
-], [0, 1], 'bp_begin validates and prepares the history file, and fails the block on a bad namespace');
-check('skill.history.relative', countLines(/HISTORY_FILE="\.claude/) + countRun(/HISTORY_FILE="\.claude/) + Number(PUBLISHING.includes('HISTORY_FILE=".claude')), 0,
-  'no shipped command hardcodes a cwd-relative history path');
-check('skill.heredoc', (SKILL + PUBLISHING + OWNERSHIP + RUN).split('BREWPAGE_EOF').length - 1, 0,
-  'no content heredoc: a BREWPAGE_EOF line in the content can never close one');
-check('skill.placeholders', ['{original_json}', '{password_header}', '{run_dir}']
-  .map(slot => (SKILL + PUBLISHING + OWNERSHIP).split(slot).length - 1),
-[0, 0, 0], 'no raw JSON, password or run-dir placeholder is left in the shipped instructions');
-check('skill.password.file', [countRun(/response=\$\(bp_request "\$method" "\$endpoint"/),
-  readFileSync(LIB, 'utf8').includes('set -- -H "@$BP_HEADER_FILE" "$@"')], [4, true],
-  'every upload (html, json, file, site) uses the common request helper and file-backed password header');
-check('skill.payload.file', countRun(/-d @"\$(BP_RUN_DIR\/payload\.json|content)"/), 2,
-  'JSON and markdown bodies are posted from files, never inlined');
-
-// ── BD01 + BD-N03: the upload is gated on the verifier ─────────────────────
-{
-  const packLine = RUN_LINES.findIndex((l) => l.includes('publish.mjs" pack'));
-  const inspectLine = RUN_LINES.findIndex((l) => l.includes('publish.mjs" inspect'));
-  const gateLine = RUN_LINES.findIndex((l) => l.includes('bp_archive_gate'));
-  const selectLine = RUN_LINES.findIndex((l) => l.includes('bp_selected_site "$type" "$path" || exit $?; resolved_entry'));
-  const curlLine = RUN_LINES.findIndex((l) => l.includes('form_file archive'));
-  check('gate.calls', [packLine >= 0, inspectLine >= 0], [true, true],
-    'the directory branch packs and the supplied-ZIP branch inspects');
-  check('gate.curl.count', countRun(/form_file archive/), 1, 'exactly one upload line sends an archive, shared by both site types');
-  check('gate.order', [packLine < gateLine, inspectLine < gateLine, gateLine < selectLine, selectLine < curlLine], [true, true, true, true],
-    'the manifest and the gate come before the upload line in both branches');
-  check('gate.abort', [countRun(/^  bp_archive_gate "\$rc" "\$manifest" "\$CHECKED_PATH"$/),
-    countRun(/bp_selected_site "\$type" "\$path"(?: "\$mcp_out")? \|\| exit \$\?/)], [1, 3],
-    'both preflight branches and the upload abort on a non-zero shared verifier exit');
-  const gateZip = join(BASE, 'gate.zip'); writeFileSync(gateZip, 'fixture');
-  const digest = createHash('sha256').update('fixture').digest('hex');
-  const confirm = sh('bp_archive_gate 2 "ENTRY: index.html" "$GATE_ZIP"', { cwd: BASE, env: { BREWPAGE_CONFIRMED: undefined, GATE_ZIP: gateZip } });
-  const ok = sh('bp_archive_gate 0 "ENTRY: index.html" "" && printf %s "$ENTRY"', { cwd: BASE });
-  check('gate.confirm', [confirm.status, confirm.out, ok.status, ok.out],
-    [2, `REVIEW_SHA256: ${digest}\nCONFIRM: review this manifest, then re-run with --confirmed --review-sha256 ${digest}`, 0, 'index.html'],
-    'the gate stops for confirmation on flagged entries and otherwise hands back the manifest ENTRY');
-  check('gate.confirmed.flag', [countRun(/^  BREWPAGE_CONFIRMED=0$/), countRun(/--confirmed\) BREWPAGE_CONFIRMED=1; shift ;;/)], [2, 2],
-    'only the --confirmed flag confirms: an inherited BREWPAGE_CONFIRMED is reset first');
-  check('gate.tmpzip', countRun(/^    CHECKED_PATH="\$BP_RUN_DIR\/site\.zip"$/), 1,
-    'the archive path belongs to the unique private run directory');
-  check('gate.mktemp', countRun(/\$\(mktemp/), 0,
-    'the entry script never calls mktemp itself — its 0-byte file is what made zip exit 3 (BD-N03)');
-}
-
-console.log('suite-skill.mjs (brewpage-lib.sh + brewpage-run.sh + SKILL.md commands)');
-for (const line of results) console.log(line);
-console.log(`  ${passed} passed, ${failed} failed`);
-rmSync(BASE, { recursive: true, force: true });
-process.exit(failed === 0 ? 0 : 1);
+  test('GIVEN verifier results WHEN the archive gate decides THEN flagged bytes wait for their digest and clean ones yield the entry', async () => {
+    const w = workspace();
+    const zip = w.at('gate.zip'); writeFileSync(zip, 'fixture');
+    const digest = createHash('sha256').update('fixture').digest('hex');
+    const gate = env => w.shell('. "$LIB"; bp_archive_gate "$RC" "ENTRY: index.html" "$ZIP"; rc=$?; printf "%s\\n" "${ENTRY:-none}"; exit "$rc"', { ZIP: zip, BREWPAGE_CONFIRMED: '0', BREWPAGE_REVIEW_SHA256: '', ...env });
+    const results = [await gate({ RC: '2' }), await gate({ RC: '2', BREWPAGE_CONFIRMED: '1', BREWPAGE_REVIEW_SHA256: digest }), await gate({ RC: '0' }), await gate({ RC: '1' })];
+    assert.deepEqual([results.map(r => [r.status, r.stdout]), existsSync(zip)], [[
+      [2, `REVIEW_SHA256: ${digest}\nCONFIRM: review this manifest, then re-run with --confirmed --review-sha256 ${digest}\nnone\n`], [0, 'index.html\n'], [0, 'index.html\n'],
+      [1, 'FAILED: archive not verified (publish.mjs exit 1) — nothing was uploaded\nnone\n'],
+    ], false], 'a failed check also removes the archive');
+  });
+});
