@@ -19,7 +19,7 @@ export type ToolOut = { text: string; registry: Registry | null; isError?: true 
 export type Row = { stem: string; layer: string; def: Def }
 
 export const TOOL_PREFIX = 'mcp__brewmod-placeholders__'
-export const NEEDS_NEW_CC = 'changing placeholders by words needs Claude Code 2.1.300+ · meanwhile: edit the <name>.md files by hand'
+export const NEEDS_NEW_CC = 'changing placeholders by words needs Claude Code 2.1.333+ · meanwhile: edit the <name>.md files by hand'
 export const SCOPE_REQUIRED = "scope is required: 'global' or 'project'"
 const BAD_SCOPE = "scope must be 'project' or 'global'"
 const BAD_FENCE = 'that text holds a ``` or ~~~ fence marker or opens with a --- line, which the definition format cannot carry'

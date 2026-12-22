@@ -6,4 +6,4 @@ CLAUDE_CONFIG_DIR=$(mktemp -d)
 export CLAUDE_CONFIG_DIR
 trap 'rm -rf -- "$CLAUDE_CONFIG_DIR"' EXIT
 unset CLAUDE_PROJECT_DIR SEMBLE_CACHE_LOCATION
-node --test suite-semble.mjs
+node --test suite-*.mjs

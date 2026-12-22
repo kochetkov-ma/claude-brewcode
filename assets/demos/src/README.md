@@ -2,7 +2,7 @@
 
 Scenario JSON -> 800 px animated Claude Code terminal GIF in `assets/demos/<name>.gif` (one Chrome page, 20 fps virtual, identical frames merged).
 
-No demo is published now: the folder `scenarios/` is empty and not in Git. To make one, run the skill for real, write its scenario from that transcript, record it, and put the GIF on the page of the skill.
+No demo is published now: the folder `scenarios/` is empty and not in Git. To make one, run the skill for real, write its scenario from that transcript, record it, and show the GIF in the README.
 
 Record: `cd "$(mktemp -d)" && npm i playwright-core@1.64.0 --no-package-lock && node <repo>/assets/demos/src/record.mjs <name|all> [--preview <t>] [--out dir] [--keep]`
 Text gates only (no Chrome, CI-safe): `node assets/demos/src/record.mjs <name|all> --check`. Needs ffmpeg, gifsicle, Chrome, JetBrains Mono. Rc 0 = every gate PASS.
@@ -19,5 +19,5 @@ Scenario `scenarios/<name>.json` (an example of the format: `git show v6.16.1:as
 - `card {at,title,tiles[{label,to,dec,suffix,sub,cls}|{label,text,..}],verdict{label,text,cls},note}` one final summary card (4 tiles max, count-up, `cls` gold|ok|warn; exactly one per scenario, >=1 s on screen); `print` also takes `kv` (gold-ish `Label:` colouring; `true` = orange, or a class) and inline `[[cls|text]]` markup; `skip` takes `label` (chip text override); every `submit` needs a `key` within 0.4 s before (keycap gate).
 - `hl {at,hold=1.5,match}` gold pulse on a substring; `skip {at,until,factor}` title-bar chip `⏩ Nx` (mark every compressed span); `clear {at}` empties the screen (put it at `duration-0.6` so the loop closes).
 - Show only lines of the real transcript, and list the ones that stand in the skill's files in `facts`; never claim auto-fixing, never show secrets or real hosts.
-- Caption "Illustrative animation" goes in the README embed under the GIF, not in the GIF. Docs site: `web/docs/scripts/copy-demos.mjs` copies `assets/demos/*.gif` to `web/docs/public/demos/` at build time, where a page shows it as `/demos/<name>.gif`.
+- Caption "Illustrative animation" goes in the README under the GIF, not in the GIF. The docs site shows no demos.
 - Files: `shell.html` + `terminal.css` (window), `engine.js` (pure `model(S,t)` + DOM render), `manifest.json` (generated: GIF bytes/sha, source hashes, tool versions). Source hashes skip the release stamps `bump-version.sh` rewrites (`brewcode-meta:` line, frontmatter `version`/`content_version`/`generated_by`/`last_updated`), so a version bump alone never fails `manifest-hash`.

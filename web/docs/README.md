@@ -19,9 +19,9 @@ The image, from the repository root (`http://localhost:8080`):
 docker build -t brewcode-docs:dev web/docs && docker run --rm -p 8080:80 brewcode-docs:dev
 ```
 
-It bakes in `deploy/docs.Caddyfile`, the file production mounts: same redirects, headers and 404 page. The demo GIFs are in it only after `npm run build` has copied them to `public/demos/`.
+It bakes in `deploy/docs.Caddyfile`, the file production mounts: same redirects, headers and 404 page.
 
-Check a change with `bash .claude/scripts/test-full.sh docs-csp` (build and CSP), never with a CI run.
+Check a change with `bash .claude/scripts/test-full.sh docs-csp` (build, types, CSP), never with a CI run.
 
 ## Publishing
 

@@ -1,7 +1,5 @@
 .idea/
 *.iml
-runtime/dist/
-runtime/node_modules/
 package-lock.json
 !web/docs/package-lock.json
 
@@ -24,14 +22,9 @@ logs/
 data/
 *.png
 !web/docs/public/og/*.png
-!web/docs/public/glm-image-badge.png
 !assets/brewmods/*.png
 d2c-output/
 .playwright-mcp/
-
-# Python bytecode
-__pycache__/
-*.pyc
 
 # Brewmod engine writes these on TTY loads.
 brewmod-*/.claude-plugin/types/
@@ -52,41 +45,23 @@ brewmod-*/.state/
 !/.agents/skills/
 !/.agents/skills/**
 .codex/reports/
-/.codex/**/__pycache__/
-/.codex/**/*.pyc
 
-# Shared source closure only; Claude runtime files remain ignored.
+# Shared rules and scripts; other Claude runtime files stay ignored.
 !/.claude/
 /.claude/*
 !/.claude/rules/
-/.claude/rules/*
-!/.claude/rules/astro-avoid.md
-!/.claude/rules/brewpage-skill-distribution.md
-!/.claude/rules/lessons.md
-!/.claude/rules/authoring.md
-!/.claude/rules/docs.md
+!/.claude/rules/**
 !/.claude/scripts/
-/.claude/scripts/*
-!/.claude/scripts/check-skill-fences.sh
-!/.claude/scripts/bump-version.sh
-!/.claude/scripts/update-plugin.sh
-!/.claude/scripts/clean-plugin-cache.sh
-!/.claude/scripts/test-full.sh
-!/.claude/scripts/requirements-test.txt
-!/.claude/scripts/tests/
-!/.claude/scripts/live-placeholders/
+!/.claude/scripts/**
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/docs/
-/.claude/skills/docs/*
-!/.claude/skills/docs/scripts/
-/.claude/skills/docs/scripts/*
-!/.claude/skills/docs/scripts/check-links.sh
-!/.claude/skills/docs/scripts/verify-deploy.sh
-!/.claude/skills/docs/tests/
-
-# Demo GIFs copied from assets/demos at build time
-/web/docs/public/demos/
+!/.claude/skills/docs/**
 .claude/brewpage-history.md
 .claude/brewpage-recovery.json
 brewpage-reconciliation.json
+
+# Last: the `!` lines above would show these again.
+__pycache__/
+*.pyc
+.DS_Store

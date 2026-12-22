@@ -23,7 +23,7 @@ const { model, blocks } = require('./engine.js');
 
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
-// Source hash minus the release stamps bump-version.sh stamp_rewrite rewrites (brewcode-meta, leading-frontmatter keys).
+// Source hash minus the release stamps bump-version.sh rewrites (brewcode-meta, leading-frontmatter keys).
 function srcHash(p) {
   let t = readFileSync(p, 'utf8').replace(/brewcode-meta: version=\d+\.\d+\.\d+ content_version=\d+\.\d+\.\d+ generated_by=\S*/g, 'brewcode-meta');
   const fm = t.match(/^---\n[\s\S]*?\n---\n/);

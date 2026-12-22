@@ -6,4 +6,4 @@ CLAUDE_CONFIG_DIR=$(mktemp -d)
 export CLAUDE_CONFIG_DIR
 trap 'rm -rf -- "$CLAUDE_CONFIG_DIR"' EXIT
 unset CLAUDE_PROJECT_DIR AGENT_DEADLINE_NOW
-node --test suite.mjs suite-install.mjs
+node --test suite*.mjs

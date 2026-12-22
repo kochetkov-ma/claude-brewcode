@@ -14,13 +14,13 @@ Claude Code loads `.claude/rules/` by path. In Codex, read the file whose condit
 | [astro-avoid.md](.claude/rules/astro-avoid.md) | anything under `web/docs/src/` | site traps, owner rulings on style |
 | [brewpage-skill-distribution.md](.claude/rules/brewpage-skill-distribution.md) | a BrewPage skill package, its release or catalog entry | host folders, permissions, User-Agent |
 
-A new rule needs a row here. Every new file under `.claude/rules/` or `.claude/scripts/` needs its `!` line in `.gitignore`: without it `git status` does not show the file.
+A new rule needs a row here.
 
 ## Checks
 
 | Change | Command |
 |---|---|
-| behavior, script, generator, hook, workflow | `bash .claude/scripts/test-full.sh` on a clean tree; the PR quotes its line `FULL SUITE GREEN sha=<sha>` |
+| behavior, script, generator, hook, workflow | `bash .claude/scripts/test-full.sh` on a clean tree; the PR quotes its line `FULL SUITE GREEN sha=<sha> dirty=no` |
 | text only | `bash .github/scripts/validate-release.sh` and the suite of the touched folder |
 | this file, a rule, a Codex skill | `node .codex/scripts/validate-setup.mjs` |
 | shell fence in a skill or reference | `bash .claude/scripts/check-skill-fences.sh` |
@@ -28,16 +28,17 @@ A new rule needs a row here. Every new file under `.claude/rules/` or `.claude/s
 | `brewdoc/skills/publish/` | `node .codex/scripts/sync-brewpage-publish.mjs` |
 | `web/docs/` | `bash .claude/scripts/test-full.sh docs-csp` |
 | scripts, before a release | `bash .claude/scripts/test-full.sh security` |
+| `brewmod-placeholders/`, before a release | `bash .claude/scripts/live-placeholders/run.sh --cp 4`: real sessions, needs a login |
 
 Rerun the check after every fix. Say which level is proven: edited, checked, committed, pushed, released, live.
 
 CI is super-short smoke only, on `vX.Y.Z` tags: Validate (two parallel jobs of contract checks), Gitleaks, Release, docs build and deploy. No branch-push, PR or scheduled runs. A merge also needs a green smoke run of its branch: `gh workflow run validate.yml --ref <branch>`. The only other manual runs are Gitleaks, the docs publication below and a docs redeploy.
 
-Owner ruling: full tests run only locally, and a new suite goes into `test-full.sh`. Never add test suites, `full` inputs, matrices, CodeQL or Semgrep to Actions, never dispatch tests in CI, and never create a release tag to test CI.
+Owner ruling: full tests run only locally, and a new suite goes into `test-full.sh`: it runs every `tests/run.sh`, `suite-*.mjs`, `*.test.mjs` and `*.test.py` it finds, and a `run.sh` must run the `suite-*.mjs` beside it by glob. Never add test suites, `full` inputs, matrices, CodeQL or Semgrep to Actions, never dispatch tests in CI, and never create a release tag to test CI.
 
 ## Release
 
-- Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), tag `vX.Y.Z`; the tag publishes the GitHub release and the docs.
+- Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Order: bump, commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), full suite on that commit, merge to `main`, then tag `vX.Y.Z`: the tag publishes the GitHub release and the docs, and their links lead to `main`.
 - Docs without a product release: `gh workflow run docs.yml --ref main -f publish=true`.
 - Claude Code releases by the owner's delivery rule. Codex releases only when asked.
 - After a release, once per Claude profile: `bash .claude/scripts/update-plugin.sh` with `CLAUDE_CONFIG_DIR` set to the profile, unset for `~/.claude`. Codex work never needs it.

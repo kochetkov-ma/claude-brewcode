@@ -45,37 +45,23 @@ market_version() {
     jq -r --arg name "$1" '.plugins[] | select(.name == $name) | .version' "$copy/.claude-plugin/marketplace.json"
 }
 
-# Fallback when an update leaves the new version out of the cache. Uninstalling drops options and the disabled flag: read both first.
-reinstall() {
-  local id="$1" settings="$CONFIG_DIR/settings.json" options line disabled
-  local -a config=()
-  [[ -f "$settings" ]] || settings=/dev/null
-  options=$(jq -r --arg id "$id" '.pluginConfigs[$id].options // {} | to_entries[]
-    | "\(.key)=\(.value | if type == "string" then . else tojson end)"' "$settings") || die "cannot read $settings; $id was not reinstalled"
-  disabled=$(jq -r --arg id "$id" '.enabledPlugins[$id] == false' "$settings")
-  while IFS= read -r line; do [[ -z "$line" ]] || config+=(--config "$line"); done <<< "$options"
-  run claude plugin uninstall "$id" --scope user --keep-data || true
-  run claude plugin install "$id" --scope user ${config[@]+"${config[@]}"} || die "$id: install failed"
-  [[ "$disabled" != true ]] || run claude plugin disable "$id" || log "Warning: $id was disabled and is now enabled"
-}
-
-update_user() {
-  local id="$1@claude-brewcode" old="$2" action=update new dir rc=0
+# Updates one install, or adds a named plugin that is missing: plugin, scope, installed version, project. Never uninstalls: what fails keeps its version.
+FAILED=0
+update() {
+  local name="$1" scope="$2" old="$3" project="$4" action=update new dir
   [[ -n "$old" ]] || action=install
-  if ((DRY_RUN)); then log "$1: ${old:-not installed}"; run claude plugin "$action" "$id" --scope user; return 0; fi
-  new=$(market_version "$1") || new=""
-  [[ -n "$new" ]] || die "$1: no version in the refreshed marketplace"
-  dir="$CACHE_ROOT/$1/$new"
-  log "$1: ${old:-not installed} -> $new"
-  if [[ "$action" == install ]]; then
-    run claude plugin install "$id" --scope user || die "$1: install failed"
-  else
-    run claude plugin update "$id" --scope user || rc=$?
-    # The new version is in the cache and the update still failed: a reinstall would not help.
-    [[ $rc -eq 0 || ! -d "$dir" ]] || die "$1: update failed (exit $rc)"
-    if [[ ! -d "$dir" ]]; then log "  $new is not in the cache, reinstalling"; reinstall "$id"; fi
+  log "$name: ${old:-not installed}${project:+, $scope install of $project}"
+  # The CLI finds a project or local install by its working directory.
+  if (cd "${project:-.}" && run claude plugin "$action" "$name@claude-brewcode" --scope "$scope"); then
+    ((!DRY_RUN)) || return 0
+    new=$(market_version "$name") || new=""
+    dir="$CACHE_ROOT/$name/$new"
+    # rc 0 is no proof: the CLI also "skips" a version that needs a newer Claude Code.
+    [[ -z "$new" || -z "$(ls -A "$dir" 2>/dev/null)" ]] || return 0
+    log "  ${new:-the new version} did not arrive in $CACHE_ROOT/$name"
   fi
-  [[ -n "$(ls -A "$dir" 2>/dev/null)" ]] || die "$1: $dir is missing or empty after the update"
+  log "  FAILED${old:+, $old stays installed}"
+  FAILED=$((FAILED + 1))
 }
 
 log "Profile: $CONFIG_DIR"
@@ -92,25 +78,18 @@ run claude plugin marketplace update claude-brewcode || die "marketplace update 
 
 while IFS= read -r name; do
   old=$(awk -F '\t' -v name="$name" '$1 == name && $2 == "user" { print $3 }' <<< "$ROWS")
-  if [[ -z "$old" && "$TARGETS" == "$NAMES" ]]; then log "$name: not installed for the user, skipped"; else update_user "$name" "$old"; fi
+  if [[ -z "$old" && "$TARGETS" == "$NAMES" ]]; then log "$name: not installed for the user, skipped"; else update "$name" user "$old" ""; fi
 done <<< "$TARGETS"
 
-# The CLI finds a project or local install by its working directory.
-FAILED=0
 while IFS=$'\t' read -r name scope version project; do
   [[ "$scope" == project || "$scope" == local ]] || continue
-  id="$name@claude-brewcode"
-  if [[ ! -d "$project" ]]; then
-    printf -v dir '%q' "$project"
-    log "Warning: $name $version is installed for a missing project. Remove it: mkdir -p $dir && cd $dir && claude plugin uninstall $id --scope $scope"
-    continue
-  fi
-  log "$name: $version, $scope install of $project"
-  if ! (cd "$project" && run claude plugin update "$id" --scope "$scope"); then log "  FAILED"; FAILED=$((FAILED + 1)); fi
+  if [[ -d "$project" ]]; then update "$name" "$scope" "$version" "$project"; continue; fi
+  printf -v dir '%q' "$project"
+  log "Warning: $name $version is installed for a missing project. Remove it: mkdir -p $dir && cd $dir && claude plugin uninstall $name@claude-brewcode --scope $scope"
 done <<< "$ROWS"
 
 PRUNE=(bash "$SCRIPT_DIR/clean-plugin-cache.sh")
 if ((DRY_RUN)); then PRUNE+=(--dry-run); fi
 "${PRUNE[@]}" 2>&1 | tee -a "$LOG"
-[[ $FAILED -eq 0 ]] || die "$FAILED project update(s) failed; their old versions stay in the cache"
+[[ $FAILED -eq 0 ]] || die "$FAILED update(s) failed, see FAILED above; the installed versions still work"
 if ((DRY_RUN)); then log "Dry run: nothing was changed."; else log "Done. Restart Claude Code to load the new versions. Log: $LOG"; fi

@@ -1,7 +1,7 @@
 {
   "name": "brewtools",
   "version": "6.16.1",
-  "description": "Brewtools - Claude Code utilities: text optimization and humanization, subagent deadline and routing guards, task board, plugin updates, SSH and GitHub Actions deploy agents",
+  "description": "Brewtools - Claude Code utilities: text optimization and humanization, subagent deadline guard, task board, plugin updates, deploy and server agent",
   "author": {
     "name": "Maksim Kochetkov",
     "email": "apmatypa88@gmail.com",

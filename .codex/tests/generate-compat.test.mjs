@@ -21,7 +21,7 @@ const sources = (root) => readdirSync(join(root, 'brewtools/skills'), { recursiv
 
 // [name, change of a tree that is in step, arguments, rc, stderr]
 const CASES = [
-  ['nothing changed WHEN checked THEN rc 0', () => {}, ['--check'], 0, ''],
+  ['nothing changed but a Finder file WHEN checked THEN rc 0', (root) => writeFileSync(join(root, 'brewtools/skills/text-human/.DS_Store'), ''), ['--check'], 0, ''],
   ['a sentence of PATCHES reworded WHEN run THEN it is named', (root) => edit(root, SKILL, (text) => text.replace(ANCHOR, '')), [], 1,
     `generate-compat: ${SKILL}: PATCHES entry must match once, matched 0 times: ${JSON.stringify(ANCHOR)}\n`],
   ['a rule without a match WHEN run THEN it is named', (root) => { for (const rel of sources(root)) edit(root, `brewtools/skills/${rel}`, (text) => text.replaceAll(IDLE, '.')); }, [], 1,

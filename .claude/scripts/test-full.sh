@@ -21,10 +21,13 @@ EOF
   # Tests in web/ run in docs-csp, those in .github/ in validate-release.sh.
   files=$(git ls-files -co --exclude-standard -- '*/tests/run.sh' '*/suite-*.mjs' '*.test.mjs' '*.test.py' ':!web/' ':!.github/' ':!*/fixtures/*') || return 1
   while IFS= read -r file; do
+    [ -f "$file" ] || continue
     case "$file" in
-      */run.sh) [ ! -f "$file" ] || echo "bash $file" ;;
-      # A run.sh runs every test beside it; `node`, not `node --test`: under that, a nested `node --test` skips its files with rc 0.
-      *) [ ! -f "$file" ] || [ -f "${file%/*}/run.sh" ] || case "$file" in *.py) echo "python3 -B $file" ;; *) echo "node $file" ;; esac ;;
+      */run.sh) echo "bash $file" ;;
+      *.py) echo "python3 -B $file" ;;
+      # A run.sh runs every suite-*.mjs beside it, by glob. `node`, not `node --test`: under that, a nested `node --test` skips its files with rc 0.
+      */suite-*) [ -f "${file%/*}/run.sh" ] || echo "node $file" ;;
+      *) echo "node $file" ;;
     esac
   done <<< "$files"
 }
@@ -40,8 +43,9 @@ case "$MODE" in
     # Reinstall only when the lockfile changed since the last `npm ci`.
     [ web/docs/node_modules/.package-lock.json -nt web/docs/package-lock.json ] || npm --prefix web/docs ci --no-fund --no-audit
     npm --prefix web/docs run build
+    npm --prefix web/docs run check
     node web/docs/scripts/check-csp.mjs
-    node web/docs/scripts/check-csp.test.mjs
+    for test in web/docs/scripts/*.test.mjs; do node "$test"; done
     exit 0 ;;
   security)
     command -v docker >/dev/null 2>&1 || { echo "need docker" >&2; exit 1; }
@@ -103,6 +107,8 @@ ignored=$(git ls-files -oi --exclude-standard -- '*/tests/*' ':!web/' ':!*.DS_St
 
 batch | bash .github/scripts/run-parallel.sh
 rc=$?
+# The line certifies one commit: a peer's commit or edit during the run was tested in part or not at all.
+[ "$sha" = "$(git rev-parse HEAD)" ] && [ -z "$(git status --porcelain)" ] || dirty=yes
 verdict=GREEN; [ "$rc" -eq 0 ] || verdict=RED
 echo "FULL SUITE $verdict sha=$sha dirty=$dirty ${SECONDS}s"
 exit "$rc"

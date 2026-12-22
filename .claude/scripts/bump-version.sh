@@ -1,11 +1,10 @@
 #!/usr/bin/env sh
-# Usage: bash .claude/scripts/bump-version.sh [X.Y.Z] -> manifests, marketplace, package.json, stamps, versioned docs, Codex copies; no arg = show.
+# Usage: bash .claude/scripts/bump-version.sh [X.Y.Z] -> manifests, marketplace, stamps, versioned docs, Codex copies; no arg = show.
 # Idempotent (same version re-applies + re-verifies). Exit: 0 ok, 1 error or verify failed, 2 bad args.
 
 set -eu
 
 MARKETPLACE=".claude-plugin/marketplace.json"
-PACKAGE="brewcode/package.json"
 CODEX_GENERATE=".codex/scripts/generate-compat.mjs"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -13,7 +12,7 @@ die_args() { echo "ERROR: $*" >&2; exit 2; }
 
 command -v jq >/dev/null 2>&1 || die "jq required. Run: brew install jq"
 command -v node >/dev/null 2>&1 || die "node required to regenerate the Codex copies"
-for f in "$MARKETPLACE" "$PACKAGE" "$CODEX_GENERATE"; do
+for f in "$MARKETPLACE" "$CODEX_GENERATE"; do
     [ -f "$f" ] || die "Not found: $f (run from project root)"
 done
 PLUGINS=$(for f in */.claude-plugin/plugin.json; do echo "${f%%/*}"; done | LC_ALL=C sort)
@@ -26,7 +25,6 @@ if [ $# -eq 0 ]; then
     echo ""
     for p in $PLUGINS; do echo "  $p plugin.json: $(jq -r '.version' "$(manifest "$p")")"; done
     jq -r '"  marketplace.json meta: " + .metadata.version, (.plugins[] | "  marketplace.json " + .name + ": " + .version)' "$MARKETPLACE"
-    jq -r '"  package.json: " + .version, "  package.json plugin: " + ."claude-plugin".version' "$PACKAGE"
     exit 0
 fi
 
@@ -66,7 +64,7 @@ else
 fi
 echo ""
 
-# --- Manifests, marketplace, package.json ---
+# --- Manifests, marketplace ---
 jq_update() {
     jq "$1" "$2" > "$2.tmp" && mv "$2.tmp" "$2"
 }
@@ -82,8 +80,6 @@ jq_update ".metadata.version = \"$NEW\" | (.plugins[].version) = \"$NEW\"" "$MAR
 verify "marketplace.json" "$(jq -r '[.metadata.version, .plugins[].version] | unique | join(" ")' "$MARKETPLACE")"
 _listed=$(jq -r '.plugins[].name' "$MARKETPLACE" | LC_ALL=C sort)
 [ "$_listed" = "$PLUGINS" ] || fail "only in marketplace.json or only on disk: $(printf '%s\n' "$_listed" "$PLUGINS" | sort | uniq -u | tr '\n' ' ')"
-jq_update ".version = \"$NEW\" | .\"claude-plugin\".version = \"$NEW\"" "$PACKAGE"
-verify "package.json" "$(jq -r '[.version, ."claude-plugin".version] | unique | join(" ")' "$PACKAGE")"
 
 # --- Shipped docs that state the version: header rows, publish User-Agent ---
 DOCS=$(carriers "$DOC_GREP" "$DOC_IN" --untracked)
@@ -256,7 +252,7 @@ check_lost "$STAMP_GREP" "$STAMP_IN" ''
 echo "Version bumped: $CURRENT -> $NEW"
 echo ""
 echo "Updated:"
-echo "  $(echo "$PLUGINS" | wc -l | tr -d ' ') plugin manifests, $MARKETPLACE (metadata + every plugin entry), $PACKAGE (2 fields)"
+echo "  $(echo "$PLUGINS" | wc -l | tr -d ' ') plugin manifests, $MARKETPLACE (metadata + every plugin entry)"
 echo "  $STAMP_COUNT stamps, $(echo "$DOCS" | wc -l | tr -d ' ') shipped docs, Codex copies regenerated and checked"
 echo "Changed content, content_version is now $NEW (existing installs read stale until their upgrade):"
 printf '%s\n' "${MOVED:-  none}"

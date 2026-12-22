@@ -83,11 +83,6 @@
   @apply my-10;
 }
 
-[data-tab-panel] h3 {
-  color: #E7E5E4;
-  @apply border-t border-[#D4A85C]/40 pt-3 mt-8 first:mt-0;
-}
-
 .prose th {
   @apply text-left font-semibold;
   color: #D4A85C;

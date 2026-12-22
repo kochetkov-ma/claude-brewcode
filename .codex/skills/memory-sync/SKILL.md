@@ -20,7 +20,7 @@ Facts to compare with: this session by default; else the branch, commit or range
 3. One home per fact, the narrowest that reaches every reader: orientation, checks and release in `AGENTS.md`; constraints for some paths in a rule; procedure in a skill. Everywhere else a pointer or nothing. An exception to a rule is not a repeat.
 4. Shorten: whole sections nobody acts on first, words last. Keep conditions, exceptions, negations, the strength of each must and may, exact values, paths, error strings and rule ids.
 5. A file grows only for a correction or a missing pointer. Create no new files unasked.
-6. Rule added, renamed or removed: fix its row in `AGENTS.md` and its line in `.gitignore`.
+6. Rule added, renamed or removed: fix its row in `AGENTS.md`.
 
 ## Check and report
 

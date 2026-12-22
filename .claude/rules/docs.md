@@ -14,7 +14,7 @@ paths:
 - Page: `title` up to 60 characters, `description` 50-160, one `# H1` in the body (the layout adds none), every import used. Copy the shape of the newest page in the same folder. Footer: CardGrid with the overview, the GitHub source and one related page, then `<UpdateNotice />`.
 - Rules for components, icons, emoji, colors, Callouts: `astro-avoid.md`.
 - Layouts keep: skip link to `#main-content`, landmarks, `aria-label` on every `nav`, `aria-current="page"`, canonical and OG/Twitter tags built from `Astro.site`.
-- Check: `bash .claude/skills/docs/scripts/check-links.sh [files]` (internal links and MDX traps), then `bash .claude/scripts/test-full.sh docs-csp`; after `.astro`, `.ts` or lockfile edits also `npm --prefix web/docs run check`. Let a second agent read changed pages against the source.
+- Check: `bash .claude/skills/docs/scripts/check-links.sh [files]` (internal links and MDX traps), then `bash .claude/scripts/test-full.sh docs-csp` (build, types, CSP). Let a second agent read changed pages against the source.
 - After a release: `bash .claude/skills/docs/scripts/verify-deploy.sh vX.Y.Z` proves the live build; open one changed page and find its new sentence. Publication without a release, redeploy, server: `web/docs/README.md`.
 
 ## Release notes

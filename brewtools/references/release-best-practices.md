@@ -33,7 +33,6 @@
 | brewmod-plan-effort plugin.json | `brewmod-plan-effort/.claude-plugin/plugin.json` |
 | brewmod-reminders plugin.json | `brewmod-reminders/.claude-plugin/plugin.json` |
 | Marketplace product entries | `.claude-plugin/marketplace.json` |
-| brewcode package version | `brewcode/package.json` |
 | Derived stamps, versioned docs, compatibility mirror | Current coverage in `.claude/scripts/bump-version.sh` |
 
 > In THAT repo: never edit versions manually, always `bash .claude/scripts/bump-version.sh X.Y.Z`.

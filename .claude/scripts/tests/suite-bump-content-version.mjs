@@ -160,14 +160,14 @@ const tagged = (repo, version) => { git(repo, 'add', '-A'); git(repo, 'commit', 
     const repo = join(ROOT, 'release');
     const hook = version => `#!/usr/bin/env node\n// brewcode-meta: version=${version} content_version=1.0.0 generated_by=x\ncode();\n`;
     const paths = {
-        manifest: 'brewcode/.claude-plugin/plugin.json', market: '.claude-plugin/marketplace.json', pkg: 'brewcode/package.json', readme: 'brewcode/README.md',
+        manifest: 'brewcode/.claude-plugin/plugin.json', market: '.claude-plugin/marketplace.json', readme: 'brewcode/README.md',
         lib: 'skills/copy/lib.sh', page: 'web/docs/page.mdx', agent: 'brewcode/agents/a.md', team: 'brewcode/skills/teams-setup/SKILL.md', hook: 'brewcode/skills/h-setup/assets/h.mjs',
         fixture: 'brewcode/skills/h-setup/tests/h.mjs', installed: '.sembleignore', slots: 'brewcode/skills/teams-setup/assets/team.md.template', mirror: '.codex/scripts/generate-compat.mjs',
     };
     const generator = rc => `import { appendFileSync } from 'node:fs';\nappendFileSync('mirror.log', \`[\${process.argv.slice(2)}]\`);\nprocess.exit(${rc});\n`;
     const put = (key, body) => { const f = join(repo, paths[key]); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body); };
     const start = {
-        manifest: '{"version":"1.0.0"}', market: '{"metadata":{"version":"1.0.0"},"plugins":[{"name":"brewcode","version":"1.0.0"}]}', pkg: '{"version":"1.0.0","claude-plugin":{"version":"1.0.0"}}',
+        manifest: '{"version":"1.0.0"}', market: '{"metadata":{"version":"1.0.0"},"plugins":[{"name":"brewcode","version":"1.0.0"}]}',
         readme: '| Version | 1.0.0 |\ndropped in v1.0.0\n', lib: 'BP_UA="ClaudeCode/1.0.0 (+https://brewpage.app)"\n', page: '```yaml\ncontent_version: "1.0.0"\n```\n', agent: fmd('1.0.0', 'Body.'), team: skill('1.0.0', '', '# T'),
         hook: hook('1.0.0'), fixture: hook('1.0.0'), installed: '# brewcode-meta: version=1.0.0 content_version=1.0.0 generated_by=x\n', slots: 'content_version: "{CONTENT_VERSION}"\n', mirror: generator(0),
     };
@@ -181,7 +181,7 @@ const tagged = (repo, version) => { git(repo, 'add', '-A'); git(repo, 'commit', 
     // Every number each file states, in order; `-` = no file.
     const state = () => Object.fromEntries(Object.entries(paths).filter(([key]) => key !== 'mirror')
         .map(([key, path]) => [key, existsSync(join(repo, path)) ? (readFileSync(join(repo, path), 'utf8').match(/\d+\.\d+\.\d+/g) ?? []).join(' ') : '-']));
-    const all = (v, more = {}) => ({ manifest: v, market: `${v} ${v}`, pkg: `${v} ${v}`, readme: `${v} 1.0.0`, lib: v, agent: `${v} 1.0.0`, team: `${v} 1.0.0`, hook: `${v} 1.0.0`,
+    const all = (v, more = {}) => ({ manifest: v, market: `${v} ${v}`, readme: `${v} 1.0.0`, lib: v, agent: `${v} 1.0.0`, team: `${v} 1.0.0`, hook: `${v} 1.0.0`,
         page: '1.0.0', fixture: '1.0.0 1.0.0', installed: '1.0.0 1.0.0', slots: '', ...more });
     const step = version => { const r = release(repo, version); return { rc: r.status, failed: r.stdout.match(/FAILED: .*/g) ?? [], state: state() }; };
 

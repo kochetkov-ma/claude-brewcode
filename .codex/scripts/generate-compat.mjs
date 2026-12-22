@@ -65,8 +65,9 @@ const DENY = /\bClaude\b|CLAUDE|\.claude\b|\bclaude (?:-p|plugin|mcp)\b|`-p`|\/b
 
 const show = (from) => JSON.stringify(String(from).slice(0, 120));
 const count = (text, from) => (typeof from === 'string' ? text.split(from).length - 1 : [...text.matchAll(from)].length);
+// A dot file such as .DS_Store is never part of a skill.
 const files = (root, dir) => readdirSync(join(root, dir), { withFileTypes: true, recursive: true })
-  .filter((entry) => !entry.isDirectory()).map((entry) => relative(root, join(entry.parentPath, entry.name)));
+  .filter((entry) => !entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => relative(root, join(entry.parentPath, entry.name)));
 
 // Path -> { data, exec } of every Codex file; throws with all problems at once and never writes.
 export function render(root = ROOT) {
