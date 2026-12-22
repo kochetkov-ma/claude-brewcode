@@ -6,7 +6,7 @@
 <p align="center"><a href="https://github.com/kochetkov-ma/claude-brewcode/stargazers"><img src="https://badgen.net/github/stars/kochetkov-ma/claude-brewcode?icon=github&label=stars" alt="GitHub stars"></a> <img src="https://img.shields.io/badge/Claude_Code-2.1.333%2B-d97706" alt="Requires Claude Code 2.1.333+"> <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></p>
 
 > [!NOTE]
-> **Looking for ++m, ++r or +++?** The codewords `++m`, `++a`, `++r`, `++rr` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see the [docs page](https://doc-claude.brewcode.app/mods/placeholders/).
+> **Looking for ++m, ++r or +++?** The codewords `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see the [docs page](https://doc-claude.brewcode.app/mods/placeholders/).
 
 ## Install
 
@@ -22,6 +22,7 @@ Then run `/reload-plugins`. Needs Claude Code 2.1.333 and Node.js 14.13.1, or ne
 |---|---|
 | `++r check the diff` | A review where every finding is reproduced before it is fixed. `++rr` puts regressions first |
 | `++m`, `++a`, `+++` | Claude as a manager of agents; design before code; an hourly check against the goal |
+| `++c` | Clean-up after the work: leftovers removed, merge and closing checked, a short report |
 | <a id="full-text-demo"></a>`/placeholders show ++r` | The whole text of a placeholder, printed without asking Claude |
 | `/placeholders add ++db: always use the staging DB` | Your own placeholder, saved after one question |
 | `++/` anywhere in a message | The message goes out as typed |

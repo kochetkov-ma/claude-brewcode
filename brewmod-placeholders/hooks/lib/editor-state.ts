@@ -8,6 +8,7 @@ export const DEFAULT_ENTRIES: readonly EditorEntry[] = [
   { name: 'r', description: 'Two-phase review: review every significant change, then double-check each finding' },
   { name: 'rr', description: 'Anti-regression review: regression, project standard and functional correctness axes' },
   { name: '+', description: 'Anti-drift cron for the current task; plan mode plans it as a step' },
+  { name: 'c', description: 'Clean up: remove what this work left behind and prove that it is merged and closed' },
 ]
 
 let entries: readonly EditorEntry[] = DEFAULT_ENTRIES

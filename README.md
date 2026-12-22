@@ -60,6 +60,7 @@ Each part works alone: leave out the lines you do not want.
 | `++a` | settle the architecture before it writes code |
 | `++r` | review the change, reproduce every finding, fix only the confirmed ones |
 | `++rr` | review for regressions first, then project standards, then correctness |
+| `++c` | clean up after the work and check that it is merged and closed |
 | `+++` | check on a timer that a long task still follows its goal |
 
 Your own takes one line: `/placeholders add ++ship: run the tests, then list the release steps`. All about them: [mods](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/).

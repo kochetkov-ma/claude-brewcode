@@ -6,7 +6,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ## v8.0.0 (2026-12-22)
 
-> Docs: [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/)
+> Docs: [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/)
 
 **What changed for you**
 
@@ -15,6 +15,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 - **The board stays small.** It shows 30 tasks. When a close goes above that, the oldest closed ones move to an archive, ten at a time. It keeps another 30, and older ones are deleted once Git has them. Before, any document that named a task kept it for ever.
 - **Specs cost what the task needs.** `/task-spec` is part of every board. Most tasks need no spec, a `short` one is written without agents, and a `full` one takes one agent per part of the code and one review.
 - **`/superreview` knows the new folders.** It reads the spec and the notes beside the task, and it finds a task by its issue in any field of the task file or, for your own repository, among its references.
+- **New placeholder `++c`: clean up after the work.** Claude removes what the work left behind, checks that it is merged and closed, and reports. A `c.md` of your own still wins, but takes the header and order of the built-in where it sets none.
 
 **Removed**
 

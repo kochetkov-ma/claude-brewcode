@@ -55,7 +55,7 @@ The main CLI composer and native desktop composer do **not** gain live placehold
 
 The submit hook uses the event's actual `cwd`, including a later session directory change. The external editor inherits the process's initial working directory: native `-C`/`--cd` and later `/cd` are not passed to it. Start with shell `cd` before launch and relaunch after switching projects; the picker header shows its resolved root. Do not rely on the draft's temporary location to infer a project.
 
-`++rr` takes precedence over `++r`; escape markers and boundary matching use the shared registry rules. Unknown tokens attach no context. `+++` supplies an anti-drift instruction; any requested scheduling depends on the selected model/session actually having the necessary tools. Loading the text cannot create unavailable tools.
+`++rr` takes precedence over `++r`; escape markers and boundary matching use the shared registry rules. Unknown tokens attach no context. `++c` supplies the clean-up instruction. `+++` supplies an anti-drift instruction; any requested scheduling depends on the selected model/session actually having the necessary tools. Loading the text cannot create unavailable tools.
 
 ## Shared files and lifecycle
 

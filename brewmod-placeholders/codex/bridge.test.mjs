@@ -26,7 +26,7 @@ const terminalStreams = (t) => {
   return { input, output }
 }
 
-test('shared engine parity covers five shortcuts, modes, escaping, priority and cap', (t) => {
+test('shared engine parity covers six shortcuts, modes, escaping, priority and cap', (t) => {
   // GIVEN an isolated registry backed by the shipped Markdown files.
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bridge-parity-')))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -34,10 +34,10 @@ test('shared engine parity covers five shortcuts, modes, escaping, priority and 
   const registry = resolveRegistry(options)
   const defs = loadDefs({ pluginRoot, root: dir, configDir: path.join(dir, '.claude') })
   assert.deepEqual(registry.defs, defs, 'bridge loads the exact shared effective definitions')
-  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'm', 'r', 'rr'], 'all five default shortcuts exist')
+  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'm', 'r', 'rr'], 'all six default shortcuts exist')
 
   // WHEN each shortcut and the review conflict are submitted in each permission mode.
-  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++r', '++rr', '++r ++rr', '+++ ++m ++a ++r ++rr'].map((prompt) => ({ mode, prompt })))
+  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++r', '++rr', '++c', '++r ++rr', '+++ ++m ++a ++r ++rr'].map((prompt) => ({ mode, prompt })))
   const actual = rows.map(({ mode, prompt }) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: mode }, options))
   const expected = rows.map(({ mode, prompt }) => context(assemble(defs, '++', prompt, mode)))
   const escapes = ['++/ ++m', '++\\ ++rr'].map((prompt) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: 'plan' }, options))
