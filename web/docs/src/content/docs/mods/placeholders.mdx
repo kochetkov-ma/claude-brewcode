@@ -150,8 +150,8 @@ When you plan with `++go`, your approval is the only stop, and it covers the del
 ```
 
 1. Claude starts no new agents and no new tasks. Agents that are at work are never stopped; slow ones are asked to finish their step and report.
-2. At once a script writes the hand-over, and you get the prompt for the next session as a draft. If the session stops now, you can already use it.
-3. When an agent returns, Claude updates the hand-over. After the last one you get the prompt again as the final version.
+2. At once a script writes the hand-over, and you get the prompt for the next session, marked DRAFT. If the session stops now, you can already use it.
+3. When an agent returns, Claude updates the hand-over. After the last one you get the prompt again, marked FINAL. If no agent was running, you get only this one.
 
 Copy the prompt into a new session. It is in English and looks like this:
 

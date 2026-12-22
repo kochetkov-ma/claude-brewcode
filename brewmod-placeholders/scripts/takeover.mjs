@@ -505,8 +505,8 @@ function ownTasks(s) {
 }
 
 const PLANS = /(?:^|[^a-z])(?:plan|spec|design|architecture|adr|rfc)/i
-// Notes may bring their own second part; without it all of them must be read.
-const LATER = /^[#*\s]*read if needed[:*\s]*$/im
+// Where the second part of the notes begins, also with its text on the same line; without it all of them must be read.
+const LATER = /^[#*>\s-]*read if needed\b[:*]*/im
 
 // The hand-over as Markdown, and what the prompt for the next session needs from it.
 function handOver(s, notes) {
@@ -527,7 +527,9 @@ function handOver(s, notes) {
   const plan = has(d.planFile) ? d.planFile : ''
   const papers = [...new Set([...d.seen, ...d.docs])].filter((f) => has(f) && f !== plan)
   const specs = papers.filter((f) => PLANS.test(path.basename(f)) && !/\/\.claude[^/]*\/(?:plugins|skills)\//.test(f)).slice(-8)
-  const [must, later] = notes.split(LATER)
+  const mark = LATER.exec(notes)
+  const must = mark === null ? notes : notes.slice(0, mark.index)
+  const later = mark === null ? '' : notes.slice(mark.index + mark[0].length)
   const out = []
   const add = (head, lines) => { if (lines.length > 0) out.push(`### ${head}\n\n${lines.join('\n')}`) }
   const agent = (x, state) => `- ${x.a.id} "${short(x.a.what, 80)}" ${state}${x.a.tree ? `, worktree ${x.a.tree}` : ''}: ${short(x.text, 300)}`
@@ -544,7 +546,7 @@ function handOver(s, notes) {
   else if (d.plan !== null) add(`Plan (line ${d.plan.n}, no file holds it)`, [cut(d.plan.text, 8000, 0, d.plan.n)])
   add('Specs and other plans', specs.map((f) => `- ${f}`))
   out.push('## READ IF NEEDED')
-  if (later !== undefined && later.trim() !== '') out.push(later.trim())
+  if (later.trim() !== '') out.push(later.trim())
   add('Documents it wrote', newest(d.docs.filter((f) => has(f) && !specs.includes(f)).map((f) => `- ${f}`), 1500))
   add('Transcripts: never read one whole, search them', [
     `- Own: ${s.file}`,
@@ -561,8 +563,8 @@ function handOver(s, notes) {
 
 function promptOf(s, file, { atWork, must, project }) {
   const state = atWork.length > 0
-    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now as DRAFT; the FINAL one follows after the last agent.`
-    : 'No agent is running: send this as FINAL.'
+    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT; after the last agent once more, marked FINAL.`
+    : 'No agent is running: send this once, marked FINAL.'
   return `${state}
 \`\`\`text
 Read ${file} first: the hand-over of another session.

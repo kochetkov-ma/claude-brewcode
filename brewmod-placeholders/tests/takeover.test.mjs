@@ -372,7 +372,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       transcript: `- Own: ${w.file}`,
       finished: ['- a1 "Agent a1" finished: word of a1'],
       prompt: [
-        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now as DRAFT; the FINAL one follows after the last agent.',
+        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT; after the last agent once more, marked FINAL.',
         '```text',
         `Read ${target} first: the hand-over of another session.`,
         `It was session ${OLD} in ${w.project}.`,
@@ -384,6 +384,18 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
         '',
       ],
     }, r.stdout + r.stderr + out)
+  })
+}
+
+for (const marker of ['READ IF NEEDED\n', 'read if needed:\n', '## Read if needed\n', '**READ IF NEEDED**\n', '**Read if needed:** ', '- READ IF NEEDED: ', 'READ IF NEEDED ']) {
+  test(`GIVEN notes with the marker ${JSON.stringify(marker)} WHEN written THEN each part stands under its heading, and without a running agent the prompt is sent once`, () => {
+    const w = world()
+    w.write(OLD, [user(0, 'go'), said(1, text('ok'))], 1)
+
+    const r = spawnSync(process.execPath, [SCRIPT, '--own', 'h.md', '-'], { cwd: w.project, encoding: 'utf8', input: `GOAL\n\n${marker}- why\n`, env: { PATH: process.env.PATH, HOME: w.home, USERPROFILE: w.home, TZ: 'UTC', CLAUDE_CODE_SESSION_ID: OLD } })
+
+    const [must, later] = fs.readFileSync(path.join(w.project, 'h.md'), 'utf8').split('## READ IF NEEDED').map((part) => part.split('### ')[0].split('## MUST READ').pop().trim())
+    assert.deepEqual([must, later, r.stdout.split('\n')[1]], ['GOAL', '- why', 'No agent is running: send this once, marked FINAL.'], r.stdout + r.stderr)
   })
 }
 
