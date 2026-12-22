@@ -1,9 +1,24 @@
-⏺ Parse the whole CSV first, then write it with one multi-row INSERT INTO tastings (id,
-  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, inside a
-  single db.transaction, so there's no insert per row and a bad import rolls back
-  completely.
+                                               description: "Database rules: bound
+                                               params, no query in a loop,
+                                               transactions", text: "bind SQL params, no
+                                               query in a loop, use transactions")
+  ⎿  saved ++db (global): ~/.claude/placeholders/db.md
 
-✻ Crunched for 2s · done 2:04 PM
+⏺ ++db is saved globally in ~/.claude/placeholders/db.md, so it works in all your
+  projects. Type ++db anywhere in a prompt to insert:
+
+  ▎ bind SQL params, no query in a loop, use transactions
+
+✻ Sautéed for 6s · done 11:11 PM
+
+❯ how should the tasting import write rows? one line ++db
+
+⏺ Validate every score (1-10) first, then in one db.transaction read the highest
+  tastings id once and write all rows with a single multi-row INSERT INTO tastings (id,
+  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, so a failed
+  import leaves nothing behind.
+
+✻ Cooked for 3s · done 11:11 PM
 ++db · Claude receives these lines now:                                             [-]
   bind SQL params, no query in a loop, use transactions
 close: move the caret off ++db · send as typed: ++/
@@ -12,19 +27,4 @@ close: move the caret off ++db · send as typed: ++/
 ❯ plan the tasting import ++db
 ────────────────────────────────────────────────────────────────────────────────────────
   ⏸ plan mode on (shift+tab to cycle)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

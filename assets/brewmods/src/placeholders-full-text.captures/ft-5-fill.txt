@@ -12,10 +12,10 @@ placeholders 1                                                                  
   [ROLE: MANAGER]
 
   You orchestrate. Never code, build, test or debug in the main context: agents do
-  that.
+  that; rerun a check only to verify a report.
 
-  ... 28 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 17 lines
+  ... 31 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 14 lines
 more: put the caret on ++m · send as typed: ++/ · help: /placeholders help
 
 ────────────────────────────────────────────────────────────────────────────────────────

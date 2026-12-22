@@ -13,8 +13,8 @@
 ⏺ brewmod-placeholders - list_placeholders (MCP)
   ⎿  ## +++ · layer: plugin · files: none · plan: add · Anti-drift cron for the cur
      rent task; plan mode plans it as a step
-     # [ADDON: ANTI-DRIFT CRON]
-     … +176 lines (ctrl+o to expand)
+     Now announce and create one session cron for the current task with the native
+     … +190 lines (ctrl+o to expand)
 
 ────────────────────────────────────────────────────────────────────────────────────────
   Ask · Placeholder

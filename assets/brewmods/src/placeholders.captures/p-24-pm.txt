@@ -1,25 +1,25 @@
-⏺ Parse the whole CSV first, then write it with one multi-row INSERT INTO tastings (id,
-  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, inside a
-  single db.transaction, so there's no insert per row and a bad import rolls back
-  completely.
+⏺ Validate every score (1-10) first, then in one db.transaction read the highest
+  tastings id once and write all rows with a single multi-row INSERT INTO tastings (id,
+  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, so a failed
+  import leaves nothing behind.
 
-✻ Crunched for 2s · done 2:04 PM
+✻ Cooked for 3s · done 11:11 PM
 ++m · Claude receives these lines now:                                              [-]
   User typed `++m` — Manager + Plan Mode is active for this turn:
 
   [ROLE: MANAGER]
 
   You orchestrate. Never code, build, test or debug in the main context: agents do
-  that.
-  ... 29 more lines
+  that; rerun a check only to verify a report.
+  ... 32 more lines
   plan mode adds:
-  [ADDON: PLAN MODE]
+  Stay read-only, no task or board writes either; agents only explore.
 
-  Stay read-only: no code, no board or task writes, no installation or
-  configuration. Read-only expert agents may explore.
-
-  This text is gone after approval, so the plan carries the role. It contains,
-  ... 11 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  This text is gone after approval, so the plan contains, short, in English and
+  without code:
+  - first "[ROLE: MANAGER]" with the five protocol steps, word for word
+  - STEP 0, first after approval, word for word: "Re-assume the MANAGER role. Call
+  ... 8 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
 also: ++db
 close: move the caret off ++m · send as typed: ++/
 

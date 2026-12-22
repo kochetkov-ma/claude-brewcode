@@ -1,27 +1,27 @@
+  is inserted into prompts as ++name (not in this message: ++/).
+
+⏺ brewmod-placeholders - list_placeholders (MCP)
   ⎿  ## +++ · layer: plugin · files: none · plan: add · Anti-drift cron for the cur
      rent task; plan mode plans it as a step
-     # [ADDON: ANTI-DRIFT CRON]
-     … +176 lines (ctrl+o to expand)
+     Now announce and create one session cron for the current task with the native
+     … +190 lines (ctrl+o to expand)
 
 ⏺ Answered Claude's questions:
   ⎿  · Save ++db as drafted? → Save as drafted (Recommended)
 
-⏺ brewmod-placeholders - save_placeholder (MCP)(name: "db", description: "Database
-                                               rules: bind SQL params, no query in a
-                                               loop, use transactions", scope: "global",
-                                               text: "bind SQL params, no query in a
-                                               loop, use transactions")
+⏺ brewmod-placeholders - save_placeholder (MCP)(name: "db", scope: "global",
+                                               description: "Database rules: bound
+                                               params, no query in a loop,
+                                               transactions", text: "bind SQL params, no
+                                               query in a loop, use transactions")
   ⎿  saved ++db (global): ~/.claude/placeholders/db.md
 
-⏺ ++db is saved globally, so it works in all your projects. Type ++db anywhere in a
-  prompt to add:
+⏺ ++db is saved globally in ~/.claude/placeholders/db.md, so it works in all your
+  projects. Type ++db anywhere in a prompt to insert:
 
   ▎ bind SQL params, no query in a loop, use transactions
 
-  The file is ~/.claude/placeholders/db.md. It has no plan-mode part, so the same text
-  is sent in every mode.
-
-✻ Brewed for 7s · done 2:03 PM
+✻ Sautéed for 6s · done 11:11 PM
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ how should the tasting import write rows? one line

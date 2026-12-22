@@ -1,9 +1,24 @@
-[38;5;231m⏺[39m Parse the whole CSV first, then write it with one multi-row [38;5;153mINSERT[39m [38;5;153mINTO[39m [38;5;153mtastings[39m [38;5;153m(id,[39m
-  [38;5;153mbatch_id,[39m [38;5;153mscore)[39m [38;5;153mVALUES[39m [38;5;153m(?,[39m [38;5;153m?,[39m [38;5;153m?),[39m [38;5;153m(?,[39m [38;5;153m?,[39m [38;5;153m?),[39m [38;5;153m…[39m with every value bound, inside a
-  single [38;5;153mdb.transaction[39m, so there's no insert per row and a bad import rolls back
-  completely.
+                                               description: "Database rules: bound
+                                               params, no query in a loop,
+                                               transactions", text: "bind SQL params, no
+                                               query in a loop, use transactions")
+[38;5;248m  ⎿  [39msaved ++db (global): ~/.claude/placeholders/db.md
 
-[38;5;248m✻[39m [38;5;248mCrunched[39m [38;5;248mfor[39m [38;5;248m2s[39m [38;5;248m·[39m [38;5;248mdone[39m [38;5;248m2:04[39m [38;5;248mPM[39m
+[38;5;231m⏺[39m [38;5;153m++db[39m is saved globally in [38;5;153m~/.claude/placeholders/db.md[39m, so it works in all your
+  projects. Type [38;5;153m++db[39m anywhere in a prompt to insert:
+
+  [2m▎[0m [3mbind SQL params, no query in a loop, use transactions[0m
+
+[38;5;248m✻[39m [38;5;248mSautéed for 6s ·[39m [38;5;248mdone 11:11 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mhow should the tasting import write rows? one line ++db[39m
+
+[38;5;231m[49m⏺[39m Validate every score (1-10) first, then in one [38;5;153mdb.transaction[39m read the highest
+  [38;5;153mtastings[39m id once and write all rows with a single multi-row [38;5;153mINSERT INTO tastings (id,
+[39m  [38;5;153mbatch_id, score) VALUES (?, ?, ?), (?, ?, ?), …[39m with every value bound, so a failed
+  import leaves nothing behind.
+
+[38;5;248m✻[39m [38;5;248mCooked for 3s · done 11:11 PM[39m
 [1m[38;5;153m++db[0m[38;5;248m · Claude receives these lines now:[39m                                             [38;5;248m[-][39m
   [1m[38;5;231mbind SQL params, no query in a loop, use transactions[0m
 [38;5;248mclose: [4m[38;5;231mmove the caret off ++db[0m[38;5;248m · send as typed: [4m[38;5;231m++/[0m
@@ -12,19 +27,4 @@
 [39m❯ plan the tasting import [4m[38;5;153m++db[0m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
 [39m  [38;5;73m⏸[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73mon[38;5;248m (shift+tab[39m [38;5;248mto[39m [38;5;248mcycle)[39m
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

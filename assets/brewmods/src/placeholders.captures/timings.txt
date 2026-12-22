@@ -1,118 +1,102 @@
 # session transcript rows and driver log (local time, Europe/Lisbon) behind the ⏩ factors in placeholders.story.js: real span / shown seconds
-# run 163.96/2.0=82.0 (enter+0.4 -> last TEXT), dialog 4.99/0.5=10.0 (enter+0.2 -> AskUserQuestion), save 3.07/0.4=7.7 (enter+0.1 -> TEXT), plan-mode answer 2.33/0.6=3.9 (enter+0.4 -> TEXT)
-# two tokens 29.21/0.4=73.0 (enter+0.4 -> plan dialog on screen, SEEN row)
-# 14:04:22-14:06:27: first try of the two-token prompt, Claude asked about double imports (tastings.csv equalled the seed rows); csv and README of ~/brewery changed, conversation rewound to p-20, prompt sent again
-14:00:06.179 CAPTURE p-00-start
-14:00:07.960 CAPTURE p-01-plus
-14:00:09.750 CAPTURE p-02-menu
-14:00:09.788 KEY Up
-14:00:11.591 CAPTURE p-03-up1
-14:00:11.626 KEY Up
-14:00:13.374 CAPTURE p-04-up2
-14:00:13.409 KEY Up
-14:00:15.182 CAPTURE p-04-up3
-14:00:15.216 KEY Tab
-14:00:17.036 CAPTURE p-05-tab
-14:00:17.060 USER review the diff with agents ++r
-14:00:17.072 KEY Enter
-14:00:17.539 CAPTURE p-06-send
-14:00:19.314 TEXT I'll look at the diff first so I can size the revi
-14:00:20.027 TOOL Bash
-14:00:20.512 TOOL Read
-14:00:20.534 RESULT
-14:00:20.762 TOOL Read
-14:00:20.787 RESULT
-14:00:26.063 RESULT
-14:00:29.122 TEXT Small diff: 44 new lines of code plus two tests. T
-14:00:33.249 TOOL Agent (Review batches.js correctness)
-14:00:33.261 RESULT
-14:00:37.312 TOOL Agent (Review tests and simplification)
-14:00:37.317 RESULT
-14:00:37.631 TOOL Read
-14:00:37.916 RESULT
-14:00:39.861 TEXT Two reviewers are now running in the background ag
-14:00:59.252 NOTIFY agent finished
-14:01:00.675 TEXT The correctness review is back with three findings
-14:01:05.427 TOOL Bash
-14:01:05.570 RESULT
-14:01:07.820 TEXT All three correctness findings reproduce:  1. **SQ
-14:02:10.000 CAPTURE p-07-repro (2 s sample)
-14:02:10.470 NOTIFY agent finished
-14:02:14.515 TEXT The tests review is back too. I'm reproducing its 
-14:02:20.319 TOOL Bash
-14:02:21.966 RESULT
-14:02:23.882 TEXT All the test gaps are real: 11 of 11 mutations pas
-14:02:36.336 TOOL Bash
-14:02:42.997 RESULT
-14:02:45.800 TEXT The fixes hold, but that mutation run proves nothi
-14:02:51.834 TOOL Bash
-14:02:56.145 RESULT
-14:03:01.432 TEXT The original diff wasn't ready to ship: two agents
-14:03:32.557 CAPTURE p-08-done up=14
-14:03:35.011 CAPTURE p-09-cmd
-14:03:39.007 CAPTURE p-10-typed
-14:03:39.137 KEY Enter
-14:03:40.061 USER Placeholder helper. My request: <request>global add ++db: bi
-14:03:40.169 CAPTURE p-11-handoff
-14:03:41.928 TOOL ToolSearch
-14:03:41.933 RESULT
-14:03:42.716 TOOL mcp__brewmod-placeholders__list_placeholders
-14:03:42.737 RESULT
-14:03:44.329 TOOL AskUserQuestion
-14:03:46.279 CAPTURE p-12-dialog
-14:03:46.304 RESULT
-14:03:46.318 KEY Enter
-14:03:46.682 CAPTURE p-13-confirm
-14:03:48.109 TOOL mcp__brewmod-placeholders__save_placeholder
-14:03:48.141 RESULT
-14:03:49.492 TEXT `++db` is saved globally, so it works in all your 
-14:03:51.990 CAPTURE p-14-saved
-14:03:52.026 KEY BTab
-14:03:53.817 CAPTURE p-15-btab1
-14:03:53.859 KEY BTab
-14:03:55.799 CAPTURE p-16-btab2
-14:03:58.080 CAPTURE p-17-q
-14:03:59.901 CAPTURE p-18-qdb
-14:03:59.922 USER how should the tasting import write rows? one line ++db
-14:03:59.935 KEY Enter
-14:04:00.278 CAPTURE p-19-qsent
-14:04:02.668 TEXT Parse the whole CSV first, then write it with one 
-14:04:06.111 CAPTURE p-20-answer
-14:04:18.716 CAPTURE p-22-plan
-14:04:20.543 CAPTURE p-23-pdb
-14:04:22.358 CAPTURE p-24-pm
-14:04:22.378 USER plan the tasting import ++db ++m
-14:04:22.398 KEY Enter
-14:04:22.747 CAPTURE p-25-psent
-14:04:24.186 TOOL Bash
-14:04:24.317 RESULT
-14:04:25.576 TOOL Bash
-14:04:25.626 RESULT
-14:04:31.554 TEXT The CSV's three scores (7, 8, 6) are the same as t
-14:04:33.524 TOOL AskUserQuestion
-14:06:13.714 KEY Escape
-14:06:13.758 RESULT
-14:06:13.759 USER [Request interrupted by user for tool use]
-14:06:15.778 KEY Escape
-14:06:16.129 KEY Escape
-14:06:20.668 KEY Up
-14:06:21.341 KEY Enter
-14:06:25.244 KEY Enter
-14:06:27.352 KEY C-u
-14:06:36.847 CAPTURE p-22-plan
-14:06:38.737 CAPTURE p-23-pdb
-14:06:40.621 CAPTURE p-24-pm
-14:06:40.651 USER plan the tasting import ++db ++m
-14:06:40.667 KEY Enter
-14:06:41.272 CAPTURE p-25-psent
-14:06:42.993 TOOL Bash
-14:06:43.430 RESULT
-14:06:45.377 TOOL Bash
-14:06:45.520 RESULT
-14:07:07.555 TOOL Write
-14:07:07.893 TOOL ToolSearch
-14:07:07.952 RESULT
-14:07:07.955 RESULT
-14:07:10.175 TOOL ExitPlanMode
-14:07:10.272 SEEN plan dialog on screen
-14:08:40.319 CAPTURE p-26-plan up=57
+# run 93.94/2.0=47.0 (enter+0.4 -> last TEXT), dialog 4.11/0.5=8.2 (enter+0.2 -> AskUserQuestion), save 2.51/0.4=6.3 (enter+0.1 -> TEXT), plan-mode answer 2.89/0.6=4.8 (enter+0.4 -> TEXT)
+# two tokens 26.51/0.4=66.3 (enter+0.4 -> plan dialog on screen, SEEN row)
+23:08:46.083 CAPTURE p-00-start
+23:08:47.788 CAPTURE p-01-plus
+23:08:49.508 CAPTURE p-02-menu
+23:08:49.525 KEY Up
+23:08:51.247 CAPTURE p-03-up1
+23:08:51.264 KEY Up
+23:08:52.945 CAPTURE p-04-up2
+23:08:52.962 KEY Up
+23:08:54.645 CAPTURE p-04-up3
+23:08:54.662 KEY Tab
+23:08:56.449 CAPTURE p-05-tab
+23:08:56.467 USER review the diff with agents ++r
+23:08:56.470 KEY Enter
+23:08:56.848 CAPTURE p-06-send
+23:08:58.055 TEXT I'll look at the diff first so I can size the revi
+23:08:58.868 TOOL Bash
+23:08:59.204 TOOL Read
+23:08:59.212 RESULT
+23:08:59.542 TOOL Read
+23:08:59.551 RESULT
+23:08:59.554 RESULT
+23:09:00.632 TOOL Read
+23:09:00.637 RESULT
+23:09:01.248 TOOL Bash
+23:09:01.428 RESULT
+23:09:05.941 TEXT The diff is small: four new functions and two test
+23:09:09.871 TOOL Edit
+23:09:09.880 RESULT
+23:09:10.356 TOOL Bash
+23:09:10.524 RESULT
+23:09:15.267 TOOL Agent (Review batches.js data access)
+23:09:15.272 RESULT
+23:09:18.618 TOOL Agent (Review test coverage of diff)
+23:09:18.623 RESULT
+23:09:20.146 TEXT Two reviewers are now running in the background: o
+23:09:30.984 NOTIFY agent finished
+23:09:32.580 TEXT The production-code reviewer reported three findin
+23:09:37.055 TOOL Bash
+23:09:37.123 RESULT
+23:09:40.382 TEXT I reproduced all three findings in `batches.js`:
+23:10:03.071 NOTIFY agent finished
+23:10:05.870 TEXT The test reviewer reported four coverage gaps. I'l
+23:10:06.000 CAPTURE p-07-repro (2 s sample)
+23:10:09.566 TOOL Bash
+23:10:10.083 RESULT
+23:10:11.015 TEXT All four gaps are confirmed: every mutation surviv
+23:10:12.768 TOOL Edit
+23:10:12.780 RESULT
+23:10:13.754 TOOL Edit
+23:10:13.765 RESULT
+23:10:15.383 TOOL Edit
+23:10:15.399 RESULT
+23:10:20.693 TOOL Edit
+23:10:20.709 RESULT
+23:10:25.047 TOOL Bash
+23:10:25.899 RESULT
+23:10:30.806 TEXT The review found three bugs in `batches.js` and fo
+23:10:51.769 CAPTURE p-08-done up=8
+23:10:54.074 CAPTURE p-09-cmd
+23:10:57.404 CAPTURE p-10-typed
+23:10:57.422 KEY Enter
+23:10:57.674 USER Placeholder helper. My request: <request>global add ++db: bi
+23:10:57.694 CAPTURE p-11-handoff
+23:10:58.909 TOOL ToolSearch
+23:10:58.911 RESULT
+23:10:59.754 TOOL mcp__brewmod-placeholders__list_placeholders
+23:10:59.758 RESULT
+23:11:01.734 TOOL AskUserQuestion
+23:11:03.453 CAPTURE p-12-dialog
+23:11:03.462 RESULT
+23:11:03.470 KEY Enter
+23:11:03.743 CAPTURE p-13-confirm
+23:11:05.009 TOOL mcp__brewmod-placeholders__save_placeholder
+23:11:05.022 RESULT
+23:11:06.082 TEXT `++db` is saved globally in `~/.claude/placeholder
+23:11:08.422 CAPTURE p-14-saved
+23:11:08.439 KEY BTab
+23:11:10.077 CAPTURE p-15-btab1
+23:11:10.096 KEY BTab
+23:11:11.741 CAPTURE p-16-btab2
+23:11:13.731 CAPTURE p-17-q
+23:11:15.519 CAPTURE p-18-qdb
+23:11:15.529 USER how should the tasting import write rows? one line ++db
+23:11:15.537 KEY Enter
+23:11:15.805 CAPTURE p-19-qsent
+23:11:18.825 TEXT Validate every score (1-10) first, then in one `db
+23:11:22.139 CAPTURE p-20-answer
+23:11:27.197 CAPTURE p-22-plan
+23:11:28.977 CAPTURE p-23-pdb
+23:11:30.753 CAPTURE p-24-pm
+23:11:30.764 USER plan the tasting import ++db ++m
+23:11:30.771 KEY Enter
+23:11:31.041 CAPTURE p-25-psent
+23:11:56.661 TOOL Write
+23:11:56.669 RESULT
+23:11:56.893 TOOL ToolSearch
+23:11:56.896 RESULT
+23:11:57.676 SEEN plan dialog on screen
+23:12:09.160 CAPTURE p-26-plan up=57
