@@ -60,7 +60,7 @@ Report the verdict and each `DRIFT=` row with the mode that fixes it. Write noth
 
 ## install
 
-**1. Scan.** Run `generate.sh scan`. Then read `CLAUDE.md`, the rules and what else the table below needs; search with `rg` and `find`. Above about 100 surface files let read-only `Explore` agents (`model: "opus"`), one per area, collect checkable facts. Their reports arrive as completion notifications, not in the `Agent` result: end the turn after the spawn and go on from the notifications. This skill's own `model` and tool approval end with that turn.
+**1. Scan.** Run `generate.sh scan`. Then read `CLAUDE.md`, the rules and what else the table below needs; search with `rg` and `find`. Above about 100 surface files let read-only `Explore` agents, one per area, collect checkable facts. Give each `Agent` call `model: "opus"` and `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere. In a terminal the reports arrive as completion notifications, not in the `Agent` result: end the turn after the spawn and go on from the notifications. This skill's own `model` and tool approval end with that turn.
 
 **2. Decide.** Four tables and up to four scalars; everything else the script derives.
 
@@ -135,7 +135,7 @@ bash "$V" drop "$(printf '%s\n' "$OUT" | sed -n 's/^RUN=//p')"
 
 Check by reading that every `owner=` is `general-purpose` or a `name:` from the scan's agent list: an invented agent breaks the first run.
 
-**6. Report:** files, lines and batches from the `SNAPSHOT` row; owners; verify-only files and exclusions with reasons, `docs/**` first, because people expect it to be synced; number of facts and invariants; facts that cannot be checked; branch, memory dir, stores, languages, emphasis. Then how to run it: `/memory-sync` (facts of this conversation), `/memory-sync full`, `/memory-sync all "only rules"`, `/memory-sync branch`, `/memory-sync all hard`. Auto mode asks almost nothing during a sync; in acceptEdits choose "allow Claude to edit files in this project's .claude folder" at the first question. `/memory-sync` works now. If `.claude/skills/` did not exist before, the user runs `/reload-skills` first (per the changelog, not probed).
+**6. Report:** files, lines and batches from the `SNAPSHOT` row; owners; verify-only files and exclusions with reasons, `docs/**` first, because people expect it to be synced; number of facts and invariants; facts that cannot be checked; branch, memory dir, stores, languages, emphasis. Then how to run it: `/memory-sync` (facts of this conversation), `/memory-sync full`, `/memory-sync all "only rules"`, `/memory-sync branch`, `/memory-sync all hard`. Auto mode asks almost nothing during a sync; in acceptEdits choose "allow Claude to edit files in this project's .claude folder" at the first question; `claude -p` needs `--permission-mode auto`, else edits below `.claude/` are refused. `/memory-sync` works from the user's next message.
 
 ## upgrade
 
@@ -150,7 +150,7 @@ Check by reading that every `owner=` is `general-purpose` or a `name:` from the 
    - `surface`: run `generate.sh scan` and correct the rows of the skill's own tables that name files which are gone or miss a new group of files. An older install has more than four tables; keep its layout.
    - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 3 and 4 and the text after the END marker, let step 1 restore the fact from the `dedup_cross` row, and in step 2 search with `rg -nF`. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief and step 2.
    - `the memory dir is a path of one machine`: in the lines it names replace that path, in the shell block with `$MEMORY_DIR`, in the sentence with "(of the session's profile)". A body that does not call `verify.sh inventory` sets it first in that block: `MEMORY_DIR=$(bash .claude/skills/memory-sync/scripts/verify.sh memory-dir)`. The same path anywhere else is the owner's text and stays. Name the old path in the report.
-4. For files that are `edited` while `content_version` is behind, ask once and name the files in the question: keep yours (default), take the shipped file, or see the diff (then ask again with it in the preview). Say there that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
+4. For files that are `edited` while `content_version` is behind, ask once and name the files in the question: keep yours (default), take the shipped file, or see the diff (print it in your reply, then ask again; a question shows no previews). Say there that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
 5. Run `generate.sh restamp`, then `generate.sh validate`, then the check. A ❌ or an `OUTSIDE` row: stop and report it as a defect of this run.
    ```bash
    bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "<the TARGET path>" memory-sync-upgrade .claude/skills/memory-sync/

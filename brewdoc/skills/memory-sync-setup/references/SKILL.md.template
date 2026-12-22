@@ -66,8 +66,8 @@ ENUM
 
 Below, `$RUN` stands for the printed `RUN=` path and `$V` for `${CLAUDE_SKILL_DIR}/scripts/verify.sh`. Write both out in every later command: shell state does not last between calls, and a variable makes Claude Code ask the user. One `verify.sh` call is one Bash call, with nothing before or after it. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
 
-- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`, Git with `git -C "<ROOT>"`, each brief with `Paths count from <ROOT>.`
-- `MEMORY=`: the memory dir of this session's profile and repository. `none`: this profile has none here, say so in the report.
+- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`, Git with `git -C "<ROOT>"`, each brief with `Paths count from <ROOT>, Git runs as git -C "<ROOT>".`
+- `MEMORY=` (only with the memory dir in scope): that of this session's profile and repository. `none`: this profile has none here, say so in the report.
 - `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
 - `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.
 - `OVER`: a `MEMORY.md` above 200 lines or 25,000 bytes, where Claude Code warns at start-up; compress that home first.
@@ -83,9 +83,9 @@ Then:
 
 One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches and its `tools:`, if it has the key, include `Edit`; else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
 
-Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved.
+Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved. A refused `Edit` is never repeated, not even by you: its file is unresolved and the report gives the new line; in `claude -p` add that edits below `.claude/` need `--permission-mode auto`.
 
-With the first notification this skill's own `model` and tool approval end. So every `Agent` call, in every phase, carries `model: "opus"`, unless the agent's own file sets a model other than `inherit`.
+With the first notification this skill's own `model` and tool approval end. So every `Agent` call, in every phase, carries `run_in_background: false`, which waits in `-p` and the SDK and is ignored elsewhere, and `model: "opus"` unless the agent's own file sets a model other than `inherit`.
 
 ```
 ## memory-sync batch {BATCH} (scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH})
@@ -118,11 +118,10 @@ Rules:
   key exists, `[DICT: ...]` headers kept, numbered rule ids never renumbered or reordered; append a new id.
 - Language: {LANGUAGE_POLICY}. Never strip an intentional trigger alias.
 - Read-only Git. No build, test suite or migration.
-- One plain command per Bash call, every value written out: no variable, loop, brace expansion, inline script or `cd` before
-  `git`. Claude Code asks the user about each of these.
-- A block delimited by another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->` ..
-  `<!-- END brewcode:semble -->`) is owned by that setup, which re-creates it on upgrade: never compress, move,
-  dedup or delete it, both marker lines included. Dedup from the other copy; report it as `managed by <setup>`.
+- One plain command per Bash call, every value written out: no variable, loop, brace expansion, inline script, `cd` before
+  `git` or `git -C`. Claude Code asks the user about each of these.
+- A block between another tool's begin/end markers belongs to that tool: never compress, move, dedup or delete it, both
+  marker lines included. Dedup from the other copy; report it as `managed by <tool>`.
 - An agent the invariants name as a runtime seat: agent-audit.md checks 14-15 before any edit.
 CONSUMER: verify.sh, then an independent checker, then the coordinator's report.
 DONE - return JSON, lists empty when clean. `removed` = facts gone from reality, `fixed` = "old value -> new value". The
@@ -141,8 +140,10 @@ As each report arrives, without waiting for the others:
 ## memory-sync VERIFY {BATCH} (scope {SCOPE}, depth {DEPTH}, reach {REACH})
 GOAL: prove or disprove every claim in the batch JSON against the code, never against the file just written.
 ROLE: independent and read-only. verify.sh already ran checks c-f and j. One plain command per Bash call, every value
-written out: no variable, loop, brace expansion, inline script or `cd` before `git`, else the user is asked.
-SCOPE: {FILE_LIST}, the baseline copies in $RUN/base/, and what they cite. No secrets; report evidence you cannot reach.
+written out: no variable, loop, brace expansion, inline script, `cd` before `git` or `git -C`, else the user is asked.
+SCOPE: {FILE_LIST} and what they cite. See the change with `git diff -- <file>`; the copy in $RUN/base/ lies outside the
+project, so open it only for a file that Git ignores or that had changes before this run. No secrets; report evidence you
+cannot reach.
 CONTEXT: the batch JSON; {FACT_ROWS}; ${CLAUDE_SKILL_DIR}/references/ holds the files named below.
 a. Verify every ADDED and FIXED fact in the code.
 b. Every REMOVED fact is gone from REALITY; a fact dropped as a duplicate still stands at its named home.

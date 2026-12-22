@@ -17,7 +17,7 @@ To shorten a file without checking its facts, use [text-optimize](/brewtools/ski
 /brewdoc:memory-sync-setup install
 ```
 
-Claude reads your instruction files, asks at most once what it cannot find out (for example whether the memory folder may be edited), and writes `.claude/skills/memory-sync/`: the command, four guides and a check script. If the project had no `.claude/skills/` before, run `/reload-skills`. Then use the command:
+Claude reads your instruction files, asks at most once what it cannot find out (for example whether the memory folder may be edited), and writes `.claude/skills/memory-sync/`: the command, four guides and a check script. The command works from your next message:
 
 ```text
 /memory-sync                     after a piece of work: what this conversation changed
@@ -28,7 +28,7 @@ Claude reads your instruction files, asks at most once what it cannot find out (
 
 Commit the folder: your team can use `/memory-sync` without the plugin. The memory folder is looked up on each run, in the Claude profile of whoever runs it.
 
-A sync edits files in `.claude/` with several agents. In auto mode it asks almost nothing. In acceptEdits mode choose "Yes, and allow Claude to edit files in this project's .claude folder for this session" at the first question.
+A sync edits files in `.claude/` with several agents. In auto mode it asks almost nothing. In acceptEdits mode choose "Yes, and allow Claude to edit files in this project's .claude folder for this session" at the first question; a few questions about the check script remain. Without a terminal use `claude -p --permission-mode auto "/memory-sync"`: in the default mode and in acceptEdits Claude Code refuses edits in `.claude/`, and the report lists those lines for you.
 
 ## Modes of the setup
 
