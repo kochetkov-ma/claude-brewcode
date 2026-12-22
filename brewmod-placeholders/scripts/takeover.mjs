@@ -539,7 +539,7 @@ function handOver(s, notes) {
   const [first, ...more] = d.typed.map((m, i) => `- [${time(m.at)}, line ${m.n}] ${short(m.text, i === 0 ? 3000 : 800)}`)
   if (first) add('What the user said, word for word', [first, ...newest(more, 6000)])
   add('Tasks', ownTasks(s))
-  add('Agents that had not finished', [...atWork.map((x) => agent(x, 'RUNNING')), ...cutOff.map((x) => agent(x, 'CUT OFF'))])
+  add(`Agents running or cut off at ${time(Date.now()).slice(11)}`, [...atWork.map((x) => agent(x, 'RUNNING')), ...cutOff.map((x) => agent(x, 'CUT OFF'))])
   add('Commands and timers in the background, not known to have ended', openJobs(d, buf).slice(-10))
   add('Git', [...worktrees(d, agents, buf).flatMap(gitOf), ...d.prs.slice(-5).map((p) => `- Pull request ${p}, check whether it is open`)])
   if (plan !== '') add('Plan', [`- ${plan}`])
@@ -563,7 +563,7 @@ function handOver(s, notes) {
 
 function promptOf(s, file, { atWork, must, project }) {
   const state = atWork.length > 0
-    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT; after the last agent once more, marked FINAL.`
+    ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT; after the last agent call again with a new file.`
     : 'No agent is running: send this once, marked FINAL.'
   return `${state}
 \`\`\`text

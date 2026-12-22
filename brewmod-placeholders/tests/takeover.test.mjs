@@ -355,7 +355,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       notes: [must.includes('## MUST READ\n\nGOAL: корзина\n\n###'), later.startsWith('\n\nWhy no tax\n\n###')],
       words: section(must, 'What the user said, word for word').slice(0, 2),
       tasks: section(must, 'Tasks').slice(1).map((l) => l.replace(/ completed:.*/, '')),
-      agents: section(must, 'Agents that had not finished'),
+      agents: section(must.replace(/cut off at \d\d:\d\d/, 'cut off'), 'Agents running or cut off'),
       jobs: section(must, 'Commands and timers in the background, not known to have ended'),
       plan: [section(must, 'Plan'), section(must, 'Specs and other plans'), section(later, 'Documents it wrote')],
       transcript: section(later, 'Transcripts: never read one whole, search them')[0],
@@ -372,7 +372,7 @@ for (const [name, id] of [['its variable', OLD], ['the record of the process abo
       transcript: `- Own: ${w.file}`,
       finished: ['- a1 "Agent a1" finished: word of a1'],
       prompt: [
-        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT; after the last agent once more, marked FINAL.',
+        'Still running: a3 "Agent a3", a5 "Agent a5", a4 "Agent a4". Send this now, marked DRAFT; after the last agent call again with a new file.',
         '```text',
         `Read ${target} first: the hand-over of another session.`,
         `It was session ${OLD} in ${w.project}.`,

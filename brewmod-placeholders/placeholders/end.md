@@ -18,10 +18,11 @@ sh "{plugin_root}/hooks/run-node.sh" "{plugin_root}/scripts/takeover.mjs" --own 
 READ IF NEEDED
 <decisions and why, failed attempts, reports>
 EOF
-   Send me the prompt it prints as one English code block, slots filled, the
-   text around it in my language. Mark it DRAFT, or FINAL if no agent runs.
-3. An agent returns: check its result, update HANDOVER.md.
-4. After the last one complete HANDOVER.md, send the prompt again as FINAL, end.
+   Send me the prompt it prints as one English code block, slots filled; all
+   else in the language I write. Mark it DRAFT, or FINAL if no agent runs.
+3. An agent returns: check its result, add it to HANDOVER.md.
+4. After the last one: the same call with HANDOVER-FINAL.md and complete notes,
+   send its prompt as FINAL, end.
 Plan mode: the hand-over goes into the plan file, write nothing else; --own
 alone prints the facts.
-++c: keep HANDOVER.md, unfinished worktrees and what agents use.
+++c: keep the hand-over, unfinished worktrees and what agents use.

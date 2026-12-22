@@ -151,7 +151,7 @@ When you plan with `++go`, your approval is the only stop, and it covers the del
 
 1. Claude starts no new agents and no new tasks. Agents that are at work are never stopped; slow ones are asked to finish their step and report.
 2. At once a script writes the hand-over, and you get the prompt for the next session, marked DRAFT. If the session stops now, you can already use it.
-3. When an agent returns, Claude updates the hand-over. After the last one you get the prompt again, marked FINAL. If no agent was running, you get only this one.
+3. When an agent returns, Claude adds its result. After the last one the script writes `HANDOVER-FINAL.md` with the state of that moment, and you get the prompt again, marked FINAL. If no agent was running, you get only this one.
 
 Copy the prompt into a new session. It is in English and looks like this:
 
@@ -170,7 +170,7 @@ These are claims: check files and Git before you continue.
 
 | Good to know | |
 |---|---|
-| Where the file is | `.claude/reports/<time>_handover/HANDOVER.md` in the project. It quotes your messages: look at it before you commit it |
+| Where the file is | `.claude/reports/<time>_handover/HANDOVER.md` in the project, the final one next to it as `HANDOVER-FINAL.md`. Both quote your messages: look at them before you commit them |
 | With other placeholders | `++end` wins over those that start agents or work. With `++c` the hand-over, unfinished worktrees and everything running agents use stay |
 | In plan mode | Nothing is written but the plan file: the hand-over goes there |
 | In front of the prompt | `++take` works too: it finds the session by its id and brings back its tasks |
