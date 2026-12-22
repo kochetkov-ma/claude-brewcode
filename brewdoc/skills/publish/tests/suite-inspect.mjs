@@ -125,6 +125,13 @@ for (const [name, files, want] of [
     'GIVEN a supplied ZIP WHEN inspected THEN only hidden entries need confirmation and the entry follows the server rule');
 }
 
+// ── the site limit: 300 files pass even when every one has its own folder entry, 301 files do not ──
+{
+  const inFolders = count => Object.fromEntries(Array.from({ length: count }, (_, i) => [`d${i}/index.html`, 'x']));
+  const seen = [300, 301].map(count => { const r = inspect(['--zip', makeZip(`limit-${count}`, inFolders(count))]); return [r.status, r.field('FILES'), r.field('FAILED')]; });
+  check('limit.files', seen, [[0, '300', ''], [1, '', 'archive exceeds local inspection limits']], 'folder entries do not lower the file limit');
+}
+
 // ── refusals: nothing unverified reaches curl ──────────────────────────────
 {
   const empty = join(BASE, 'zero.zip');

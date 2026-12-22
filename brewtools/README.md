@@ -2,7 +2,7 @@
 
 Everyday tools for Claude Code: shorter and more natural texts, a task board in plain files, a time limit for subagents, plugin updates, and an agent for releases and servers.
 
-| Version | 7.0.0 |
+| Version | 7.0.1 |
 |---|---|
 
 ## Install

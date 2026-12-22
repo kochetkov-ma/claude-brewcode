@@ -125,8 +125,8 @@ describe('publish isolation', PARALLEL, () => {
   const secret = 'error-private-owner';
   const unknown = 'FAILED: outcome unknown; reconcile this write before trying again';
   for (const [name, body, http, status, stdout] of [
-    ['a rejection', { status: 400, error: 'Bad Request', message: `Sites allow at most 200 files, not ${secret}.\nRemove some.`, ownerToken: secret }, '400', 1,
-      'FAILED: publish rejected (HTTP 400: Sites allow at most 200 files, not [redacted]. Remove some.)\n'],
+    ['a rejection', { status: 400, error: 'Bad Request', message: `Sites allow at most 300 files, not ${secret}.\nRemove some.`, ownerToken: secret }, '400', 1,
+      'FAILED: publish rejected (HTTP 400: Sites allow at most 300 files, not [redacted]. Remove some.)\n'],
     ['a timeout', { status: 408, message: 'Upload was interrupted before it finished; please retry.' }, '408', 1, unknown + '\n'],
     ['no receipt', { ownerToken: secret }, '201', 1, unknown + ' (no definitive receipt)\n'],
     ['notices', receipt({ visibilityNotice: `Anyone with ${TOKEN} can open it.`, notices: [{ code: 'a', message: `Tags of ${TOKEN} were cut.` }, { code: 'b', message: 'Second.' }] }), '201', 0,
@@ -145,12 +145,12 @@ describe('publish isolation', PARALLEL, () => {
 
   test('GIVEN the limits endpoint WHEN the shipped command reads it THEN exact KEY: value lines or one failure', async () => {
     const w = workspace();
-    const body = { requestMaxBytes: 26214400, sites: { maxFiles: 200, maxFileBytes: 5242880, maxTotalBytes: 20971520, maxArchiveExpansionBytes: 41943040,
+    const body = { requestMaxBytes: 26214400, sites: { maxFiles: 300, maxFileBytes: 5242880, maxTotalBytes: 20971520, maxArchiveExpansionBytes: 41943040,
       maxPathChars: 380, maxPathBytes: 900, maxNameBytes: 200, defaultTtlDays: 15 } };
     const results = [];
     for (const answer of [JSON.stringify(body), '{"status":404,"message":"Resource not found"}', '']) results.push(await w.command(fill(' limits', {}), { CURL_RESPONSE: answer }));
     assert.deepEqual([results.map(r => [r.status, r.stdout]), w.calls().map(call => call.args)], [[
-      [0, 'REQUEST_MAX_MB: 25\nSITE_MAX_FILES: 200\nSITE_MAX_FILE_MB: 5\nSITE_MAX_TOTAL_MB: 20\nSITE_MAX_ARCHIVE_EXPANSION_MB: 40\nPATH_MAX_CHARS: 380\nPATH_MAX_BYTES: 900\nNAME_MAX_BYTES: 200\n'],
+      [0, 'REQUEST_MAX_MB: 25\nSITE_MAX_FILES: 300\nSITE_MAX_FILE_MB: 5\nSITE_MAX_TOTAL_MB: 20\nSITE_MAX_ARCHIVE_EXPANSION_MB: 40\nPATH_MAX_CHARS: 380\nPATH_MAX_BYTES: 900\nNAME_MAX_BYTES: 200\n'],
       ...Array(2).fill([1, 'FAILED: limits unavailable (unexpected response)\n']),
     ], Array(3).fill(['-q', '-s', '-A', UA, 'https://brewpage.app/api/limits'])], 'one GET per call; a changed body is never half-printed, an empty one never reads as success');
   });

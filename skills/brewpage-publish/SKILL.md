@@ -48,7 +48,7 @@ For the bundled runner, substitute this installed path for `{runner}` in the pub
 ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh
 ```
 
-The runner uses `ClaudeCode/7.0.0 (+https://brewpage.app)` for direct REST requests.
+The runner uses `ClaudeCode/7.0.1 (+https://brewpage.app)` for direct REST requests.
 
 To keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them.
 

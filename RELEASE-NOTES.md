@@ -4,6 +4,19 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v7.0.1 (2026-12-22)
+
+> Docs: [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/)
+
+**What changed for you**
+
+- `/brewdoc:publish` and the `brewpage-publish` skill for other agents take sites of up to 300 files, the limit of BrewPage itself. Before, the check on your computer stopped at 200.
+- A video inside a site can be up to 20 MB, as on BrewPage. Other files stay at 5 MB each, the whole site at 20 MB.
+- A ready ZIP with many folders is no longer refused: folder entries do not count as files.
+- Update with `/brewtools:plugin-update`.
+
+---
+
 ## v7.0.0 (2026-12-22)
 
 > Docs: [Update guide](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Semble Setup](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Teams Setup](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) · [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Text Optimize](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) · [Text Human](https://doc-claude.brewcode.app/brewtools/skills/text-human/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)

@@ -25,6 +25,7 @@ async function pack(files, { flags = [], bin = {}, path = process.env.PATH, befo
 const refused = message => [1, `FAILED: ${message}\nRESULT: fail\n`, null];
 
 const SITE = { 'index.html': '<h1>home</h1>', 'about.html': '<h1>about</h1>', 'css/site.css': 'body{color:#111}', 'assets/logo.png': 'PNGDATA', 'deep/nested/page.html': '<p>deep</p>', 'notes.txt': 'release notes' };
+const OVER_5_MB = Buffer.alloc(5 * 1024 * 1024 + 1);
 const EXCLUDED = { '.env': 'API_KEY=sk-live-000', '.git/config': '[core]\n', '.DS_Store': 'junk', 'node_modules/pkg.js': 'module.exports=1', 'app.js.map': '{"version":3}', 'build.sh': 'echo build' };
 
 describe('pack', PARALLEL, () => {
@@ -52,6 +53,7 @@ describe('pack', PARALLEL, () => {
     ['bare .well-known files', { 'index.html': 'i', '.well-known/apple-app-site-association': '{}', 'sub/README': 'r' }, [], ['.well-known/apple-app-site-association', 'index.html'], 'index.html'],
     ['no index', { 'a/deep/first.html': 'a', 'z.html': 'z', 'b/page.html': 'b' }, [], ['a/deep/first.html', 'b/page.html', 'z.html'], 'z.html'],
     ['no index and equal depth', { 'docs/b.html': 'b', 'app/a.htm': 'a', 'x/y/c.html': 'c' }, [], ['app/a.htm', 'docs/b.html', 'x/y/c.html'], 'app/a.htm'],
+    ['a video over the limit of other files', { 'index.html': 'i', 'clip.MP4': OVER_5_MB }, [], ['clip.MP4', 'index.html'], 'index.html'],
     ['an uppercase index', { 'INDEX.HTML': 'i', 'about.html': 'a' }, [], ['INDEX.HTML', 'about.html'], 'INDEX.HTML'],
   ]) test(`GIVEN ${name} WHEN packed THEN files and entry follow the server rules`, async () => {
     const packed = await pack(files, { flags });
@@ -71,7 +73,8 @@ describe('pack', PARALLEL, () => {
     ['a traversal entry', SITE, { flags: ['--entry', '../../etc/passwd'] }, refused('entry "../../etc/passwd" is not a plain relative file name')],
     ['no HTML', { 'readme.txt': 'no pages here' }, {}, refused('no .html file in the bundle — refusing to guess an entry file')],
     ['only excluded files', { '.git/HEAD': 'ref: x' }, {}, refused('no publishable files under SITE after the allowlist filter')],
-    ['more files than the site limit', manyNames(201), {}, refused('source could not be snapshotted safely')],
+    ['more files than the site limit', manyNames(301), {}, refused('source could not be snapshotted safely')],
+    ['a file over the size limit', { 'index.html': 'i', 'data.bin': OVER_5_MB }, {}, refused('source could not be snapshotted safely')],
     ['no zip but a directory of that name on PATH', SITE, { path: toolless }, refused('zip required')],
     ['a zip killed by a signal', SITE, { bin: { zip: 'cat > /dev/null\nkill -9 $$' } }, refused('zip killed by SIGKILL — no archive produced')],
     ['an unzip killed by a signal', SITE, { bin: { unzip: 'kill -9 $$' } }, refused('archive could not be checked: unzip killed by SIGKILL')],
@@ -81,9 +84,9 @@ describe('pack', PARALLEL, () => {
   });
 
   test('GIVEN the largest allowed manifest and a reader that stalls WHEN inspected THEN no byte of the review list is lost', async () => {
-    // GIVEN 200 members with 754-byte paths: 151 KB of names against a 64 KB pipe.
+    // GIVEN 300 members, the site limit, with 754-byte paths: 226 KB of names against a 64 KB pipe.
     const deep = `p/${'a'.repeat(250)}/${'b'.repeat(250)}`;
-    const names = ['index.html', ...Array.from({ length: 199 }, (_, i) => `${deep}/${String(i).padStart(5, '0')}${'c'.repeat(240)}.html`)];
+    const names = ['index.html', ...Array.from({ length: 299 }, (_, i) => `${deep}/${String(i).padStart(5, '0')}${'c'.repeat(240)}.html`)];
     const packed = await pack(Object.fromEntries(names.map(name => [name, 'x'])));
     const slow = await new Promise((done, fail) => {
       const child = spawn(process.execPath, [publish, 'inspect', '--zip', packed.out], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -93,7 +96,7 @@ describe('pack', PARALLEL, () => {
       child.on('error', fail);
       child.on('close', status => done([status, Buffer.concat(chunks).toString('utf8')]));
     });
-    const expected = `ARCHIVE MANIFEST — out.zip\n${names.sort().map(name => `  ${name}\n`).join('')}FILES: 200\nBYTES: ${statSync(packed.out).size}\nENTRY: index.html\nSKIPPED: 0\nRESULT: ok\n`;
+    const expected = `ARCHIVE MANIFEST — out.zip\n${names.sort().map(name => `  ${name}\n`).join('')}FILES: 300\nBYTES: ${statSync(packed.out).size}\nENTRY: index.html\nSKIPPED: 0\nRESULT: ok\n`;
     assert.ok(Buffer.byteLength(expected) > 131072, 'GIVEN the manifest is larger than two pipe buffers');
     assert.deepEqual([packed.result.stdout === expected, slow[0], slow[1].length, slow[1] === expected], [true, 0, expected.length, true], 'the lagging reader gets the same manifest');
   });
