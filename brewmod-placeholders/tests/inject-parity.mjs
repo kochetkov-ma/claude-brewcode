@@ -442,7 +442,7 @@ const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
 const LEG = '.claude/brewtools/manager/prompts';
 
 job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
-  assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 20)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, '[ADDON: PLAN MODE]\n\n'], 'spec-2 split');
+  assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 18)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, 'Stay read-only, no'], 'spec-2 split');
 });
 
 // No golden vector: the text holds the path of this checkout.

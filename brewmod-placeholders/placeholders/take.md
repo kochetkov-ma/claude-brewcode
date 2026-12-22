@@ -5,8 +5,6 @@ insert: context
 order: 8
 header: "User typed `{token}` — Take over the work of another session:"
 ---
-[DIRECTIVE: TAKE OVER A SESSION]
-
 Another session stopped; finish its work. Find it with one call:
 sh "{plugin_root}/hooks/run-node.sh" "{plugin_root}/scripts/takeover.mjs" <what>
 <what>: 3 to 6 short quoted phrases of the pasted screen, agent and task names

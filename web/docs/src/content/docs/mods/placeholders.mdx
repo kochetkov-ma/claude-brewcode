@@ -57,12 +57,11 @@ Your prompt goes out as typed. Next to it Claude gets the text behind `++r`:
 ```text
 User typed `++r` — Two-phase review discipline is active for this turn:
 
-[REVIEW DISCIPLINE: DOUBLE-CHECK]
 Every significant change: simplify it first, then a review by several matching
 reviewer agents, else general-purpose; split a big one by area.
 1) Review: a finding is a defect with path:line and evidence (a failing command
    or input).
-2) Double-check: reproduce each finding.
+2) Double-check: someone other than its finder reproduces each finding.
 3) Fix confirmed findings only.
 Brief each agent with goal, area, acceptance and what is already covered; it
 returns the verdict first.
@@ -116,12 +115,11 @@ This is the text behind `++go`:
 ```text
 User typed `++go` — Autonomous mode is active until this task is finished:
 
-[MODE: AUTONOMOUS]
-
 The user is away: ask nothing, decide as you would recommend, stop only when the
 task is delivered and checked.
-Fix whatever is broken inside the task or affects it, skip unrelated trifles
-silently. Break compatibility only if the task needs it, then migrate.
+No loose ends: fix whatever is broken inside the task or affects it, leave
+nothing for later, skip unrelated trifles silently. Break compatibility only if
+the task needs it, then migrate.
 Deliver by the project's own flow up to production and smoke-test there, or on
 stage if production forbids it. Clean up after yourself.
 Never wipe data or use a right nobody gave. Report results and decisions, no
@@ -201,8 +199,8 @@ As soon as a placeholder is in the box, the rows above the prompt show what it s
 
   [ROLE: MANAGER]
   ...
-  ... 22 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 17 lines
+  ... 24 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 14 lines
 close: move the caret off ++m · send as typed: ++/
 ```
 

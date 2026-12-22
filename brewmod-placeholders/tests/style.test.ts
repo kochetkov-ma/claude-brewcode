@@ -24,13 +24,13 @@ test('GIVEN the caret on ++m in default mode and the mod tools WHEN the band mou
     other: [
       ['tok', '++m'],
       ['dim', ' · Claude receives these lines now:'],
-      ['dim', '... 22 more lines · whole text: '],
+      ['dim', '... 24 more lines · whole text: '],
       ['act', '/placeholders show ++m'],
       ['dim', ' or '],
       ['act', '++m?'],
       ['dim', ' alone '],
       ['key', '[Enter]'],
-      ['plan', 'not sent now · plan mode adds 17 lines'],
+      ['plan', 'not sent now · plan mode adds 14 lines'],
       ['dim', 'close: '],
       ['act', 'move the caret off ++m'],
       ['dim', ' · send as typed: '],
@@ -50,9 +50,9 @@ test('GIVEN plan mode and the caret on ++m WHEN the band mounts THEN the additio
     other: [
       ['tok', '++m'],
       ['dim', ' · Claude receives these lines now:'],
-      ['dim', '... 29 more lines'],
+      ['dim', '... 31 more lines'],
       ['plan', 'plan mode adds:'],
-      ['dim', '... 11 more lines · whole text: '],
+      ['dim', '... 8 more lines · whole text: '],
       ['act', '/placeholders show ++m'],
       ['dim', ' or '],
       ['act', '++m?'],
@@ -79,7 +79,7 @@ test('GIVEN three tokens and the caret past them WHEN the compact band mounts TH
     ['tok', '++a'],
     ['dim', '  Architecture-first: delegate the design to expert agents before implementing'],
     ['plan', ' plan +'],
-    ['plan', 'not sent now · plan mode adds 8 lines'],
+    ['plan', 'not sent now · plan mode adds 3 lines'],
     ['tok', '++db'],
     ['dim', '  Use the staging DB'],
     ['dim', 'more: '],
@@ -132,7 +132,7 @@ test('GIVEN a build without the mod tools WHEN ++m is focused THEN the cut row n
   await typed($, '++m')
 
   expect((await spans($)).filter(([k]) => k !== 'sent').slice(2, 4), 'cut row without the hand-off').toEqual([
-    ['dim', '... 22 more lines · whole text: '],
+    ['dim', '... 24 more lines · whole text: '],
     ['act', '/placeholders show ++m'],
   ])
 })

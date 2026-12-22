@@ -5,12 +5,11 @@ insert: context
 order: 5
 header: "User typed `{token}` — Autonomous mode is active until this task is finished:"
 ---
-[MODE: AUTONOMOUS]
-
 The user is away: ask nothing, decide as you would recommend, stop only when the
 task is delivered and checked.
-Fix whatever is broken inside the task or affects it, skip unrelated trifles
-silently. Break compatibility only if the task needs it, then migrate.
+No loose ends: fix whatever is broken inside the task or affects it, leave
+nothing for later, skip unrelated trifles silently. Break compatibility only if
+the task needs it, then migrate.
 Deliver by the project's own flow up to production and smoke-test there, or on
 stage if production forbids it. Clean up after yourself.
 Never wipe data or use a right nobody gave. Report results and decisions, no
