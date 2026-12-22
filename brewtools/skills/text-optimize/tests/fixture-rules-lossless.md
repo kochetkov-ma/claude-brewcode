@@ -19,6 +19,7 @@ Policy added on 2025-03-14.
 3. DO NOT skip the smoke test.
 
 See docs/deploy.md for history.
+Smoke tests run on staging and/or canary; the site is built from apps/web.
 Runbook: https://example.com/runbook?mode=fast
 Keep the deploy checklist short and readable.
 
