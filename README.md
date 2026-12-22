@@ -59,6 +59,7 @@ Each part works alone: leave out the lines you do not want.
 | Placeholder | Claude will |
 |-------------|-------------|
 | `++go` | work on its own: ask nothing, decide, deliver by the flow of your project, then report |
+| `++end` | close a session that is about to hit its limit: start nothing new, let running agents finish, write a hand-over and the prompt for the next session |
 | `++take` | take over the work of a Claude Code session that stopped, for example at a usage limit |
 | `++m` | act as manager: build a task graph and hand the work to agents |
 | `++a` | settle the architecture before it writes code |

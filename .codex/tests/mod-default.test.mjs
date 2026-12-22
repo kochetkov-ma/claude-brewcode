@@ -6,8 +6,8 @@ import { readModDefault } from '../scripts/mod-default.mjs';
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..');
 const tests = [
-  ['GIVEN a mod default WHEN read THEN front matter is stripped and the body starts at the addon heading', () => {
-    assert.deepEqual([readModDefault('+').split('\n')[0], readModDefault('+.plan').split('\n')[0]], ['# [ADDON: ANTI-DRIFT CRON]', '# [ADDON: ANTI-DRIFT CRON PLAN]'], 'first body lines');
+  ['GIVEN a mod default WHEN read THEN front matter is stripped and the body starts at its first line', () => {
+    assert.deepEqual([readModDefault('+').slice(0, 16), readModDefault('+.plan').slice(0, 15)], ['Now announce and', 'Stay read-only:'], 'body starts');
   }],
   ['GIVEN an unknown default name WHEN read THEN it throws naming the missing file', () => {
     assert.throws(

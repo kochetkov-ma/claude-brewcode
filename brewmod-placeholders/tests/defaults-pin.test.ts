@@ -4,24 +4,25 @@ import { bodyOf, golden } from './fixtures'
 
 // Body sha256 + length of placeholders/*.md, front matter stripped; the kit cannot read the real files.
 const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
-  '+': { sha256: '7f958f074528a63dc5b28e266d98eaec16b977553f428d628629989b041a912a', len: 972 },
-  '+.plan': { sha256: 'afdf6a5f91e68071c99527d67f61d63809fe8a13a4474c6359b4453713189637', len: 227 },
-  a: { sha256: '800bab117329ef84889a78f08497f20a92f11850f84869b6a81766729f7a40ec', len: 757 },
-  'a.plan': { sha256: 'd9207bb45cc68aa19352e3aae72c3c183d16994dc6cd63b2424f8d63ed1db03f', len: 335 },
-  c: { sha256: '9551b387dee300cea21a3d21be4d233328fb425c95274a6d7495d13cd932648c', len: 1186 },
-  go: { sha256: '2e550c7f64f480a2af067e8381b758e56d6836e64709273acce56627d8a02a7e', len: 548 },
-  'go.plan': { sha256: '8bf46fc242823459256b90baebf183fa746a2b3708a86b20bf599ec252e49f05', len: 392 },
-  m: { sha256: '2b465866f9b4b9d585f81de5604ca74529386ebe2d5d0e0f021ad45de2a17615', len: 1428 },
-  'm.plan': { sha256: '38cb51fcf2f2ae74337093ba6e21935811deba6adade8279851ecef29e81efa1', len: 885 },
-  r: { sha256: '11749a6d6a7686900473ccb3960b6930739a3046964a15686a8878d048146d0a', len: 447 },
-  rr: { sha256: '7f8ede703ae6f8c2c4057a37324018990f26ad593df8637267b2f1ab6b6b1a18', len: 738 },
-  take: { sha256: '863fd41b1b8cf760621ad41790b487ab45d4fd436308ac154e3605d7eda17740', len: 860 },
+  '+': { sha256: '4a130bdf8b2a35ff390026242c7b64e05d41f0b33ba09f817051ebae6921d9a6', len: 944 },
+  '+.plan': { sha256: 'ac045761984fae0d43a6448a721f831ab565599bc149b6e1f379daf8ed2209df', len: 165 },
+  a: { sha256: 'd1a58ed459471ed929aed6dfe9ae1a607dfb041ed053ecd1aff10a149a53268d', len: 724 },
+  'a.plan': { sha256: 'a5e5271c1465db688aeb1ecab7b85394370c0965098e0778cd70442fe403328c', len: 217 },
+  c: { sha256: 'fa1bd9f2b5a19a2e9bb627f9023ed20dacdfda1b2ff6c5affdbd1021b80dad56', len: 1164 },
+  end: { sha256: '962e0832afba28d4b861fa60b9de390f483a57dfedc160d67bbdade638a1d2a7', len: 1268 },
+  go: { sha256: 'd8965161cb38710557f795e7cede767f7e45d5df971085135da16bf43571df28', len: 596 },
+  'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
+  m: { sha256: '817372a010b1f847567e321104532e53e0733bfb10217676292650e8e80c646f', len: 1758 },
+  'm.plan': { sha256: 'd98a0c7ac1fd7948eea80ab3675dd1cd6a195b3be2fd5d8b062cd23a00a7b396', len: 828 },
+  r: { sha256: '52d7d428642e4e3872c79ffc3eae3fa07cd1f9388223c0ef5f4d0a9d1943b372', len: 444 },
+  rr: { sha256: 'b9976ec885e9108375d4da782a6bb482da4f1ea23b84df59d2eb0e26a71c7b7a', len: 700 },
+  take: { sha256: 'e0536f22dd93f0b3f920548c2ca5dd4be7933a098ef987eb0dbd37dfc49b0384', len: 826 },
 }
 
 const sha256 = async (s: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-test('GIVEN the twelve default definitions WHEN their bodies are hashed THEN each sha256 and length equals the pinned spec', async () => {
+test('GIVEN the thirteen default definitions WHEN their bodies are hashed THEN each sha256 and length equals the pinned spec', async () => {
   const actual: Record<string, { sha256: string; len: number }> = {}
   for (const file of Object.keys(PLACEHOLDER_FILES)) {
     const body = bodyOf(file)

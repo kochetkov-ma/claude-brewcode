@@ -7,6 +7,9 @@ The techniques behind the brewcode plugins and mods: what goes wrong without the
 **A long instruction behind two keys.** You type the same review or delegation rules again and again, or leave them out. A token such as `++r` stays in your prompt as typed, and the full text goes along as hidden context. The text is a Markdown file you can edit, and a band above the prompt shows it before you press Enter. A second file adds text in plan mode only.
 Files: [`brewmod-placeholders/placeholders/`](brewmod-placeholders/placeholders/), [`brewmod-placeholders/hooks/`](brewmod-placeholders/hooks/)
 
+**A hand-over that a script writes.** A session near its limit has few tokens left for a good hand-over, and one written at the end is often never written. `++end` lets a script collect the facts from the records of the session: your words, tasks, agents, Git, plan, where to look in the transcripts. The model adds only what no file holds, such as the next step and failed attempts. While agents are running, the prompt for the next session comes twice: at once as a draft and again when the last one is back. `++take` is the way in for a session that stopped without it.
+Files: [`brewmod-placeholders/placeholders/end.md`](brewmod-placeholders/placeholders/end.md), [`brewmod-placeholders/scripts/takeover.mjs`](brewmod-placeholders/scripts/takeover.mjs)
+
 **Effort by phase.** High effort all day costs time and tokens; low effort makes weak plans. A mod raises the effort of each request made in plan mode and leaves the setting of the session alone.
 Files: [`brewmod-plan-effort/hooks/register.ts`](brewmod-plan-effort/hooks/register.ts)
 
@@ -21,7 +24,7 @@ Files: [`brewcode/hooks/`](brewcode/hooks/)
 **A brief with six fields.** A subagent starts with an empty context, so a one-line task gives a wrong or repeated result. Every brief names GOAL, ROLE, SCOPE, CONTEXT, CONSUMER and DONE. The placeholder `++m` gives this form to the main session, together with a size limit: one deliverable, about five files.
 Files: [`brewmod-placeholders/placeholders/m.md`](brewmod-placeholders/placeholders/m.md)
 
-**The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and the whole task graph.
+**The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and the whole task graph and closes with the checks of the project itself: `/superreview` on the whole change, then `/memory-sync`, each if the project has it.
 Files: [`brewmod-placeholders/placeholders/m.plan.md`](brewmod-placeholders/placeholders/m.plan.md)
 
 **An envelope instead of a question.** A subagent cannot ask you, so it either guesses or runs something it should not. Before a push, a deploy or a delete, `deploy-admin` returns the exact command, its effect, the way back and what must still hold. The session answers with the numbers it approves. A prompt that says you authorized the release and names version, repository and branch counts as approval.

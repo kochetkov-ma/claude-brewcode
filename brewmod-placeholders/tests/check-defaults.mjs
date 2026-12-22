@@ -10,13 +10,13 @@ import { readGolden } from './golden-read.mjs';
 
 const pinFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'defaults-pin.test.ts');
 const src = fs.readFileSync(pinFile, 'utf8');
-// Single source of truth: parse the map from the test; a count != 12 means the format drifted -> rc 2.
+// Single source of truth: parse the map from the test; a count != 13 means the format drifted -> rc 2.
 const pins = new Map();
 for (const m of src.matchAll(/^\s*(?:'([^']+)'|(\w+)): \{ sha256: '([0-9a-f]{64})', len: (\d+) \},?$/gm)) {
   pins.set(m[1] ?? m[2], { sha256: m[3], len: Number(m[4]) });
 }
-if (pins.size !== 12) {
-  console.error(`check-defaults: parsed ${pins.size} pins from ${pinFile}, expected 12`);
+if (pins.size !== 13) {
+  console.error(`check-defaults: parsed ${pins.size} pins from ${pinFile}, expected 13`);
   process.exit(2);
 }
 

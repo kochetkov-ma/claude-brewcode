@@ -7,10 +7,7 @@ order: 20
 header: "User typed `{token}` — Manager + Plan Mode is active for this turn:"
 legacy: planmode
 ---
-[ADDON: PLAN MODE]
-
-Stay read-only: no code, board or task writes, installation or
-configuration; expert agents only explore.
+Stay read-only, no task or board writes either; agents only explore.
 
 This text is gone after approval, so the plan contains, short, in English and
 without code:

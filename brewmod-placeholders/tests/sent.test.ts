@@ -27,12 +27,11 @@ const foot = (token: string) => `more: put the caret on ${token} · send as type
 const R_ROWS = [
   'User typed `++r` — Two-phase review discipline is active for this turn:',
   ' ',
-  '[REVIEW DISCIPLINE: DOUBLE-CHECK]',
   'Every significant change: simplify it first, then a review by several matching',
   'reviewer agents, else general-purpose; split a big one by area.',
   '1) Review: a finding is a defect with path:line and evidence (a failing command',
   '   or input).',
-  '2) Double-check: reproduce each finding.',
+  '2) Double-check: someone other than its finder reproduces each finding.',
   '3) Fix confirmed findings only.',
   'Brief each agent with goal, area, acceptance and what is already covered; it',
   'returns the verdict first.',
@@ -41,16 +40,15 @@ const R_ROWS = [
 const RR_ROWS = [
   'User typed `++rr` — Anti-regression review discipline is active for this turn:',
   ' ',
-  '[REVIEW DISCIPLINE: ANTI-REGRESSION]',
   'Every significant phase: simplify it first, then one review by a matching',
   'reviewer agent, else general-purpose; split a large one by area.',
   'Axes: 1) no regression (primary): existing behavior stays intact; 2) the',
   "project's conventions and patterns; 3) the new functionality works.",
   'a) Review: a finding is a defect on an axis with path:line and evidence (a',
   '   failing command or input, or a broken caller).',
-  'b) Double-check: reproduce each finding before acting.',
-  'c) Fix confirmed findings only, then review the fix again.',
-  'At the end of the task: a final cross-review of all phases, regression first.',
+  'b) Double-check: someone other than its finder reproduces each finding.',
+  'c) Fix confirmed findings only, then review the fix.',
+  'At the end: a final cross-review of all phases, regression first.',
   'Brief each agent with goal, area, acceptance and what is already reviewed; it',
   'returns the verdict first.',
 ]
@@ -137,7 +135,7 @@ test('GIVEN the shipped defs and keyed variants WHEN plan parts are read THEN a 
     m: { normal: M_SENT, plan: ADDITION, kind: 'add' },
     emptyM: { normal: '', plan: '', kind: 'none' },
     r: { normal: R_SENT, plan: '', kind: 'none' },
-    plus: { normal: PLUS_DEFAULT_SENT, plan: PLUS_SENT.slice(PLUS_SENT.lastIndexOf('\n\n# [ADDON: ANTI-DRIFT CRON PLAN]') + 2), kind: 'add' },
+    plus: { normal: PLUS_DEFAULT_SENT, plan: PLUS_SENT.slice(PLUS_SENT.lastIndexOf('\n\nStay read-only: create no cron now.') + 2), kind: 'add' },
     kinds: [
       { normal: 'A', plan: 'C', kind: 'add' },
       { normal: 'A', plan: '', kind: 'none' },
@@ -283,7 +281,7 @@ test('GIVEN ++r and a 30-row terminal WHEN the band mounts THEN the auto view sh
   await boot($, on, defaultsTree())
   await typed($, '++r ')
 
-  expect(await bandTexts($, 30), 'band').toEqual(['placeholders 1', '++r', ...R_DESC, ...R_ROWS.slice(0, 8), '... 3 more lines · whole text: /placeholders show ++r', foot('++r')])
+  expect(await bandTexts($, 30), 'band').toEqual(['placeholders 1', '++r', ...R_DESC, ...R_ROWS.slice(0, 8), '... 2 more lines · whole text: /placeholders show ++r', foot('++r')])
 })
 
 test('GIVEN ++r and a 45-row terminal WHEN the band mounts THEN the auto view already shows the header line and the whole body, with no Button', async ($, on) => {
@@ -299,7 +297,7 @@ test('GIVEN ++r and a 24-row terminal WHEN the band mounts THEN the cut row name
   await boot($, on, defaultsTree())
   await typed($, '++r ')
 
-  expect(await bandTexts($, 24), 'band').toEqual(['placeholders 1', '++r', ...R_DESC, ...R_ROWS.slice(0, 5), '... 6 more lines · whole text: /placeholders show ++r', foot('++r')])
+  expect(await bandTexts($, 24), 'band').toEqual(['placeholders 1', '++r', ...R_DESC, ...R_ROWS.slice(0, 5), '... 5 more lines · whole text: /placeholders show ++r', foot('++r')])
 })
 
 test('GIVEN ++r and ++rr of one group WHEN the band mounts THEN ++r says it is not sent and only the ++rr text shows, cut to the auto view', async ($, on) => {
@@ -315,7 +313,7 @@ test('GIVEN ++r and ++rr of one group WHEN the band mounts THEN ++r says it is n
     '  Anti-regression review: regression, project standard and f…',
     ' · Claude receives these lines now:',
     ...RR_ROWS.slice(0, 10),
-    '... 4 more lines · whole text: /placeholders show ++rr',
+    '... 3 more lines · whole text: /placeholders show ++rr',
     foot('++r'),
   ])
 })
@@ -331,12 +329,12 @@ test('GIVEN ++r WHEN the band mounts THEN every sent row (header and body) is bo
 
   const sentRow = { color: 'text', bold: true, wrap: 'truncate-end' }
 
-  expect(props, 'props: count, bold token, description, dim receives label, 11 sent rows bold in the text colour, foot of dim labels and underlined actions').toEqual([
+  expect(props, 'props: count, bold token, description, dim receives label, 10 sent rows bold in the text colour, foot of dim labels and underlined actions').toEqual([
     { dimColor: true },
     { color: 'suggestion', bold: true },
     dimRow,
     dimRow,
-    ...Array.from({ length: 11 }, () => sentRow),
+    ...Array.from({ length: 10 }, () => sentRow),
     { wrap: 'truncate-end' },
     ...[0, 1, 2].flatMap(() => [{ dimColor: true }, { color: 'text', underline: true }]),
   ])
@@ -368,14 +366,14 @@ test('GIVEN ++r ++rr in a 75-cell band WHEN the band mounts THEN the description
     'User typed `++rr` — Anti-regression review discipline is active for this',
     'turn:',
     ' ',
-    '[REVIEW DISCIPLINE: ANTI-REGRESSION]',
     'Every significant phase: simplify it first, then one review by a matching',
     'reviewer agent, else general-purpose; split a large one by area.',
     'Axes: 1) no regression (primary): existing behavior stays intact; 2) the',
     "project's conventions and patterns; 3) the new functionality works.",
     'a) Review: a finding is a defect on an axis with path:line and evidence',
     '(a',
-    '... 6 more lines · whole text: /placeholders show ++rr',
+    '   failing command or input, or a broken caller).',
+    '... 5 more lines · whole text: /placeholders show ++rr',
     foot('++r'),
   ])
 })

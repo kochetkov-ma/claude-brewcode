@@ -87,7 +87,8 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 - **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
 - **It will take hours:** add `+++`. Claude sets a timer, hourly by default, that compares the work with the goal and reports to you.
 - **You will be away:** add `++go`. Claude asks nothing and delivers by the flow of your project. In auto mode also write "Deliver to production", otherwise it stops before that step: [Autonomous work](/mods/placeholders/#autonomous-work).
-- **A session hit its limit:** paste its last screen into a new one with `++take ++go`. Claude finds the old session, restores its tasks and finishes the work: [Take over a session](/mods/placeholders/#take-over-a-session).
+- **The limit is near:** type `++end` before the session stops. Claude starts nothing new, lets running agents finish, writes a hand-over and gives you the prompt for the next session at once and, if agents were running, again when the last one is back: [End a session](/mods/placeholders/#end-a-session).
+- **A session has already hit its limit:** paste its last screen into a new one with `++take ++go`. Claude finds the old session, restores its tasks and finishes the work: [Take over a session](/mods/placeholders/#take-over-a-session).
 - **It will take days:** keep the tasks in Git with a [task board](/brewtools/skills/task-board-setup/). Each one has a folder for its spec, notes and files.
 
 <Callout type="tip" title="Task list missing?">
@@ -98,7 +99,7 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 
 | When | Type | What happens |
 |------|------|--------------|
-| after a change | `++r check the diff` | agents review it, each finding is reproduced, only confirmed ones are fixed |
+| after a change | `++r check the diff` | agents review it, someone other than the finder reproduces each finding, only confirmed ones are fixed |
 | after a phase of a larger task | `++rr review phase 1` | the same, with one question first: does everything that worked still work? |
 | before the merge | `/superreview deep review of the CSV export` | your checks run, domain experts read their files, one pass compares the result with your request. It reports and fixes nothing |
 

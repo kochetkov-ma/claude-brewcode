@@ -6,7 +6,7 @@
 <p align="center"><a href="https://github.com/kochetkov-ma/claude-brewcode/stargazers"><img src="https://badgen.net/github/stars/kochetkov-ma/claude-brewcode?icon=github&label=stars" alt="GitHub stars"></a> <img src="https://img.shields.io/badge/Claude_Code-2.1.333%2B-d97706" alt="Requires Claude Code 2.1.333+"> <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></p>
 
 > [!NOTE]
-> **Looking for ++m, ++r or +++?** The codewords `++go`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see the [docs page](https://doc-claude.brewcode.app/mods/placeholders/).
+> **Looking for ++m, ++r or +++?** The codewords `++go`, `++end`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see the [docs page](https://doc-claude.brewcode.app/mods/placeholders/).
 
 ## Install
 
@@ -20,8 +20,9 @@ Then run `/reload-plugins`. Needs Claude Code 2.1.333 and Node.js 14.13.1, or ne
 
 | Type | Get |
 |---|---|
-| `++r check the diff` | A review where every finding is reproduced before it is fixed. `++rr` puts regressions first |
+| `++r check the diff` | A review where someone other than the finder reproduces every finding before it is fixed. `++rr` puts regressions first |
 | `Add the export. Deliver to production. ++go` | Work without you: no questions, own decisions, delivery by the flow of your project, a report at the end |
+| `++end` | Before the limit hits: nothing new starts, running agents finish, a script writes the hand-over, and you get the prompt for the next session, at once and, if agents were running, again when the last one is back |
 | `++take ++go` and the last screen of a session that hit its limit | The new session finds the old one in any profile, restores its tasks and finishes the work |
 | `++m`, `++a`, `+++` | Claude as a manager of agents; design before code; an hourly check against the goal |
 | `++c` | Clean-up after the work: leftovers removed, merge and closing checked, a short report |

@@ -1,6 +1,6 @@
 {
   "name": "brewtools",
-  "version": "8.1.2",
+  "version": "8.2.0",
   "description": "Brewtools - Claude Code utilities: text optimization and humanization, subagent deadline guard, task board, plugin updates, deploy and server agent",
   "author": {
     "name": "Maksim Kochetkov",

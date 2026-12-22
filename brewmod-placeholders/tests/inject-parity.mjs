@@ -299,7 +299,8 @@ const COMBOS = [
   // `db` twice is no cut, `db` + `d` + `b` is
   ['++dbdb', ['db', 'd', 'b']],
   // a defined name wins
-  ['++go ++take ++rr ++cram', ['go', 'take', 'rr', 'cram']],
+  ['++go ++take ++end ++rr ++cram', ['go', 'take', 'end', 'rr', 'cram']],
+  ['++mend ++cend ++send', ['m', 'end', 'c', 'end', '?send']],
   ['+++cram', ['+', 'cram']],
   // a rest: unknown as a whole
   ['++come ++armx ++arm_ ++arm1', ['?come', '?armx', '?arm_', '?arm1']],
@@ -442,15 +443,18 @@ const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
 const LEG = '.claude/brewtools/manager/prompts';
 
 job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
-  assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 20)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, '[ADDON: PLAN MODE]\n\n'], 'spec-2 split');
+  assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 18)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, 'Stay read-only, no'], 'spec-2 split');
 });
 
-// No golden vector: the text holds the path of this checkout.
+// No golden vectors: the texts hold the path of this checkout.
+const END = `User typed \`++end\` — End this session and hand its work over:\n\n${GOLDEN_FILES.end.replace(/^---\n[\s\S]*?\n---\n/, '').trim().split('{plugin_root}').join(MOD)}`;
 const TAKE = `User typed \`++take\` — Take over the work of another session:\n\n${GOLDEN_FILES.take.replace(/^---\n[\s\S]*?\n---\n/, '').trim().split('{plugin_root}').join(MOD)}`;
 
 // [name, tree, prompt, plan-mode text, default-mode text, planParts(name).kind] (null = nothing injected)
 const PLAN_CASES = [
   ['shipped c: the same text in both modes', {}, '++c', vec('spec-13'), vec('spec-13'), 'none'],
+  ['shipped end: the same text in both modes, {plugin_root} is the plugin folder', {}, '++end', END, END, 'none'],
+  ['shipped end comes first, before the texts that start work', {}, '++m ++end', `${END}${JOINER}${vec('spec-2')}`, `${END}${JOINER}${vec('spec-1')}`, 'none'],
   ['shipped take: the same text in both modes, {plugin_root} is the plugin folder', {}, '++take', TAKE, TAKE, 'none'],
   ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],

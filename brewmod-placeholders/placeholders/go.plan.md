@@ -6,8 +6,6 @@ plan: add
 order: 5
 header: "User typed `{token}` in Plan mode — Autonomous mode starts when the plan is approved:"
 ---
-[ADDON: PLAN MODE]
-
 Stay read-only now and decide open points yourself. Approval of the plan is the
 only stop, and it covers the delivery too.
 This text is gone after approval, so the plan contains:

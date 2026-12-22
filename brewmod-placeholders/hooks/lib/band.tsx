@@ -221,26 +221,22 @@ function cutParts(left: number, more: More, width: number): Part[] {
   return tiers.find((t) => partsCells(t) <= width) ?? [show]
 }
 
-// Whole source lines of a body while their pre-wrapped rows fit `rows`; a cut adds one row counting the source lines left and what `more` offers.
+// The pre-wrapped rows of a body that fit `rows`; a cut adds one row counting the source lines not shown whole and what `more` offers.
 function bodyRows(Text: BandUi['Text'], body: string, rows: number, key: string, width: number, more: More, style: BodyStyle): RenderElement[] {
   const lines = body.split('\n').map((l) => wrapRows(l, width))
   const total = lines.reduce((n, l) => n + l.length, 0)
-  const room = total > rows ? rows - 1 : total
-  let take = 0
+  const room = total > rows ? Math.max(rows - 1, 0) : total
   let used = 0
-  for (const l of lines) {
-    if (used + l.length > room) break
-    used += l.length
-    take++
-  }
-  const out = lines.slice(0, take).flatMap((parts, i) =>
+  const whole = lines.filter((l) => (used += l.length) <= room).length
+  const drawn = lines.slice(0, whole + 1).flatMap((parts, i) =>
     parts.map((p, j) => (
       <Text key={`${key}:${i}:${j}`} {...style} wrap="truncate-end">
         {p === '' ? ' ' : p}
       </Text>
     )),
   )
-  if (used < total) out.push(partsRow(Text, `${key}:more`, cutParts(lines.length - take, more, width)))
+  const out = drawn.slice(0, room)
+  if (room < total) out.push(partsRow(Text, `${key}:more`, cutParts(lines.length - whole, more, width)))
   return out
 }
 

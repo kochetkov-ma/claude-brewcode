@@ -6,8 +6,6 @@ order: 30
 header: "User typed `{token}` — Architecture-first discipline is active for this turn:"
 legacy: architect
 ---
-[DIRECTIVE: ARCHITECTURE-FIRST]
-
 Design before code, and never design inline: delegate it to a matching architect
 or reviewer agent, else general-purpose. Split a large design by area across
 several agents. Brief each: its area and what is out of bounds, what is decided
