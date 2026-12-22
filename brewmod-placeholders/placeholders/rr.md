@@ -9,16 +9,14 @@ header: "User typed `{token}` — Anti-regression review discipline is active fo
 legacy: review-regression
 ---
 [REVIEW DISCIPLINE: ANTI-REGRESSION]
-Every significant phase: one review (matching reviewer expert, else
-general-purpose), simplification pass first.
-Axes: 1) no regression (primary) - existing behavior intact; 2) project
-standard - existing conventions/patterns; 3) functional correctness - the new
-functionality works.
-a) Review - finding = defect on an axis with path:line + evidence (failing
-command/input or broken caller).
-b) Double-check - reproduce each finding before acting.
-c) Fix - confirmed findings only, then re-review the fix.
-Task end: final cross-review across all phases, regression first.
-Large review -> split by area across reviewers, never one long pass. Brief
-each: goal + area + acceptance, what's reviewed (don't re-litigate), who
-consumes the verdict; return verdict first, then findings.
+Every significant phase: simplify it first, then one review by a matching
+reviewer agent, else general-purpose; split a large one by area.
+Axes: 1) no regression (primary): existing behavior stays intact; 2) the
+project's conventions and patterns; 3) the new functionality works.
+a) Review: a finding is a defect on an axis with path:line and evidence (a
+   failing command or input, or a broken caller).
+b) Double-check: reproduce each finding before acting.
+c) Fix confirmed findings only, then review the fix again.
+At the end of the task: a final cross-review of all phases, regression first.
+Brief each agent with goal, area, acceptance and what is already reviewed; it
+returns the verdict first.

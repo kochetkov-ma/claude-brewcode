@@ -13,7 +13,7 @@ Files: [`brewmod-plan-effort/hooks/register.ts`](brewmod-plan-effort/hooks/regis
 **Reminders as files.** A timer dies with its session. A reminder here is a Markdown file with a time and an action. Any later session in the repository shows it when it is due, and Git carries it to the team.
 Files: [`brewmod-reminders/hooks/`](brewmod-reminders/hooks/)
 
-**Hooks that stay quiet.** A banner in every session gets ignored and costs context. Our start hook speaks only when you can do something: an update is out, or the code search is set up but cannot run. After a compaction Claude gets two sentences that send it back to the original task.
+**Hooks that stay quiet.** A banner in every session gets ignored and costs context. Our start hook speaks only when you can do something: an update is out, or the code search is set up but cannot run. After a compaction Claude gets a short note that sends it back to the original task and its task list.
 Files: [`brewcode/hooks/`](brewcode/hooks/)
 
 ## Working with subagents
@@ -24,13 +24,13 @@ Files: [`brewmod-placeholders/placeholders/m.md`](brewmod-placeholders/placehold
 **The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and the whole task graph.
 Files: [`brewmod-placeholders/placeholders/m.plan.md`](brewmod-placeholders/placeholders/m.plan.md)
 
-**An envelope instead of a question.** A subagent cannot ask you, so it either guesses or runs something it should not. Before a push, a deploy or a delete, `deploy-admin` returns the exact command, its effect, the way back and what must still hold. The session answers with the numbers it approves. A prompt that already names version, repository and branch counts as approval.
+**An envelope instead of a question.** A subagent cannot ask you, so it either guesses or runs something it should not. Before a push, a deploy or a delete, `deploy-admin` returns the exact command, its effect, the way back and what must still hold. The session answers with the numbers it approves. A prompt that says you authorized the release and names version, repository and branch counts as approval.
 Files: [`brewtools/agents/deploy-admin.md`](brewtools/agents/deploy-admin.md)
 
 **A time limit that saves the work.** Claude Code has no time limit for subagents. Two hooks warn at 80% of the budget; after 100% only the tools for saving and reporting pass. The work so far reaches a file instead of being lost.
 Files: [`brewtools/skills/agent-deadline-setup/assets/`](brewtools/skills/agent-deadline-setup/assets/)
 
-**Wait for the report, not for the call.** In a normal session a started subagent returns at once and its report comes later. A skill that reads the first answer as the result goes on with nothing. Ours end the turn after the start and count the reports.
+**Wait for the report, not for the call.** In a normal session a started subagent returns at once and its report comes later. A skill that reads the first answer as the result goes on with nothing. Ours check which case it is: if the report is still to come, they end the turn and count the reports.
 Files: section "Waiting for workers" in [`brewtools/skills/text-optimize/SKILL.md`](brewtools/skills/text-optimize/SKILL.md)
 
 **One team, one contract.** Ten agent files with copied rules drift apart. The shared rules of a team stand in one file; each agent holds only its domain: what it owns, what it leaves alone, what must always hold. One read-only agent, `intent-guard`, compares the request with what was delivered.
@@ -44,7 +44,7 @@ Files: [`brewcode/skills/semble-setup/`](brewcode/skills/semble-setup/)
 **Conventions with checked references.** Written conventions go stale and nobody notices. Each row points to a `path::symbol`. A script rejects a row whose target does not exist, and a second agent opens every cited line. Only what a model would get wrong without it is written down.
 Files: [`brewcode/skills/convention-setup/scripts/convention.sh`](brewcode/skills/convention-setup/scripts/convention.sh), [`brewcode/skills/convention-setup/references/worker.md`](brewcode/skills/convention-setup/references/worker.md)
 
-**Memory with one writer per fact.** CLAUDE.md, rules, agents and skills repeat each other and contradict the code. `/memory-sync` gives each group of files one owner, checks every fact against the code and removes copies. A script compares before and after, so that nothing outside the task changes and the files do not grow.
+**Memory with one writer per fact.** CLAUDE.md, rules, agents and skills repeat each other and contradict the code. `/memory-sync` gives each group of files one owner, checks every fact against the code and removes copies; documentation takes part if the project includes it. A script compares before and after, reports every change outside the task, and the instructions as a whole do not grow. One line in `CLAUDE.md` makes Claude start it after a large task.
 Files: [`brewdoc/skills/memory-sync-setup/references/`](brewdoc/skills/memory-sync-setup/references/)
 
 **A board that a script keeps.** A model that updates a task, a list and a journal by hand spends its time on bookkeeping, and the list is wrong after the first forgotten edit. Each task is a folder with everything that belongs to it. One script moves tasks and writes the list from the files; the model writes only the content. Closed tasks beyond a fixed number go to an archive and then away, because Git keeps them.
@@ -66,16 +66,16 @@ Files: [`brewcode/skills/superreview-setup/references/review.sh.template`](brewc
 
 ## Building skills
 
-**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. A destructive mode is never guessed. The final report starts with the mode and why it was chosen.
+**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. `auto` means no question: the skill takes the answer it would recommend and lists what it decided and what stayed open. `fast` and `max` set the size. A destructive mode is never guessed, and `auto` is no yes to it. The final report starts with the mode and why it was chosen.
 Files: [`brewcode/references/prompt-contract.md`](brewcode/references/prompt-contract.md)
 
 **The script writes, the model decides.** A model that copies templates burns tokens and makes typing errors. Our setups have one script that copies, registers, checks and removes files. The model supplies only what reading the project can tell.
 Files: [`brewtools/skills/agent-deadline-setup/scripts/deadline.mjs`](brewtools/skills/agent-deadline-setup/scripts/deadline.mjs), [`brewcode/skills/teams-setup/scripts/team.mjs`](brewcode/skills/teams-setup/scripts/team.mjs)
 
-**Upgrades that respect edits.** A plugin update does not touch files that a setup wrote into your project, and writing them again would delete your changes. Generated files carry a version, unchanged ones are recognized and replaced, edited ones stay. One read-only table shows what is behind.
-Files: [`brewcode/skills/setup-status/scripts/setup-status.mjs`](brewcode/skills/setup-status/scripts/setup-status.mjs), [`brewcode/skills/superreview-setup/scripts/generate.sh`](brewcode/skills/superreview-setup/scripts/generate.sh)
+**Upgrades that respect edits.** A plugin update does not touch files that a setup wrote into your project, and writing them again would delete your changes. Generated files carry a version, unchanged ones are recognized and replaced, edited ones stay; only the task board replaces its rule files as one set and saves your versions first. One table shows what is behind, and one command brings all of it up to date. What somebody removed stays out: a line in `.claude/setup-skip.txt` or the history of Git says so.
+Files: [`brewcode/skills/setup-status/scripts/setup-status.mjs`](brewcode/skills/setup-status/scripts/setup-status.mjs), [`brewcode/skills/setup-status/scripts/apply.mjs`](brewcode/skills/setup-status/scripts/apply.mjs), [`brewcode/skills/superreview-setup/scripts/generate.sh`](brewcode/skills/superreview-setup/scripts/generate.sh)
 
-**A checker for skills.** A skill can look fine and never start, or start when it must not. A script checks frontmatter, prompt section, mode table and shell blocks. The creator agents run it on everything they write.
-Files: [`brewcode/scripts/validate-skill.sh`](brewcode/scripts/validate-skill.sh), [`brewcode/agents/`](brewcode/agents/)
+**A checker for skills.** A skill can look fine and never start, or start when it must not. A script checks frontmatter, prompt section, mode table and shell blocks. The skill creator runs it on every skill it writes.
+Files: [`brewcode/scripts/validate-skill.sh`](brewcode/scripts/validate-skill.sh), [`brewcode/agents/skill-creator.md`](brewcode/agents/skill-creator.md)
 
 More on each plugin: [documentation](https://doc-claude.brewcode.app/getting-started/).

@@ -160,11 +160,13 @@ else
     check ok "Body content present ($BODY_LINES non-empty lines)"
 fi
 
-# 7-10. Prompt contract v2 (prompt-contract.md). Not needed by a skill without modes that writes nothing,
+# 7-10. Prompt contract v3 (prompt-contract.md). Not needed by a skill without modes that writes nothing,
 # nor by one shared with other runtimes: the author judges that, the script only catches contradictions.
 ABS_SKILL_DIR=$(cd "$SKILL_DIR" 2>/dev/null && pwd || echo "$SKILL_DIR")
 ARG_HINT=$(echo "$FRONTMATTER" | grep -E '^argument-hint:' | head -1 | sed 's/^argument-hint:[[:space:]]*//' | tr -d '"' | tr -d "'" || true)
 HAS_SECTION=0; if echo "$BODY" | grep -q '^## Prompt contract'; then HAS_SECTION=1; fi
+# allowed-tools with the lines of a `- ` list.
+GRANTS=$(printf '%s\n' "$FRONTMATTER" | sed -n '/^allowed-tools:/,/^[A-Za-z]/{/^allowed-tools:/p;/^[ -]/p;}')
 
 # Mode table = first table with a `Mutates?` column, in SKILL.md or references/*.md: "<rows> <rows not `no`> <keyword columns>".
 set -- "$SKILL_FILE"
@@ -188,9 +190,9 @@ case "$ARG_HINT" in
     '[prompt]'*) check ok "argument-hint is prompt-first: '$ARG_HINT'" ;;
     *) check fail "argument-hint '$ARG_HINT' does not start with [prompt]" ;;
 esac
-# Modes declared in the hint: `<...>` groups are targets, groups that open with `-` flags (stripped twice: they nest).
+# Modes declared in the hint: `<...>` groups are targets, `[fast|max]` sizes, groups that open with `-` flags (stripped twice: they nest).
 HINT_MODES=0
-if echo "$ARG_HINT" | sed -e 's/\[prompt\]//g' -e 's/<[^>]*>//g' -e 's/\[ *-[^][]*\]//g' \
+if echo "$ARG_HINT" | sed -e 's/\[prompt\]//g' -e 's/\[fast|max\]//g' -e 's/<[^>]*>//g' -e 's/\[ *-[^][]*\]//g' \
     -e 's/\[ *-[^][]*\]//g' -e 's/\[[^][a-zA-Z0-9]*\]//g' | grep -q '|'; then HINT_MODES=1; fi
 
 # 8. Section: required by a hint, a mode table, or a Write/Edit grant in a Claude-only skill.
@@ -210,6 +212,14 @@ if [ "$HAS_SECTION" -eq 1 ]; then
     if echo "$BODY" | grep -q '^Start the final report with one line'; then check ok "Report line present"
     else check fail "Report line missing: 'Start the final report with one line ...' (prompt-contract.md)"
     fi
+    # A skill that asks says what `auto` does and what happens when nobody can answer, in any wording.
+    SECTION=$(printf '%s\n' "$BODY" | sed -n '/^## Prompt contract/,/^## /p')
+    case "$GRANTS$SECTION" in *AskUserQuestion*)
+        case "$SECTION" in
+            *'`auto`'*'no `AskUserQuestion` tool'*|*'`auto`'*obody*|*obody*'`auto`'*) ;;
+            *) warn "the section has no rule for a run without questions: copy the \`auto\` sentences of prompt-contract.md" ;;
+        esac ;;
+    esac
     if echo "$BODY" | grep -qE '^PLAN( |$)'; then check fail "PLAN block: text before a tool call is condensed, use the report line"; fi
 fi
 
@@ -217,7 +227,7 @@ fi
 if [ "$MODE_ROWS" -ge 2 ]; then check ok "Mode table ($MODE_ROWS modes, $MUTATING mutating)"
 elif [ "$HINT_MODES" -eq 1 ]; then check fail "Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |"
 fi
-if [ "$KEYWORD_COLS" -eq 1 ]; then warn "mode table has keyword columns: contract v2 chooses by meaning, drop them"; fi
+if [ "$KEYWORD_COLS" -eq 1 ]; then warn "mode table has keyword columns: the contract chooses by meaning, drop them"; fi
 
 # 11. Unknown top-level frontmatter key -> warning, never fail. Allow-list = the 20 native fields
 # (brewcode/references/frontmatter-fields.md) + house keys (`cli`/`version`, artifact-metadata stamps).
@@ -384,7 +394,10 @@ NR <= s { next }
             if (want_term) { if (t !~ /^__SKILL_ARGS__[ \t]*$/) hit("19"); want_term = 0 }
             if (args) {
                 op = "<<" q "__SKILL_ARGS__" q
-                if (t ~ /^\$ARGUMENTS[ \t]*$/ && index(prev, op) && prev !~ /\$\(|`/) want_term = 1
+                if (t ~ /^\$ARGUMENTS[ \t]*$/ && index(prev, op) && prev !~ /\$\(|`/) {
+                    want_term = 1
+                    if (prev ~ /(^|[ \t;])read[ \t]/ || substr(prev, index(prev, op) + length(op)) !~ /^[ \t]*$/) hit("19s")
+                }
                 else hit("19")
             }
             if (innode) innode = nodescan(line, 1)
@@ -433,13 +446,20 @@ EOF
     echo "$_l"
 }
 
-# 19. `$ARGUMENTS` in a shell fence: only a line of its own inside a quoted `__SKILL_ARGS__` heredoc
-# that is not inside `$(...)` (bash 3.2 mis-parses a quote or paren of the prompt there).
+# 19. `$ARGUMENTS` in a shell fence: only a line of its own in a quoted `__SKILL_ARGS__` heredoc, a script's stdin
+# or `read` (needs bare `Bash`), never inside `$(...)` (bash 3.2 mis-parses a quote or paren of the prompt there).
 L=$(scan_lines 19)
 if [ -n "$L" ]; then
-    check fail "\$ARGUMENTS in a shell fence at line(s) $L outside the canonical form -- IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true / \$ARGUMENTS / __SKILL_ARGS__ (prompt-contract.md)"
+    check fail "\$ARGUMENTS in a shell fence at line(s) $L outside the canonical form -- bash \"<script>\" <<'__SKILL_ARGS__' / \$ARGUMENTS / __SKILL_ARGS__, one line each; with bare Bash in allowed-tools also IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true (prompt-contract.md)"
 else
     scan_ok "\$ARGUMENTS in shell fences only via the canonical heredoc (or absent)"
+fi
+# A scoped `Bash(...)` rule without a bare `Bash` does not cover `read`, nor text behind the heredoc word.
+L=$(scan_lines 19s)
+case "$GRANTS" in *'Bash('*) ;; *) L="" ;; esac
+if [ -n "$L" ]; then
+    BARE=$(printf '%s\n' "$GRANTS" | sed -e 's/Bash(\*)/Bash/g' -e 's/Bash([^)]*)//g')
+    case "$BARE" in *Bash*) ;; *) warn "\$ARGUMENTS heredoc at line(s) $L is refused under a scoped Bash rule -- no \`read\`, nothing behind the heredoc word: give it to the script as stdin (prompt-contract.md)" ;; esac
 fi
 
 # 20. `$ARGUMENTS` elsewhere: each occurrence pastes the raw prompt at load. One slot only: the first

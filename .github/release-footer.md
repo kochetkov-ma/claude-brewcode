@@ -10,7 +10,7 @@ Update my brewcode plugins to __TAG__ or newer: read https://raw.githubuserconte
 
 How to update and use it well: [UPDATE.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/)
 
-**Update by hand:** type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status` in each project. Without brewtools:
+**Update by hand:** type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status apply` in each project (auto mode, no questions). Without brewtools:
 
 ```bash
 claude plugin marketplace update claude-brewcode

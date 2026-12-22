@@ -10,18 +10,19 @@ import { PARALLEL, STATUS_ARGS, TEXT, TOKEN, UA, commands, fill, publishSlots, r
 
 const libUa = dir => /^BP_UA="(.*)"$/m.exec(readFileSync(join(dir, 'scripts/brewpage-lib.sh'), 'utf8'))?.[1];
 const openclaw = join(repo, 'openclaw/brewpage-publish');
-const CLAUDE_GRANT = 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)';
+// Quoted form for a path with a space, bare form for a model that drops the quotes: one rule never covers the other.
+const CLAUDE_GRANTS = ['Bash(bash "${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh" *)', 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)'];
 const RECIPES = ['custom-domain.md', 'ownership.md', 'page-data.md', 'publishing.md', 'reconcile.md'];
 // UA per copy: ClaudeCode/<brewdoc plugin version>; OpenClaw/<ClawHub version>, bumped by hand on each ClawHub publish.
 const COPIES = [
   { name: 'brewdoc', dir: skillDir, ua: UA, marker: '${CLAUDE_SKILL_DIR}', recipes: RECIPES, docs: ['../../../web/docs/src/content/docs/brewdoc/skills/publish.mdx'],
-    frontmatter: ['name: publish', 'user-invocable: true', 'disable-model-invocation: false', `allowed-tools: [Read, '${CLAUDE_GRANT}', AskUserQuestion]`, 'model: haiku', 'license: MIT'] },
+    frontmatter: ['name: publish', 'user-invocable: true', 'disable-model-invocation: false', `allowed-tools: [Read, '${CLAUDE_GRANTS.join("', '")}', AskUserQuestion]`, 'model: haiku', 'license: MIT'] },
   { name: 'skills', dir: join(repo, 'skills/brewpage-publish'), ua: UA, marker: '${CLAUDE_SKILL_DIR}', recipes: RECIPES, docs: [],
-    frontmatter: ['name: brewpage-publish', `allowed-tools: Read AskUserQuestion ${CLAUDE_GRANT}`, 'license: MIT'] },
+    frontmatter: ['name: brewpage-publish', `allowed-tools: Read AskUserQuestion ${CLAUDE_GRANTS.join(' ')}`, 'license: MIT'] },
   { name: 'openclaw', dir: openclaw, ua: libUa(openclaw), marker: '{baseDir}', recipes: [...RECIPES, 'rest-runner.md'], docs: [],
     frontmatter: ['name: brewpage-publish', 'homepage: https://brewpage.app', 'user-invocable: true', 'license: MIT'] },
 ];
-const OPERATIONS = ['probe', 'limits', 'publish', 'publish', 'stage', 'publish', 'cleanup', 'preflight', 'update', 'owner-store', 'owner-recovery', 'owner-pending', 'owner-reconcile'];
+const OPERATIONS = ['probe', 'limits', 'publish', 'publish', 'stage', 'publish', 'cleanup', 'preflight', 'saved', 'update', 'owner-store', 'owner-recovery', 'owner-pending', 'owner-reconcile'];
 const PUBLISH_FLAGS = ['ns={ns}', 'ttl={days}', 'delivery-mode={delivery_mode}', 'password-file={password_file}'];
 
 test('GIVEN the generated packages WHEN checked against their source THEN every byte and mode matches', () => {
@@ -45,14 +46,14 @@ for (const copy of COPIES) {
 
   test(`${copy.name}: GIVEN the shipped commands WHEN a model fills their slots THEN each is one inert line of the granted runner`, () => {
     const all = commands(copy.dir);
-    const prefix = `bash ${copy.marker}/scripts/brewpage-run.sh `;
+    const prefix = `bash "${copy.marker}/scripts/brewpage-run.sh" `;
     assert.deepEqual({ operations: all.map(command => command.slice(prefix.length).split(' ')[0]),
       unsafe: all.filter(command => !command.startsWith(prefix) || /[\n;&|$`()<>"\\]/.test(command.slice(prefix.length).replace(/'[^'\n]*'/g, ''))),
       publish: all.filter(command => command.startsWith(prefix + 'publish ')).map(command => [...command.matchAll(/ --([a-z-]+) '([^']*)'/g)].map(m => m[1] + '=' + m[2])),
       updates: all.filter(command => command.startsWith(prefix + 'update ')).map(command => /--target '\{target\}' --password-file ''/.test(command)) }, {
       operations: OPERATIONS, unsafe: [],
       publish: [['entry={entry}', 'path={path}'], ['entry=', 'text={content}'], ['entry=', 'run={run_id}']].map(([entry, source]) => [...PUBLISH_FLAGS.slice(0, 2), entry, ...PUBLISH_FLAGS.slice(2), source]),
-      updates: [true] }, 'no operator, quote or expansion outside a single-quoted slot');
+      updates: [true] }, 'the runner path is quoted, no operator, quote or expansion outside a single-quoted slot');
   });
 
   test(`${copy.name}: GIVEN a first page without an account WHEN the steps are followed in order THEN the question about the owner key comes before anything is sent`, () => {

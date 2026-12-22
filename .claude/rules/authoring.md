@@ -8,7 +8,7 @@ paths:
 
 # Shipped skills, agents, hooks
 
-- Prompt contract: `brewcode/references/prompt-contract.md` decides which skill carries `argument-hint`, section and mode table; `bash brewcode/scripts/validate-skill.sh <skill dir>` checks it. In the same folder: frontmatter and the three model-invocable skills in `frontmatter-fields.md`, path tokens in `execution-model.md`, shell in `design-patterns.md` "Executable Bash".
+- Prompt contract: `brewcode/references/prompt-contract.md` decides which skill carries `argument-hint`, section and mode table; `bash brewcode/scripts/validate-skill.sh <skill dir>` checks it. In the same folder: frontmatter and the list of model-invocable skills in `frontmatter-fields.md` (`suite-creator-contract.mjs` compares it with the skills), path tokens in `execution-model.md`, shell in `design-patterns.md` "Executable Bash".
 - Keep working modes, flags and targets. One that goes needs a line under `**Migration:**` in the release notes.
 - `-setup` = installs a mechanism that is used later; other skills keep bare names. Modes, in this order: `status install upgrade enable disable uninstall`; `purge` only where `uninstall` leaves user data. No other spellings.
 - A setup copies files with a script; the model never retypes a template. `upgrade` changes only files that differ from the current template, shows them first, and never restores text the user cut. One exception: a kit whose files point to each other (task board) may replace its rule set as one unit, if it saves the edited files first and reports them.

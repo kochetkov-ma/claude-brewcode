@@ -12,7 +12,7 @@ A skill is a slash command. You start it yourself: Claude never runs one of thes
 
 | Skill | What you get | Model |
 |-------|--------------|-------|
-| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | a table of all setups in this project, with the next command | session |
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | a table of all setups in this project; `apply` installs, repairs and upgrades them all | session |
 | [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | code search by meaning, shared with your team through Git | session |
 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents: what to copy, how to test, where things live | opus |
 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain | opus |
@@ -33,11 +33,26 @@ Write what you want after the command, in any language. A mode word may stand an
 ```
 
 - A mode you name wins. Without one the skill goes by the meaning of the text, so the second line is `disable`.
-- An empty prompt takes the default: `status` if the setup is installed, else `install`. `semble-setup` always starts with `status`, `e2e` with `create`.
+- An empty prompt takes the default: `status` if the setup is installed, else `install`. `setup-status` starts with its report, `e2e` with `create`.
 - If it is not clear whether you want something deleted, the skill asks.
 - The final report starts with the mode, why it was chosen, and what it was applied to.
 
-`setup-status` has no modes; it takes only names of plugins or setups.
+### No questions: auto
+
+`auto`, or "ask me nothing" in any language, works in every setup and in `e2e`. The skill takes the answer it would recommend, finishes the work and ends its report with `Decided for you:` and `Open:`. It is never a yes to a deletion: without your yes nothing of yours is deleted.
+
+```text
+/brewcode:teams-setup install auto fast
+/brewcode:convention-setup install without questions, as thorough as possible
+```
+
+Use auto mode (Shift+Tab) with it. In the other modes Claude Code itself still asks for permissions.
+
+### Size: fast and max
+
+`convention-setup`, `teams-setup`, `superreview-setup` and [`memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) take a size. `fast` does less and costs less, `max` is the most thorough, no word means the standard. What each size does: [setup-status](/brewcode/skills/setup-status/#in-your-own-words).
+
+To run all setups this way with one command: [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/).
 
 ## Modes of a setup
 
@@ -47,10 +62,10 @@ Write what you want after the command, in any language. A mode word may stand an
 | `install` | writes the setup into this project |
 | `upgrade` | brings the files to your plugin version; your edits stay, for the rules of the task board as saved copies |
 | `enable`, `disable` | switches it on or off; nothing is deleted |
-| `uninstall` | removes it; each page says what stays |
+| `uninstall` | removes it; each page says what stays. `apply` then leaves this setup out until you name it or install it again |
 | `purge` | also removes what `uninstall` keeps; every setup but `semble-setup` and `teams-setup` has it |
 
-A plugin update does not touch files in your projects. After one, run [`/brewcode:setup-status`](/brewcode/skills/setup-status/) in each project and follow its commands.
+A plugin update does not touch files in your projects. After one, run [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) in each project.
 
 <Spoiler id="delegation" title="Delegation: how the skills use subagents">
 

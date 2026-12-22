@@ -1,10 +1,10 @@
 # Hook Authoring Templates & Checklist Reference
 
-Two templates that run as written, rules for failure and missing state, tests, checklist. Version floor, tags, abbreviations: top of `hooks-events.md`.
+Two templates and a Stop gate that run as written, rules for failure and missing state, tests, checklist. Version floor, tags, abbreviations: top of `hooks-events.md`.
 
 ## Templates
 
-Decide first, print once at the end: `{}` printed before a decision makes two objects and the decision is lost. Logs go to stderr. Exception: a command WorktreeCreate hook prints no JSON, only the absolute worktree path.
+Decide first, print once at the end: `{}` printed before a decision makes two objects and the decision is lost. Logs go to stderr. Exceptions: a command WorktreeCreate hook prints no JSON, only the absolute worktree path; a PreCompact hook with nothing to add prints nothing, because `{}` would go into the summary instructions.
 
 ### Bash Hook Template
 
@@ -66,7 +66,7 @@ The regex only demonstrates a verdict. Shell policy belongs to permission rules 
 
 ### Other events and verdicts
 
-Change three places: the event check, the payload, and the refusal of bad input (exit 2, or the block shape of that event). Each payload is valid jq (`jq -n --arg reason "..." '<payload>'`) and valid JS (`return <payload>;`). Input fields: `hooks-events.md`; what an event may return: `hooks-io-contract.md`.
+Change three places: the event check, the payload, and the refusal of bad input (exit 2, or the block shape of that event). For a gate on Stop or SubagentStop take the next section instead. Each payload is valid jq (`jq -n --arg reason "..." '<payload>'`) and valid JS (`return <payload>;`). Input fields: `hooks-events.md`; what an event may return: `hooks-io-contract.md`.
 
 | Verdict | Payload |
 |---------|---------|
@@ -77,15 +77,74 @@ Change three places: the event check, the payload, and the refusal of bad input 
 | PTU: change input, JS only (jq: `updatedInput:(.tool_input + {command:$command})` on `$INPUT`) | `{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",updatedInput:{...input.tool_input,command:$command}}}` |
 
 - `allow` approves the changed call without a prompt, `ask` shows it. Where `allow` is ignored: `hooks-io-contract.md`, PTU: decision details.
-- Stop and SubagentStop start with the loop guard, before the event check. Bash, after `INPUT`: `if jq -se '.[0].stop_hook_active == true' <<<"$INPUT" >/dev/null; then printf '{}\n'; exit 0; fi`. JS, first line of `decide`: `if (input.stop_hook_active) return {};`
 - Context for every subagent: SubagentStart with `additionalContext`, it adds up across hooks; never `updatedInput` on the `Agent` call, where one rewrite silently replaces another. Log of tool calls: PostToolUse (successes only) plus PostToolUseFailure, `async:true`.
+
+### Stop and SubagentStop Gate
+
+One gate for both events, in either language. Change the check, the reason and `<hook>`, keep the rest.
+
+```bash
+#!/bin/bash
+# Stop, SubagentStop: sends a report without "VERDICT:" back, at most 3 times in a row. Needs jq.
+set -euo pipefail
+trap 'echo "{\"systemMessage\":\"<hook>: off, no jq, bad input or no temp folder\"}"; exit 0' ERR
+INPUT=$(cat)
+ID=$(jq -ser 'select(length == 1) | .[0] | objects | "\(.session_id)-\(.agent_id // "main")"' <<<"$INPUT")
+REPORT=$(jq -r '.last_assistant_message // ""' <<<"$INPUT")
+BLOCKS="${TMPDIR:-/tmp}/<hook>-$ID"
+if [[ $REPORT == *VERDICT:* ]]; then   # the check; a command here prints to stderr (>&2)
+  rm -f "$BLOCKS"
+  echo '{}'
+elif [[ $(cat "$BLOCKS" 2>/dev/null) == ...* ]]; then
+  rm -f "$BLOCKS"
+  echo '{"systemMessage":"<hook>: gave up after 3 blocks"}'
+else
+  printf . >>"$BLOCKS"
+  jq -n --arg reason 'The report needs a line VERDICT:' '{decision:"block",reason:$reason}'
+fi
+```
+
+```javascript
+#!/usr/bin/env node
+// Stop, SubagentStop: sends a report without "VERDICT:" back, at most 3 times in a row. Save it as .mjs.
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+function gate({ session_id, agent_id = 'main', last_assistant_message: report = '' }) {
+  const file = join(tmpdir(), `<hook>-${session_id}-${agent_id}`);
+  const blocks = existsSync(file) ? readFileSync(file, 'utf8').length : 0;
+  const good = /VERDICT:/.test(report);   // the check
+  if (!good && blocks < 3) {
+    appendFileSync(file, '.');
+    return { decision: 'block', reason: 'The report needs a line VERDICT:' };
+  }
+  rmSync(file, { force: true });
+  return good ? {} : { systemMessage: '<hook>: gave up after 3 blocks' };
+}
+
+let result;
+try {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  result = gate(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+} catch (error) {
+  result = { systemMessage: `<hook>: off, ${error.message}` };
+}
+console.log(JSON.stringify(result));
+```
+
+- It counts its own blocks. `stop_hook_active` is also `true` after a nudge of Claude Code, so a guard on it passes a bad report. Without a limit the loop does not end: every tool call resets the cap of 8. In auto mode the closing text before the report can cost a block, so one is too few.
+- An error never blocks, because nothing counts that block. Keep the `ID` line also when your check needs no input: it is what notices a missing `jq`. A failure inside `if` or before `||` does not reach the `trap`.
+- `last_assistant_message` is missing when Claude ended without text: that is a bad report, not an error.
+- "Gave up" and "off" let the report through. On SubagentStop this notice stands only in that agent's own view, not in the main session or in `-p`: a gate that matters also needs the `SessionStart` check of "Missing state or server".
 
 ## Best Practices
 
 ### Fail-Safe Design
 
-- Advisory hook: on an error print `{}` and exit 0. Hard gate: deny or block with the error text as reason, because `{}` there is a silent pass.
-- Hard gate: also set `onFailure:"block"`. A registered but missing script then blocks every matching call, subagents and the Bash that would repair it included: install the script before the registration, remove the registration before the script.
+- Advisory hook: on an error print `{}` (PreCompact: nothing) and exit 0. Hard gate: deny or block with the error text as reason, because `{}` there is a silent pass. Stop and SubagentStop: the gate above.
+- Hard gate: also set `onFailure:"block"` (no effect on Stop and SubagentStop). A registered but missing script then blocks every matching call, subagents and the Bash that would repair it included: install the script before the registration, remove the registration before the script.
 - Without it a mistyped path, a timeout or the exit 1 of `set -e` lets the call through. Watch the first run for the notice `<hook name> hook failed`.
 
 ### Missing state or server
@@ -114,7 +173,7 @@ Fire every path by hand: `printf '%s' '<input JSON>' | ./hook.sh; echo "rc=$?"`.
 3. Every path test-fired: one JSON object, or exit 2 with stderr only.
 4. Error path: advisory `{}`; hard gate denies, `onFailure:"block"` is set, the script was installed first.
 5. Missing state or server is reported once per session.
-6. Stop/SubagentStop: loop guard.
+6. Stop, SubagentStop: the printed gate, with its block counter and without a block on an error.
 7. Shebang and `chmod +x`; `bash -n` or `node --check` passes; exec form (`args`) when the command names a path placeholder.
 8. `if` narrows a tool hook where it can: one rule, one tool.
 9. A blocking hook answers in under 1 s; injected context stays under 10,000 characters.

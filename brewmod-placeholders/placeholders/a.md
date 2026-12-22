@@ -8,20 +8,18 @@ legacy: architect
 ---
 [DIRECTIVE: ARCHITECTURE-FIRST]
 
-Before implementing, delegate the design to a matching architect/reviewer
-expert agent, else general-purpose - never design inline. Split a large
-design by area across several agents, never one long pass. Brief each: area +
-out-of-bounds, what's decided (must not reopen), who consumes the design next.
+Design before code, and never design inline: delegate it to a matching architect
+or reviewer agent, else general-purpose. Split a large design by area across
+several agents. Brief each: its area and what is out of bounds, what is decided
+and must not be reopened, who uses the design next.
 
-Required of the design:
-- Fits existing architecture/patterns/rules/conventions - breaks nothing that
-  works.
-- As simple as possible while staying scalable - no over-engineering.
-- Abstractions only where earned: reuse the closest well-built repo
-  counterpart's patterns/classes, new pattern only if nothing fits - additive
-  to conventions/rules/docs, never instead.
-- Clean seams/boundaries so the code stays easy to modify.
+The design
+- fits the existing architecture, patterns and rules and breaks nothing that
+  works
+- is as simple as possible and still scales
+- reuses the closest well-built counterpart in the repo; a new pattern or
+  abstraction only where nothing fits
+- has clean boundaries, so the code stays easy to change
 
-Deliverable before coding: a short, concrete plan - components, boundaries,
-data flow, reused-vs-new, trade-offs - handed to implementers. In plan mode,
-write it into the plan.
+Before coding, hand the implementers a short, concrete plan: components,
+boundaries, data flow, reused and new, trade-offs.

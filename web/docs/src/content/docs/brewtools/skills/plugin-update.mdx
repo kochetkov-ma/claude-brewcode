@@ -25,7 +25,7 @@ It has these parts, in this order; a part with nothing to say is left out.
 | Plugins | one line per install: version before and after, and `updated`, `current`, `unknown`, `failed` or `orphan` (its project folder is gone) |
 | What changed | from the release notes between your old and new version: steps you have to take, what was removed, the main changes. Steps for setups that need no work in this project are one line with a link |
 | Problems | each command that failed, with its error; the others still ran |
-| Next steps | `/reload-plugins`, then the setups of this project that need work, with the command for each |
+| Next steps | `/reload-plugins`, then the setups of this project that need work, with the command for each and the one that does it all |
 | Marketplace | plugins you do not have yet, and installed ones that left the marketplace, each with its command |
 
 It never installs or removes a plugin and never edits your settings: those commands are yours to run.
@@ -36,7 +36,13 @@ It never installs or removes a plugin and never edits your settings: those comma
 /reload-plugins
 ```
 
-An update does not touch files that a setup wrote into your projects. In each project with such files run [`/brewcode:setup-status`](/brewcode/skills/setup-status/) and the commands it prints, `broken` rows before `stale` ones.
+An update does not touch files that a setup wrote into your projects. In each project with such files let [setup-status](/brewcode/skills/setup-status/) do it:
+
+```text
+/brewcode:setup-status apply
+```
+
+It repairs and upgrades every setup that needs it, without a question, and also installs the ones that are missing. What you edited, switched off or removed stays as it is; only the task board replaces its rule files as one set and saves your versions first. It needs auto mode (Shift+Tab). To choose yourself, type `/brewcode:setup-status`: it changes nothing and prints a command for each row that needs one. Run `broken` rows before `stale` ones.
 
 To let Claude Code update the plugins by itself: `/plugin`, then Marketplaces, `claude-brewcode`, Enable auto-update.
 
@@ -53,7 +59,7 @@ One name per call. A plugin installed with the scope `project` or `local` is upd
 
 | The report says | Meaning |
 |---|---|
-| nothing was updated | the list of installed plugins could not be read; this needs Claude Code 2.1.163 or newer |
+| nothing was updated | the list of installed plugins could not be read; the error stands under Problems |
 | the marketplace refresh failed | `current` only means "as of the last refresh"; run the command again when you are online |
 | `failed` | the install is still below the newest version; the error stands under Problems |
 | `orphan` | the project folder of this install no longer exists; the report has the command that removes it |

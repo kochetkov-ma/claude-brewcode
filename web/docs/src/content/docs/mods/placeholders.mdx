@@ -11,10 +11,10 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-placeholders" />
 
 <Callout type="note" title="Looking for ++m, ++r or +++?">
-  The codewords `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
+  The codewords `++go`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
 </Callout>
 
-A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Six are built in, and you add your own in one sentence.
+A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Eight are built in, and you add your own in one sentence.
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
@@ -58,17 +58,17 @@ Your prompt goes out as typed. Next to it Claude gets the text behind `++r`:
 User typed `++r` — Two-phase review discipline is active for this turn:
 
 [REVIEW DISCIPLINE: DOUBLE-CHECK]
-Every significant change: multi-agent review (matching reviewer expert, else
-general-purpose), simplification pass first.
-1) Review - finding = defect with path:line + evidence (failing command/input).
-2) Double-check - reproduce each finding.
-3) Fix - confirmed findings only.
-Big review -> split by area, never one long pass. Brief each: goal + area +
-acceptance, what's covered (don't re-litigate), who consumes the verdict;
-return verdict first, then findings.
+Every significant change: simplify it first, then a review by several matching
+reviewer agents, else general-purpose; split a big one by area.
+1) Review: a finding is a defect with path:line and evidence (a failing command
+   or input).
+2) Double-check: reproduce each finding.
+3) Fix confirmed findings only.
+Brief each agent with goal, area, acceptance and what is already covered; it
+returns the verdict first.
 ```
 
-The text counts for this message only and is not shown in the transcript, not even with `ctrl+o`. Several placeholders in one prompt work together. This also works in `claude -p`.
+The text goes along with this message only and is not shown in the transcript, not even with `ctrl+o`. Several placeholders in one prompt work together, for example `++go ++m`. This also works in `claude -p`.
 
 | You want | You type |
 |---|---|
@@ -80,7 +80,67 @@ The text counts for this message only and is not shown in the transcript, not ev
 
 ## Built-in placeholders
 
-Print the exact text of any of them with `/placeholders show`. While you plan, `++m` and `+++` send an extra part; the other four always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+Print the exact text of any of them with `/placeholders show`. While you plan, `++go`, `++m`, `++a` and `+++` send an extra part; `++take`, `++r`, `++rr` and `++c` always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+
+### Autonomous work
+
+[`++go`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/go.md) is for a task you hand over and leave. Claude asks nothing, takes the options it would recommend, fixes what is broken inside the task, delivers by your project's own flow up to production and checks the result there. It ends with a report, not with questions.
+
+```text
+Add discount codes to the cart. Deliver to production. ++go
+```
+
+This is the text behind `++go`:
+
+```text
+User typed `++go` — Autonomous mode is active until this task is finished:
+
+[MODE: AUTONOMOUS]
+
+The user is away: ask nothing, decide as you would recommend, stop only when the
+task is delivered and checked.
+Fix whatever is broken inside the task or affects it, skip unrelated trifles
+silently. Break compatibility only if the task needs it, then migrate.
+Deliver by the project's own flow up to production and smoke-test there, or on
+stage if production forbids it. Clean up after yourself.
+Never wipe data or use a right nobody gave. Report results and decisions, no
+questions or proposals. The prompt wins over this text.
+```
+
+The word gives Claude no new permissions, your [permission mode](https://code.claude.com/docs/en/permission-modes) decides. In auto mode Claude Code does not count text that a mod adds as your permission, so say in your own words that production is meant:
+
+| Permission mode and prompt | How far Claude goes |
+|---|---|
+| Auto mode, only `++go` | It stops before production, finishes the rest and names the open step |
+| Auto mode, `Deliver to production. ++go` | To production |
+| Auto mode, a plan with `++go` that you approved | To production |
+| `bypassPermissions` | To production, `++go` alone is enough |
+
+In a mode that asks before it runs a command, Claude Code still asks.
+
+When you plan with `++go`, your approval is the only stop, and it covers the delivery. The plan opens with the rules of the mode, so that they still hold after you approve it. It lists the decisions Claude took and, after the implementation, every delivery step up to production with its command and the smoke test.
+
+### Take over a session
+
+[`++take`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/take.md) finishes the work of another Claude Code session that stopped, usually at a usage limit. Start a new session in the same project, type the word and paste the last screen of the old one:
+
+```text
+++take ++go
+Step 1 is finished: total(items) is tested and committed. The discount agent is at work.
+You've hit your weekly limit · resets Dec 24 at 11pm
+```
+
+Instead of the screen you can give the id of the session. With nothing after the word Claude takes the last session of this folder.
+
+Claude finds the old session with one call and gets a short brief instead of the whole transcript: what you asked, also while it worked, the open tasks in their order, the plan, agents that were cut off, worktrees with uncommitted changes and the last words. It checks all that against the files and Git, creates the open tasks again and works on.
+
+| Good to know | |
+|---|---|
+| Where it looks | In every profile on this computer: `~/.claude*` and `CLAUDE_CONFIG_DIR`. It only reads there |
+| Push, deploy, delete | What you allowed the old session does not count. `++take` alone tells Claude to finish the work and stop before these steps. If they are wanted, add `++go` or say "deploy included"; in auto mode say it [in your own words](#autonomous-work) |
+| The old session still runs, or another one took over | Claude tells you and writes nothing in its folders |
+| Permission | Modes that ask want one approval for the search. Auto mode can refuse it: allow the command, or send the id once more |
+| `++` words in the pasted screen | They count like typed ones, and a `++/` in it switches all of them off |
 
 ### Manager mode
 
@@ -88,11 +148,11 @@ Print the exact text of any of them with `/placeholders show`. While you plan, `
 
 ### Architecture-first
 
-[`++a`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/a.md) settles the design before any code. An architect or reviewer agent proposes components, boundaries, data flow and trade-offs, fits them to the patterns your repository already has, and names what is reused and what is new.
+[`++a`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/a.md) settles the design before any code. An architect or reviewer agent proposes components, boundaries, data flow and trade-offs, fits them to the patterns your repository already has, and names what is reused and what is new. In plan mode the finished design becomes part of the plan: components and data flow, what is reused, what was rejected and why, and who builds which part in which order.
 
 ### Two-phase review
 
-[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) reviews every significant change with agents, reproduces each finding and fixes only the confirmed ones.
+[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) simplifies every significant change, has agents review it, reproduces each finding and fixes only the confirmed ones.
 
 ### Anti-regression review
 
@@ -108,7 +168,7 @@ Print the exact text of any of them with `/placeholders show`. While you plan, `
 
 ### Anti-drift cron
 
-[`+++`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/+.md) is for long work. Claude sets one timer for the task, hourly unless you name another interval. On each tick it rereads the goal, updates the task graph, corrects drift and prints a short report; it removes the timer when the task ends. In plan mode the timer becomes a step of the plan.
+[`+++`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/+.md) is for long work. Claude sets one timer for the task, hourly unless you name another interval. On each tick it rereads the goal, updates the task graph, corrects drift and prints a short report; it removes the timer when the task ends. In plan mode the timer becomes the first step of the plan.
 
 ## Read the text before you send
 
@@ -120,16 +180,18 @@ As soon as a placeholder is in the box, the rows above the prompt show what it s
 
   [ROLE: MANAGER]
   ...
-  ... 18 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 18 lines
+  ... 22 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 17 lines
 close: move the caret off ++m · send as typed: ++/
 ```
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#full-text-demo. Keep the id. */}
 <p align="center" id="full-text-demo">
-  <img src="/brewmods/placeholders-full-text.gif" alt="Claude Code terminal, real session: the caret on ++m shows its text cut to fit, then a teal `not sent now · plan mode adds 18 lines`; ? then Enter fills /placeholders show ++m, and Enter again prints the whole text in the chat without a Claude turn." width="800" height="711" loading="lazy" />
+  <img src="/brewmods/placeholders-full-text.gif" alt="Claude Code terminal, real session: the caret on ++m shows its text cut to fit, then a teal row that says how much plan mode adds; ? then Enter fills /placeholders show ++m, and Enter again prints the whole text in the chat without a Claude turn." width="800" height="711" loading="lazy" />
   <br /><small>Caret on <code>++m</code>, then <code>?</code> and Enter twice: the whole text is printed, nothing goes to Claude.</small>
 </p>
+
+With three or more different placeholders in the box each one has a single row until you put the caret on it.
 
 A `?` after the name, alone in the message, is the quick way to the whole text. The first Enter answers `Prompt dropped by a hook: ++r? = /placeholders show ++r · not sent to Claude · press Enter to print it`: that is expected. The second Enter prints the text. Inside a longer message `++r?` is an ordinary `++r`.
 
@@ -150,6 +212,19 @@ Say what you want after `/placeholders`, in any language. Claude drafts it, asks
 Removing your version of a built-in brings the built-in back. The built-ins themselves cannot be removed; to silence one, save an empty file with its name.
 
 Global placeholders work in every project, project ones only where they are saved. When both exist, the project one wins. Commit `.claude/placeholders/` to share them with your team.
+
+### A name that is built in
+
+A file with the name of a built-in placeholder replaces its text. What the file leaves out stays as it was, the `header` line for example, and plan mode still adds the built-in plan part. Your own `go.md`, for example with rules for the Go language, would tell Claude that autonomous mode is on. Give it a header of its own:
+
+```text
+---
+header: "Go rules:"
+---
+Use Go 1.25 and the standard library.
+```
+
+Next to it save a `go.plan.md` with the same `header` line and `plan: add`. Its text is what plan mode adds; without a text it adds nothing.
 
 ### Write the files by hand
 
@@ -192,7 +267,15 @@ If a file contains fenced code blocks, only the text inside them is sent. All te
 | `/placeholders help` | Help in the chat |
 | `/placeholders <your words>` | Claude answers, adds, changes or removes |
 
-`/config` has one option, `Placeholder prefix` (default `++`, 2 to 8 punctuation characters). Change it if `++` clashes with something you type often.
+In `claude -p` leave out `/placeholders` when you want something changed. Say it in words, with the place and that Claude need not ask:
+
+```bash
+claude -p "add a placeholder ++db to this project, save it without asking: always use the staging DB"
+```
+
+Read the answer: Claude can still ask back and save nothing, and without those words it does so more often. With the command in front nothing is saved either: such a run cannot open the dialog, so the command says that nothing was done and exits with 1. So does `show` with an unknown name. With `--output-format stream-json` the exit code stays 0. The other commands work as usual.
+
+`/config` has one option, `Placeholder prefix` (default `++`, 2 to 8 punctuation characters, not `_`). Change it if `++` clashes with something you type often.
 
 ## Troubleshooting
 

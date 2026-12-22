@@ -4,7 +4,7 @@ import { isUtf8 } from 'node:buffer';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
@@ -22,7 +22,7 @@ const without = (tree, ...paths) => Object.fromEntries(Object.entries(tree).filt
 // ── worlds: a tree maps a path below the project to a text, bytes, an object (JSON file) or '-> target' (symlink) ──
 const worlds = [];
 after(() => worlds.forEach((base) => rmSync(base, { recursive: true, force: true })));
-const decode = (bytes) => bytes.toString(isUtf8(bytes) ? 'utf8' : 'latin1');
+const decode = (bytes) => bytes.toString(isUtf8(bytes) ? 'utf8' : 'latin1').replace(/ removed \d{4}-\d\d-\d\d$/gm, ' removed <date>');
 const text = (value) => (typeof value === 'string' ? value : Buffer.isBuffer(value) ? decode(value) : `${JSON.stringify(value, null, 2)}\n`);
 
 function world(tree) {
@@ -35,7 +35,7 @@ function world(tree) {
   for (const [path, value] of Object.entries(tree)) {
     const file = join(root, path.replace('<own>', own));
     mkdirSync(dirname(file), { recursive: true });
-    if (text(value).startsWith('-> ')) symlinkSync(value.slice(3), file); else writeFileSync(file, Buffer.isBuffer(value) ? value : text(value).replace('<root>', root));
+    if (text(value).startsWith('-> ')) symlinkSync(value.slice(3), file); else writeFileSync(file, Buffer.isBuffer(value) ? value : text(value).replace('"<root>"', JSON.stringify(root)));
   }
   return { base, root, own };
 }
@@ -76,7 +76,7 @@ function expected(tree, raw = false) {
 const HANG_MS = 600_000;
 const TOPICS = {
   profile: /claude mcp remove semble_code -s (user|local)/, add: /run install to/, ignored: /ignored by git/,
-  download: /not downloaded/, unchecked: /not checked/, rejected: /turns semble_code off/, session: /new session/,
+  copy: /holds your server entry, env included/, list: /setup-skip\.txt: EISDIR/, download: /not downloaded/, unchecked: /not checked/, rejected: /turns semble_code off/, session: /new session/,
 };
 const topic = (line) => Object.keys(TOPICS).find((key) => TOPICS[key].test(line)) ?? line;
 function run({ base, root }, args, env = {}, cwd = '.') {
@@ -111,18 +111,21 @@ const NEW = {
   [F.rule]: RULE, [F.ignore]: IGNORE, [F.mcp]: servers(entry(PIN)),
   [F.settings]: { permissions: { allow: TOOLS }, enabledMcpjsonServers: ['semble_code'] },
 };
+const SKIP = '.claude/setup-skip.txt', REMOVED = { [SKIP]: 'semble-setup removed <date>\n' };
+const UNREGISTERED = 'FAIL server: boom; the server is not registered, only .sembleignore is written';
 const off = (tree, settings) => ({ ...without(tree, F.rule), [`${F.rule}.disabled`]: tree[F.rule], [F.settings]: settings });
 
-// ── an install of 6.16.1, made by its own installer; the hook files are stand-ins ──
+// ── an install of 6.16.1, made by its own installer; one real hook text stands in for all three ──
 const CACHE = `../home/${process.platform === 'darwin' ? 'Library/Caches' : '.cache'}`;
 const FOREIGN_INDEX = { [`${CACHE}/semble-code/${'a'.repeat(64)}/index`]: 'other project', [`${CACHE}/semble/${'a'.repeat(64)}/index`]: 'other project' };
-const HOOK = '#!/usr/bin/env node\n// brewcode-meta: generated_by=brewcode:semble-setup\n';
+const HOOK = old('semble-stats.mjs'), HOOK_EDITED = `${HOOK}// mine\n`;
+const SESSION = '.claude/hooks/semble-session.mjs', NOTES = { '.claude/semble/my-notes.md': 'mine\n' };
 const OWN_HOOK = { type: 'command', command: 'node .claude/hooks/semble-reminder.mjs' };
 const OWN_FILES = { '.claude/hooks/semble-reminder.mjs': '// my own hook, same name\n' };
 const CLONE = {
   ...OWN_FILES, [F.rule]: old('semble-first.md'), [F.ignore]: old('sembleignore'), [F.memory]: old('CLAUDE.md'),
   [F.settings]: old('settings.json'), '.gitignore': 'node_modules/\n\n# brewcode:semble\n.claude/semble/\n',
-  '.claude/hooks/semble-session.mjs': HOOK, '.claude/hooks/semble-stats.mjs': HOOK, '.claude/hooks/semble-subagent.mjs': HOOK,
+  [SESSION]: HOOK, '.claude/hooks/semble-stats.mjs': HOOK, '.claude/hooks/semble-subagent.mjs': HOOK,
 };
 const PROFILE = { [F.profile]: servers({ command: 'uvx', args: ['--from', 'semble[mcp]==0.9.0', 'semble'] }) };
 const OLD = {
@@ -176,7 +179,7 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
     { name: 'empty repo, install', tree: {}, modes: ['install'], states: ['absent', 'ready'], want: NEW },
     { name: 'second install changes nothing', tree: NEW, modes: ['install'], states: ['ready', 'ready'], want: NEW, changes: 0 },
     { name: 'install then uninstall gives back every byte', tree: { ...USER, ...FOREIGN_INDEX, [`${CACHE}/semble/<own>/index`]: 'ours' }, modes: ['install', 'uninstall'],
-      states: ['absent', 'ready', 'absent'], want: { ...USER, ...FOREIGN_INDEX }, raw: true },
+      states: ['absent', 'ready', 'absent'], want: { ...USER, ...FOREIGN_INDEX, ...REMOVED }, raw: true },
     { name: 'disable then enable gives back every byte, an edited rule behind a link too', tree: MINE, modes: ['disable', 'enable'], states: ['ready', 'disabled', 'ready'], want: MINE, raw: true },
     { name: 'old install, upgrade', tree: OLD, modes: ['upgrade'], states: ['outdated', 'ready'], want: { ...REPAIRED, ...MACHINE }, todo: ['profile'] },
     { name: 'clone of an old install, upgrade', tree: CLONE, modes: ['upgrade'], states: ['broken', 'ready'], want: REPAIRED },
@@ -184,13 +187,13 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
       want: { ...off(REPAIRED, own(TOOLS, { disabledMcpjsonServers: ['semble_code'] })), ...MACHINE }, todo: ['profile'] },
     { name: 'old install turned off, edited block, enable', tree: { ...OLD_OFF, [F.memory]: EDITED[F.memory] }, modes: ['enable'], states: ['disabled', 'ready'],
       want: { ...REPAIRED, ...MACHINE, [F.memory]: EDITED[F.memory] }, kept: [F.memory], todo: ['profile'] },
-    { name: 'old install, uninstall', tree: OLD, modes: ['uninstall'], states: ['outdated', 'absent'], want: { ...OWN, ...MACHINE, [F.settings]: own([]) }, todo: ['profile'] },
+    { name: 'old install, uninstall', tree: OLD, modes: ['uninstall'], states: ['outdated', 'absent'], want: { ...OWN, ...MACHINE, ...REMOVED, [F.settings]: own([]) }, todo: ['profile'] },
     { name: 'edited rule, ignore file and block, upgrade', tree: EDITED, modes: ['upgrade'], states: ['broken', 'ready'], want: EDITED_AFTER, kept: [F.rule, F.ignore, F.memory] },
     { name: 'edited rule, ignore file and block, uninstall', tree: EDITED, modes: ['uninstall'], states: ['broken', 'absent'],
-      want: { ...without(EDITED_AFTER, F.rule, F.mcp), [`${F.rule}.bak.<epoch>`]: EDITED[F.rule], [F.settings]: own([]) }, kept: [F.ignore, F.memory] },
-    { name: 'approval and permissions in settings.local.json, uninstall', tree: { ...NEW, ...APPROVAL }, modes: ['uninstall'], states: ['ready', 'absent'], want: { '/': 'empty' } },
+      want: { ...without(EDITED_AFTER, F.rule, F.mcp), ...REMOVED, [`${F.rule}.bak.<epoch>`]: EDITED[F.rule], [F.settings]: own([]) }, kept: [F.ignore, F.memory] },
+    { name: 'approval and permissions in settings.local.json, uninstall', tree: { ...NEW, ...APPROVAL }, modes: ['uninstall'], states: ['ready', 'absent'], want: REMOVED },
     { name: 'links stay and their targets are cleaned, uninstall', tree: { ...NEW, ...LINKS, 'team.json': NEW[F.mcp], 'AGENTS.md': /<!-- BEGIN[^]*END brewcode:semble -->\n/.exec(old('CLAUDE.md'))[0] }, modes: ['uninstall'],
-      states: ['outdated', 'absent'], want: { ...LINKS, 'team.json': {}, 'AGENTS.md': '' }, kept: ['.claude/agents'] },
+      states: ['outdated', 'absent'], want: { ...LINKS, ...REMOVED, 'team.json': {}, 'AGENTS.md': '' }, kept: ['.claude/agents'] },
     { name: 'private state file of an old install beside a tracked server, upgrade', tree: { ...NEW, '.claude/semble/state.json': { enabled: false } }, modes: ['upgrade'], states: ['outdated', 'ready'], want: NEW },
     { name: 'both rule copies, the same text, disable', tree: { ...NEW, [PARKED]: RULE }, modes: ['disable'], states: ['ready', 'disabled'], want: NEW_OFF },
     { name: 'both rule copies, the parked one edited, disable', tree: { ...NEW, [PARKED]: 'my words\n' }, modes: ['disable'], states: ['ready', 'disabled'], want: { ...NEW_OFF, [F.rule]: RULE, [PARKED]: 'my words\n' }, kept: [PARKED] },
@@ -206,15 +209,26 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
       states: ['outdated', 'ready'], want: { ...NEW, [F.mcp]: servers({ ...EXTRA, args: entry(PIN).args }) }, changes: 1 },
     { name: 'newer pin stays', tree: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: servers(entry('99.10.0')) }, changes: 0 },
     { name: 'own launcher, upgrade changes nothing and announces the start', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['upgrade'], states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: LAUNCHER }, changes: 1, kept: [F.mcp] },
-    { name: 'own launcher, uninstall', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['uninstall'], states: ['ready', 'absent'], want: { [F.mcp]: LAUNCHER, [F.settings]: NEW[F.settings] }, kept: [F.mcp] },
+    { name: 'edited server entry, uninstall keeps it beside the file', tree: { ...NEW, [F.mcp]: servers({ ...EXTRA, args: entry(PIN).args }) }, modes: ['uninstall'], states: ['ready', 'absent'], want: { ...REMOVED, [`${F.mcp}.bak.<epoch>`]: servers({ ...EXTRA, args: entry(PIN).args }) }, raw: true, todo: ['copy'] },
+    { name: 'own launcher, uninstall', tree: { ...NEW, [F.mcp]: LAUNCHER }, modes: ['uninstall'], states: ['ready', 'absent'], want: { [F.mcp]: LAUNCHER, [F.settings]: NEW[F.settings], ...REMOVED }, kept: [F.mcp] },
     { name: 'an entry with a variable is not started', tree: { ...NEW, [F.mcp]: VARIABLE }, modes: ['upgrade'], env: { FAIL: '1' }, states: ['ready', 'ready'], want: { ...NEW, [F.mcp]: VARIABLE }, changes: 0, kept: [F.mcp], todo: ['unchecked'] },
     { name: 'rejected in settings.local.json and in the profile, enable', tree: { ...NEW, ...REJECTED, [F.local]: { disabledMcpjsonServers: ['x', 'semble_code'] } }, modes: ['enable'],
       states: ['disabled', 'ready'], want: { ...NEW, ...REJECTED, [F.local]: { disabledMcpjsonServers: ['x'] } }, todo: ['rejected'] },
     { name: 'settings.json is a symlink and stays one', tree: { [F.settings]: '-> ../shared.json', 'shared.json': {} }, modes: ['install', 'uninstall'],
-      states: ['absent', 'ready', 'absent'], want: { [F.settings]: '-> ../shared.json', 'shared.json': {} } },
-    { name: 'server dies at start: files stay, rc 1', tree: {}, modes: ['install'], env: { FAIL: '1' }, rc: 1, fail: 'FAIL server: boom', states: ['absent', 'ready'], want: NEW },
+      states: ['absent', 'ready', 'absent'], want: { [F.settings]: '-> ../shared.json', 'shared.json': {}, ...REMOVED } },
+    { name: 'a removal leaves its line beside a foreign one', tree: { [SKIP]: 'own-setup never' }, modes: ['install', 'uninstall'], states: ['absent', 'ready', 'absent'], want: { [SKIP]: `own-setup never\n${REMOVED[SKIP]}` } },
+    { name: 'the next install takes only its own line out', tree: { [SKIP]: `own-setup never\n${REMOVED[SKIP]}` }, modes: ['install'], states: ['absent', 'ready'], want: { ...NEW, [SKIP]: 'own-setup never\n' } },
+    { name: 'settings and servers that somebody writes during the search survive', tree: { [F.settings]: {}, [F.mcp]: {} }, modes: ['install'], env: { EDIT: JSON.stringify({ [F.settings]: { model: 'opus' }, [F.mcp]: { mcpServers: { late: { command: 'x' } } } }) }, states: ['absent', 'ready'], want: { ...NEW, [F.settings]: { ...NEW[F.settings], model: 'opus' }, [F.mcp]: servers(entry(PIN), { late: { command: 'x' } }) } },
+    { name: 'server dies at start: rc 1, nothing is registered', tree: {}, modes: ['install'], env: { FAIL: '1' }, rc: 1, fail: UNREGISTERED, states: ['absent', 'absent'], want: { [F.ignore]: IGNORE } },
+    { name: 'older pin, server dies: upgrade replaces nothing', tree: { ...NEW, [F.mcp]: servers(entry('0.9.0')) }, modes: ['upgrade'], env: { FAIL: '1' }, rc: 1, fail: 'FAIL server: boom, nothing written', states: ['outdated', 'outdated'], want: { ...NEW, [F.mcp]: servers(entry('0.9.0')) }, raw: true },
+    { name: 'turned off, server dies: enable changes nothing', tree: NEW_OFF, modes: ['enable'], env: { FAIL: '1' }, rc: 1, fail: 'FAIL server: boom, nothing written', states: ['disabled', 'disabled'], want: NEW_OFF, raw: true },
+    ...[['upgrade', REPAIRED, 'ready'], ['disable', off(REPAIRED, own(TOOLS, { disabledMcpjsonServers: ['semble_code'] })), 'disabled'], ['uninstall', { ...without(OWN, F.settings), [F.settings]: own([]), ...REMOVED }, 'absent']].map(([mode, want, state]) => ({
+      name: `an edited hook and a file of the user beside the old state, ${mode} keeps both`, tree: { ...CLONE, ...NOTES, [SESSION]: HOOK_EDITED, '.claude/semble/state.json': { enabled: true } }, modes: [mode],
+      states: ['broken', state], want: { ...want, ...NOTES, [`${SESSION}.bak.<epoch>`]: HOOK_EDITED } })),
+    { name: 'a list of removed setups that nobody can read does not stop an install', tree: { [`${SKIP}/x`]: 'mine' }, modes: ['install'], states: ['absent', 'ready'], want: { ...NEW, [`${SKIP}/x`]: 'mine' }, todo: ['list'] },
+    { name: 'server dies after an earlier removal: the line about the removal is gone', tree: { [SKIP]: `own-setup never\n${REMOVED[SKIP]}` }, modes: ['install'], env: { FAIL: '1' }, rc: 1, fail: UNREGISTERED, states: ['absent', 'absent'], want: { [F.ignore]: IGNORE, [SKIP]: 'own-setup never\n' } },
     { name: 'packages not on this machine yet: the download is announced and done', tree: {}, modes: ['install'], env: { FAIL: 'offline' }, states: ['absent', 'ready'], want: NEW, changes: 5 },
-    { name: 'server answers the search with an error: rc 1', tree: {}, modes: ['install'], env: { FAIL: 'tool' }, rc: 1, fail: 'FAIL server: boom', states: ['absent', 'ready'], want: NEW },
+    { name: 'server answers the search with an error: rc 1', tree: {}, modes: ['install'], env: { FAIL: 'tool' }, rc: 1, fail: UNREGISTERED, states: ['absent', 'absent'], want: { [F.ignore]: IGNORE } },
   ];
   for (const { name, tree, modes, env, rc = 0, fail = '', states, want, raw = false, changes, kept = [], todo = [] } of rows) {
     test(name, async () => {
@@ -228,7 +242,8 @@ describe('GIVEN a project WHEN modes run THEN the tree is exactly the expected o
         last = await run(w, [mode], env);
         seen.states.push(dry.state);
         seen.rcs.push(last.rc);
-        seen.will.push(dry.will.filter((line) => rc === 0 || !line.startsWith('download')));
+        const [early, rest] = [true, false].map((first) => dry.will.filter((line) => (mode === 'install' && line.includes(F.ignore)) === first));
+        seen.will.push(rc === 0 ? [...early, ...rest] : early);
         seen.did.push(last.did);
       }
       const status = await run(w, ['status'], env);
@@ -262,7 +277,7 @@ describe('GIVEN a state that must not be touched WHEN a mode runs THEN it fails 
         chmodSync(join(w.root, locked), locked === '.' ? 0o755 : 0o555);
         const got = await run(w, mode.split(' ').filter(Boolean), env(w));
         chmodSync(join(w.root, locked), 0o755);
-        assert.deepEqual([got.rc, got.out.slice(0, says.length), got.did, snapshot(w, true)], [rc, says, [], before], `${name}, ${mode}\n${got.out}`);
+        assert.deepEqual([got.rc, got.fail.slice(0, says.length), got.did, snapshot(w, true)], [rc, says, [], before], `${name}, ${mode}\n${got.out}`);
       }
     });
   }
@@ -279,6 +294,7 @@ describe('GIVEN an install that cannot search WHEN status runs THEN it is named,
     { name: 'turned off in /mcp', tree: { ...NEW, [F.profile]: { projects: { '<root>': { disabledMcpServers: ['semble_code'] } } } }, want: ['STATE disabled: turned off in /mcp', 'turn semble_code on in /mcp'] },
     { name: 'search denied by a permission', tree: { ...NEW, [F.local]: { permissions: { deny: ['mcp__semble_code'] } } }, want: ['STATE ready', 'permissions.deny blocks the search, take out: mcp__semble_code'] },
     { name: 'only an approval in settings.local.json', tree: APPROVAL, want: ['STATE absent', 'install'] },
+    { name: 'only the ignore file of an install that stopped', tree: { [F.ignore]: IGNORE }, want: ['STATE absent', 'install'] },
     { name: 'not installed', tree: USER, want: ['STATE absent', 'install'] },
     { name: 'searches counted by semble itself', tree: { ...NEW, [`${CACHE}/semble/savings.jsonl`]: '{"ts": 1}\n{"ts": 1797292800.5}\n' }, env: () => ({ FAIL: 'offline' }),
       want: ['STATE ready', 'packages are not downloaded', 'NOTE searches on this machine, all projects: 2, last 2026-12-15'] },
@@ -295,6 +311,33 @@ describe('GIVEN an install that cannot search WHEN status runs THEN it is named,
       assert.deepEqual([rc, out.slice(0, state.length), todo, notes, snapshot(w, true)], [0, state, 1, note, before], `${name}\n${out}`);
     });
   }
+});
+
+// Preloaded into the script: SIGKILL right after its nth rename or deletion.
+const killAfter = (n) => ({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+let left = ${n}; for (const f of ['renameSync', 'rmSync']) { const real = fs[f]; fs[f] = (...a) => { real(...a); if (!(left -= 1)) process.kill(process.pid, 'SIGKILL'); }; } syncBuiltinESMExports();`)}` });
+test('GIVEN an uninstall killed after its first file THEN the removal is noted already', async () => {
+  const w = world(NEW);
+  await run(w, ['uninstall'], killAfter(1));
+  assert.deepEqual(snapshot(w), expected({ ...without(NEW, F.settings), ...REMOVED }), 'setup-status apply leaves it alone');
+});
+describe('GIVEN an install killed after a file WHEN install runs again THEN it is complete', { concurrency: 8 }, () => {
+  const pick = (...files) => Object.fromEntries(files.map((file) => [file, NEW[file]]));
+  const rows = [['absent', pick(F.ignore)], ['broken', pick(F.ignore, F.settings)], ['ready', pick(F.ignore, F.settings, F.mcp)], ['ready', NEW]];
+  rows.forEach(([state, left], i) => test(`${i + 1} of ${rows.length}`, async () => {
+    const w = world({});
+    await run(w, ['install'], killAfter(i + 1));
+    const killed = snapshot(w), status = await run(w, ['status']);
+    const again = await run(w, ['install']);
+    assert.deepEqual({ killed, state: status.state, rc: again.rc, tree: snapshot(w) }, { killed: expected(left), state, rc: 0, tree: expected(NEW) }, again.out);
+  }));
+});
+
+test('GIVEN an edited server entry in a private .mcp.json WHEN uninstalled THEN its copy is as private', async () => {
+  const w = world({ [F.mcp]: servers(EXTRA) });
+  chmodSync(join(w.root, F.mcp), 0o600);
+  await run(w, ['uninstall']);
+  assert.deepEqual(readdirSync(w.root).filter((name) => name.startsWith(F.mcp)).map((name) => [name.replace(/\d{10}$/, '<epoch>'), statSync(join(w.root, name)).mode & 0o777]), [[`${F.mcp}.bak.<epoch>`, 0o600]], 'mode of the copy');
 });
 
 test('GIVEN a folder without an install WHEN status runs THEN ABOVE names the nearest install further up in the same repository and no second one is offered', async () => {
@@ -338,7 +381,7 @@ describe('GIVEN agents WHEN install, then uninstall THEN only plain tools lists 
     for (const mode of ['install', 'uninstall']) got.push([(await run(w, [mode])).kept, snapshot(w)]);
     assert.deepEqual(got, [
       [names('denied', 'empty', 'latin', 'open', 'quoted', 'twice'), expected({ ...NEW, ...tree(([before, installed = before]) => installed) })],
-      [names('denied', 'only', 'open'), expected(tree(([before, , after = before]) => after))],
+      [names('denied', 'only', 'open'), expected({ ...REMOVED, ...tree(([before, , after = before]) => after) })],
     ], 'names are added to plain lists only and taken out again');
   });
 });
@@ -398,4 +441,8 @@ test('GIVEN every released rule and ignore file WHEN upgrade THEN all count as u
     const { kept, out } = await run(w, ['upgrade']);
     assert.deepEqual([kept, snapshot(w)], [[], expected(NEW)], `released rule ${i + 1} of ${rules.length}: a template edit adds the outgoing hash to PRIOR\n${out}`);
   }));
+  const hooks = ['session', 'stats', 'subagent', 'explore', 'reminder', 'prefetch'].flatMap((name) => released(`semble-${name}.mjs`));
+  const w = world(Object.fromEntries(hooks.map((text, i) => [`h${i}/${SESSION}`, text])));
+  const outs = await Promise.all(hooks.map((_, i) => run(w, ['uninstall', '--dry-run'], { CLAUDE_PROJECT_DIR: join(w.root, `h${i}`) })));
+  assert.deepEqual([hooks.length >= 28, outs.flatMap(({ will }) => will).filter((line) => line !== `delete ${SESSION} (old hook)`)], [true, []], 'every released hook text counts as unedited');
 });

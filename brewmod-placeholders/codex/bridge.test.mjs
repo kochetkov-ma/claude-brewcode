@@ -26,7 +26,7 @@ const terminalStreams = (t) => {
   return { input, output }
 }
 
-test('shared engine parity covers six shortcuts, modes, escaping, priority and cap', (t) => {
+test('shared engine parity covers eight shortcuts, modes, escaping, priority and cap', (t) => {
   // GIVEN an isolated registry backed by the shipped Markdown files.
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bridge-parity-')))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -34,20 +34,22 @@ test('shared engine parity covers six shortcuts, modes, escaping, priority and c
   const registry = resolveRegistry(options)
   const defs = loadDefs({ pluginRoot, root: dir, configDir: path.join(dir, '.claude') })
   assert.deepEqual(registry.defs, defs, 'bridge loads the exact shared effective definitions')
-  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'm', 'r', 'rr'], 'all six default shortcuts exist')
+  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'go', 'm', 'r', 'rr', 'take'], 'all eight default shortcuts exist')
 
   // WHEN each shortcut and the review conflict are submitted in each permission mode.
-  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++r', '++rr', '++c', '++r ++rr', '+++ ++m ++a ++r ++rr'].map((prompt) => ({ mode, prompt })))
+  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++go', '++r', '++rr', '++c', '++take', '++r ++rr', '+++ ++go ++m ++a ++r ++rr ++c ++take'].map((prompt) => ({ mode, prompt })))
   const actual = rows.map(({ mode, prompt }) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: mode }, options))
   const expected = rows.map(({ mode, prompt }) => context(assemble(defs, '++', prompt, mode)))
   const escapes = ['++/ ++m', '++\\ ++rr'].map((prompt) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: 'plan' }, options))
   const preflight = ['ordinary prompt', '++/ ++m', '<task-notification> ++m'].map((prompt) => submitContext({ hook_event_name: 'UserPromptSubmit', cwd: path.join(dir, 'absent'), prompt }, { env: {} }))
+  const script = /"([^"]*takeover\.mjs)"/.exec(previewContext(registry, '++take', 'default'))?.[1]
   const capped = { ...registry, defs: [{ ...defs.find((def) => def.name === 'm'), header: '', body: 'x'.repeat(9001) }] }
 
   // THEN complete hook objects match, higher priority wins, and escapes/cap preserve shared behavior.
   assert.deepEqual({ actual, escapes, preflight, priority: previewContext(registry, '++r ++rr', 'default'), cap: previewContext(capped, '++m', 'default') }, {
     actual: expected, escapes: [{}, {}], preflight: [{}, {}, {}], priority: assemble(defs, '++', '++rr', 'default'), cap: 'x'.repeat(9000) + '\n...[truncated]',
   }, 'hook output preserves shared default/plan assembly, review winner, escapes and cap')
+  assert.deepEqual([script, fs.existsSync(script)], [path.join(pluginRoot, 'scripts', 'takeover.mjs'), true], '++take names the real script')
 })
 
 test('worktree layers reload live Markdown, expand inline once and reject project symlinks', (t) => {

@@ -183,14 +183,14 @@ const R_ROWS = [
   'User typed `++r` — Two-phase review discipline is active for this turn:',
   ' ',
   '[REVIEW DISCIPLINE: DOUBLE-CHECK]',
-  'Every significant change: multi-agent review (matching reviewer expert, else',
-  'general-purpose), simplification pass first.',
-  '1) Review - finding = defect with path:line + evidence (failing command/input).',
-  '2) Double-check - reproduce each finding.',
-  '3) Fix - confirmed findings only.',
-  'Big review -> split by area, never one long pass. Brief each: goal + area +',
-  "acceptance, what's covered (don't re-litigate), who consumes the verdict;",
-  'return verdict first, then findings.',
+  'Every significant change: simplify it first, then a review by several matching',
+  'reviewer agents, else general-purpose; split a big one by area.',
+  '1) Review: a finding is a defect with path:line and evidence (a failing command',
+  '   or input).',
+  '2) Double-check: reproduce each finding.',
+  '3) Fix confirmed findings only.',
+  'Brief each agent with goal, area, acceptance and what is already covered; it',
+  'returns the verdict first.',
 ]
 // Focus head: the token, then the receives label instead of the description.
 const RECV = ' · Claude receives these lines now:'
@@ -411,10 +411,10 @@ test('GIVEN edits and caret moves WHEN prompt.edit runs THEN the view and focus 
 // The compact ++r band at 40 rows: caret past the token and its space.
 const ACCEPTED_R = ['placeholders 1', '++r', '  Two-phase review: review every significant change, then dou…', RECV, ...R_ROWS, 'more: put the caret on ++r · send as typed: ++/ · help: /placeholders help']
 // The box as the engine left it, then the event it raises for that change.
-const changed = ($: any, text: string, origin: object) => {
+const changed = ($: any, text: string, origin: object, cursor = text.length) => {
   box.text = text
-  box.cursor = text.length
-  return $.prompt.change({ text, cursor: text.length, origin })
+  box.cursor = cursor
+  return $.prompt.change({ text, cursor, origin })
 }
 
 test('GIVEN an empty box WHEN a taken typeahead row leaves ++r and a space (origin engine) THEN the band draws without another key, as for the typed draft', async ($, on) => {
@@ -431,7 +431,7 @@ test('GIVEN an empty box WHEN a history recall puts fix ++m back (caret at its e
   await boot($, on)
   await changed($, 'fix ++m', { kind: 'history' })
 
-  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 16 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
+  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 22 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
 })
 
 test('GIVEN box changes from the engine, history, undo and a plugin fill WHEN prompt.change runs THEN the atoms follow every change and are written only when they change', async ($, on) => {
@@ -474,12 +474,12 @@ const RR_ROWS = [
   'User typed `++rr` — Anti-regression review discipline is active for this turn:',
   ' ',
   '[REVIEW DISCIPLINE: ANTI-REGRESSION]',
-  'Every significant phase: one review (matching reviewer expert, else',
-  'general-purpose), simplification pass first.',
-  'Axes: 1) no regression (primary) - existing behavior intact; 2) project',
-  'standard - existing conventions/patterns; 3) functional correctness - the new',
-  'functionality works.',
-  'a) Review - finding = defect on an axis with path:line + evidence (failing',
+  'Every significant phase: simplify it first, then one review by a matching',
+  'reviewer agent, else general-purpose; split a large one by area.',
+  'Axes: 1) no regression (primary): existing behavior stays intact; 2) the',
+  "project's conventions and patterns; 3) the new functionality works.",
+  'a) Review: a finding is a defect on an axis with path:line and evidence (a',
+  '   failing command or input, or a broken caller).',
 ]
 const RR_FOOT = 'close: move the caret off ++rr · send as typed: ++/'
 
@@ -551,33 +551,61 @@ test('GIVEN go typed WHEN ++r is typed and our answer for it comes while its foc
 })
 
 // Esc drops the rows and the engine asks nothing for the same text again: only the hold timer ends the hold.
-test('GIVEN the caret moved into ++rr under its ++rr row WHEN it moves back to the end and no answer comes THEN the band holds for 300 ms, then grows', async ($, on) => {
+test('GIVEN ++r with its ++rr row WHEN the caret moves inside the name and no answer comes THEN the band holds for 300 ms, then grows', async ($, on) => {
   const writes = spyFocus(on)
   const clock = mock.clock(on, { now: 0 })
   await boot($, on)
-  await typed($, '++rr')
-  const grownBand = await bandTexts($, 24)
-  await move($, 3)
+  await typed($, '++r')
   const menuBand = await bandTexts($, 24)
-  await move($, 4)
+  await move($, 2)
   const held = await bandTexts($, 24)
   await clock.advance(299)
   const late = await bandTexts($, 24)
   await clock.advance(1)
 
-  expect({ writes, grownBand, menuBand, held, late, grown: await bandTexts($, 24) }, 'hold ended by the timer').toEqual({
+  expect({ writes, menuBand, held, late, grown: await bandTexts($, 24) }, 'hold ended by the timer').toEqual({
     writes: [
-      { name: 'rr', isQuery: false, isMenuOpen: false },
-      { name: 'rr', isQuery: false, isMenuOpen: true },
-      { name: 'rr', isQuery: false, isMenuOpen: false },
+      { name: 'r', isQuery: false, isMenuOpen: true },
+      { name: 'r', isQuery: false, isMenuOpen: false },
     ],
-    grownBand: ['++rr', RECV, ...RR_ROWS, '... 7 more lines · whole text: /placeholders show ++rr', RR_FOOT],
-    menuBand: ['++rr', RECV, ...RR_ROWS.slice(0, 3), '... 13 more lines · whole text: /placeholders show ++rr', RR_FOOT],
-    held: ['++rr', RECV, ...RR_ROWS.slice(0, 3), '... 13 more lines · whole text: /placeholders show ++rr', RR_FOOT],
-    late: ['++rr', RECV, ...RR_ROWS.slice(0, 3), '... 13 more lines · whole text: /placeholders show ++rr', RR_FOOT],
-    grown: ['++rr', RECV, ...RR_ROWS, '... 7 more lines · whole text: /placeholders show ++rr', RR_FOOT],
+    menuBand: R_MENU24,
+    held: R_MENU24,
+    late: R_MENU24,
+    grown: R_Q24,
   })
 })
+
+const ALL = ['+++', '++a', '++c', '++go', '++m', '++r', '++rr', '++take', '++long', '++yy']
+// `|` = the caret; list = the names the box offers there, isMenuOpen = what the band is told.
+const carets: { box: string; list: string[] }[] = [
+  { box: '++|', list: ALL },
+  { box: '++r|', list: ['++rr'] },
+  { box: '++g|', list: ['++go'] },
+  { box: '++r|x', list: ['++rr'] },
+  { box: '++| r', list: ALL },
+  { box: '++r|r', list: [] },
+  { box: '++|rr', list: [] },
+  { box: '++R|R', list: [] },
+  { box: '++|+', list: [] },
+  { box: 'use ++r|r, then', list: [] },
+  { box: '++rr|', list: [] },
+  { box: '|++rr', list: [] },
+]
+for (const { box: shown, list } of carets) {
+  test(`GIVEN the box ${shown} WHEN the caret lands there THEN the list is ${list.join(' ') || 'closed'} and the band is told the same`, async ($, on) => {
+    const writes = spyFocus(on) as { isMenuOpen: boolean }[]
+    mock.clock(on, { now: 0 })
+    on('prompt.autocomplete', () => ({ suggestions: [] }))
+    await boot($, on)
+    const cursor = shown.indexOf('|')
+    const text = shown.replace('|', '')
+    await changed($, text, { kind: 'plugin', plugin: 'probe' }, cursor)
+    const start = text.lastIndexOf(' ', cursor - 1) + 1
+    const answer = await ($.prompt as any).autocomplete({ text, cursor, token: text.slice(start, cursor), start })
+
+    expect({ list: answer.suggestions.map((s: { label: string }) => s.label), isMenuOpen: writes[writes.length - 1]?.isMenuOpen }, shown).toEqual({ list, isMenuOpen: list.length > 0 })
+  })
+}
 
 test('GIVEN ? typed after ++r (held) WHEN a space follows before any answer and the hold timer runs out THEN the space focus stands and the stale hold writes nothing', async ($, on) => {
   const writes = spyFocus(on)
@@ -634,7 +662,7 @@ const slowFocus = (on: On, clock: { sleep: (ms: number) => Promise<void> }, ms: 
   })
   return writes
 }
-const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 7 more lines · whole text: /placeholders show ++rr', RR_FOOT]
+const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 5 more lines · whole text: /placeholders show ++rr', RR_FOOT]
 
 test('GIVEN ++r? held and our empty answer releasing it WHEN Backspace brings back ++r and its ++rr row while the release write is in flight THEN the menu focus goes out after it and the band stays capped', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
@@ -712,40 +740,40 @@ test('GIVEN ++r with its menu open and the focus write for the space after it re
       { name: null, isQuery: false, isMenuOpen: false },
       { name: 'rr', isQuery: false, isMenuOpen: false },
     ],
-    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 8 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
+    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 6 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
   })
 })
 
 // ---- plan part: m.plan.md (`plan: add`) = an addition joined to the m.md body in plan mode (design-a2 sections 1-2)
 
-// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 32 rows at 98 cells, m.plan.md's addition 29.
+// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 33 rows, m.plan.md's addition 17.
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_BODY = [
   '[ROLE: MANAGER]',
   ' ',
-  'Manage; never code/build/test/hand-debug: the main context is for orchestration.',
+  'You orchestrate. Never code, build, test or debug in the main context: agents do',
+  'that.',
   ' ',
-  'Protocol: 1) TaskList; graph exists -> reuse it, else TaskCreate the full graph',
-  'before any work. 2) addBlockedBy/addBlocks only for real data-handoffs, else',
-  'parallel. 3) TaskUpdate owner, then launch. 4) Validate reports, integrate;',
-  'completed only when truly done; failure -> follow-up task + re-delegate. 5) all',
-  'code written -> final task: simplify, strip over-engineering.',
-  'No Task tools (CLAUDE_CODE_ENABLE_TODO_TOOLS=1 unset) -> same numbered graph',
-  'in the plan or .claude/features/<task>.md.',
+  '1. Call TaskList. Reuse an existing graph, else create the whole graph with',
+  '   TaskCreate before any work.',
+  '2. Use addBlockedBy/addBlocks only for a real data handoff; everything else runs',
+  '   in parallel.',
+  '3. Set the owner with TaskUpdate, then launch the best-matching expert for each',
+  '   task, else general-purpose.',
 ]
 const M_ADDITION = [
   '[ADDON: PLAN MODE]',
   ' ',
-  'Stay read-only: no code, board/task-state writes, installation or',
-  'configuration. Read-only expert exploration is allowed.',
+  'Stay read-only: no code, no board or task writes, no installation or',
+  'configuration. Read-only expert agents may explore.',
   ' ',
-  'Include in the plan (English, token economy):',
+  'This text is gone after approval, so the plan carries the role. It contains,',
 ]
 // Compact head: the description gives way to plan + and the receives label.
 const M_DESC = '  Manager mode: orchestrate and delegate, never code i…'
 const M_FOOT = 'close: move the caret off ++m · send as typed: ++/'
-const M_NOTE = 'not sent now · plan mode adds 18 lines'
+const M_NOTE = 'not sent now · plan mode adds 17 lines'
 const XX = {
   [`${ROOT}/.claude/placeholders/xx.md`]: file('xx', 'Ex mode', 'XX BODY'),
   [`${ROOT}/.claude/placeholders/xx.plan.md`]: '---\nname: "xx"\ndescription: "Ex mode"\nwhen: plan\n---\nXX PLAN\nSECOND',
@@ -760,7 +788,7 @@ test('GIVEN plan mode and ++m under the caret WHEN the band mounts THEN the head
   await ui.unmount()
 
   expect({ texts: await bandTexts($, 40), mark }, 'plan focus').toEqual({
-    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 23 more lines', 'plan mode adds:', ...M_ADDITION, '... 12 more lines · whole text: /placeholders show ++m', M_FOOT],
+    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 29 more lines', 'plan mode adds:', ...M_ADDITION, '... 11 more lines · whole text: /placeholders show ++m', M_FOOT],
     mark: { color: 'planMode', wrap: 'truncate-end' },
   })
 })
@@ -772,8 +800,8 @@ test('GIVEN default mode and ++m WHEN the band mounts focused and compact THEN t
   await typed($, '++m ')
 
   expect({ focused, compact: await bandTexts($, 40) }, 'default mode').toEqual({
-    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 16 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
-    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 19 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
+    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 22 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
+    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 25 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
   })
 })
 
@@ -795,10 +823,10 @@ test('GIVEN plan mode and a compact band WHEN it mounts THEN the head says plan 
     MP_HEAD,
     ' ',
     ...M_BODY.slice(0, 2),
-    '... 25 more lines',
+    '... 31 more lines',
     'plan mode adds:',
     ...M_ADDITION.slice(0, 3),
-    '... 15 more lines · whole text: /placeholders show ++m',
+    '... 14 more lines · whole text: /placeholders show ++m',
     'more: put the caret on ++yy · send as typed: ++/ · help: /placeholders help',
   ])
 })
@@ -956,7 +984,7 @@ test('GIVEN plan mode and ++m focused WHEN the band mounts THEN the normal rows 
     sent: [MP_HEAD, ' ', ...M_BODY.slice(0, 4)],
     plansent: M_ADDITION,
     plan: ['plan mode adds:'],
-    dim: [RECV, '... 23 more lines', '... 12 more lines · whole text: ', 'close: ', ' · send as typed: '],
+    dim: [RECV, '... 29 more lines', '... 11 more lines · whole text: ', 'close: ', ' · send as typed: '],
     act: ['/placeholders show ++m', 'move the caret off ++m', '++/'],
   })
 })
@@ -967,11 +995,15 @@ const PLUS_ROWS = [
   ' ',
   '# [ADDON: ANTI-DRIFT CRON]',
   ' ',
-  "Now: announce and create one unique session cron for the current task, hourly unless the user's",
-  'interval differs, using available native scheduling tools. Record its task-specific prompt,',
-  'schedule ID, timezone, tick count and stop rule. If scheduling is unavailable, report the gap',
-  'without claiming a schedule exists.',
+  'Now announce and create one session cron for the current task with the native scheduling tools,',
+  "hourly unless the user names another interval. Its prompt carries the goal, the task's",
+  'methodology, the anti-drift rules, the report format and the stop rule. Record its ID, timezone',
+  'and tick count. Without scheduling tools report the gap and claim no schedule.',
   ' ',
+  'Each tick: reread the goal and the rules; collect updates from active agents; reconcile task',
+  'statuses, dependencies and remaining work in the task graph (every unfinished task, only the',
+  'latest 10 completed ones, older evidence kept outside it); check the delivered work against the',
+  'goal and correct drift.',
 ]
 
 test('GIVEN default mode WHEN ++m (plan part not sent), +++ and ++/ ++m (escaped) bands mount THEN only the ++m and +++ normal rows are bold text colour', async ($, on) => {

@@ -9,11 +9,11 @@ header: "User typed `{token}` — Two-phase review discipline is active for this
 legacy: review-double
 ---
 [REVIEW DISCIPLINE: DOUBLE-CHECK]
-Every significant change: multi-agent review (matching reviewer expert, else
-general-purpose), simplification pass first.
-1) Review - finding = defect with path:line + evidence (failing command/input).
-2) Double-check - reproduce each finding.
-3) Fix - confirmed findings only.
-Big review -> split by area, never one long pass. Brief each: goal + area +
-acceptance, what's covered (don't re-litigate), who consumes the verdict;
-return verdict first, then findings.
+Every significant change: simplify it first, then a review by several matching
+reviewer agents, else general-purpose; split a big one by area.
+1) Review: a finding is a defect with path:line and evidence (a failing command
+   or input).
+2) Double-check: reproduce each finding.
+3) Fix confirmed findings only.
+Brief each agent with goal, area, acceptance and what is already covered; it
+returns the verdict first.

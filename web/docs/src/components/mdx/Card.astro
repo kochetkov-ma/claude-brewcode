@@ -42,7 +42,7 @@ const icon = rawIcon === 'link' && href && /^https:\/\/github\.com\//.test(href)
       </span>
     )}
     <div class="min-w-0">
-      <h3 class:list={['font-headline font-semibold text-base-content mb-1', isLg && 'text-lg']}>
+      <h3 class:list={['font-headline font-semibold text-base-content !mt-0 mb-1', isLg && 'text-lg']}>
         {href ? <a href={href} {...targetProps} class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 rounded">{title}</a> : title}
       </h3>
       <div class="text-sm text-base-content/70">

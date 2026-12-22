@@ -1,30 +1,30 @@
-⏺ The review found five real problems in the diff, and I've fixed all of them: three in
-  batches.js and two in batches.test.js. Before fixing, I reproduced each one myself,
-  and all 6 tests now pass.
+⏺ The original diff wasn't ready to ship: two agents found three bugs and weak tests. I
+  reproduced every finding, then fixed them all, since ++r calls for fixing confirmed
+  findings. All 8 tests now pass, and nothing is committed.
 
-  Fixes in batches.js
+  Bugs fixed in batches.js
 
-  Problem: SQL injection in findBatch. The name was pasted into the SQL text.
-  How I confirmed it: Searching for nope' OR '1'='1 returned batch 1, and a name with an
-
-  apostrophe didn't match.
-  Fix: The name is now passed as a ? parameter.
+  Severity: High
+  Function: findBatch
+  Problem: The name was pasted into the SQL. x' OR '1'='1 returned batch 1, and a
+    batch named O'Brien red couldn't be found.
+  Fix: Uses a ? parameter
   ────────────────────────────────────────
-  Problem: bottle wasn't atomic. It made two updates with no transaction.
-  How I confirmed it: With the tank update forced to fail, batch 1 ended up bottled but
-  still held its tank.
-  Fix: Both updates are now wrapped in transaction(), like startBatch. Repeating the
-  forced failure now leaves both tables unchanged.
+  Severity: High
+  Function: bottle
+  Problem: If the tank update failed, the batch stayed bottled but still occupied its
+    tank. I had to force that failure to show it.
+  Fix: Both updates run in one transaction, as in startBatch
   ────────────────────────────────────────
-  Problem: listWithTastings ran one extra query per batch.
-  How I confirmed it: It ran 3 queries for the 2 sample batches.
-  Fix: It now fetches all tastings in one query and groups them in code, so it always
-  runs 2. This also removed its string-built SQL.
+  Severity: Medium
+  Function: listWithTastings
+  Problem: It ran one query per batch: 51 queries for 50 batches.
+  Fix: Always 2 queries, or 1 if there are no batches
 
-  Fixes in batches.test.js
+  I also shortened averageScore and findBatch without changing what they're meant to do.
 
-  ┌──────────────────────────┬─────────────────────┬───────────────────────────────┐
-  │         Problem          │ How I confirmed it  │              Fix              │
-  ├──────────────────────────┼─────────────────────┼───────────────────────────────┤
-  │                          │ Deleting the line   │ The test now checks that tank │
-  │ The bottle test didn't   │ that frees the tank │  1 is freed, tank 2 is        │
+  Tests: the original tests missed all 11 bugs I deliberately introduced, such as bottle
+  never freeing the tank, and findBatch had no test at all. The new tests catch all 14
+  bugs I introduced into the fixed code. The agents reviewed your original diff, not my
+  fixes; I checked those with the tests and by rerunning the reproductions.
+

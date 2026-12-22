@@ -40,14 +40,14 @@ feat(cache): cut default TTL to 45s, retry on Redis timeouts
 Fixes #482
 ```
 
-This is a real run, with the input shortened here: its praise of "overall system reliability", a sentence about "future scalability" and the signature of a bot are gone too. The skill says what it dropped below the text.
+This is a real run, with the input shortened here: its praise of "overall system reliability", a sentence about "future scalability" and the signature of a bot are gone too. The skill says above the text what it dropped.
 
 ## What you can give it
 
 | Input | What happens |
 |---|---|
-| text in the prompt | the rewritten text is printed, then one line about what changed |
-| a file | is edited in place; review it with `git diff` |
+| text in the prompt | one line about what changed, then the rewritten text; ask for "only the text" and the line stays away |
+| a file | is edited in place, if Git holds a copy of it; review it with `git diff` |
 | a folder, or a commit hash | its files are edited, as they are today |
 | a commit hash and the word "message" | the new message is printed; the history stays as it is |
 
@@ -58,7 +58,7 @@ You can also just ask: "this README sounds like ChatGPT", "make this less salesy
 /brewtools:text-human preview README.md
 ```
 
-With `preview` nothing is written.
+With `preview` nothing is written. With `auto`, or "ask me nothing", there is no question; what stayed open stands in the report.
 
 If nothing in the text sounds artificial, the answer is `No humanization required`, and nothing changes. A bumpy or casual text that a person typed is left alone.
 
@@ -83,7 +83,15 @@ People make small mistakes when they chat. So a rewritten personal message, comm
 
 ## Files and Git
 
-There is no backup: Git is the undo. If a file has uncommitted changes, or Git holds no copy of it, the skill asks first. More than five files are shared among subagents.
+There is no backup: Git is the undo. So the skill first checks that Git holds the text it would replace. It asks before it writes to
+
+- a file with uncommitted changes;
+- a file that Git ignores or does not know yet, or a folder without Git;
+- a file in a submodule or in another repository inside your project.
+
+With `auto`, or when nobody can answer, it leaves such a file alone and prints the rewrite; the other files are edited. "Do it all yourself" does not count as a yes. Say it in so many words: "overwrite the uncommitted part too".
+
+For a symbolic link, such as a `CLAUDE.md` that points to `AGENTS.md`, it checks and edits the real file. More than five files are shared among subagents.
 
 ## Related
 

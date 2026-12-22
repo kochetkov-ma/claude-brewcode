@@ -1,7 +1,7 @@
-<!-- brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 # Prompting Quality Guide
 
-For instruction files only. `claude` = Claude instructions, `openai-only` = the Codex projection, `both` = either. Name models by alias (`opus`, `sonnet`, `haiku`, `fable`). Vendor pages in the legend (checked 2026-12-21) are evidence, not authority over house budgets, tests, review and consent.
+For instruction files only. `claude` = Claude instructions, `openai-only` = the Codex projection, `both` = either. Name models by alias (`opus`, `sonnet`, `haiku`, `fable`). Vendor pages in the legend (checked 2026-12-22) are evidence, not authority over house budgets, tests, review and consent.
 
 | # | Rule | Applies | Detect | Rewrite | Source |
 |---|---|---|---|---|---|
@@ -11,7 +11,7 @@ For instruction files only. `claude` = Claude instructions, `openai-only` = the 
 | 4 | Say what to do | both | a prohibition hides the wanted action | "do Y"; safety, consent, ownership and incident-backed prohibitions stay | PEBP |
 | 5 | No decorative capitals | both | MUST, NEVER, CRITICAL as emphasis | plain words of the same strength; hard stops stay | PEBP, house policy |
 | 6 | Goals, not reasoning scripts | both | "think step by step" | outcome and checks; dependent steps stay | PEBP, O7 |
-| 7 | Self-checks fit the model | claude | "double-check your work" | delete; for `haiku` below `effort: high` or `sonnet` at `low` one concrete check (command, pass or fail, what to report if it cannot run). Required tests, checkers and CI stay | OPUS5, PEBP, O8 |
+| 7 | Self-checks fit the model | claude | "double-check your work" | delete; for `haiku` below `effort: high` or `sonnet` at `low` one concrete check (command, pass or fail, what to report if it cannot run). Required tests, checkers and CI stay | OPUS5, SONNET55, HAIKU55, PEBP, O8 |
 | 8 | Bounded delegation | both | no criterion, overlapping ownership | scope, consumer, acceptance; no invented spawn limit | SA, OPUS5 |
 | 9 | Scope is explicit | both | one example stands for all cases | "every file matching X" | SONNET5 |
 | 10 | Tables for data, steps for order | both | a procedure inside a table | numbered steps | CCBP, O9 |
@@ -35,4 +35,4 @@ Return each rewrite, short and verbatim: `"prompt_quality": [{"rule": 1, "line":
 
 ## Legend
 
-PEBP, OPUS5, SONNET5 = https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/ + `claude-prompting-best-practices` (links the page of each model), `prompting-claude-opus-5`, `prompting-claude-sonnet-5`. CCBP, SA, SKC, HOOK = https://code.claude.com/docs/en/ + `best-practices`, `sub-agents`, `skills`, `hooks`. O1-O4 = https://learn.chatgpt.com/docs/agent-configuration/agents-md. O5, O6, O9, O13 = https://developers.openai.com/api/docs/guides/prompt-engineering; O7, O8, O10 = the same folder, `reasoning-best-practices`, `evaluation-best-practices`, `reasoning`.
+PEBP, OPUS5, SONNET5, SONNET55, HAIKU55 = https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/ + `claude-prompting-best-practices` (links the page of each model), `prompting-claude-opus-5`, `prompting-claude-sonnet-5`, `prompting-claude-sonnet-5-5`, `prompting-claude-haiku-5-5`. CCBP, SA, SKC, HOOK = https://code.claude.com/docs/en/ + `best-practices`, `sub-agents`, `skills`, `hooks`. O1-O4 = https://learn.chatgpt.com/docs/agent-configuration/agents-md. O5, O6, O9, O13 = https://developers.openai.com/api/docs/guides/prompt-engineering; O7, O8, O10 = the same folder, `reasoning-best-practices`, `evaluation-best-practices`, `reasoning`.

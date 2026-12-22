@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 8.0.0 |
+| Version | 8.1.0 |
 | Skills | 2 |
 | Agents, hooks | none |
 
@@ -18,7 +18,7 @@ Execute these commands in this session, one by one, show full output for each, d
 1. claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
 2. claude plugin install brewdoc@claude-brewcode
 
-After install, run `/reload-plugins` (or `exit` + `claude`).
+At the end tell me to type `/reload-plugins`.
 ```
 
 Update, all plugins at once, troubleshooting: [Installation](https://doc-claude.brewcode.app/installation/).
@@ -27,8 +27,8 @@ Update, all plugins at once, troubleshooting: [Installation](https://doc-claude.
 
 | Skill | What it does | Example |
 |-------|--------------|---------|
-| [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | writes the project command `/memory-sync`, which corrects `CLAUDE.md`, rules, agents, skills and memory against the code | `/brewdoc:memory-sync-setup install` |
-| [`/brewdoc:publish`](skills/publish/README.md) | puts a file, a text or a built site on [BrewPage](https://brewpage.app) and returns the link; also updates a page | `/brewdoc:publish report.md --ttl 1` |
+| [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | writes the project command `/memory-sync`, which corrects `CLAUDE.md`, rules, agents, skills and, if you include it, documentation against the code. Claude starts `/memory-sync` itself after a large task | `/brewdoc:memory-sync-setup install` |
+| [`/brewdoc:publish`](skills/publish/README.md) | puts a file, a text or a built site on [BrewPage](https://brewpage.app) and returns the link; also updates a page or only prepares a draft | `/brewdoc:publish report.md --ttl 1` |
 
 Publishing without Claude Code: [`brewpage-publish`](../skills/brewpage-publish/) for other agents, the [OpenClaw package](../openclaw/brewpage-publish/), the [MCP server](../mcp/brewpage/).
 

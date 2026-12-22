@@ -31,13 +31,13 @@ TypeScript 5.4 or newer, pinned exactly. A relative import with a `.ts` suffix p
 
 ### Debug lines
 
-`unset CLAUDECODE; claude -p "say ok" --plugin-dir <dir> --debug-file <abs file> < /dev/null` (without `< /dev/null` it waits 3 s for stdin). A load is proved by the debug file only; the transcript shows failures.
+`unset CLAUDECODE; claude -p "say ok" --plugin-dir <dir> --debug-file <abs file> < /dev/null` (without `< /dev/null` it waits 3 s for stdin). A load is proved by the debug file only; the transcript shows failures. Take a new file per run: `--debug-file` appends, and an old `loaded` line is no proof. A missing `--plugin-dir` path shows only there: `Plugin path does not exist: <path>`, empty stderr, rc 0.
 
 | Situation | Line |
 |---|---|
 | module loaded | `hooks module <name>@inline loaded (worker, environment N, tier user); events: <list>` |
 | module not loaded | stderr of `-p` in text mode and debug: `<name>: hooks module did not load: <file>, compiled line N ...: <reason>`, or `cannot import "<spec>" (from <file>): no such file under <dir>`. The session runs on and `-p` exits 0: grep for the line |
-| hook skipped | `<name>: <event> hook skipped: threw Error: <message>` or `returned the wrong shape (...)`: stderr of `-p`, transcript of a session that hot-reloads the folder, debug. Debug adds `hook failed: <name>: errorKind=Error errorChars=N (<event>; skipped; its last next() run's result stands)` or `... what is below it ran in its place)` |
+| hook skipped | `<name>: <event> hook skipped: threw Error: <message>` or `returned the wrong shape (...)`: stderr of `-p` (first failure of each event only), transcript of a session that hot-reloads the folder, debug. Debug adds `hook failed: <name>: errorKind=Error errorChars=N (<event>; skipped; its last next() run's result stands)` or `... what is below it ran in its place)` |
 | tree refused | `<name>: ui.render hook skipped: returned the wrong shape (a tree <Component> refuses: <reason>)`. The final tree: `<name>: ui.render (<Component>) refused: <reason>; the engine drew its own` or `nothing was drawn`; debug `the chain settled on a tree that does not validate` |
 | options | `plugin <name>: no pluginConfigs["<name>" or "<name>@inline"].options in user, --settings or managed settings ...; every option is its default`; after a set `<name>: options changed — reloaded` |
 | time | `hooks module <name>@inline <event> settled in N ms (worker hop, next() included)` |

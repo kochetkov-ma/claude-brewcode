@@ -1,201 +1,111 @@
 ---
 name: memory-sync
-description: "Syncs {PROJECT_NAME} instruction memory (CLAUDE.md at any depth, rules, conventions, agents, skills, the memory dir and the per-agent memory stores) against real code: verifies facts, deletes stale, dedups, compresses, re-audits agents; never grows. Excludes docs. Triggers: sync memory, memory sync, memory drift, sync agents, audit agents, обнови CLAUDE.md, синхронизируй память, память устарела"
+description: "Syncs this project's instruction files with the code: corrects stale facts in CLAUDE.md, AGENTS.md, rules, skills, agents, commands and memory, removes duplicates, shortens; documentation only where the project allows it. Triggers: sync memory, update CLAUDE.md, memory drift, audit agents, обнови CLAUDE.md, синхронизируй память, память устарела, полная синхронизация."
 user-invocable: true
-argument-hint: "[prompt] [<session|branch|commit A..B|recent:N|all>] [<quick|full>] [hard] [refs] [free-form focus]"
-allowed-tools: Read, Edit, Bash, Agent, AskUserQuestion
+argument-hint: "[prompt] [<full|all|hard|context>] [<session|branch|commit A..B>] [free-form focus]"
+allowed-tools: Read, Edit, Bash, Agent
 model: opus
 ---
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 
-# Memory Sync ({PROJECT_NAME})
+# Memory sync
 
-You coordinate subagents that make this project's instruction memory true, then smaller. It never grows.
+You make this project's instruction files true, then smaller. All together they never grow.
 
 ## Prompt contract
 
-`$ARGUMENTS` is one free-form prompt in any language; scope, level, `hard`, `refs` and focus may sit anywhere. An explicit token wins, else the meaning, else `session`, `quick`, normal depth, instruction files only. Explicit restrictions ("only rules", "do not touch agents") filter writes before dispatch, in every phase.
+`$ARGUMENTS` is a free-form prompt in any language; words may stand anywhere in it and count by meaning. This skill never asks a question: what stays open goes into the report.
 
-Every brief names them, the report names the layers they skip. The rest is `{FOCUS}`: it reorders the work, never drops a batch. At most one `AskUserQuestion` call before work, last in the reply, only if the answer changes what is written.
+| The prompt says | Files it takes | Word for `start` |
+|---|---|---|
+| nothing | every instruction file not in sync: changed, never read, or naming something that changed | none |
+| `session`, `branch`, a commit or a range | only those that this conversation, this branch or that range made stale | `named` |
+| `all` | every instruction file, in sync or not | `all` |
+| `hard`, "too much context" | as `all`; also deletes what every model knows and narrows the `paths:` of rules | `hard` |
+| `full` | as nothing, and the documentation where this project includes it; beside `all` every document of it | `full` |
+| the documentation, in clear words | as `full`, whatever the project says | `docs` |
+| `context`, "without documentation" | no documentation in this run | `context` |
+| a limit: "only rules", "leave the agents alone" | the kinds of files it leaves | `only=rule` or `out=agent,command` |
 
-`{SCOPE}`, the source of the change facts:
-- `session` (default): you list what this conversation did: modules, env vars, migrations, commands, behaviour.
-- `branch`: `git diff <main>...HEAD`; `<main>` = the output of `git symbolic-ref --short refs/remotes/origin/HEAD`, else `{DEFAULT_BRANCH}`.
-- `commit <sha>` or `commit <a>..<b>`: `git show` or `git diff`. `recent[:N]`: `git diff HEAD~N..HEAD`, default 10.
-- `all`: no change facts, every checkable fact is verified again.
+- You start it yourself, nobody typed it: `named`, no other word.
+- `full` alone never becomes `docs`. With `POLICY context` say in the report: "Documentation was left alone. For one run: `/memory-sync full with documentation`; for good: `/brewdoc:memory-sync-setup upgrade, include documentation`."
+- Kinds: `claude-md agents-md local rule skill command agent style convention team prompt review e2e own import memory agent-memory`, facts checked only: `settings hook workflow mcp ci board`, documents: `doc`. A limit to single files: leave the other rows out and name them as open in `mark`.
+- The rest of the prompt is the focus: it orders the work, never drops a file.
 
-`{LEVEL}`: `quick` (default) takes the files that changed since the last sync or name a change fact, `full` every file not in sync at its current bytes, after a quick run every file. Scope `all` and depth `HARD` mean `full`.
+Start the final report with one line in the user's language: `<words> (<named in the prompt | by meaning | default | started by Claude>): <files, focus, limits>`.
 
-`{DEPTH}`: `NORMAL`, or `HARD` (`hard`, "too much context"): also both passes of `references/hard-sync.md`.
+## 1. Start
 
-`{REACH}`: `MEMORY` (default) is the surface below; a cited file outside it is only checked for existence, because it has readers this run cannot see. `REFS` (`refs`) also edits each git-tracked outside file that an always-loaded file (a rule without `paths:`, the CLAUDE.md family, an agent or skill body) tells its reader to open; one cited only by a `paths:` rule is reported.
-
-Standing emphasis: {FOCUS_EMPHASIS}. The order facts, duplicates, compression never changes.
-
-Start the final report with one line in the user's language: the first line of the Phase 5 block. Per phase print `[memory-sync] Phase {N} <name> - done: <key numbers>`.
-
-## Surface
-
-Every file that enters a model's context by itself, tracked by Git or not: the CLAUDE.md and AGENTS.md families at any depth, rules, conventions, agents, skills with their references, the memory dir ({MEMORY_DIR}) and every per-agent store. At generation: {SURFACE_COUNTS}; only the Phase 1 enumeration counts. Task state is not memory: {TRACKER_NOTE}.
-
-{EXCLUDED_TABLE}
-
-No prompt or reach lifts these. Documentation (`docs/**`) is never edited; a reference into it is only checked for existence. Source code is evidence, never an edit target. Secrets are never opened and no secret value is written; names and paths are fine.
-
-## House invariants (every batch)
-
-{INVARIANTS_TABLE}
-
-## Checkable facts
-
-{FACT_CATALOGUE}
-
-## Phase 1 - Gather
-
-One Bash call. The block prints `batch<TAB>path[<TAB>flag]`; its comments name the owners and verify-only files.
-
-```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh" inventory {LEVEL} {DEPTH} <<'ENUM'
-{ENUMERATION_BASH}
-ENUM
-```
-
-- Flag `verify`: only its references are checked. Flag `nosplit`: a memory home (the memory dir, each per-agent store), a batch of its own.
-- Search per-agent stores over the whole tree, before the exclusions apply, and classify each by memory-guide rule 5. An ORPHAN joins the batch of the same agent's LIVE store, so one writer does the salvage. No live store, or no right to write there: report the rows worth keeping, remove nothing.
-- At `REFS` each cited outside file joins the batch of its first citing file in path order.
-- The block leaves out this skill (Phase 4 owns it), `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and a nested `CLAUDE.md` or `AGENTS.md` in a git-ignored folder: copies, not memory.
-
-Below, `$RUN` stands for the printed `RUN=` path and `$V` for `${CLAUDE_SKILL_DIR}/scripts/verify.sh`. Write both out in every later command: shell state does not last between calls, and a variable makes Claude Code ask the user. One `verify.sh` call is one Bash call, with nothing before or after it. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
-
-- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`; Git runs where you are and takes absolute paths. Each brief gets `Paths count from <ROOT>; give Git absolute paths, no -C.`
-- `MEMORY=` (only with the memory dir in scope): that of this session's profile and repository. `none`: this profile has none here, say so in the report.
-- `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
-- `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.
-- `OVER`: a `MEMORY.md` above 200 lines or 25,000 bytes, where Claude Code warns at start-up; compress that home first.
-- `NO-STATE`, or `AUDIT-DUE` (last complete read over 30 days ago): `{LEVEL}` = `full`.
-- `FRESH`: a sync at least this deep is on record and nothing moved since. If the scope is `session` or empty and this conversation adds no fact, run `bash "$V" drop "$RUN"`, print `memory already in sync: <level>/<depth> sync <n> days ago, nothing in the repository changed since` and stop without any agent. An explicit `all`, `branch`, `commit`, `recent`, `refs` or a word like "again" runs anyway.
-
-Then:
-1. Change facts. Git scopes: up to about 300 changed lines (`git diff --stat`) you read the diff, more goes to one read-only `Explore` agent for a terse list. Write old and new names, paths, env-var names and commands to `$RUN/terms.txt`, one per line, and the agent name of each runtime seat whose caller changed.
-2. Level `full`: `bash "$V" docs "$RUN"`. `STALE-DOC` names a dated document that cites a file committed later. Instruction files among them become hits. The others (top 20) go into the report, never edited; leave out excluded paths.
-3. `bash "$V" select "$RUN"`, plus `--full` at `full` or `--all` at scope `all`. `HIT` rows carry the reason, `SKIP` rows go into the report, each `SPAWN` row is one unit of work. None: Phase 4.
-
-## Phase 2 - Sync
-
-One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches and its `tools:`, if it has the key, include `Edit`; else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
-
-Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved. A refused `Edit` is never repeated, not even by you: its file is unresolved and the report gives the new line; in `claude -p` add that edits below `.claude/` need `--permission-mode auto`.
-
-With the first notification this skill's own `model` and tool approval end. So every `Agent` call, in every phase, carries `run_in_background: false`, which waits in `-p` and the SDK and is ignored elsewhere, and `model: "opus"` unless the agent's own file sets a model other than `inherit`.
+First list what changed: old and new names, paths, commands, env vars and values. `named`: from this conversation, or from `git diff <default branch>...HEAD`, `git show <commit>`, `git diff <a>..<b>`; else what this conversation did, if anything. Default branch: `git symbolic-ref --short refs/remotes/origin/HEAD`, without an answer the one `references/project.md` names, else the local `main` or `master`. Then one Bash call, one term per line:
 
 ```
-## memory-sync batch {BATCH} (scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH})
-GOAL: instruction memory drifted from the code and grew. Make your files true, then smaller.
-ROLE: you alone edit the files in SCOPE; other agents edit the other batches right now. Never edit source, docs, task
-state, hooks or another batch's file. Never open secrets or write a secret value. No re-delegation.
-SCOPE (path:baseline lines, hit reason, `verify` = check references only, store verdict): {FILE_LIST}
-CONTEXT: focus and limits of the user: {FOCUS}. Change facts: {FACTS} (empty = verify everything). Broken references:
-{BROKEN_REFS}. Today: {DATE}.
-Checkable facts, run the command, never trust memory or another document: {FACT_ROWS}
-House invariants: {INVARIANT_ROWS}
-Read in ${CLAUDE_SKILL_DIR}/references/: memory-guide.md; agent-audit.md for agent and skill files;
-prompting-guide.md once you have an edit to make; hard-sync.md at depth HARD.
-Per file, in this order:
-1. FACTS: verify every checkable claim in the code. Remove what is no longer true, correct what changed (dead `paths:`
-   globs too), add what the change facts introduced and this file owns.
-2. DEDUP: {ONE_WRITER_LINE}
-3. COMPRESS, meaning intact; hit reason `term:` means facts only, no compression. Compress the longest file first. If your
-   first two files together lose under 3 % of their bytes, stop compressing, report `compress: floor`; fact checks go on.
-4. PROMPT QUALITY, instruction files only. NORMAL: fix lines you already edit, report the rest. HARD: fix every violation.
-5. MEMORY HOMES: memory rules 1-5, index last. AGENT AND SKILL FILES: agent-audit.md. HARD: hard-sync.md pass A, then B.
-Rules:
-- Every file ends at or below its baseline lines. Two growths are allowed: a pass A `paths:` repair on MISSING or
-  TOO_NARROW, and rule 5 salvage up to the lines of the removed store. The total delta stays at or below 0.
-- Delete first, compress, move to the right layer, add last. A new line enters only if all hold: a competent model would not
-  know it, it is specific to {PROJECT_NAME}, verified at a real source, and its absence costs a real failure. It replaces
-  another line.
-- Delete only what is proven stale or not allowed. Uncertain after checking the code: leave it and report it.
-- Targeted `Edit` calls, bottom-up; never write a whole memory file. Valid frontmatter, `last_updated:` = {DATE} where the
-  key exists, `[DICT: ...]` headers kept, numbered rule ids never renumbered or reordered; append a new id.
-- Language: {LANGUAGE_POLICY}. Never strip an intentional trigger alias.
-- Read-only Git. No build, test suite or migration.
-- One plain command per Bash call, every value written out: no variable, loop, brace expansion, inline script, `cd` before
-  `git` or `git -C`. Claude Code asks the user about each of these.
-- A block between another tool's begin/end markers belongs to that tool: never compress, move, dedup or delete it, both
-  marker lines included. Dedup from the other copy; report it as `managed by <tool>`.
-- An agent the invariants name as a runtime seat: agent-audit.md checks 14-15 before any edit.
-CONSUMER: verify.sh, then an independent checker, then the coordinator's report.
-DONE - return JSON, lists empty when clean. `removed` = facts gone from reality, `fixed` = "old value -> new value". The
-references define `memory`, `audit_fixed`, `audit_reported`, `runtime_seats`, `prompt_quality` and `hard`.
-{"<path>": {"added": [], "removed": [], "fixed": [], "dedup": [], "dedup_cross": [], "compress": "done|floor|facts only",
-  "broken_refs": [], "uncertain": [], "audit_fixed": [], "audit_reported": []}}
+bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh" start <words> <<'TERMS'
+src/old-name.ts
+MAX_UPLOAD
+5 MB
+TERMS
 ```
 
-## Phase 3 - Verify
+Below `V` = `bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh"` and `RUN` = the printed folder: write both out, one call per Bash call, no variable. Exit code 1 = rows to settle. No `RUN=` line, or exit code 2 of any call: stop and report the line.
 
-As each report arrives, without waiting for the others:
-1. `bash "$V" check "$RUN" <its files>`. `FAIL` is a violation, and so is `GROW` unless the JSON names one of the two allowed growths. Judge each `LANG` hit by the language rule. `GONE` is a memory delete, check k.
-2. Unless the agent only compressed and step 1 is clean, spawn one read-only `Explore` checker, never the writer:
+| Row | What to do |
+|---|---|
+| `CHANGED <commit> <n> files` | code moved since the last sync, and only files that name those paths were found. Look before you call anything in sync: `git diff --stat <commit>`, then the diff of files that can hold a value, name, command, path or limit; above about 300 lines one `Explore` agent lists them, old -> new. **None** (tests, formatting, inner code): one look is enough, go on; without `SELF` or `UNIT` rows `V mark RUN`, report "in sync", end. **Some:** `V start seen=RUN <the same words>`, which drops RUN, with the old values as terms, as code and as prose write them (`30 min`, `30 minutes`) |
+| `IN-SYNC` | `V mark RUN`, report "already in sync" with the `STALE-DOC` rows, end. If the row names other files that are due, say that only the limited part is in sync |
+| `SELF` | few files: step 2a. Its rows, and those of `UNIT`: path, lines, treatment, reason |
+| `UNIT <n> <owner>` | step 2b |
+| `MORE` | after `mark` run `V start` again with the words of this run, but without `all`, `hard`, `seen=` and terms, until this row stays away; focus, limits and Hard: yes stay in the briefs, and a hard run treats `SELF` as one unit of 2b. A `named` run ends here: report the rest, the next `/memory-sync` takes it. An interrupted run goes on the same way |
+| `ROOT=` | the shell stands outside the project folder: paths count from the printed one, name it in every brief |
+| `NOTE` | a submodule or a repository inside this one changed: its content is not followed, say so. Files of it that you edit are committed there |
+| `POLICY`, `NO-RECORD` | whether documents are taken; first sync on this machine, so everything counts as never read |
+| `BROKEN`, `OVER`, `LINK`, `UNKNOWN`, `STALE-DOC` | dead reference; a `MEMORY.md` too long to load whole; dead link of an instruction file; folder below `.claude/` without a treatment; document that is out of date and not in this run. Fix `BROKEN` in files of this run, report the rest |
 
-```
-## memory-sync VERIFY {BATCH} (scope {SCOPE}, depth {DEPTH}, reach {REACH})
-GOAL: prove or disprove every claim in the batch JSON against the code, never against the file just written.
-ROLE: independent and read-only. verify.sh already ran checks c-f and j. One plain command per Bash call, every value
-written out: no variable, loop, brace expansion, inline script, `cd` before `git` or `git -C`, else the user is asked.
-SCOPE: {FILE_LIST} and what they cite. See the change with `git diff -- <file>`; the copy in $RUN/base/ lies outside the
-project, so open it only for a file that Git ignores or that had changes before this run. No secrets; report evidence you
-cannot reach.
-CONTEXT: the batch JSON; {FACT_ROWS}; ${CLAUDE_SKILL_DIR}/references/ holds the files named below.
-a. Verify every ADDED and FIXED fact in the code.
-b. Every REMOVED fact is gone from REALITY; a fact dropped as a duplicate still stands at its named home.
-g. HARD: the checker list of hard-sync.md.
-h. Each `prompt_quality` rewrite obeys its rule and the lossless guard of prompting-guide.md.
-i. Runtime seats: re-read every call site, rule each contradiction REAL or SPURIOUS. A moved contract line is a violation.
-k. Memory deletes and store removals: the checker list of memory-guide.md.
-l. Re-run each `audit_fixed` check id of agent-audit.md against the file.
-CONSUMER: the coordinator, who sends violations back to a writer.
-DONE: JSON per file: {"ok": true, "violations": []}
-```
+Treatments: `edit`; `check` = facts are checked and reported, the file is never edited; `people` and `model` = documents, by `references/docs-guide.md`.
 
-A violation goes back to a writer as a targeted fix; a trivial pointer you fix yourself. Both steps run again on the fixed files. No report until every verdict is ok or the open violations are listed as unresolved. Git visibility at generation: {GIT_VISIBILITY}. An ignored file never shows in `git diff`: compare it with `$RUN/base/<file>`.
+## 2a. `SELF`: no agent
 
-<!-- BEGIN one-writer -->
-## One writer for cross-batch duplicates
+Read `references/project.md` below the tables you need, then the files. Per file: correct what is no longer true, delete what is gone, add only what a later session cannot see in the code. A second copy of a fact in these files goes. No rewording. The rules under "Edits" in `${CLAUDE_SKILL_DIR}/references/writer.md` bind you too: read that section first. Edited any: `V check RUN <files you edited>`, repair each `FAIL` and `GROW`. Then step 3.
 
-Brief line, verbatim in every batch brief: "A copy of the fact in ANOTHER batch's file -> change NEITHER copy, do not
-move, shorten or point: return it in `dedup_cross`. The same when the line that proves a memory row redundant lives in
-another batch's file. Both copies in YOUR files -> keep the home, the other becomes a pointer."
-JSON field: `"dedup_cross": [{"fact": "", "mine": "<file:line>", "other": "<file:line>"}]`
+## 2b. `UNIT`: one writer each, then one checker
 
-After the LAST spawn is checked, the coordinator alone, no sibling running:
-1. Per `dedup_cross` row re-read both places now. In both -> keep the home (memory-guide Dedup), replace the other copy.
-   In one -> leave it. In none -> restore the line from `$RUN/base/<file>`.
-2. `bash "$V" copies "$RUN" '<old value>' '<old value>'` with the old value of every `fixed` and `removed` entry of all
-   JSONs (none: skip this step), each as the shortest text that only this fact has.
-   `COPY<TAB>value<TAB>file:line<TAB>text` = it still stands in the surface: correct or remove it there too. It means
-   something else, or you may not edit the file: name it in the report. No report with an unanswered COPY row.
-3. `bash "$V" bounds "$RUN"`, then `bash "$V" lost "$RUN"`.
-4. `LOST<TAB>token<TAB>file:line` = a backticked token of the baseline that no surface file holds now. It needs a
-   `removed` entry saying the fact is gone from reality; else restore the line. No report with an unanswered LOST row.
-<!-- END one-writer -->
-
-In step 4 these count as a `removed` entry: the old value of a `fixed` entry, a line of `obvious_deleted` that the checker confirmed generic, a memory row deleted as an event. A `dedup` entry never does. `OUTSIDE` from `bounds` is a violation. Without the closing line, `COPIES-CHECK` or `LOST-CHECK`, `copies` or `lost` has crashed: stop. Then `check` every file you edited here and run the commands the House invariants name for after an edit.
-
-## Phase 4 - Self-sync
-
-Within the write limits, run `bash "$RUN/enum.sh"` again and compare. No drift and every checkable-fact command ran: no change, no agent. Otherwise correct the block, counts, commands and seat anchors in this skill, add a batch for a new memory layer, drop an empty one, and have one read-only checker read the result. These lines stay outside the total delta. The surface, the exclusions and the never-grow rule change only on the user's explicit instruction.
-
-Does the project need an agent or skill it lacks, by the bar in House invariants? Propose name, purpose, triggers, tools and neighbours in the report. Never create it without explicit confirmation.
-
-## Phase 5 - Report
-
-In chat, no file. A positive total comes right after the first line, justified line by line. Only the root `CLAUDE.md` touched: incomplete, unless the user limited the run to it.
+All writers in one message. Write out paths; copy the rows as printed.
 
 ```
-{SCOPE} (<named in the prompt | by meaning | default>): level {LEVEL}, depth {DEPTH}, reach {REACH}, focus {FOCUS}, write limits <limits | none>. {N} files scanned, {M} edited.
-| File | Added | Removed | Fixed | Dedup | Lines | Verified |
-| Layer | Lines before | Lines after | Delta |   last row TOTAL {K} from bounds
+Agent(subagent_type="<owner>", model="opus", run_in_background=false, description="sync unit <n>", prompt="
+GOAL: make these files true, then smaller. ROLE: only you edit them; others edit the other units now.
+Read ${CLAUDE_SKILL_DIR}/references/writer.md and follow it. RUN: <RUN>. Hard: <yes | no>. Focus and limits: <text | none>.
+FILES: <rows of the unit>
+BROKEN: <rows for these files | none>
+CHANGED: <the terms, old -> new | none: verify every fact>
+DONE: the JSON of writer.md, nothing else.")
 ```
 
-Then, `none` where empty: skipped batches and why; the 5 longest files, before and after; open violations; cross-batch duplicates, COPY and LOST rows; broken references, rule links, outside files edited; uncertain facts; stale documents; audit counts and seat contradictions; prompt rewrites; per memory home rows kept, merged, promoted, deleted; stores by verdict, removed, salvaged; self-sync; proposal.
+When a writer has reported: `V check RUN <its files>`. `OK` and `SAME` are done. These go back to a writer as one targeted fix: `FAIL`; `GROW`, unless a `paths:` repair or a salvaged memory row caused it, or lines that no writer reports: those somebody else typed meanwhile, leave them and name the file as open; `GONE`, unless `memory-guide.md` allows it. Then, unless it only shortened, one checker:
 
-Then `bash "$V" mark "$RUN" {LEVEL} {DEPTH}` records the sync and removes `$RUN`. With unresolved violations, or layers the user limited out, run `bash "$V" drop "$RUN"` instead: the next run selects those files again. Nothing changed: after the first line say only `memory already in sync for {SCOPE} (level {LEVEL})`.
+```
+Agent(subagent_type="Explore", model="opus", run_in_background=false, description="check unit <n>", prompt="
+GOAL: prove or disprove each change against the code. Read ${CLAUDE_SKILL_DIR}/references/checker.md and follow it.
+RUN: <RUN>. Hard: <yes | no>. FILES: <rows>. REPORT OF THE WRITER: <its JSON>")
+```
+
+The reports may come as the result of the call, as a message or as a notification. Not there yet: end the turn with `[memory-sync] RUN=<RUN>, waiting for: <units>`. An agent that fails is started once more; then its files stay open. Never do a checker's work yourself.
+
+## 3. Close
+
+1. `dedup_cross` rows, only when no agent runs: read both places. In both: keep the home (`memory-guide.md`), cut the other. In none: restore the line from `RUN/base/<file>`.
+2. `V final RUN '<old value>' '<old value>'` with every old value that was corrected or removed, each as the shortest text only this fact has. `FINAL` is its last row; `TOTAL` = lines before and after, instructions must not grow.
+   - `COPY`: the old value still stands there. Correct it too, or say why it means something else.
+   - `COPY-DOC`: a stale document outside this run: name it.
+   - `LOST`: a backticked word, a number, a link or a limiting word (not, only, unless) of the old text is gone. It was false or stands elsewhere: name where. Else put the words back.
+   - `LANG`: added words in another alphabet. `Language:` in `project.md` allows them, else rewrite them.
+   - `OUTSIDE`: a file changed or disappeared that this run may not edit: say so, undo nothing.
+3. Run the commands that `project.md` names for after an edit, no other build or test. You edited after a check: `V check` again and read `git diff -- <file>` of each such file; more than two files: one checker.
+4. `V mark RUN <open files>` records the rest as in sync; `MARKED` gives both numbers, a file read only for one term may stay unread. Open = a `FAIL`, a refused edit, a claim of the checker that nobody settled, a `check` file with a wrong fact that still stands. Dead scripts of the project and proposals are report lines, not open files. `OLD-TEXT <file>`: Git does not hold the text this run replaced, its copy lies there until the system clears its temporary folder: name it in the report.
+
+A refused `Edit` whose text says how to send it again: do exactly that, once. Any other refused `Edit` is not repeated: the file stays open and the report gives the line. In `claude -p` add that edits below `.claude/` need `--permission-mode auto`.
+
+The work of this conversation is committed already: commit the edits of this sync the same way, on their own. It is still to be committed: leave them, they go in with it. Nobody commits here: leave them and say so. A sync is no large task: never start another one because of it.
+
+## 4. Report
+
+In the chat, short: files changed with lines before and after; facts corrected, `old -> new`; removed and why; findings in `check` files with the setup that fixes them; open files; stale documents; unknown folders; what an agent or skill does wrong. Nothing to say: leave the line out.

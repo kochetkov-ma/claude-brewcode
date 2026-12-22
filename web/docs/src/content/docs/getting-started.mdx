@@ -9,7 +9,7 @@ import { Card, CardGrid, Callout, InstallPrompt, ModPromo, UpdateNotice } from '
 # Introduction
 
 <Callout type="note" title="Looking for ++m, ++r or +++?">
-  The codewords `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with the [Prompt placeholders](/mods/placeholders/) mod. Install it once and they work in every prompt.
+  The codewords `++go`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with the [Prompt placeholders](/mods/placeholders/) mod. Install it once and they work in every prompt.
 </Callout>
 
 ```bash
@@ -29,9 +29,11 @@ Then run `/reload-plugins`.
 |--------|----------------|--------|--------|
 | [**brewcode**](/brewcode/overview/) | code search by meaning, conventions, project agents, a review command, end-to-end tests; agents that build your own skills, agents, hooks and mods | 6 | 5 |
 | [**brewtools**](/brewtools/overview/) | shorter prompts, natural text, a task board, a time limit for subagents, updates; an agent for releases and servers | 5 | 1 |
-| [**brewdoc**](/brewdoc/overview/) | publish a file or folder as a web page; keep CLAUDE.md, rules and agents true to the code | 2 | 0 |
+| [**brewdoc**](/brewdoc/overview/) | publish a file or folder as a web page; keep CLAUDE.md, rules, agents and, if you want, documentation true to the code | 2 | 0 |
 
-You start a skill by typing its name and, after it, what you want in any language. A name ending in `-setup` installs something into the project that you use afterwards. Claude starts only three skills [by itself](/faq/#auto-invoke).
+You start a skill by typing its name and, after it, what you want in any language. A name ending in `-setup` installs something into the project that you use afterwards. Claude starts only four skills [by itself](/faq/#auto-invoke).
+
+One command sets a project up: [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs all seven setups one after the other and asks nothing.
 
 ## Install
 
@@ -49,13 +51,13 @@ More ways, requirements and updates: [Installation](/installation/).
 
 <CardGrid>
   <Card title="Quick Start" icon="play" href="/quickstart/">
-    A review with the mod, then conventions and a review command for your project.
+    A review with the mod, then your project set up with one command.
   </Card>
   <Card title="Recommended flow" icon="refresh-cw" href="/recommended-flow/">
     How the pieces work together from day to day.
   </Card>
   <Card title="Full Setup" icon="list" href="/full-setup/">
-    All seven project setups in order.
+    The seven setups, all at once or by hand.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode">
     Source code and releases.

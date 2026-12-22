@@ -1,6 +1,6 @@
 {
   "name": "brewmod-reminders",
-  "version": "8.0.0",
+  "version": "8.1.0",
   "description": "Brewmod reminders -- durable file-based reminders (check prod tomorrow 09:00) that survive sessions: band at session start, offered at the first prompt, nothing runs unasked (Claude Code 2.1.333+ mod)",
   "author": {
     "name": "Maksim Kochetkov",
@@ -22,7 +22,7 @@
     "prefix": {
       "type": "string",
       "title": "Reminder picker prefix",
-      "description": "2-8 ASCII punctuation characters that open the reminder picker and run a fired reminder, e.g. **1 (default **)",
+      "description": "2-8 ASCII punctuation characters (not _, not starting with /) that open the reminder picker and run a fired reminder, e.g. **1 (default **)",
       "default": "**"
     },
     "cooldownMinutes": {

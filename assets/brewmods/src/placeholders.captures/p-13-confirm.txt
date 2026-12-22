@@ -1,3 +1,6 @@
+     /placeholders help
+
+› Prompt from the brewmod-placeholders plugin
 ❯ Placeholder helper. My request: <request>global add ++db: bind SQL params, no query
   in a loop, use transactions</request>
   Ask first: no save_placeholder or remove_placeholder call before I answered your one
@@ -11,20 +14,17 @@
   ⎿  ## +++ · layer: plugin · files: none · plan: add · Anti-drift cron for the cur
      rent task; plan mode plans it as a step
      # [ADDON: ANTI-DRIFT CRON]
-     … +105 lines (ctrl+o to expand)
+     … +176 lines (ctrl+o to expand)
 
-⏺ User answered Claude's questions:
+⏺ Answered Claude's questions:
   ⎿  · Save ++db as drafted? → Save as drafted (Recommended)
 
-✢ Combobulating… (4s · ↓ 307 tokens)
+✢ Choreographing… (4s · ↓ 323 tokens)
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · esc to interrupt · ← for agents                ◐ medium · /effort
-
-
-
+  ⏸ manual mode on · esc to interrupt
 
 
 

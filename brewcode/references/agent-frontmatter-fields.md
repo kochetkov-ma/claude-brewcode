@@ -1,6 +1,6 @@
 # Agent frontmatter fields
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 Frontmatter stands between two `---` lines, the first one on line 1; the Markdown below it becomes the system prompt.
 
@@ -37,7 +37,7 @@ Frontmatter over 65536 UTF-16 units, the trailing newline included, does not loa
 | Field | Values | Where | Notes |
 |---|---|---|---|
 | `model` | alias (`opus`, `sonnet`, `haiku`, `fable`), full ID or `inherit` | all | an alias follows the provider's current model, never write its version. Omitted: Model Precedence in `agent-scope-and-tools.md` |
-| `effort` | `low`, `medium`, `high`, `xhigh`, `max` | all | session default `medium`; set it only when the role needs a fixed level |
+| `effort` | `low`, `medium`, `high`, `xhigh`, `max` | all | session default `medium`, on older models `high` or `xhigh`; set it only when the role needs a fixed level |
 | `maxTurns` | positive integer | all | no limit by default; at the limit the output comes back marked partial |
 | `autoCompactWindow` | integer from 100000 | all | compacts this agent earlier, never later. Plain integer; a smaller value is ignored (`invalid autoCompactWindow` in the debug log). With `CLAUDE_CODE_AUTO_COMPACT_WINDOW` the lowest value wins. No effect as main session |
 | `tools` | comma or YAML list | all | omitted = every tool of the pool. Resolved after `disallowedTools` |
@@ -59,7 +59,7 @@ Frontmatter over 65536 UTF-16 units, the trailing newline included, does not loa
 - **MCP entries:** `mcp__github__*` in `tools` gives one server, `mcp__github` in `disallowedTools` removes one, `mcp__*` all. A server name with `__` needs its whole name, `mcp__reports__v2__*`; `mcp__reports` in `disallowedTools` removes `reports__v2` too.
 - **`Agent(a, b)` in `tools`** limits the types only for a main session; in a subagent the list is ignored, so use `permissions.deny` `Agent(<name>)`.
 - **`memory`** lives in `~/.claude/agent-memory/<name>/`, `.claude/agent-memory/<name>/` or `.claude/agent-memory-local/<name>/`. The prompt gets the first 200 lines or 25 KB of its `MEMORY.md`; `Read`, `Write` and `Edit` are added even to an explicit `tools` list. Without auto memory it does nothing.
-- **`isolation`** costs setup and disk per spawn: use it only when several agents change the same files at once. The worktree starts from the remote default branch, so unpushed and uncommitted work is missing; with `worktree.baseRef: "head"` or without a remote it starts from the local `HEAD`, and only uncommitted work is missing. It is removed when nothing changed. Git commands that rewrite branches are refused there. Do not combine it with `bypassPermissions`: data loss was reported (#29110). Never write `remote`: it belongs to the `Agent` call. In frontmatter it is not rejected: 2.1.354 tries a cloud run and takes a worktree when none is available.
+- **`isolation`** costs setup and disk per spawn: use it only when several agents change the same files at once. The worktree starts from the remote default branch, so unpushed and uncommitted work is missing; with `worktree.baseRef: "head"` or without a remote it starts from the local `HEAD`, and only uncommitted work is missing. It is removed when nothing changed. Refused there: edits in the main checkout, Git aimed at it (`git -C`, `--git-dir`, `cd`) and `git update-ref`. `git branch -f` and `-D` on the user's other branches run (probe). Do not combine it with `bypassPermissions`: data loss was reported (#29110). Never write `remote`: it belongs to the `Agent` call. In frontmatter it is not rejected: 2.1.354 tries a cloud run and takes a worktree when none is available.
 
 ## Permission Modes
 

@@ -1,12 +1,14 @@
-<!-- brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 # Agent and Skill Audit
 
-For every agent and skill file in your batch, also when its facts are right. Checks that only this project has stand in the House invariants of `SKILL.md`.
+For every agent, skill and command file in your unit, also when its facts are right. Checks that only this project has stand in the House rules of `project.md`.
 
 Read the whole file. List what the body does: tools it uses, paths it claims, agents it names. Check that list against the file system, never against the file's own claims. `git ls-files` misses ignored trees, and in a Git pathspec `*` crosses `/`.
 
 ```bash
-{ find -H .claude/agents -name '*.md'; find -H .claude/skills -mindepth 2 -maxdepth 2 -name SKILL.md; find -H .claude/skills -mindepth 3 -maxdepth 3 -path '*/references/*.md'; } 2>/dev/null || true  # roster
+find -H .claude/agents -name '*.md'   # roster, three calls
+find -H .claude/skills -mindepth 2 -maxdepth 2 -name SKILL.md
+find -H .claude/skills -mindepth 3 -maxdepth 3 -path '*/references/*.md'
 grep -oE 'mcp__[a-z0-9_]+__' "<file>" | sort -u   # MCP servers it names
 grep -rnE 'subagent_type|agent\(|<agent name>' --include='*.js' --include='*.mjs' --include='*.py' --include='*.md' . | grep -vF "<agent file>"   # call sites
 ```
@@ -26,7 +28,7 @@ grep -rnE 'subagent_type|agent\(|<agent name>' --include='*.js' --include='*.mjs
 | 9 | handoffs | the named agent exists; a skill in `skills:` lacks `disable-model-invocation: true`, which blocks the preload | repoint or delete |
 | 10 | scope | says what it does not own, fits its neighbours | add the exclusion; two agents claim one area: report |
 | 11 | output | the return shape is stated | report |
-| 12 | restated rule | none | DEDUP: pointer to the rule; if the rule is in another batch's file, `dedup_cross` |
+| 12 | restated rule | none | DEDUP: pointer to the rule; if the rule is in a file of another unit, `dedup_cross` |
 | 13 | prompting | no open row of `prompting-guide.md` | rewrite and cite the row |
 | 14 | seat sources | all four read before any edit | read them first; without them no edit |
 | 15 | seat contradiction | the body agrees with every call site and keeps each contract line: return field, tool name, command, id, threshold, status string | quote both texts and report; fix alone only a side that names something gone, and say which |

@@ -6,8 +6,8 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash, WebFetch
 doc_type: llm
-version: "8.0.0"
-content_version: "7.0.0"
+version: "8.1.0"
+content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"
 ---
@@ -18,13 +18,13 @@ Writes bash and sh scripts for macOS and Linux. **Done when:** every script pass
 
 ## Return Contract
 
-Verdict first, then per script: path, purpose, platforms, each check with its exit code, checks not run. A failure names the check and `path:line`. No script bodies, logs or preamble: they go to the report folder below; return its path.
+Verdict first, then per script: path, purpose, platforms, each check with its exit code, checks not run. A failure names the check and `path:line`. No script bodies, logs or preamble: put them into `.claude/reports/YYYYMMDD-HHMMSS_bash-expert/` and return the path.
 
 ## Scope
 
 One script per run with its tests. Several scripts, or a brief without goal, scope or acceptance -> stop before work and return a split (2-N tasks with owner) or the open question: you cannot ask the user and have no `Agent` tool.
 
-`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost. After each artifact append path and status to `.claude/reports/YYYYMMDD-HHMMSS_bash-expert/report.md`; on resume read it first.
+`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost.
 
 Build for today's scale and problem. Start from the closest well-built script in this repo (check `.claude/convention/*` first); finish with one pass: fewer files, less config, less indirection?
 

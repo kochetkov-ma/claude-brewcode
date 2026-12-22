@@ -2,7 +2,7 @@
 
 Prepares a repository for work with Claude Code: code search by meaning, conventions, a team of project agents, a review command, end-to-end tests. Plus agents that build your own skills, agents, hooks, mods and shell scripts.
 
-| Version | 8.0.0 |
+| Version | 8.1.0 |
 |---|---|
 
 ## Install
@@ -12,15 +12,15 @@ claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
 claude plugin install brewcode@claude-brewcode
 ```
 
-In an open session run `/reload-plugins`, then start with `/brewcode:setup-status`: it shows what your project has and what to run next.
+In an open session run `/reload-plugins`, then type `/brewcode:setup-status apply` in auto mode (Shift+Tab): it sets the project up without questions. Without `apply` it only shows what your project has and what to run next.
 
 ## Skills
 
-You start them yourself; write the prompt in any language.
+You start them yourself; write the prompt in any language. `auto` in it means: ask nothing.
 
 | Skill | What you get |
 |---|---|
-| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | the state of all setups in this project, with the next command |
+| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | the state of all setups in this project; `apply` installs, repairs and upgrades them all |
 | [`/brewcode:semble-setup`](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) | code search by meaning |
 | [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three documents on how code is written here |
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain |
@@ -36,7 +36,7 @@ You start them yourself; write the prompt in any language.
 
 ## More
 
-- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewcode@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status` in each project.
+- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewcode@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status apply` in each project.
 - Run from a clone: `claude --plugin-dir ./brewcode`
 - [Documentation](https://doc-claude.brewcode.app/brewcode/overview/), [all setups in order](https://doc-claude.brewcode.app/full-setup/), [mods](https://doc-claude.brewcode.app/mods/overview/), [release notes](../RELEASE-NOTES.md)
 

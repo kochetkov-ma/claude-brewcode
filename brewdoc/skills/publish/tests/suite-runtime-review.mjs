@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PARALLEL, exec, folder, pool, runner, scripts } from './harness.mjs';
 
@@ -297,9 +297,9 @@ describe('owner key lifecycle', PARALLEL, () => {
     // THEN each separately requested replacement retains all supported assets and its verified existing entry.
     assert.deepEqual({ results: [created.status, ...unproven, preflight.status, replaced.status, spaced.status, refused.status], names: [names.status, names.stdout.trim().split('\n').sort()],
       mcpFiles: /^MCP_FILES_PATH:/m.test(preflight.stdout), wire: requests.map(({ method, url }) => [method, url]), reserved: /reserved credential input/.test(refused.stdout),
-      expiry: readFileSync(f.history, 'utf8').split('\n').filter(line => /^\| \d/.test(line)).map(line => line.split(' | ')[3]) },
+      history: existsSync(f.history) },
     { results: [0, 1, 1, 0, 0, 0, 1], names: [0, Object.keys(sources).sort()], mcpFiles: false,
-      wire: [['GET', 'https://brewpage.app/api/limits'], ['POST', 'https://brewpage.app/api/html?ns=fixture&ttl=15&domain=example.org&format=html&verbatim=true'], ['PUT', ownerApi + '?format=html&verbatim=true'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=landing.html'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=pages%2FA%20%26%20B.html']], reserved: true, expiry: ['15d', '—', '—', '—'] },
+      wire: [['GET', 'https://brewpage.app/api/limits'], ['POST', 'https://brewpage.app/api/html?ns=fixture&ttl=15&domain=example.org&format=html&verbatim=true'], ['PUT', ownerApi + '?format=html&verbatim=true'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/limits'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=landing.html'], ['GET', 'https://brewpage.app/api/sites/fixture/Receipt001'], ['PUT', 'https://brewpage.app/api/sites/fixture/Receipt001?entry=pages%2FA%20%26%20B.html']], reserved: true, history: false },
     'safe route selection preserves explicit HTML and site bytes without a second create or reserved transfer');
   });
 

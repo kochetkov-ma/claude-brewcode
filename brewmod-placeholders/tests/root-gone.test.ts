@@ -69,7 +69,7 @@ test('GIVEN a warm registry WHEN the plugin placeholders folder is gone and the 
   expect({ outcome, kept: cache.registry === warm, warmNames: warm.defs.map((d) => d.name) }, 'reload outcome and cache').toEqual({
     outcome: { rejected: GONE, names: null },
     kept: true,
-    warmNames: ['+', '+', 'a', 'c', 'm', 'm', 'r', 'rr'],
+    warmNames: ['+', '+', 'a', 'a', 'c', 'go', 'go', 'm', 'm', 'r', 'rr', 'take'],
   })
 })
 
@@ -126,14 +126,17 @@ test('GIVEN an inline project placeholder and the built-ins loaded WHEN the plug
   expect({ seen, toasts: w.toasts }, 'submit while gone').toEqual({ seen: ['say SIGNED ++r'], toasts: [GONE] })
 })
 
-test('GIVEN the plugin folder is gone WHEN /placeholders runs THEN it answers the reload hint', async ($, on) => {
+test('GIVEN the plugin folder is gone WHEN /placeholders runs THEN it answers the reload hint, with exit code 1 for a run without a terminal', async ($, on) => {
   const tree: Tree = defaultsTree()
   await boot($, on, tree)
   removeDefaults(tree)
+  const ask = () => $.command.run({ command: 'placeholders', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as never)
 
-  const out = await $.command.run({ command: 'placeholders', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as never)
+  const open = await ask()
+  await $.session.start({ cwd: ROOT, surface: null, isInteractive: false })
+  const alone = await ask()
 
-  expect(out, 'command answer').toEqual({ text: GONE })
+  expect({ open, alone }, 'command answers').toEqual({ open: { text: GONE }, alone: { text: GONE, exitCode: 1 } })
 })
 
 test('GIVEN a placeholder file made by hand WHEN its token is pasted in one edit and the typeahead re-reads the list THEN the band shows it known on that same edit', async ($, on) => {

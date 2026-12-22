@@ -403,7 +403,7 @@ const HELP = (dirs: Dirs, hasTools: boolean, alert: string, p: string): string =
     '/remind                      = the fired reminders, numbered like the band (no Claude turn)',
     `${p} / ${p}?  typeahead: fired + someday / every reminder by state, project and global; ${p}N or ${p}<id> + Enter runs one; a bare ${p} + Enter prints /remind all, ${p}? also the 10 newest closed (no Claude turn)`,
     '/remind all [project|global] [today|tomorrow|week|+Nd|+Nw|until YYYY-MM-DD]   Fired, Waiting and Someday; the window filters by trigger time (week = until Sunday 23:59, local)',
-    '/remind history [filters]    = closed: done, shown notes, cancelled   |   /remind someday = only the undated ones   (show active|all|done and list still work)',
+    '/remind history [filters]    = closed: done, shown notes, cancelled; deleted after 30 days (project ones by Claude if .claude/reminders.json sets git)   |   /remind someday = only the undated ones   (show active|all|done and list still work)',
     '/remind run <N|id> [words]   Claude runs it (action) or shows it and closes it (note); N = number in /remind',
     '/remind done|cancel [project|global] <N|id>   close without running (id = file name, slug or unique prefix; no Claude turn); a repeating one: done = on to its next time, cancel = ends it',
     '/remind snooze [project|global] <N|id> <when>   +2h | +1d | tomorrow 9:00 | today 17:30 | fri 14:00 (next Friday) | 2026-10-22 09:00 (your local zone; a day without a time = 09:00; gives a someday item a date; no Claude turn)',
@@ -415,6 +415,9 @@ const HELP = (dirs: Dirs, hasTools: boolean, alert: string, p: string): string =
     `Desktop alert: ${alert}`,
     ...(hasTools ? [] : [NEEDS_TOOLS]),
   ].join('\n')
+
+// A run without the question tool (plain `claude -p`): a hand-off would race the end of the process.
+const HEADLESS = 'nothing was done: this run cannot hand /remind to Claude · in claude -p write instead "remind me ...", "use update_reminder: run <id>" or "use update_reminder: edit <id> <change>", e.g. claude -p "remind me every weekday 9:00 to check prod"'
 
 const stamp = (now: number, tz: string): string => `Now: ${formatWhen(now, tz, now).replace(/, now$/, '')}, time zone ${tz}, UTC ${isoZ(now)}. Times I give without a zone are in ${tz}.`
 
@@ -468,7 +471,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         scope: { type: 'string', enum: ['project', 'global'], description: 'project unless the user says global or everywhere' },
-        kind: { type: 'string', enum: ['action', 'note'], description: 'action: Claude does it when run; note: only shown' },
+        kind: { type: 'string', enum: ['action', 'note'], description: 'by what the text asks: action = anything Claude could try on a computer (check, run, write, update, review), details may be missing; note = only the user in person can do it (call, reply, pay, attend)' },
         when: { type: 'string', description: "'tomorrow 9:00', 'fri 14:00', +2h, ISO or 'someday'; omit if unnamed" },
         every: { type: 'string', description: "repeat: 'daily 09:00', 'weekdays 09:00', 'weekly mon 09:00'" },
         text: { type: 'string', description: "what to do when due, user's words, self-contained" },
@@ -524,6 +527,8 @@ export const register: Register = (on, options) => {
   let io: Io // set at session.start; `$` is never passed on, so the hooks share these closures
   let env: Env // static env; the project root is read per call (/cd, worktree)
   let interactive = false
+  // A command answer after which nothing was done: rc 1 when it was the whole prompt of `claude -p`.
+  const refusal = (text: string): { text: string; exitCode?: number } => (interactive ? { text } : { text, exitCode: 1 })
   let stateSid = ''
 
   on('session.start', async ($, e, next) => {
@@ -790,19 +795,19 @@ export const register: Register = (on, options) => {
     let outbound: { text: string; ack: string } | null = null
     if (['run', 'done', 'cancel', 'snooze', 'reopen', 'edit'].includes(verb)) {
       const need = verb === 'snooze' || verb === 'edit' ? 1 : 0
-      const usage = { text: `usage: /remind ${verb} [project|global] <${verb === 'reopen' ? 'id' : 'N|id'}>${verb === 'snooze' ? ' <when>' : verb === 'edit' ? ' <change>' : verb === 'reopen' ? ' [when]' : verb === 'run' ? ' [words]' : ''}` }
+      const usage = refusal(`usage: /remind ${verb} [project|global] <${verb === 'reopen' ? 'id' : 'N|id'}>${verb === 'snooze' ? ' <when>' : verb === 'edit' ? ' <change>' : verb === 'reopen' ? ' [when]' : verb === 'run' ? ' [words]' : ''}`)
       if (rest.length === 0) return usage
       const word = rest[0]?.toLowerCase()
       const scoped = (word === 'project' || word === 'global') && rest.length >= 2 + need
       const [id = '', ...tail] = scoped ? rest.slice(1) : rest
       const scope = scoped ? word : undefined
-      if (verb === 'reopen' && isNum(id)) return { text: 'reopen takes a name: /remind history lists the closed ones' }
+      if (verb === 'reopen' && isNum(id)) return refusal('reopen takes a name: /remind history lists the closed ones')
       // free text that merely starts with a verb ("cancel the ...") goes to the model unless the id resolves
       const all = await loadAll(io, dirs, now)
       const found = (verb === 'done' || verb === 'cancel') && tail.length > 0 ? null : resolve(all, id, scope, drawn ?? undefined)
       if (isNum(id)) await showNumbers(all, now)
       if (typeof found === 'string') {
-        if (!found.startsWith('no reminder matches')) return { text: found }
+        if (!found.startsWith('no reminder matches')) return refusal(found)
         refused = found
       } else if (found !== null) {
         if (need === 1 && tail.length === 0) return usage
@@ -810,11 +815,11 @@ export const register: Register = (on, options) => {
         const where = found.global ? 'global' : 'project'
         // By number the person means the row on screen, which cannot say yet that another session took it; by id any verb but run goes through.
         const foreign = verb === 'run' || isNum(id) ? foreignClaim(found, sid, now) : null
-        if (foreign !== null) return { text: runningLine(found, foreign, tz, now) }
+        if (foreign !== null) return refusal(runningLine(found, foreign, tz, now))
         if (verb === 'run' || verb === 'edit') {
-          if (!tools) return { text: NEEDS_TOOLS }
-          if (found.state === 'done' || found.state === 'cancelled') return { text: `${found.id} is already ${found.state}; /remind reopen ${found.id} brings it back` }
-          if (verb === 'run' && (found.state === 'unparseable' || found.state === 'ignored')) return { text: `${found.id} has an unreadable header; fix the file first` }
+          if (!tools) return refusal(NEEDS_TOOLS)
+          if (found.state === 'done' || found.state === 'cancelled') return refusal(`${found.id} is already ${found.state}; /remind reopen ${found.id} brings it back`)
+          if (verb === 'run' && (found.state === 'unparseable' || found.state === 'ignored')) return refusal(`${found.id} has an unreadable header; fix the file first`)
           if (verb === 'run') asked.add(itemKey(found))
           outbound =
             verb === 'edit'
@@ -824,17 +829,19 @@ export const register: Register = (on, options) => {
           const git = parseConfig(await io.read(dirs.config).catch(() => '')).git
           const out = await act(io, dirs, { req: { id: found.id, action: verb, until: tail.join(' '), scope: where }, sid, now, tz, by: 'user', git })
           await refresh?.().catch(() => undefined)
-          return { text: out.text }
+          return out.isError ? refusal(out.text) : { text: out.text }
         }
       }
     }
     if (outbound === null) {
       const fixed = verb === 'global' ? 'global' : verb === 'project' || verb === 'default' ? 'project' : null
       const request = (fixed === null ? words : rest).join(' ')
-      if (request === '') return { text: `usage: /remind ${verb} <what and when>` }
-      if (!tools) return { text: refused === '' ? NEEDS_TOOLS : refused }
+      if (request === '') return refusal(`usage: /remind ${verb} <what and when>`)
+      if (!tools) return refusal(refused === '' ? NEEDS_TOOLS : refused)
       outbound = { text: handoff(request, fixed, now, tz), ack: `Handing this to Claude: ${request}` }
     }
+    const isKept = interactive || (await $.tool.list().catch(() => [])).some((t) => t.name === 'AskUserQuestion')
+    if (!isKept) return refusal(refused === '' ? HEADLESS : `${refused}\n${HEADLESS}`)
     // The chat shows the request line; the rest goes to Claude as the command's hidden context, recorded before that line.
     const [send = '', ...hidden] = outbound.text.split('\n')
     // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
@@ -848,7 +855,7 @@ export const register: Register = (on, options) => {
       })()
     })
     return { text: outbound.ack, context: [hidden.join('\n')] }
-  }).catch((_$, _e, next) => ({ text: `failed: ${next.error.message ?? next.error.kind}` }))
+  }).catch((_$, _e, next) => refusal(`failed: ${next.error.message ?? next.error.kind}`))
 
   // The model's tools: answered here, so no permission prompt for the file writes.
   on('tool.call', { tool: /^mcp__brewmod-reminders__/ }, async ($, e) => {

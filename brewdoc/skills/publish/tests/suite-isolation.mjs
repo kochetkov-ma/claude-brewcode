@@ -117,7 +117,7 @@ describe('publish isolation', PARALLEL, () => {
     const [call] = w.calls();
     assert.deepEqual({ out: [result.status, result.stdout, result.stderr], mode: call.args.filter(arg => arg.startsWith('X-Delivery-Mode:')), payload: JSON.parse(call.payload),
       row: readFileSync(w.history, 'utf8').trimEnd().split('\n').at(-1).replace(/^\| [0-9-]{10} [0-9:]{5} /, '| DATE ') }, {
-      out: [0, `OK ${winner.link}\nOWNER TOKEN SAVED\n`, ''], mode: mode ? ['X-Delivery-Mode: ' + mode] : [], payload: { content: 'Fixture markdown' },
+      out: [0, `OK ${winner.link}\nOWNER TOKEN SAVED\n${winner.expiresAt ? `EXPIRES: ${winner.expiresAt}\n` : ''}`, ''], mode: mode ? ['X-Delivery-Mode: ' + mode] : [], payload: { content: 'Fixture markdown' },
       row: `| DATE | [${winner.link}](${winner.link}) | \`${TOKEN}\` | 15d | html | ${winner.ownerLink} | \`${JSON.stringify(identity)}\` |`,
     }, 'only a requested mode is sent, and link, key, owner API and identity land in one history row');
   });
@@ -131,7 +131,13 @@ describe('publish isolation', PARALLEL, () => {
     ['no receipt', { ownerToken: secret }, '201', 1, unknown + ' (no definitive receipt)\n'],
     ['notices', receipt({ visibilityNotice: `Anyone with ${TOKEN} can open it.`, notices: [{ code: 'a', message: `Tags of ${TOKEN} were cut.` }, { code: 'b', message: 'Second.' }] }), '201', 0,
       'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\nVISIBILITY: Anyone with [redacted] can open it.\nNOTICE: Tags of [redacted] were cut.\nNOTICE: Second.\n'],
-  ]) test(`GIVEN a response with ${name} WHEN it is rendered THEN the reason or notices show and no key does`, async () => {
+    ['address, expiry and Page data facts', receipt({ expiresAt: '2026-10-16T12:00:00Z', deliveryNotice: `Sites of ${TOKEN} get their own subdomain.`, stateApplied: false }), '201', 0,
+      'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\nEXPIRES: 2026-10-16T12:00:00Z\nDELIVERY: Sites of [redacted] get their own subdomain.\nPAGE DATA APPLIED: false\n'],
+    ['the owner\'s existing page', receipt({ result: { action: 'merged', extras: { isOwner: true } } }), '200', 0,
+      'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\nNOTICE: BrewPage returned an existing publication; its address and expiry stay\n'],
+    ['somebody else\'s existing page', receipt({ result: { action: 'merged', extras: { isOwner: false } } }), '200', 0,
+      'OK https://brewpage.app/my/Fixture123\nNOTICE: existing publication returned without ownership; no owner capability saved\n'],
+  ]) test(`GIVEN a response with ${name} WHEN it is rendered THEN the reason or facts show and no key does`, async () => {
     const w = workspace();
     const result = await w.command(text('x'), { CURL_RESPONSE: JSON.stringify(body), CURL_HTTP_STATUS: http });
     assert.deepEqual([result.status, result.stdout, result.stderr, readFileSync(w.history, 'utf8').includes(secret)], [status, stdout, '', false], 'exact reader-safe output');

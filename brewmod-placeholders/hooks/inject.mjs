@@ -220,8 +220,11 @@ export function resolveDefs(layers) {
   return [...cur.values()]
 }
 
+// `{plugin_root}` in a text = this version's plugin folder: how a text names a script the mod ships.
+export const fillRoot = (raw, pluginRoot) => raw.split('{plugin_root}').join(trimSep(pluginRoot))
+
 // *.md files of a layer dir (stem -> raw). Missing dir -> empty. Unreadable user layer or file -> skipped; an unreadable default throws.
-function readLayer(spec, legacyNames) {
+function readLayer(spec, legacyNames, pluginRoot) {
   const files = new Map()
   if (!fs.existsSync(spec.dir)) return files
   for (const en of fs.readdirSync(spec.dir, { withFileTypes: true })) {
@@ -231,7 +234,7 @@ function readLayer(spec, legacyNames) {
     const file = path.join(spec.dir, en.name)
     try {
       if (fs.statSync(file).isDirectory()) continue
-      files.set(stem, fs.readFileSync(file, 'utf8'))
+      files.set(stem, fillRoot(fs.readFileSync(file, 'utf8'), pluginRoot))
     } catch (err) {
       if (spec.id === 'default') throw err
     }
@@ -245,7 +248,7 @@ export function loadDefs(roots) {
   for (const spec of layerSpecs(roots)) {
     let files
     try {
-      files = readLayer(spec, legacyNames)
+      files = readLayer(spec, legacyNames, roots.pluginRoot)
     } catch (err) {
       if (spec.id === 'default') throw err
       files = new Map()

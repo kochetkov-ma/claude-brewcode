@@ -12,7 +12,7 @@
  "forbidAllow": [],
  "meta": {
   "version": "2.1.355",
-  "model": "Opus 5.6",
+  "model": "Sonnet 5.6 with medium effort",
   "cwd": "~/shop",
   "footer": "  [[gold|⏵⏵ auto mode on]][[dim| (shift+tab to cycle)]]",
   "rows": 30
@@ -42,7 +42,7 @@
   },
   {
    "at": 3.8,
-   "text": "What you did not say stays an open question, not a guess"
+   "text": "The task names the results that prove the bug is gone"
   },
   {
    "at": 7.5,
@@ -81,33 +81,36 @@
   {
    "type": "print",
    "at": 2,
+   "gap": 0,
    "lines": [
-    "  [[dim|⎿  Read .claude/features/TRACKER.md (100 lines)]]"
-   ],
-   "gap": 0
+    "  [[dim|⎿  Read .claude/features/TRACKER.md (96 lines)]]",
+    "  [[dim|⎿  Loaded .claude/rules/tasks.md]]"
+   ]
   },
   {
    "type": "print",
    "at": 2.3,
    "lines": [
-    "[[ok|⏺]] [[b wt|Bash]](node \"~/shop/.claude/skills/task-board/../../features/tasks.mjs\" add BUG-ORDERS-F…)",
-    "  [[dim|⎿]]  ADDED BUG-ORDERS-FREE-SHIPPING-AT-50 todo P1",
-    "     FOLDER .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50",
-    "     FILE .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50/BUG-ORDERS-FREE-SHIPPING-",
-    "     [[dim|… +2 lines]]"
+    "[[ok|⏺]] [[b wt|Bash]](node .claude/features/tasks.mjs add BUG-ORDERS-SHIPPING-AT-50 'An order of exactly",
+    "      50.00 still pays shipping' --priority P1 --spec none --body - <<'EOF'",
+    "      ## Cont…)",
+    "  [[dim|⎿]]  ADDED BUG-ORDERS-SHIPPING-AT-50 todo P1",
+    "     FOLDER .claude/features/tasks/BUG-ORDERS-SHIPPING-AT-50",
+    "     FILE .claude/features/tasks/BUG-ORDERS-SHIPPING-AT-50/BUG-ORDERS-SHIPPING-AT-50.md",
+    "     NOT COMMITTED: a new worktree will not have it"
    ]
   },
   {
    "type": "skip",
    "at": 2,
    "until": 3.8,
-   "label": "⏩ 16s"
+   "label": "⏩ 9s"
   },
   {
    "type": "hl",
    "at": 2.7,
    "hold": 1,
-   "match": "FOLDER .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50"
+   "match": "FOLDER .claude/features/tasks/BUG-ORDERS-SHIPPING-AT-50"
   },
   {
    "type": "print",
@@ -115,26 +118,32 @@
    "bullet": true,
    "reveal": 0.05,
    "lines": [
-    "add (named in the prompt): BUG-ORDERS-FREE-SHIPPING-AT-50, P1",
+    "add (by meaning): BUG-ORDERS-SHIPPING-AT-50, P1",
     "",
-    "  I added the bug to the board as todo, with no spec needed. I haven't looked at the code or",
-    "  started the fix.",
+    "  Added to the board as [[code|todo]], with no spec needed:",
     "",
-    "  [[b wt|Acceptance]]",
-    "  - S1: an order of exactly 50.00 pays no shipping",
-    "  - S2: an order of 49.99 still pays shipping",
-    "  - S3: a test covers the 50.00 boundary",
+    "  - [[b wt|Title:]] An order of exactly 50.00 still pays shipping",
+    "  - [[b wt|S1:]] An order of exactly 50.00 pays no shipping.",
+    "  - [[b wt|S2:]] A test covers the 50.00 case and fails without the fix.",
     "",
-    "  [[b wt|Open:]] is the 50.00 compared before or after discounts and tax? You didn't say, so it's",
-    "  recorded in the task to settle before the work starts.",
-    "  [[dim|…]]"
+    "  I took \"still pays shipping\" to be the bug, so S1 expects free shipping at exactly 50.00. I",
+    "  haven't looked at the code or changed it.",
+    "  [[dim|…]]",
+    "",
+    "[[dim|✻ Cogitated for 9s · done 1:54 PM]]"
    ]
   },
   {
    "type": "hl",
-   "at": 5.4,
-   "hold": 1.5,
-   "match": "Open:"
+   "at": 5,
+   "hold": 1.7,
+   "match": "S1:"
+  },
+  {
+   "type": "hl",
+   "at": 5,
+   "hold": 1.7,
+   "match": "S2:"
   },
   {
    "type": "clear",
@@ -160,32 +169,44 @@
    "type": "skip",
    "at": 9,
    "until": 10,
-   "label": "⏩ 44s"
+   "label": "⏩ 21s"
   },
   {
    "type": "print",
-   "at": 9.7,
+   "at": 9.3,
+   "lines": [
+    "[[ok|⏺]] [[b wt|Bash]](node .claude/features/tasks.mjs set BUG-ORDERS-SHIPPING-AT-50 --status closed --done",
+    "      S1,S2 --note 'Free shipping now starts at 50.00 inclusive; boundary tests a…)",
+    "  [[dim|⎿]]  SET BUG-ORDERS-SHIPPING-AT-50 progress -> closed, boxes 2/2, note",
+    "     COMMIT .claude/features/ with the work",
+    "     [main 0272aa5] fix: free shipping at exactly 50.00",
+    "     [[dim|… +4 lines (ctrl+o to expand)]]"
+   ]
+  },
+  {
+   "type": "print",
+   "at": 9.9,
    "bullet": true,
    "reveal": 0.05,
    "lines": [
-    "move (by meaning): BUG-ORDERS-FREE-SHIPPING-AT-50, started, fixed and closed",
+    "I fixed it and committed it on [[code|main]] as [[code|0272aa5]]: an order of exactly 50.00 now ships free.",
     "",
-    "  An order of exactly 50.00 now ships free. The fix is committed on [[code|main]] as [[code|7e88470]], not",
-    "  pushed.",
+    "  - [[b wt|Cause:]] [[code|src/shipping.js]] compared with [[code|>]] where it needed [[code|>=]].",
+    "  - [[b wt|Tests:]] I added one for exactly 50.00, which failed before the fix (total 5490 instead",
+    "    of 5000), and one for 49.99, which still pays shipping. All 3 tests pass and lint is",
+    "    clean.",
+    "  - [[b wt|Task:]] [[code|BUG-ORDERS-SHIPPING-AT-50]] is closed with S1 and S2 ticked, in the same commit.",
     "",
-    "  - [[b wt|Cause:]] [[code|src/shipping.js:5]] checked for a total above 50.00 ([[code|>]]) instead of 50.00 or more",
-    "    ([[code|>=]]).",
-    "  - [[b wt|Tests:]] I added two in [[code|test/orders.test.js]]: 50.00 ships free, and 49.99 still pays 4.90.",
-    "    All 3 tests pass.",
-    "  [[dim|…]]",
-    "  The task is closed with all three acceptance points ticked, in the same commit as the fix."
+    "  Nothing was pushed.",
+    "",
+    "[[dim|✻ Churned for 21s · done 1:55 PM]]"
    ]
   },
   {
    "type": "hl",
    "at": 11.4,
    "hold": 1.7,
-   "match": "in the same commit as the fix"
+   "match": "is closed with S1 and S2 ticked, in the same commit"
   },
   {
    "type": "type",
@@ -204,41 +225,50 @@
    "at": 14.02
   },
   {
+   "type": "skip",
+   "at": 14.1,
+   "until": 14.9,
+   "label": "⏩ 7s"
+  },
+  {
    "type": "print",
-   "at": 14.2,
+   "at": 14.1,
+   "gap": 0,
    "lines": [
-    "  [[dim|Ran 1 shell command]]"
+    "  [[dim|⎿  Read .claude/features/TRACKER.md (96 lines)]]"
    ]
   },
   {
    "type": "print",
-   "at": 14.4,
+   "at": 14.2,
+   "lines": [
+    "[[ok|⏺]] [[b wt|Bash]](node .claude/features/tasks.mjs view)",
+    "  [[dim|⎿]]  COUNTS progress 0, todo 1, backlog 1, closed 2, archive 0",
+    "     TODO T-ORDERS-CANCEL-UNPAID P2: Cancel an unpaid order"
+   ]
+  },
+  {
+   "type": "print",
+   "at": 14.5,
    "bullet": true,
    "lines": [
     "view (default): the whole board",
     "",
-    "  ┌─────────────┬───────┬───────────────────────────────────────────────────────┐",
-    "  │   Status    │ Count │                         Tasks                         │",
-    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
-    "  │ In progress │ 0     │ none                                                  │",
-    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
-    "  │ Todo        │ 1     │ T-ORDERS-CANCEL-UNPAID (P2): Cancel an unpaid order   │",
-    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
-    "  │ Backlog     │ 1     │ one idea, not named in this view                      │",
-    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
-    "  │ Closed      │ 2     │ includes BUG-ORDERS-FREE-SHIPPING-AT-50 from just now │",
-    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
-    "  │ Archived    │ 0     │ none                                                  │",
-    "  └─────────────┴───────┴───────────────────────────────────────────────────────┘",
+    "  - [[b wt|In progress:]] nothing.",
+    "  - [[b wt|Next:]] [[code|T-ORDERS-CANCEL-UNPAID]] (P2), \"Cancel an unpaid order\".",
+    "  - [[b wt|Backlog:]] 1 idea.",
+    "  - [[b wt|Closed:]] 2.",
     "",
-    "  Next up is [[code|T-ORDERS-CANCEL-UNPAID]], the only task in todo. Say \"take it\" and I'll start."
+    "  The view lists no owed specs or open questions.",
+    "",
+    "[[dim|✻ Cogitated for 7s · done 1:55 PM]]"
    ]
   },
   {
    "type": "hl",
    "at": 15.2,
    "hold": 1.4,
-   "match": "Next up is"
+   "match": "Next:"
   },
   {
    "type": "card",
@@ -286,11 +316,11 @@
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "| `move` | starts, parks, closes, cancels or reopens a task | yes |"
+   "has": "| `move` | starts, parks, closes, cancels, reopens or edits a task | yes |"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "one `view` call: in work, next, owed specs, open questions"
+   "has": "one `view` call: in work, next, owed specs, open `Q#` questions"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
@@ -298,7 +328,7 @@
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
-   "has": "What the user did not say is an `Open:` line, never a guess."
+   "has": "- [ ] S1 <a result that can be checked>"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
@@ -307,6 +337,10 @@
   {
    "src": "brewtools/skills/task-board-setup/templates/tasks.mjs",
    "has": "`ADDED ${id} ${t.status} ${t.priority}`, `FOLDER ${shown(dir, folder)}`, `FILE ${shown(dir, path)}`"
+  },
+  {
+   "src": "brewtools/skills/task-board-setup/templates/tasks.mjs",
+   "has": "NOT COMMITTED: a new worktree will not have it"
   }
  ]
 }

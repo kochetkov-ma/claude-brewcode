@@ -3,37 +3,37 @@
     "superreview": {
       "gif": {
         "file": "superreview.gif",
-        "bytes": 1621432,
-        "sha256": "c870143616a1fdf68cad3d59aeef564f21901c634aac630bd28b02853f153085",
+        "bytes": 1959711,
+        "sha256": "0b9e9be242704b9620e382240061dbe342e10574752a7927c727b084213c58ea",
         "width": 800,
         "seconds": 20.04
       },
-      "scenario": "4dc6aa91e43e701a21c54b227255b90435b0440ad5e6fafc0e40068456c6e2f5",
+      "scenario": "ad81d894cc38d076de2d5a8c1fc2f7255ae21e4a76f861c2a45f4f6f960ad26c",
       "sources": {
-        "brewcode/skills/superreview-setup/references/SKILL.md.template": "0798abfd03d0ed52f83bba0d5aa745fa198b86309ec5821e44c09bdc8ea7c6fc",
-        "brewcode/skills/superreview-setup/references/scope.md.template": "8b7d6e3ab9ea5529051b8a688448a73895fe3abb8e7c776cb956a9ab5862d7ce",
+        "brewcode/skills/superreview-setup/references/SKILL.md.template": "f19e2142c0c8190274e4da30cb7b534d55ddeb06259fee07763132fd1b96c15b",
+        "brewcode/skills/superreview-setup/references/scope.md.template": "1d45d769e79ec02db4886fba0ab34539948142794fdeb10deca16b70ef0ca69f",
         "brewcode/skills/superreview-setup/references/intent-guard.md.template": "bb94be38caf4ffa922bb279bba989b0fe7b7262ff726b2c4e5602a43e1507b5e",
-        "brewcode/skills/superreview-setup/SKILL.md": "10e2e0e6c361a04bbd23c05e973e43b0f4642ed12220e8dc30486d2170d92b56"
+        "brewcode/skills/superreview-setup/SKILL.md": "fea62a3a8fbe2d36ffb76b522560fa8e98370ac33a38729232786a88ad3a40dd"
       },
-      "ccVersion": "2.1.354",
-      "recorded": "2026-12-22T03:16:22.120Z"
+      "ccVersion": "2.1.355",
+      "recorded": "2026-12-22T14:03:45.741Z"
     },
     "task-board": {
       "gif": {
         "file": "task-board.gif",
-        "bytes": 1083361,
-        "sha256": "4003fcc32ab798e4cb0014e6352cddf0c622dff9d9022b68132477dd2fc1aa67",
+        "bytes": 1160126,
+        "sha256": "79389b7fd0287ef64a614fa2990cb2bcc0493e8e656465892404e29fd0efa80e",
         "width": 800,
         "seconds": 20.04
       },
-      "scenario": "960d94feefe7feda57295d3a625029782aca78be717543b5d8c26d6fa13b094f",
+      "scenario": "4c6b8336817881502661e42262a847641b4a0b630c93b4593890862921a4c79d",
       "sources": {
-        "brewtools/skills/task-board-setup/templates/skill.md": "508b50bd260202e53733da9df7683d83b866fd94b2574981dc1384b208440937",
-        "brewtools/skills/task-board-setup/templates/TRACKER.md": "504f34852e46f12007c8260314f962f39fa8c67cdb2f4e946e036456c5a1b39e",
+        "brewtools/skills/task-board-setup/templates/skill.md": "9bc8011b7ba0492bbfe3a3309ed3d1789d13ae3ebfdc7d6f77f3c301cae5f89d",
+        "brewtools/skills/task-board-setup/templates/TRACKER.md": "fb3f92bf87cf964782fc05831fafca7ff6b02dcdf6e422e3a1d8f05578b37a7a",
         "brewtools/skills/task-board-setup/templates/tasks.mjs": "fab6d75249e2042f66f688b4c0be8c4c0ea2e507eba42de65fb5e1a4409335a5"
       },
       "ccVersion": "2.1.355",
-      "recorded": "2026-12-22T09:45:57.990Z"
+      "recorded": "2026-12-22T14:05:20.997Z"
     },
     "text-optimize": {
       "gif": {
@@ -45,9 +45,9 @@
       },
       "scenario": "9d48187bd0835b200939abe13730e426f41307b52455a5061eb393ea458b20ff",
       "sources": {
-        "brewtools/skills/text-optimize/SKILL.md": "c60fa131dfdfcc09ba56d19c96f25d1cca9d3b47d640ad837a7aaeb25bcb5b03",
-        "brewtools/skills/text-optimize/scripts/text-guard.sh": "34343c2338a0ec9f17f37b4ce0879955a2621a13908b49e05d581284ed5d35bd",
-        "brewtools/skills/text-optimize/agents/text-optimizer.md": "8820c4abe1e2556abeb4f69024925b946e62c6fefb2a4b6626ddd9938a92248f"
+        "brewtools/skills/text-optimize/SKILL.md": "fa606aa86deb2da804a6bc0a2354098a326a9a48f22f685fd896b64e4e8e50f1",
+        "brewtools/skills/text-optimize/scripts/text-guard.sh": "56b0f71085fe75d62522cf39a8770cdaa24009d8762639ed9e24afed1e776b92",
+        "brewtools/skills/text-optimize/agents/text-optimizer.md": "5d4d21eef2a530ff9dfb46d42a9f5609fbe78ea06e31c35394faacf79d070c2d"
       },
       "ccVersion": "2.1.354",
       "recorded": "2026-12-22T03:19:48.332Z"
@@ -57,6 +57,6 @@
     "playwrightCore": "1.64.0",
     "ffmpeg": "9.0.2",
     "gifsicle": "1.98",
-    "node": "v26.13.1"
+    "node": "v24.15.0"
   }
 }

@@ -8,7 +8,7 @@ Rewrites text that sounds like a chatbot or an advertisement so that it reads as
 /brewtools:text-human make this reply sound natural: <text>
 ```
 
-It takes text, a file, a folder or a commit. Files are edited in place, and Git is the undo: for a file with uncommitted changes it asks first. If nothing sounds artificial, nothing changes.
+It takes text, a file, a folder or a commit. Files are edited in place, and Git is the undo: for a file with changes that Git does not hold it asks first; with `auto` it asks nothing and only prints that rewrite. If nothing sounds artificial, nothing changes.
 
 A rewritten personal chat reply gets a few harmless typos; `--no-typos` switches them off, `--typos` switches them on for posts and mails. Documentation, commits and code never get one.
 

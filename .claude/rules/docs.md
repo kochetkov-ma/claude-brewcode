@@ -2,6 +2,7 @@
 paths:
   - "**/README.md"
   - "UPDATE.md"
+  - "APPROACHES.md"
   - "RELEASE-NOTES.md"
   - "web/docs/**"
   - ".github/release-footer.md"
@@ -9,7 +10,7 @@ paths:
 
 # Public documentation
 
-- Changed behavior changes every level that names it: root README, plugin README, skill README, the `.mdx` page, `navigation.ts`; also `llms.txt`, `release-footer.md`, `InstallPrompt.astro`. Find them with `rg`. Counts come from disk, for hooks from the handlers registered in `hooks.json`.
+- Changed behavior changes every level that names it: root README, plugin README, skill README, the `.mdx` page, `navigation.ts`; also `APPROACHES.md`, `llms.txt`, `release-footer.md`, `InstallPrompt.astro`. Find them with `rg`. Counts come from disk, for hooks from the handlers registered in `hooks.json`.
 - English, plain, for the user first: what it does, when to use it, one example to copy with its result, then arguments and internals. Describe the current state, not its history.
 - Page: `title` up to 60 characters, `description` 50-160, one `# H1` in the body (the layout adds none), every import used. Copy the shape of the newest page in the same folder. Footer: CardGrid with the overview, the GitHub source and one related page, then `<UpdateNotice />`.
 - Rules for components, icons, emoji, colors, Callouts: `astro-avoid.md`.

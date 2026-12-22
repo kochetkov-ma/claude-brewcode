@@ -9,7 +9,7 @@ Layers: Test -> Steps -> Verification / Pages / Data -> Support -> Config.
 
 **Purpose:** Scenarios of one bounded context or feature area. Separate Given/When/Then with framework features, else with comments. Use the framework's metadata: display names, tags, step annotations, severity.
 
-**Naming:** `{Domain}{Feature}E2ETest` (e.g. `PaymentRefundE2ETest`); base classes `BaseE2E` -> `Base{Domain}E2E`. pytest collects by the prefix `Test`, so there `TestPaymentRefundE2E`: a class named `...E2ETest` silently never runs.
+**Naming:** `{Domain}{Feature}E2ETest` (e.g. `PaymentRefundE2ETest`); base classes `BaseE2E` -> `Base{Domain}E2E`. pytest collects by the prefix `Test`, so there `TestPaymentRefundE2E`: a plain class named `...E2ETest` silently never runs (a `unittest.TestCase` does).
 
 ```pseudo
 class OrderCreationE2ETest extends BaseOrderE2E:

@@ -43,7 +43,7 @@ The agent reads reference files of the plugin. When Claude Code asks about it, c
 
 ## Say these two things in the brief
 
-**Advice or gate.** A hook that only advises lets everything through when it fails. A gate must block then too. Without `onFailure: "block"` a missing script or a timeout lets the action pass, and nobody notices.
+**Advice or gate.** A hook that only advises lets everything through when it fails. A gate must block then too. Without `onFailure: "block"` a missing script or a timeout lets the action pass, and nobody notices. A gate at the end of a turn or of a subagent (`Stop`, `SubagentStop`) is the exception: a block on an error could repeat without end, so a gate that cannot work lets the turn end. A `Stop` gate then shows you a notice; that of a `SubagentStop` gate stands only in the view of the subagent.
 
 **Who it is for:**
 

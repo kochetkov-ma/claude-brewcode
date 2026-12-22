@@ -1,6 +1,6 @@
 # Agent context, execution modes, limits, debugging
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 `[changelog]` marks a fact whose only proof is the changelog; the rest comes from the docs or a probe.
 
@@ -8,13 +8,13 @@
 
 | Context | Inherited | Notes |
 |---|---|---|
-| CLAUDE.md (user, project, local), loaded `AGENTS.md`, `.claude/rules/*.md` | yes | not for `Explore`, `Plan`, `web-fetch` and agents with `omitClaudeMd: true` (managed policy stays, except for managed agents). A subdirectory's CLAUDE.md and matching path-scoped rules still load once the agent works there |
+| CLAUDE.md (user, project, local), loaded `AGENTS.md`, `.claude/rules/*.md`, `MEMORY.md` of main's auto memory | yes | not for `Explore`, `Plan`, `web-fetch` and agents with `omitClaudeMd: true` (managed policy stays, except for managed agents). A subdirectory's CLAUDE.md and matching path-scoped rules still load once the agent works there |
 | Git status | snapshot at start | none outside Git, with `includeGitInstructions` off, or for `Explore` and `Plan` |
 | Permissions | yes | the main conversation's mode decides: Permission Modes in `agent-frontmatter-fields.md` |
 | Tools, MCP servers | filtered | the two filters in `agent-scope-and-tools.md` |
 | Names of other agents | with `SendMessage` | `main` and the agents named before this one started |
 | Claude Code system prompt | no | the agent's body plus environment details replace it. Headless `--append-subagent-system-prompt[-file]` adds text for every non-fork subagent |
-| Conversation, invoked skills, output style, main auto memory | no | a fork inherits them. An agent's own `memory:` loads |
+| Conversation, invoked skills, output style | no | a fork inherits them. An agent's own `memory:` loads |
 | Context window size | no | the agent's own model decides |
 
 With `omitClaudeMd`, put the rules the task needs into the delegation prompt.
@@ -32,7 +32,7 @@ A plugin agent's body gets `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${
 
 ## Execution modes
 
-Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
+If the `Agent` result says `Async agent launched successfully`, the default in a terminal, end the turn and go on when every agent has reported. Otherwise the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
 `run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm; why a skill that waits passes it in every call: `execution-model.md` Tool pre-approval.
 
 A spawn runs in the background, except:
@@ -46,7 +46,7 @@ A spawn runs in the background, except:
 - A background subagent has the smaller tool pool. Its permission prompts appear in the main session; an answer that outlasts the call applies to the whole session.
 - A resumed subagent runs in the background with the tool pool of its first run.
 - The report is marked as the subagent's words: approvals in it carry no user authority. A line `[harness: subagent output matched instruction-shaped pattern(s):` warns about its text and is not an error.
-- A background subagent's shell command can move to the background after 3 minutes, or after one when a message waits (third-party providers or telemetry off) [changelog 2.1.352]. An early Bash return is not completion: read the background ID.
+- A background subagent's shell command can move to the background after 3 minutes [changelog 2.1.318], or after one when a message waits, on Bedrock, Vertex and Foundry or with telemetry off, not in `-p` [changelog 2.1.352]. An early Bash return is not completion: read the background ID.
 - A `-p` run waits up to 10 minutes for background work after its last turn (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`). Below 2.1.354 it could end before the report: keep long fan-outs in the foreground there [changelog].
 
 ## Limits
@@ -56,11 +56,11 @@ No wall-clock limit for a subagent exists, in frontmatter, settings or environme
 | Variable (settings `env`) | Bounds | Default |
 |---|---|---|
 | `CLAUDE_CODE_MAX_TURNS` | turns when no limit is passed; `--max-turns` wins | none |
-| `API_TIMEOUT_MS` | one API request | 10 min |
+| `API_TIMEOUT_MS` | the wait until an API request starts to answer; a streaming reply may run longer | 10 min |
 | `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` | a stalled subagent; streaming resets it | 10 min |
 | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | subagents at once | 64 (32 with 4 GB of memory or less; 20 before 2.1.349) |
 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` | layers below main; `1` = no nesting | 3 |
-| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | one foreground command | 2 min, 10 min |
+| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | one foreground command; at its `timeout` it moves to the background. With `run_in_background: true` a `-p` run stops it after its `timeout` (10 min, at most 2 h: `was stopped after reaching its background time limit`), a terminal session does not (2.1.355, probe) | 2 min, 10 min |
 
 At the concurrency limit a spawn is refused with `Concurrent subagent limit reached`; from 2.1.354 Claude launches the rest as others finish. `/subtask` forks and resumed agents count but are never refused; workflow agents and teammates do not count. No cap on the total per session exists.
 
@@ -69,9 +69,9 @@ At the concurrency limit a spawn is refused with `Concurrent subagent limit reac
 ## Hooks and recovery
 
 - `PreToolUse` runs inside the subagent (`agent_id`, `agent_type` in its input) and is the only place for a time limit: warn at 80% of the budget; at 100% leave only `Read`, `Write`, `Edit`, `SubagentHandback` and `StructuredOutput`, else the report is lost. Ready-made: `/brewtools:agent-deadline-setup`.
-- `SubagentStop`: exit 2 or `decision: "block"` forces continuation; `last_assistant_message` is the report in every mode from 2.1.353. Older CLI in auto mode: `PreToolUse:SubagentHandback`, `tool_input.message`. More: `hooks-events.md` "Subagent report and synthetic prompts".
+- `SubagentStop`: exit 2 or `decision: "block"` forces continuation; `last_assistant_message` is the report in every mode from 2.1.353, except for an agent with an output schema (`PreToolUse:StructuredOutput`) [changelog 2.1.354]. Older CLI in auto mode: `PreToolUse:SubagentHandback`, `tool_input.message`. More: `hooks-events.md` "Subagent report and synthetic prompts".
 - Transcript: `projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl` in the config directory.
-- `SendMessage` to an ID or name resumes a finished or `TaskStop`-stopped subagent with its context. A name now held by a newer agent is refused; after a restart a name from before the last compaction needs the ID. `Explore` and `Plan` cannot be resumed.
+- `SendMessage` to an ID or name resumes a finished or `TaskStop`-stopped subagent with its context. A name now held by a newer agent is refused; after a restart a name from before the last compaction needs the ID. `Explore` and `Plan` started in the foreground return no ID: give them a `name` to resume them.
 - `TaskStop` stops a subagent, also one that the calling subagent started [changelog 2.1.349]. One that the user stopped with `x` refuses messages; after Ctrl+C Claude can resume it on request [changelog 2.1.349].
 - `isolation: worktree` is safe for a resumed agent from 2.1.354; before, one that had changed nothing could edit the main checkout [changelog].
 - API error: a foreground run returns its partial text with a note, or `Agent terminated early due to an API error`; a background run is marked failed with its last output. A report that opens with `⚠ This agent switched to <model>` finished on a fallback model.

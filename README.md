@@ -30,7 +30,9 @@ At the end tell me to type `/reload-plugins`.
 
 Each part works alone: leave out the lines you do not want.
 
-**Already installed?** Type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status` in each project. Without brewtools, or coming from 6.x, follow [UPDATE.md](UPDATE.md).
+**Set up a project** with one command, in auto mode (Shift+Tab), without questions: `/brewcode:setup-status apply`. It installs code search, conventions, project agents, a task board, a review command and more; `apply fast` is the quickest, `apply max` the most thorough.
+
+**Already installed?** Type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status apply` in each project. Without brewtools, or coming from 6.x, follow [UPDATE.md](UPDATE.md).
 
 ## Claude Code mods
 
@@ -56,6 +58,8 @@ Each part works alone: leave out the lines you do not want.
 
 | Placeholder | Claude will |
 |-------------|-------------|
+| `++go` | work on its own: ask nothing, decide, deliver by the flow of your project, then report |
+| `++take` | take over the work of a Claude Code session that stopped, for example at a usage limit |
 | `++m` | act as manager: build a task graph and hand the work to agents |
 | `++a` | settle the architecture before it writes code |
 | `++r` | review the change, reproduce every finding, fix only the confirmed ones |
@@ -67,12 +71,12 @@ Your own takes one line: `/placeholders add ++ship: run the tests, then list the
 
 ## Skills and agents
 
-13 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the three marked * by itself.
+13 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the four marked * by itself.
 
 | Command | What you get |
 |---------|--------------|
 | **[brewcode](brewcode/README.md)** | **prepares the repository** |
-| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | which setups this project has, which are out of date, and the next command |
+| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | which setups this project has and what they need; `apply` installs, repairs and upgrades all of them without a question |
 | [`/brewcode:semble-setup`](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) | code search by meaning, shared with the team through Git |
 | [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three short documents on how code is written here, every file reference checked |
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain, and one that compares the request with the result |
@@ -86,7 +90,7 @@ Your own takes one line: `/placeholders add ++ship: run the tests, then list the
 | [`/brewtools:plugin-update`](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) | all installed plugins and mods updated, and what changed for you |
 | **[brewdoc](brewdoc/README.md)** | **documents** |
 | [`/brewdoc:publish`](https://doc-claude.brewcode.app/brewdoc/skills/publish/) * | a file, folder or text as a page on <img src="assets/brewpage-logo.svg" width="16" height="16" alt=""> [brewpage.app](https://brewpage.app), no account needed; anyone with the link can open it |
-| [`/brewdoc:memory-sync-setup`](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) | the project command `/memory-sync`: checks CLAUDE.md, rules, agents and skills against the code |
+| [`/brewdoc:memory-sync-setup`](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) * | the project command `/memory-sync`: checks CLAUDE.md, rules, agents, skills and, if you want, documentation against the code. Claude starts it after a large task |
 
 Agents: name one in a prompt, or Claude picks it.
 
@@ -99,17 +103,17 @@ Agents: name one in a prompt, or Claude picks it.
 
 Each animation follows a real run; waiting time is shortened.
 
-[`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) gives the project a review: lint and tests pass, the deep review still finds five serious problems and asks about a lower free-shipping limit that no task wanted.
+[`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) gives the project a review: lint and tests pass, the deep review still finds three serious problems and asks about a lower free-shipping limit that no task wanted.
 
 <p align="center">
-  <a id="superreview-demo"></a><img src="assets/demos/superreview.gif" width="720" loading="lazy" alt="Claude Code: superreview-setup assigns two project agents as reviewers; /superreview deep review of a refund branch starts four agents and then a validator; it asks whether a lowered free-shipping limit was sanctioned; the report says REWORK with an SQL injection, the shipping change and possible over-refunds, each with file and line.">
+  <a id="superreview-demo"></a><img src="assets/demos/superreview.gif" width="720" loading="lazy" alt="Claude Code: superreview-setup assigns two project agents as reviewers; /superreview deep review of a refund branch starts five agents and then a validator; it asks whether a lowered free-shipping limit was sanctioned; the report says REWORK with an SQL injection, the shipping change and possible over-refunds, each with file and line.">
   <br><sub>Illustrative animation</sub>
 </p>
 
 [`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) gives the project a board in plain files. One line adds a bug with a folder of its own, one plain sentence fixes it and closes it in the same commit.
 
 <p align="center">
-  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: /task-board add creates a folder for a free shipping bug, with three acceptance points and one open question; the prompt take the free shipping bug, fix it and commit ends with the fix, two tests and the closed task in one commit; /task-board shows one task in todo, one idea, two closed tasks and what comes next.">
+  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: /task-board add creates a folder for a free shipping bug, with two acceptance points; the prompt take the free shipping bug, fix it and commit ends with the fix, two tests and the closed task in one commit; /task-board shows one task in todo, one idea, two closed tasks and what comes next.">
   <br><sub>Illustrative animation</sub>
 </p>
 
@@ -124,7 +128,7 @@ For other hosts there are standalone packages of the publishing skill: [`skills/
 
 ## Recommended flow
 
-1. **Once per project:** `/brewcode:setup-status` prints the setups in order. Start with `semble-setup`, `convention-setup`, `teams-setup` and `superreview-setup`, one per session, and commit what they write.
+1. **Once per project:** `/brewcode:setup-status apply` in auto mode, then commit what it writes. [By hand](https://doc-claude.brewcode.app/full-setup/) you choose the setups and answer their questions.
 2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first.
 3. **Review:** `++r` after a change, `/superreview` before the merge.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.

@@ -1,13 +1,13 @@
 import { PLACEHOLDER_FILES, VECTORS } from './parity/golden.generated'
-import { parseDefinition, stemBase, toDef, type Def } from '../hooks/lib/defs'
+import { fillRoot, parseDefinition, stemBase, toDef, type Def } from '../hooks/lib/defs'
 
 // Body of a shipped placeholders/<stem>.md as the parser reads it.
 export const bodyOf = (stem: string): string => toDef(parseDefinition(PLACEHOLDER_FILES[stem] ?? ''), stemBase(stem))?.body ?? `NO ${stem}`
 
 // Shipped defaults parsed from the raw placeholders/*.md captured in the golden file; the stem gives a plan part its kind.
-export const defaultDefs = (): Def[] =>
+export const defaultDefs = (pluginRoot = '{plugin_root}'): Def[] =>
   Object.entries(PLACEHOLDER_FILES).map(([file, raw]) => {
-    const def = toDef(parseDefinition(raw), stemBase(file))
+    const def = toDef(parseDefinition(fillRoot(raw, pluginRoot)), stemBase(file))
     if (def === null) throw new Error(`placeholders/${file}.md has no name`)
     return def
   })

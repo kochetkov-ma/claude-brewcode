@@ -187,6 +187,10 @@ const nc = at('<!-- nocompress -->');
 const bg = at('<!-- BEGIN brewcode:semble -->');
 const fence = at('```bash');
 const GONE = region('code', fence + 1, fence + 2, fence);
+// The words by which memory-sync-setup finds its line, from its own sources; AGENTS.md gets the second form.
+const SYNC = (rel) => read(join(HERE, '../../../../brewdoc/skills/memory-sync-setup', rel));
+const LINE = /^LINE='(.*)'$/m.exec(SYNC('scripts/generate.sh'))[1];
+const LINE_AGENTS = LINE.slice(0, -1) + /^LINE_AGENTS="\$\{LINE%\.\}(.*)"$/m.exec(SYNC('scripts/generate.sh'))[1];
 const TABLES = {
   'ports.md': '| Port | Role |\n|---|---|\n| 5432 | postgres primary |\n| 6379 | redis |\n',
   'steps.md': '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n',
@@ -196,6 +200,8 @@ const TABLES = {
   'nested.md': '- step\n\n      ```sh\n      rm -r tmp\n      ```\n\n> ```sh\n> curl -X PUT x\n> ```\n\n```text\n> ```\nkept\n```\n',
   'units.md': 'Stop at 5% load, wait 30s.\n',
   'inline.md': '```x``` is the marker.\n\nSome text that can be cut.\n',
+  'glue.md': '## Ports in use\n- Run the tests. They live in src.\n- Go\n- Dump first. Always.\n\n  - nested item\n\nProse ends here. A tail.\nSecond prose line with much\ntext.\n\nguide.md is here.\ndocs/guide.md is here.\n\n| a | b |\r\n|---|---|\r\n| x | y |\r\n\n| c |\n|---|\n| z |\n\nLast line. A tail.\n',
+  'owned.md': `Some text.\n${LINE}\n${LINE_AGENTS}\r\n`,
 };
 const CASES = [
   { name: 'num', edit: ['port 8443 only', 'port only'], findings: ['num:8443'] },
@@ -229,6 +235,15 @@ const CASES = [
   { name: 'blk.nocompress', edit: ['stays as written', 'stays as typed'], accept: false, findings: [region('blk', nc, nc + 3)] },
   { name: 'blk.owned', edit: ['owns these lines', 'owns this block'], accept: false, findings: [region('blk', bg, bg + 3)] },
   { name: 'pin', edit: ['short and readable', 'brief and readable'], accept: false, findings: [`pin:${PIN}`] },
+  { name: 'pin.owned-line-bullet', file: 'owned.md', edit: ['\nAfter', '\n- After'], accept: false, findings: [`pin:${LINE}`] },
+  { name: 'pin.owned-line-agents', file: 'owned.md', edit: [`${LINE_AGENTS}\r\n`, ''], accept: false, findings: [`pin:${LINE_AGENTS}`] },
+  { name: 'join.item', file: 'glue.md', edit: [' They live in src.\n', ''], findings: ['join:L2'] },
+  { name: 'join.blank-kept', file: 'glue.md', edit: ['They live in src.\n', ''], findings: ['join:L2'] },
+  { name: 'join.nested', file: 'glue.md', edit: [' Always.\n\n', ''], findings: ['join:L4', 'kw:always'] },
+  { name: 'join.prose', file: 'glue.md', edit: ['here. A tail.\n', 'here.'], findings: ['join:L8'] },
+  { name: 'join.end-of-file', file: 'glue.md', edit: ['Last line. A tail.\n', 'Last line.'], findings: ['join:end of file'] },
+  { name: 'ok.wanted-merges', file: 'glue.md', edit: [/^[\s\S]*$/, () => '### Ports in use\n- Run the tests.\n- Go\n  - Dump first. Always.\n\n- nested item\n\nProse ends here. Second prose line in context.\n\nguide.md is here.\ndocs/guide.md is here.\n\n| a | b | c |\r\n|---|---|---|\r\n| x | y | z |\r\n\nLast line.\n'],
+    warn: ['WARN: table rows 6->3'] },
   { name: 'index.data-cell', file: 'ports.md', edit: ['| 5432 | postgres primary |\n', ''], findings: ['num:5432'], warn: ['WARN: table rows 4->3'] },
   { name: 'ok.index-1..n', file: 'steps.md', edit: ['| 2 | test |\n| 3 |', '| 2 |'], warn: ['WARN: table rows 5->4'] },
   { name: 'ok.index-no-column', file: 'nocol.md', edit: ['| 10 | build |\n| 20 |', '| 1 | build |\n| 2 |'] },

@@ -10,7 +10,7 @@ Claude Code loads `.claude/rules/` by path. In Codex, read the file whose condit
 |---|---|---|
 | [lessons.md](.claude/rules/lessons.md) | any change | mistakes this repo already paid for |
 | [authoring.md](.claude/rules/authoring.md) | a shipped skill, agent, hook, mod or script | contracts of shipped files, setups, stamps |
-| [docs.md](.claude/rules/docs.md) | READMEs, release notes, docs pages, or behavior they describe | levels, page shape, checks, release notes |
+| [docs.md](.claude/rules/docs.md) | READMEs, `APPROACHES.md`, release notes, docs pages, or behavior they describe | levels, page shape, checks, release notes |
 | [astro-avoid.md](.claude/rules/astro-avoid.md) | anything under `web/docs/src/` | site traps, owner rulings on style |
 | [brewpage-skill-distribution.md](.claude/rules/brewpage-skill-distribution.md) | a BrewPage skill package, its release or catalog entry | host folders, permissions, User-Agent |
 
@@ -38,7 +38,7 @@ Owner ruling: full tests run only locally, and a new suite goes into `test-full.
 
 ## Release
 
-- Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Order: bump, commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), full suite on that commit, merge to `main`, then tag `vX.Y.Z`: the tag publishes the GitHub release and the docs, and their links lead to `main`.
+- Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Order: the section in `RELEASE-NOTES.md`, bump, commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), full suite on that commit, merge to `main` (from here on users get the plugins), then tag `vX.Y.Z`: the tag publishes the GitHub release and the docs, and their links lead to `main`.
 - Docs without a product release: `gh workflow run docs.yml --ref main -f publish=true`.
 - Claude Code releases by the owner's delivery rule. Codex releases only when asked.
 - After a release, once per Claude profile: `bash .claude/scripts/update-plugin.sh` with `CLAUDE_CONFIG_DIR` set to the profile, unset for `~/.claude`. Codex work never needs it.

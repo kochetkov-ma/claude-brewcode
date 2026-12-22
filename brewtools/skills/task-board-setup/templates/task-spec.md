@@ -42,7 +42,7 @@ Read the code the task touches, choose the approach, go to 4.
 
 {{DOMAIN_AGENTS}}
 
-1. **Architects:** one per touched domain, `Plan` where it has no agent, at most 3, all in one message. More domains: join the closest ones and propose an epic in the report. Brief:
+1. **Architects:** one per touched domain: its agent from a table above, else the project agent whose description owns that code, else the built-in `Plan`; at most 3, all in one message. More domains: join the closest ones and propose an epic in the report. Brief:
 
 ```
 Design the <domain> part of <ID> "<title>". Read only, change nothing.

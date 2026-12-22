@@ -20,7 +20,7 @@ Brewcode prepares a repository for work with Claude Code. Its skills write files
 
 | Part | What it does |
 |------|--------------|
-| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | shows what is installed here, what is broken or outdated, and the command that fixes it |
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | shows what is installed here and what it needs; with `apply` it installs, repairs and upgrades every setup without a question |
 | [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | search by meaning: "where do we retry failed webhooks" |
 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three short documents on how code is written in this project |
 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | a team of project agents, one per domain of your code |
@@ -33,10 +33,15 @@ Brewcode prepares a repository for work with Claude Code. Its skills write files
 
 ## Quick start
 
-Run these in your project, one per session, in this order: the agents follow the conventions, the review uses the agents.
+One command sets a project up, in auto mode (Shift+Tab) and without questions:
 
 ```text
-/brewcode:setup-status                what is here, and what to run next
+/brewcode:setup-status apply
+```
+
+By hand run these, one per session, in this order: the agents follow the conventions, the review uses the agents.
+
+```text
 /brewcode:semble-setup install        search by meaning
 /brewcode:convention-setup install    how code is written here
 /brewcode:teams-setup install         agents that follow these conventions

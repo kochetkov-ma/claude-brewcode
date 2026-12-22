@@ -31,6 +31,7 @@ By category:
 - `security`: only critical survives (logged secret, missing auth on a public path, injection); reject low and medium.
 - `over-complexity`: keep it with the simpler shape if it is real; reject it if the complexity is justified.
 - `reuse` and duplicates: reject unless the existing code is real; search it and check the imports yourself.
+- `instruction`: open the file, script or manifest that proves the claim, and run a named command only if it changes nothing. Reject wording, length, a wish.
 - `scope-creep`, shapes 1 to 6: reject what `scope.md` section 4 lists: implied by the acceptance criteria, needed to compile or pass the gates, covered by a recorded decision, bookkeeping of this task. Confirm only with the baseline source named. Baseline `UNKNOWN`: at most P2 with `"sanctionUnknown": true`, for the whole run. Shape 1 on a neighbour's file: reject if the overlap is needed for correctness and recorded; shape 6 if only the record is missing.
 - `scope#D1` and `scope#D4` claim that something is absent, the easiest false P0. P0 needs the criterion quoted verbatim and the search: run that search again, plus one synonym, over sources and tests. Any hit that delivers it: reject. Quote or search missing: P2 with `"deliveryProofMissing": true`.
 - `scope#D5` claims that something is there: confirm only after you read the cited code; never above P2.
@@ -38,15 +39,15 @@ By category:
 
 You may add a finding only for a P0 problem that you see yourself: `"source": "validator"`, checks a to e, `"selfValidated": true`.
 
-Merge in your batch: same file, at most 5 lines apart, same category is one row with the most detailed text, the highest severity and all sources. A `reuse` and an `architecture` finding on the same code are one row.
+Merge in your batch: same file, at most 5 lines apart, same category is one row with the most detailed text, the highest severity and all sources; `instruction` rows only if they say the same. A `reuse` and an `architecture` finding on the same code are one row.
 
 ## 2. Priority map
 
 | Priority | Rows |
 |---|---|
 | P0 | blockers of architecture or borders, a bypassed hard rule, critical security, a P0 finding you added, scope rows with P0 in `scope.md` (shape 1; D1 and D4 with proof) |
-| P1 | confirmed problems of correctness, architecture or borders; scope rows with P1 (shapes 2 and 5, D2, C2) |
-| P2 | missed reuse and duplicates, over-complexity, version pins, test quality from `major` up, scope rows with P2 (shapes 3, 4, 6, D3, C1, C3, C4), every scope row with `sanctionUnknown` or `deliveryProofMissing` |
+| P1 | confirmed problems of correctness, architecture or borders; `instruction` from `critical` up; scope rows with P1 (shapes 2 and 5, D2, C2, a PR or issue text that misleads) |
+| P2 | missed reuse and duplicates, over-complexity, version pins, test quality and `instruction` from `major` up, scope rows with P2 (shapes 3, 4, 6, D3, C1, C3, C4), every scope row with `sanctionUnknown` or `deliveryProofMissing` |
 | P3 | small business-requirement gaps, minor over-complexity, style, warnings, D5 (P2 if it is the only record of delivery) |
 
 A cap wins over this map. Gate and intent rows are ranked by the coordinator and never sent to you.
@@ -58,7 +59,7 @@ A cap wins over this map. Gate and intent rows are ranked by the coordinator and
   "findings": [{
     "id": "P0-1", "priority": "P0|P1|P2|P3", "source": "agents, comma-separated, or validator",
     "file": "path", "lineStart": 42, "lineEnd": 45,
-    "category": "boundary|architecture|scope-creep|reuse|over-complexity|security|logic|persistence|test-quality|pins|style",
+    "category": "boundary|architecture|scope-creep|reuse|over-complexity|security|logic|persistence|test-quality|pins|style|instruction",
     "severity": "blocker|critical|major|minor",
     "rule": "avoid#N|architecture#N|scope#1|scope#D1|scope#C2|... or null",
     "title": "...", "description": "...", "suggestion": "...",

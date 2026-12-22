@@ -1,6 +1,6 @@
 # Agent template: description, sections, Guardrails, checklist
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 A teams-setup brief: follow `skills/teams-setup/references/agent-template.md` of this plugin; the shared rules stay in `team.md`. The rest of this page does not apply to it.
 
@@ -70,8 +70,8 @@ What no tool reports:
 - [ ] Every tool exists in the pool of the launch mode. A searching agent has `Bash`, or `Glob, Grep` without `Bash`. A read-only agent has no `Write`, `Edit`; `Bash` can still write. `Agent` stands there only for an agent that orchestrates, `Skill` only for skills called at run time, `ExitPlanMode` only with `permissionMode: plan`, and nothing stands in both `tools` and `disallowedTools`.
 - [ ] `skills:` names at most 32 skills, none user-only.
 - [ ] Questions for the user go back to the caller. A body that needs the Task tools says what to do without them.
-- [ ] No step reads a subagent's report from the `Agent` result (Execution modes in `agent-context-and-execution.md`).
+- [ ] A step that needs a subagent's report follows Execution modes in `agent-context-and-execution.md`.
 - [ ] `maxTurns` is set. `model` is an alias or `inherit`: `haiku` for light work, `sonnet` standard, `opus` complex, `fable` the hardest and longest.
 - [ ] `isolation` is absent or `worktree`. No `background: true` where a teammate may spawn the agent.
-- [ ] A plugin agent has none of `permissionMode`, `hooks`, `mcpServers`, `initialPrompt`, and `claude plugin validate <plugin-dir>` exits 0.
+- [ ] `claude plugin validate <agents folder, or plugin dir>` exits 0; it does not take a single file. A plugin agent has none of `permissionMode`, `hooks`, `mcpServers`, `initialPrompt`.
 - [ ] The body has one `## Return Contract` near the top and the checklist at the end. Project facts are in it, inherited CLAUDE.md rules are not. With `omitClaudeMd` the delegation prompt carries the rules the task needs.

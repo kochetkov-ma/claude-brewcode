@@ -3,15 +3,15 @@ name: publish
 description: "Prepare BrewPage drafts, publish supplied content or a new page, and update a specific BrewPage publication. Supports HTML, Markdown, JSON, files, built sites, and forms with saved visitor answers. Use for BrewPage, share this as a link, publish site, RSVP, poll, черновик BrewPage, опубликуй, обнови страницу."
 user-invocable: true
 disable-model-invocation: false
-argument-hint: "[prompt] <text|file_path|directory_path|zip_path> [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname]"
-allowed-tools: [Read, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)', AskUserQuestion]
+argument-hint: "[prompt] <text|file_path|directory_path|zip_path> [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname] [auto]"
+allowed-tools: [Read, 'Bash(bash "${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh" *)', 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)', AskUserQuestion]
 model: haiku
 license: MIT
 ---
 
 ## Prompt contract
 
-`$ARGUMENTS` is one free-form prompt in any language. Decide the wanted effect first: 'do not publish', 'local only', quoted or negated publishing words, explanations and a tie with `draft` write nothing. Keep supplied material intact. A relative path counts from the workspace folder: not there → ask, never search outside it.
+`$ARGUMENTS` is one free-form prompt in any language. Decide the wanted effect first: 'do not publish', 'local only', quoted or negated publishing words, explanations and a tie with `draft` write nothing. Keep supplied material intact. A relative path counts from the workspace folder: not there → ask, never search outside it. The files of this skill are the ones linked below: read them directly, never list its folder.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
@@ -20,18 +20,19 @@ license: MIT
 | `compose-and-publish` | writes the content, then publishes it | yes |
 | `update` | changes one exact live publication | yes |
 
-1. Mode: an affirmatively requested mode wins, else the meaning; incidental or instructional publishing words request nothing. A direct invocation with supplied content defaults to `publish` only without a contrary instruction. An empty or ambiguous request needs scope before any write.
+1. Mode: an affirmatively requested mode wins, else the meaning; incidental or instructional publishing words request nothing. A file, folder or text without another word is `publish`. An empty request, or one whose effect stays unclear, needs scope before any write.
 2. Scope: extract the material, exact requested text, target, changes and options. “Publish this draft” supplies material for a create. “Draft this for BrewPage” requests preparation only. A request to revise an existing local file does not identify a live publication.
 3. Ask: use at most one `AskUserQuestion` (up to four questions) for scope choices that change the work. Ask only for missing material, a missing exact update target, where to save a new owner key, or an unresolved consequential choice. Drafts need no ownership or visibility questions. If nobody can answer, write nothing to BrewPage and report the open question.
+4. `auto`, or the same by meaning (“ask nothing”): no question. Take the answer you would recommend, for a new page link-only access and the owner key saved in this workspace, and end the report with `Decided for you:` and `Open:`. Missing material, an unclear target or a flagged file is not yours to decide: write nothing for it and list it under `Open:`.
 
 Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <artifact or target and requested options>`. Write the rest in that language too. Redact credentials, private management links and password values.
 
 ## Perform the requested work
 
 1. **Draft:** prepare the requested local files or inline artifact. For a form, pair HTML with its Page data declaration from the [offline recipe](references/page-data.md). Return the artifact and how to use it, then stop, without owner lookups or domain changes.
-2. **Owner key first:** a create without an account, in a workspace that has no saved owner key, makes BrewPage issue a new one. Before that create, on any route, read [Ownership and receipts](references/ownership.md), ask its question about where to save the key, and publish only after the answer. A storage preference the user already stated is the answer. No answer → publish nothing.
+2. **Owner key first:** `bash {runner} saved` lists the saved publications of this workspace, without keys. `SAVED: none` = no saved owner key: a create without an account makes BrewPage issue a new one. Before that create, on any route, read [Ownership and receipts](references/ownership.md), ask its question about where to save the key, and publish only after the answer. A place the user already named is the answer, and `auto` means this workspace; “not in this project” alone names none, ask for the folder. No answer → publish nothing. Never open `brewpage-history.md` or `brewpage-recovery.json`, not even filtered: they hold the key. A key file the user names goes to the runner by its path, `--owner-token-file '{file}'`: that is allowed and copies nothing.
 3. **Publish or compose and publish:** preserve supplied content and exact requested text, including punctuation (`Ready.` → `<p>Ready.</p>`), unless edits were requested. MCP: an explicitly public or listed publication takes `namespace:"public"`, an ordinary link-only one omits `namespace`. A public input URL alone requests no listing; receipts confirm listing eligibility. Use [publishing](references/publishing.md) for local input, other access choices or REST. Plain inline MCP HTML needs no publishing reference. Read [Page data](references/page-data.md) for requested visitor storage and [custom domains](references/custom-domain.md) for a requested owned hostname.
-4. **Update:** use the exact target and selected owner; look into an inventory only for an unknown target. Use the supplied source or recover it through a permitted read of that item. Change only the requested fields or content: a content-only update keeps the address and existing visitor entries. Before a site replacement read the [site rules](references/publishing.md#use-the-installed-host-tool): it needs the complete file set and the existing entry. A missing or read-only target requires a separate user decision before any new publication. Listing, going public and password removal follow [visibility changes](references/ownership.md#change-who-can-find-or-open-it).
+4. **Update:** use the exact target and selected owner. Unknown target: find it in `bash {runner} saved`, for a key file kept elsewhere `bash {runner} saved --owner-token-file '{file}'`, or in the connected account's inventory; several fit → ask. Use the supplied source or recover it through a permitted read of that item. Change only the requested fields or content: a content-only update keeps the address and existing visitor entries. Before a site replacement read the [site rules](references/publishing.md#use-the-installed-host-tool): it needs the complete file set and the existing entry. A missing or read-only target requires a separate user decision before any new publication. Listing, going public and password removal follow [visibility changes](references/ownership.md#change-who-can-find-or-open-it).
    MCP: a title-only rename of known HTML `notes/Agenda0001` calls `publication_settings({kind:"html",namespace:"notes",id:"Agenda0001",title:"New agenda"})` directly; a hostname `domains(action=attach)`; saved entries `read_page_data` with the private `manageUrl` alone or owner proof plus target, and the collection if known.
 
 ## Select one write route
@@ -46,16 +47,16 @@ Before an MCP call that can return an owner key or bearer management link, verif
 - Honor host restrictions, denials, missing scope and rejected credentials. After a sent write times out, reconcile through the selected owner's inventory or receipt. Never switch transports or owners to repeat a sent or refused write.
 - Use bundled recipes as data. Fetch only a needed first-party guide or template for an authorized hosted workflow.
 
-For the bundled runner, substitute this installed path for `{runner}` in the publishing reference. Invoke only its scoped Bash command shape. Each call is one command that starts with `bash <that path>`: no `cd`, variable, pipe, redirect or second command around it, else the user is asked. Do not list its folder first.
+For the bundled runner, substitute this quoted path for `{runner}` here and in the publishing reference. Invoke only its scoped Bash command shape. Each call is one command that starts with `bash` and that path: no `cd`, variable, pipe, redirect or second command around it, else the user is asked.
 
 ```text
-${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh
+"${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh"
 ```
 
-The runner uses `ClaudeCode/8.0.0 (+https://brewpage.app)` for direct REST requests.
+The runner uses `ClaudeCode/8.1.0 (+https://brewpage.app)` for direct REST requests.
 
-To keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them.
+To keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them. `OWNER TOKEN SAVED` means: written with mode 0600, ignored by Git, read back. Check nothing afterwards; an empty `brewpage-recovery.json` is normal.
 
 ## Return the actual result
 
-Report the exact returned reader link, effective access and any consequential notice. Deliver the private management link and owner instructions only through a protected channel. An account-owned result goes to the account’s publications. For anonymous ownership, say “saved” only after private readback. A shared destination receives reader-facing details only. Report a live publication or update only from a confirmed receipt. The receipt is the proof: do not fetch the link.
+Report the exact returned reader link, effective access, expiry and any consequential notice. Deliver the private management link and owner instructions only through a protected channel. An account-owned result goes to the account’s publications. For anonymous ownership, say “saved” only after private readback. A shared destination receives reader-facing details only. Report a live publication or update only from a confirmed receipt. The receipt is the proof: do not fetch the link.

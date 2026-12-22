@@ -8,7 +8,7 @@ import { fillText, fullText, helpText, parseArgs, queryNames, shownDirs, statusT
 import { isMenuOpen } from '../hooks/lib/editor'
 import { DEFAULT_ENTRIES } from '../hooks/lib/editor-state'
 
-const NAMES = ['m', 'a', 'r', 'rr', '+']
+const NAMES = ['m', 'a', 'r', 'rr', 'go', '+']
 const DIRS = { global: '~/.claude/placeholders', project: '.claude/placeholders' }
 const WIRED_DIRS = { global: `${CFG}/placeholders`, project: '.claude/placeholders' }
 const P_DIR = `${ROOT}/.claude/placeholders`
@@ -18,11 +18,12 @@ const spec = (id: string): string => golden(id) ?? `NULL ${id}`
 const M_SENT = spec('spec-1')
 const M_PLAN_SENT = spec('spec-2')
 const A_SENT = spec('spec-3')
+const C_SENT = spec('spec-13')
 const R_SENT = spec('spec-4')
 const RR_SENT = spec('spec-5')
 const PLUS_SENT = spec('x07-cron-default')
+const TAKE_SENT = `User typed \`++take\` — Take over the work of another session:\n\n${bodyOf('take').split('{plugin_root}').join(PLUG)}`
 const PLUS_ADD = bodyOf('+.plan')
-const C_SENT = `User typed \`++c\` — Clean-up is due for this work:\n\n${bodyOf('c')}`
 const load = (tree: Tree): Promise<Registry> => loadRegistry(memIo(tree).io, ROOTS, newRegistryCache())
 const heads = (text: string): string[] => text.split('\n').filter((l) => /^`[^`]/.test(l))
 
@@ -36,14 +37,18 @@ const STATUS_FOOT = [
 ]
 
 const LIST_DEFAULTS = [
-  '6 placeholders · full text as sent · plan mode off',
+  '8 placeholders · full text as sent · plan mode off',
   '`+++` · plugin · plan +',
   block('normal:', PLUS_SENT.split('\n')),
   block('plan mode adds:', PLUS_ADD.split('\n')),
-  '`++a` · plugin',
+  '`++a` · plugin · plan +',
   block('normal:', A_SENT.split('\n')),
+  block('plan mode adds:', bodyOf('a.plan').split('\n')),
   '`++c` · plugin',
   block('normal:', C_SENT.split('\n')),
+  '`++go` · plugin · plan +',
+  block('normal:', spec('spec-9').split('\n')),
+  block('plan mode adds:', bodyOf('go.plan').split('\n')),
   '`++m` · plugin · plan +',
   block('normal:', M_SENT.split('\n')),
   block('plan mode adds:', bodyOf('m.plan').split('\n')),
@@ -51,6 +56,8 @@ const LIST_DEFAULTS = [
   block('normal:', R_SENT.split('\n')),
   '`++rr` · plugin',
   block('normal:', RR_SENT.split('\n')),
+  '`++take` · plugin',
+  block('normal:', TAKE_SENT.split('\n')),
   'Add, change, remove: `/placeholders <your words>`',
 ].join('\n')
 
@@ -171,14 +178,16 @@ test('GIVEN the plugin defaults WHEN the status is built THEN one row per name c
   const out = statusText(await load(defaultsTree()), '++', DIRS)
 
   expect(out.split('\n'), 'status').toEqual([
-    '6 placeholders · type ++name anywhere in a prompt',
+    '8 placeholders · type ++name anywhere in a prompt',
     '```',
-    '+++   plugin  plan +  Anti-drift cron for the current task; plan mode plans it as a step',
-    '++a   plugin          Architecture-first: delegate the design to expert agents before implementing',
-    '++c   plugin          Clean up: remove what this work left behind and prove that it is merged and closed',
-    '++m   plugin  plan +  Manager mode: orchestrate and delegate, never code in the main context',
-    '++r   plugin          Two-phase review: review every significant change, then double-check each finding',
-    '++rr  plugin          Anti-regression review: regression, project standard and functional correctness axes',
+    '+++     plugin  plan +  Anti-drift cron for the current task; plan mode plans it as a step',
+    '++a     plugin  plan +  Architecture-first: delegate the design to expert agents before implementing',
+    '++c     plugin          Clean up: remove what this work left behind and prove that it is merged and closed',
+    "++go    plugin  plan +  Autonomous work: no questions, own decisions, delivered to production by the project's flow",
+    '++m     plugin  plan +  Manager mode: orchestrate and delegate, never code in the main context',
+    '++r     plugin          Two-phase review: review every significant change, then double-check each finding',
+    '++rr    plugin          Anti-regression review: regression, project standard and functional correctness axes',
+    '++take  plugin          Take over: find another Claude Code session, restore its task graph and finish its work',
     '```',
     ...STATUS_FOOT,
   ])
@@ -195,17 +204,19 @@ test('GIVEN user layers, a plan part from another layer and a bad key WHEN the s
 
   const out = statusText(await load(tree), '++', DIRS)
 
-  expect(out.split('\n').slice(0, 14), 'rows and issues').toEqual([
-    '8 placeholders · type ++name anywhere in a prompt',
+  expect(out.split('\n').slice(0, 16), 'rows and issues').toEqual([
+    '10 placeholders · type ++name anywhere in a prompt',
     '```',
-    '+++    plugin   plan +           Anti-drift cron for the current task; plan mode plans it as a step',
-    '++a    global                    My architect',
-    '++bad  project                   -',
-    '++c    plugin                    Clean up: remove what this work left behind and prove that it is merged and closed',
-    '++m    plugin   plan + (global)  Manager mode: orchestrate and delegate, never code in the main context',
-    '++r    plugin                    Two-phase review: review every significant change, then double-check each finding',
-    '++rel  project                   Release checklist',
-    '++rr   plugin                    Anti-regression review: regression, project standard and functional correctness axes',
+    '+++     plugin   plan +           Anti-drift cron for the current task; plan mode plans it as a step',
+    '++a     global   plan + (plugin)  My architect',
+    '++bad   project                   -',
+    '++c     plugin                    Clean up: remove what this work left behind and prove that it is merged and closed',
+    "++go    plugin   plan +           Autonomous work: no questions, own decisions, delivered to production by the project's flow",
+    '++m     plugin   plan + (global)  Manager mode: orchestrate and delegate, never code in the main context',
+    '++r     plugin                    Two-phase review: review every significant change, then double-check each finding',
+    '++rel   project                   Release checklist',
+    '++rr    plugin                    Anti-regression review: regression, project standard and functional correctness axes',
+    '++take  plugin                    Take over: find another Claude Code session, restore its task graph and finish its work',
     '',
     'issues (1):',
     "  project/bad.md: unknown key 'wat'",
@@ -241,12 +252,12 @@ test('GIVEN the default prefix WHEN the help is built THEN every topic line and 
     'Caret on a token (arrows, Home, End): the band shows up to 15 rows of what it sends; `?` right after the token only makes room for those rows while the name menu is open.',
     'Whole text, printed in the chat, not sent to Claude: `/placeholders show ++r` (several: `/placeholders show ++r ++m`) · or `++r?` alone in a message: Enter fills that command, Enter again prints it · all: `/placeholders list`.',
     'Send as typed: `++/` (or `++\\`) anywhere in a message turns every placeholder in it off; the marker stays in the text.',
-    'Plan mode: `<name>.md` is sent in every mode; an optional `<name>.plan.md` (`plan: add`) adds its text in Plan mode (`++m`, `+++`), marked `plan +`. One review per message: `++rr` wins over `++r`.',
+    'Plan mode: `<name>.md` is sent in every mode; an optional `<name>.plan.md` (`plan: add`) adds its text in Plan mode (`++go`, `++a`, `++m`, `+++`), marked `plan +`. One review per message: `++rr` wins over `++r`.',
     'Add, change, remove: `/placeholders <your words, any language>`; Claude drafts, asks once, saves. E.g. `/placeholders add ++db: use the staging DB` · `/placeholders global make ++r shorter` · `/placeholders удали ++db` · `/placeholders add a plan-mode part to ++db: plan first, then build`.',
     'Remove: `/placeholders remove ++db` (both parts) · `/placeholders удали план у ++db` (plan part only) · removing your override brings the built-in back; built-ins cannot be removed.',
     'Where: global = all projects, `~/.claude/placeholders/<name>.md`; project = this project, `.claude/placeholders/<name>.md`, wins over global; plugin defaults sit below both. A first word `global` or `project` decides, else your words do; unclear -> one question, Global first. A change keeps its layer; a remove asks when the name is in both.',
     'Files: `<name>.md` = optional front matter (description, insert: context|inline, order, group, priority, header) + the text; `<name>.plan.md` = its Plan mode addition. Edit by hand any time; the next prompt reads it.',
-    'Prefix: `/config` -> Placeholder prefix (2-8 punctuation characters, default `++`).',
+    'Prefix: `/config` -> Placeholder prefix (2-8 punctuation characters, not `_`, default `++`).',
     'Commands: `/placeholders` status · `list` · `show ++<name> ...` · `help` · anything else goes to Claude. Commands are shortcuts; plain words work too.',
     'Docs: https://doc-claude.brewcode.app/mods/placeholders/',
     'README: https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewmod-placeholders',
@@ -281,7 +292,7 @@ test('GIVEN an empty plan part with its own header WHEN status and show run in b
   const status = statusText(reg, '++', DIRS).split('\n')
 
   expect({ row: status.find((l) => l.startsWith('++ee')), off: fullText(reg, ['ee'], '++', false), on: fullText(reg, ['ee'], '++', true) }, 'empty part').toEqual({
-    row: `++ee  project${' '.repeat(10)}Ee`,
+    row: `++ee    project${' '.repeat(10)}Ee`,
     off: ['++ee · full text as sent · plan mode off', '`++ee` · project', block('normal:', ['E1'])].join('\n'),
     on: ['++ee · full text as sent · plan mode on', '`++ee` · project', block('normal:', ['P ++ee', '', 'E1'])].join('\n'),
   })
@@ -387,8 +398,8 @@ test('GIVEN the engine in plan mode, then in default mode WHEN /placeholders sho
   mode = 'default'
 
   expect({ plan, normal: await first() }, 'first lines').toEqual({
-    plan: ['++m · full text as sent · plan mode on', '6 placeholders · full text as sent · plan mode on'],
-    normal: ['++m · full text as sent · plan mode off', '6 placeholders · full text as sent · plan mode off'],
+    plan: ['++m · full text as sent · plan mode on', '8 placeholders · full text as sent · plan mode on'],
+    normal: ['++m · full text as sent · plan mode off', '8 placeholders · full text as sent · plan mode off'],
   })
 })
 
@@ -415,8 +426,10 @@ test('GIVEN help, list and no args WHEN /placeholders runs THEN help, the full l
   await boot($)
 
   const [help, list, status] = [await run($, 'help'), await run($, 'list'), await run($, '')]
+  // The kit runs from this checkout, not from PLUG.
+  const shown = list.text.replace(/"[^"\n]*(\/hooks\/run-node\.sh|\/scripts\/takeover\.mjs)"/g, `"${PLUG}$1"`)
 
-  expect({ help: help.text, list: list.text, status: status.text.split('\n').slice(-2, -1) }, 'answers').toEqual({
+  expect({ help: help.text, list: shown, status: status.text.split('\n').slice(-2, -1) }, 'answers').toEqual({
     help: helpText('++', WIRED_DIRS),
     list: LIST_DEFAULTS,
     status: ['Where: global = all projects (`/cfg/placeholders`), project = this one (`.claude/placeholders`, wins over global); start with `global` or `project`, or just say it'],

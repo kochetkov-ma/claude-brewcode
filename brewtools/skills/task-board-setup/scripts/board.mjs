@@ -30,10 +30,13 @@ const FILES = [
 const ENTRIES = FILES.filter((f) => f.entry).map((f) => f.path);
 const PARKED = '.disabled';
 // One line per setup that was taken out on purpose; `/brewcode:setup-status apply` skips those.
-const OWN_LINE = /^task-board-setup(?!\S).*(?:\r?\n|$)/gm;
+const OWN_LINE = /^[ \t]*task-board-setup(?!\S).*(?:\r?\n|$)/gm;
 
 const refuse = (message) => { throw new Error(message); };
 const readText = (path) => ifThere(() => readFileSync(path, 'utf8'));
+// latin1 keeps every byte of the other lines, on the way back too.
+const readSkip = (root) => ifThere(() => readFileSync(join(root, SKIP), 'latin1'));
+const writeSkip = (root, text) => write(root, [[SKIP, Buffer.from(text, 'latin1')]]);
 // Ready for one more line at the end.
 const ended = (text) => (text && !text.endsWith('\n') ? `${text}\n` : text ?? '');
 // Copied from hooks-env.md, "Canonical project-root resolution"; deadline.mjs of agent-deadline-setup holds the same copy.
@@ -97,7 +100,7 @@ function slots(vars, stamp) {
   return {
     STAMP: ['doc_type: llm', ...Object.entries(stamp).map(([k, v]) => `${k}: "${v}"`)].join('\n'),
     REPO_NAME: vars.repoName, LANG: vars.lang, DOMAINS: code(vars.domains) || 'any short word in capitals',
-    DOMAIN_AGENTS: !vars.domainAgents.length ? 'No project agents: use the built-in `Plan` agent.'
+    DOMAIN_AGENTS: !vars.domainAgents.length ? '' // `/task-spec` looks for the agents itself: a team may come later
       : ['| agent | domains | specialty |', '|---|---|---|', ...vars.domainAgents.map((a) => `| \`${a.agent}\` | ${cell(a.domains.join(', '))} | ${cell(a.specialty)} |`)].join('\n'),
   };
 }
@@ -342,7 +345,7 @@ function setup({ root, target, mode, opts, say, stamp }) {
   if (boardText) say(`write   ${BOARD}`);
 
   const kitFiles = rows.filter((r) => r.state !== 'current' && !kept(r)).map((r) => [r.path, r.next]), deletes = (move?.deletes ?? []).map((p) => `features/${p}`);
-  const skipped = mode === 'install' ? readText(join(root, SKIP)) : null, skip = skipped?.replace(OWN_LINE, '') ?? null;
+  const skipped = mode === 'install' ? readSkip(root) : null, skip = skipped?.replace(OWN_LINE, '') ?? null;
   if (skip !== skipped) say(`write   ${SKIP} (without the line of this setup)`);
   const writes = [...copies.map(([p, data]) => [`${kit}/${p}`, data]).filter(([p]) => !existsSync(join(root, p))), ...(ignore === readText(join(root, IGNORE)) ? [] : [[IGNORE, ignore]]),
     ...kitFiles, ...[...(move?.writes ?? [])].map(([p, { data, mode: bits }]) => [`features/${p}`, data, bits])];
@@ -357,7 +360,7 @@ function setup({ root, target, mode, opts, say, stamp }) {
   // Also without a move: a run killed here has left empty folders.
   clear(root, deletes, here.traced ? [...OLD_FOLDERS.map((d) => `features/${d}`), ...new Set(deletes.filter((p) => /^features\/(?:tasks|archive)\//.test(p)).map((p) => p.split('/').slice(0, 3).join('/')))] : []);
   if (stale) write(root, [[RECORD, text]]);
-  if (skip !== skipped) { if (skip.trim()) write(root, [[SKIP, skip]]); else unlinkSync(join(root, SKIP)); }
+  if (skip !== skipped) { if (skip.trim()) writeSkip(root, skip); else unlinkSync(join(root, SKIP)); }
   if (boardText) write(root, [[BOARD, boardText]]);
   const { problem } = writeBoard(features), next = retain(features, { dryRun: true });
   if (problem) say(`PROBLEM ${problem}`);
@@ -422,7 +425,7 @@ function remove({ root, target, mode, opts, say, stamp }) {
   if (!opts.apply) return 0;
   writable(root, [...all, RECORD]);
   // Both before the first file goes: the skip line remembers a killed purge, and by the record, deleted last, the next purge finds the rest.
-  if (mode === 'purge') { const old = readText(join(root, SKIP)) ?? ''; if (!old.match(OWN_LINE)) write(root, [[SKIP, `${ended(old)}task-board-setup removed ${stamp.last_updated}\n`]]); }
+  if (mode === 'purge') { const old = readSkip(root) ?? ''; if (!old.match(OWN_LINE)) writeSkip(root, `${ended(old)}task-board-setup removed ${stamp.last_updated}\n`); }
   if (features.length && !record) write(root, [[RECORD, recordText({ files: {} })]]);
   // First the record: a clone that lacks the entry files still names them there, an uninstalled board does not.
   if (mode === 'uninstall' && record) write(root, [[RECORD, recordText({ ...record, files: Object.fromEntries(Object.entries(record.files).filter(([p]) => !ENTRIES.includes(p))) })]]);

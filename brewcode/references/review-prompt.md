@@ -1,6 +1,6 @@
 # Skill review
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 Review the skill at `{SKILL_PATH}`: read `SKILL.md` and every file under `references/`, `scripts/` and `tests/`.
 `validate-skill.sh` already judges contract section, report line, mode table, fence spelling and the frontmatter values, `claude plugin validate <skills folder>` whether the frontmatter parses. Check what they cannot:
@@ -11,9 +11,9 @@ Review the skill at `{SKILL_PATH}`: read `SKILL.md` and every file under `refere
 4. Every step changes what the model does, and stands once.
 5. Every file named in `SKILL.md` exists. The skill's own files are addressed through `${CLAUDE_SKILL_DIR}`, never by an absolute path.
 6. A reference is loaded by the mode that needs it, with a stop on "not found".
-7. A shell fence keeps the exit code of the command it judges (`tee`, `tail` or `echo` behind it hides a failure) and passes every row of Executable Bash in `design-patterns.md`.
+7. A shell fence keeps the exit code of the command it judges (`tee`, `tail` or `; echo` behind it hides a failure), has a shape that its `allowed-tools` rule lets through (`execution-model.md` Tool pre-approval) and passes every row of Executable Bash in `design-patterns.md`.
 8. No secrets anywhere. No prompt text in shell except through the heredoc of `prompt-contract.md`, and no `eval` on external data.
-9. No step reads a subagent's report from the `Agent` result: it arrives later as a notification.
+9. No step reads a subagent's report before it is there: Execution modes in `agent-context-and-execution.md`.
 10. Compared with the previous version, the size grew only with a new behaviour you can name.
 
 ## Severity

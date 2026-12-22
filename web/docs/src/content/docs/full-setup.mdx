@@ -1,6 +1,6 @@
 ---
 title: "Full Setup"
-description: "The seven project setups in the order in which they build on each other: what each one gives you, what it writes and an example prompt."
+description: "Set a project up with one command, or run the seven setups by hand: the order, what each one gives you, what it writes and an example prompt."
 order: 4
 ---
 
@@ -8,25 +8,39 @@ import { Card, CardGrid, Callout, UpdateNotice } from '../../components/mdx';
 
 # Full Setup
 
-Seven setups prepare a project for work with Claude. None is required: take the ones you will use. Start with [`/brewcode:setup-status`](/brewcode/skills/setup-status/). It shows what the project has already and prints the commands in the order below.
+Seven setups prepare a project for work with Claude. None is required.
+
+## All at once
+
+Switch to auto mode with Shift+Tab and type:
+
+```text
+/brewcode:setup-status apply
+```
+
+It runs every setup that the project needs, in the right order, and asks nothing. A small project takes 10 to 25 minutes. Behind `apply` you can write `fast` or `max`, and what to leave out: `apply fast, everything except teams`. Prices, sizes and what it never touches: [setup-status](/brewcode/skills/setup-status/#set-up-everything-with-one-command).
+
+## By hand
+
+Take this way if you want only some of the setups, or if you want to answer their questions yourself. [`/brewcode:setup-status`](/brewcode/skills/setup-status/) without `apply` shows what the project has already and prints the command for each setup.
 
 <Callout type="tip" title="One setup per session">
   Each one reads your project, and some ask you a question. Start a new session for the next, and commit the result in between.
 </Callout>
 
-## The order
-
-Later setups use what earlier ones wrote. On a mid-size project `semble-setup`, `agent-deadline-setup` and `task-board-setup` take a minute or two, `teams-setup` up to about 25 minutes and the others up to about 15. Stay near: outside auto mode Claude Code asks for permissions in between.
+Later setups use what earlier ones wrote, so keep this order; only an old task board you upgrade before you install a team. `teams-setup` took 4 minutes in a small project and 29 in one with 700 files, `convention-setup` 3 and 5, each of the others one to three. Stay near: outside auto mode Claude Code asks for permissions in between.
 
 | # | Setup | Take it if | Example |
 |---|-------|------------|---------|
 | 1 | [semble-setup](/brewcode/skills/semble-setup/) | Claude searches long for code whose name you do not know | `/brewcode:semble-setup install` |
 | 2 | [convention-setup](/brewcode/skills/convention-setup/) | new code does not look like the rest of the project | `/brewcode:convention-setup install` |
 | 3 | [teams-setup](/brewcode/skills/teams-setup/) | the project has several domains, each with its own rules | `/brewcode:teams-setup install a team for the payments module` |
-| 4 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | subagents run for too long | `/brewtools:agent-deadline-setup install 30 minutes` |
+| 4 | [task-board-setup](/brewtools/skills/task-board-setup/) | work takes many sessions and you want tasks in Git | `/brewtools:task-board-setup install` |
 | 5 | [superreview-setup](/brewcode/skills/superreview-setup/) | you review changes often | `/brewcode:superreview-setup install` |
-| 6 | [task-board-setup](/brewtools/skills/task-board-setup/) | work takes many sessions and you want tasks in Git | `/brewtools:task-board-setup install` |
-| 7 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | CLAUDE.md, rules and agents no longer match the code | `/brewdoc:memory-sync-setup install` |
+| 6 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | CLAUDE.md, rules, agents or documentation no longer match the code | `/brewdoc:memory-sync-setup install` |
+| 7 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | subagents run for too long | `/brewtools:agent-deadline-setup install 30 minutes` |
+
+`auto` in the prompt of any setup means: ask nothing, decide yourself, name the decisions in the report. It is never a yes to a deletion.
 
 ## What they write
 
@@ -37,10 +51,10 @@ Everything is a file in your project. Commit it, and your team has the same setu
 | semble-setup | `.mcp.json`, `.claude/settings.json`, `.claude/rules/semble-first.md`, `.sembleignore`, two tool names in project agents that have a `tools:` list | nothing to type: Claude searches with it |
 | convention-setup | three documents in `.claude/convention/`, a rule that loads them if CLAUDE.md does not | nothing to type: new sessions read them |
 | teams-setup | `.claude/agents/`, `.claude/teams/<name>/` | describe a task, or name an agent |
-| agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |
-| superreview-setup | `.claude/skills/superreview/`, `.claude/agents/intent-guard.md` | [`/superreview`](/brewcode/skills/review/) |
 | task-board-setup | `.claude/features/`, an agent, a rule and skills | `/task-board` and `/task-spec` |
-| memory-sync-setup | `.claude/skills/memory-sync/` | `/memory-sync` |
+| superreview-setup | `.claude/skills/superreview/`, `.claude/agents/intent-guard.md` | [`/superreview`](/brewcode/skills/review/) |
+| memory-sync-setup | `.claude/skills/memory-sync/`, one line in `CLAUDE.md` | `/memory-sync`; Claude usually starts it itself after a large task |
+| agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |
 
 If your Git ignores `.claude/` or `.mcp.json`, add the files with `git add -f`. The task board also needs these lines at the end of `.gitignore`, else Git misses every new task:
 
@@ -56,13 +70,15 @@ A board installed while Git ignored it has `"archive": "all"` in `.claude/featur
 
 All seven understand the same words: `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`. Your own words work too, in any language: "pause the deadline for now". What each mode does: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
-A plugin update does not touch these files. After one, run `/brewcode:setup-status` in each project and then the command it prints in each row. `upgrade` keeps what you edited; the task board replaces its rule files as one set and saves your versions first.
+A plugin update does not touch these files. After one, run `/brewcode:setup-status apply` in each project, or `/brewcode:setup-status` and then the command it prints in each row. `upgrade` keeps what you edited; the task board replaces its rule files as one set and saves your versions first.
+
+A setup you removed stays removed. To keep `apply` away from one that you never want, write its name into `.claude/setup-skip.txt`.
 
 ## Related
 
 <CardGrid>
   <Card title="Recommended flow" icon="refresh-cw" href="/recommended-flow/">What to do with all this from day to day.</Card>
-  <Card title="setup-status" icon="eye" href="/brewcode/skills/setup-status/">How to read the table.</Card>
+  <Card title="setup-status" icon="eye" href="/brewcode/skills/setup-status/">Everything about `apply`, and how to read the table.</Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode">Source code and releases.</Card>
 </CardGrid>
 

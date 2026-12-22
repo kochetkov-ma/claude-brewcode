@@ -1,6 +1,6 @@
 # Mods Symbol Index
 
-> verified_on: 2.1.354 | input of `scripts/mods-ref-check.mjs`, not for reading: what a symbol does is in `mods-api.md`, its exact shape in the live types file.
+> verified_on: 2.1.355 | input of `scripts/mods-ref-check.mjs`, not for reading: what a symbol does is in `mods-api.md`, its exact shape in the live types file.
 
 | kind | symbol | fragment |
 |---|---|---|

@@ -70,10 +70,10 @@ const job = (name, fn) => jobs.push(fn().then(() => report(name), (e) => report(
 job('golden: group counts', async () => {
   const counts = {};
   for (const v of VECTORS) counts[v.group] = (counts[v.group] ?? 0) + 1;
-  assert.deepEqual(counts, { spec: 8, edge: 16, extra: 29, override: 26, cap: 5, 'launch-dir': 3, 'custom-prefix': 11 }, 'vectors per group');
+  assert.deepEqual(counts, { spec: 14, edge: 16, extra: 29, override: 26, cap: 5, 'launch-dir': 3, 'custom-prefix': 11 }, 'vectors per group');
 });
 
-// ---- 1. Golden vectors (98): defaults from the real placeholders/, overrides from the vector
+// ---- 1. Golden vectors: defaults from the real placeholders/, overrides from the vector
 
 // A vector's override files, written as legacy brewtools files into the sandbox.
 const putGolden = (d, v) => {
@@ -332,16 +332,19 @@ const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:';
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:';
 const M_BODY = vec('spec-1').slice(M_HEAD.length + 2);
 const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
-const C_SENT = `User typed \`++c\` — Clean-up is due for this work:\n\n${GOLDEN_FILES.c.split('\n---\n')[1].trim()}`;
 const LEG = '.claude/brewtools/manager/prompts';
 
 job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
   assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 20)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, '[ADDON: PLAN MODE]\n\n'], 'spec-2 split');
 });
 
+// No golden vector: the text holds the path of this checkout.
+const TAKE = `User typed \`++take\` — Take over the work of another session:\n\n${GOLDEN_FILES.take.replace(/^---\n[\s\S]*?\n---\n/, '').trim().split('{plugin_root}').join(MOD)}`;
+
 // [name, tree, prompt, plan-mode text, default-mode text, planParts(name).kind] (null = nothing injected)
 const PLAN_CASES = [
-  ['shipped c: the same text in both modes', {}, '++c', C_SENT, C_SENT, 'none'],
+  ['shipped c: the same text in both modes', {}, '++c', vec('spec-13'), vec('spec-13'), 'none'],
+  ['shipped take: the same text in both modes, {plugin_root} is the plugin folder', {}, '++take', TAKE, TAKE, 'none'],
   ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],
   ['global m.md with its own header: plan mode keeps the plan header', { 'cfg/placeholders/m.md': fm('header: "G {token}"', 'GM') }, '++m', `${MP_HEAD}\n\nGM\n\n${ADDITION}`, 'G ++m\n\nGM', 'add'],
@@ -363,7 +366,7 @@ const PLAN_CASES = [
   ['plan part over a stale when: not-plan def is joined', { [`proj/${P}/db.md`]: fm('when: not-plan', 'NP'), [`proj/${P}/db.plan.md`]: fm('plan: add', 'ADD') }, '++db', 'NP\n\nADD', 'NP', 'add'],
   ['plan: add in db.md is ignored: a normal def', { [`proj/${P}/db.md`]: fm('plan: add', 'DB') }, '++db', 'DB', 'DB', 'none'],
   ['++r ++rr: group priority unchanged in plan mode', {}, '++r ++rr', vec('spec-5'), vec('spec-5'), 'none'],
-  ['an add part keeps the normal order among other tokens', { [`proj/${P}/m.md`]: 'MY M' }, '+++ ++a ++m', `${vec('spec-6')}${JOINER}${MP_HEAD}\n\nMY M\n\n${ADDITION}${JOINER}${vec('spec-3')}`, `${vec('x07-cron-default')}${JOINER}${M_HEAD}\n\nMY M${JOINER}${vec('spec-3')}`, 'add'],
+  ['an add part keeps the normal order among other tokens', { [`proj/${P}/m.md`]: 'MY M' }, '+++ ++a ++m', `${vec('spec-6')}${JOINER}${MP_HEAD}\n\nMY M\n\n${ADDITION}${JOINER}${vec('spec-11')}`, `${vec('x07-cron-default')}${JOINER}${M_HEAD}\n\nMY M${JOINER}${vec('spec-3')}`, 'add'],
   [
     'an add part keeps the normal order, group and priority; an empty addition adds nothing',
     { [`proj/${P}/db.md`]: fm('order: 5\ngroup: g\npriority: 2', 'DB'), [`proj/${P}/db.plan.md`]: fm('plan: add\norder: 99', 'ADD'), [`proj/${P}/y.md`]: fm('order: 1\ngroup: g\npriority: 1', 'Y'), [`proj/${P}/w.md`]: fm('order: 7', 'W'), [`proj/${P}/w.plan.md`]: fm('plan: add', '') },

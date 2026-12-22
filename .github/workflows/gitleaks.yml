@@ -31,6 +31,8 @@ jobs:
             git --redact --exit-code=2 --report-format=sarif --report-path=results.sarif 2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
           # Without a readable repository Gitleaks scans 0 commits and still ends with rc 0.
           grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$RUNNER_TEMP/gitleaks.log" || { echo "::error::Gitleaks scanned no commits"; exit 1; }
+          # A broken read of the history is only logged (`<time> ERR ...`, level in color codes): rc stays 0.
+          if grep -qE '^[^ ]+ [^ ]*(ERR|FTL|PNC)' "$RUNNER_TEMP/gitleaks.log"; then echo "::error::Gitleaks or git reported an error, so the history was not read in full"; exit 1; fi
       - uses: actions/upload-artifact@v7.0.2
         if: failure() && hashFiles('results.sarif') != ''
         with:

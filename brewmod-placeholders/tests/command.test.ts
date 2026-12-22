@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import { block, definitionFile, handoffText, listTool, normalizeName, removeTool, saveTool, type CmdIo } from '../hooks/lib/command'
 import { register } from '../hooks/register'
-import { CFG, PLUG, ROOT, ROOTS, TOOL, boot, cmdRig, regOf, run, wireAll, type Rig, type RigOpts, type Tree } from './layer-io'
+import { CFG, PLUG, ROOT, ROOTS, TOOL, boot, cmdRig, regOf, run, wireAll, type Rig, type RigOpts, type Tree, type WireOpts } from './layer-io'
 
 const P_DIR = `${ROOT}/.claude/placeholders`
 const G_DIR = `${CFG}/placeholders`
@@ -84,6 +84,17 @@ test('GIVEN a plugin default WHEN save changes it THEN an own-layer override is 
   expect([out.registry?.defs.find((d) => d.name === 'a'), out.registry?.sources.get('a')], 'effective def and layer').toEqual([
     { name: 'a', body: 'NEW ARCH', insert: 'context', order: 100, priority: 0, header: '', legacy: 'architect', description: 'Architect v2', isPlan: false },
     'project',
+  ])
+})
+
+test('GIVEN texts that hold the path of the plugin folder WHEN save runs THEN both files hold {plugin_root} and the registry the path', async () => {
+  const r = rig({})
+
+  const out = await saveTool(r.io, ROOTS, { name: 'x', description: 'd', text: `run ${PLUG}/a`, planText: `plan ${PLUG}/b`, scope: 'project' })
+
+  expect([r.writes.map(([, raw]) => raw.split('---\n')[2]), out.registry?.defs.filter((d) => d.name === 'x').map((d) => d.body)], 'saved bodies, loaded bodies').toEqual([
+    ['run {plugin_root}/a\n', 'plan {plugin_root}/b\n'],
+    [`run ${PLUG}/a`, `plan ${PLUG}/b`],
   ])
 })
 
@@ -355,21 +366,57 @@ test('GIVEN no args WHEN command.run runs THEN the status comes back and nothing
   expect([lines(out.text)[0], ops.submits], 'head and submits').toEqual(['2 placeholders · type ++name anywhere in a prompt', []])
 })
 
-test('GIVEN a request WHEN command.run runs THEN the short ack with the status returns and the hand-off is submitted as the user after 250 ms', async ($, on) => {
-  const clock = mock.clock(on, { now: 0 })
-  const ops = wireAll(on, { ...defaults() })
-  await boot($)
+const REQUEST = 'I want one for release checklists'
+const REFUSED = 'nothing was done: a change is confirmed in a dialog, and this run cannot open one · in claude -p leave out /placeholders, name global or project and add "save it without asking"'
+const handed = { head: ['asking Claude to help with your placeholder ...', '2 placeholders · type ++name anywhere in a prompt'], code: undefined, early: 0, texts: [handoffText(REQUEST, '++')] }
+const askers = [
+  { who: 'an open session', isInteractive: true, noDialog: true, want: handed },
+  { who: 'a host that can open a dialog', isInteractive: false, noDialog: false, want: handed },
+  { who: 'plain claude -p', isInteractive: false, noDialog: true, want: { head: [REFUSED], code: 1, early: 0, texts: [] as string[] } },
+]
+for (const { who, isInteractive, noDialog, want } of askers) {
+  test(`GIVEN ${who} WHEN command.run gets a request THEN ${want.code === 1 ? 'it refuses with exit code 1 and submits nothing' : 'the ack returns and the hand-off is submitted as the user after 250 ms'}`, async ($, on) => {
+    const clock = mock.clock(on, { now: 0 })
+    const ops = wireAll(on, { ...defaults() }, { noDialog })
+    await $.session.start({ cwd: ROOT, surface: null, isInteractive })
 
-  const out = await run($, 'I want one for release checklists')
-  const before = ops.submits.length
-  await clock.advance(250)
+    const out = await run($, REQUEST)
+    const early = ops.submits.length
+    await clock.advance(250)
 
-  expect([lines(out.text).slice(0, 2), before, ops.submits], 'ack, submits before, submits after').toEqual([
-    ['asking Claude to help with your placeholder ...', '2 placeholders · type ++name anywhere in a prompt'],
-    0,
-    [{ text: handoffText('I want one for release checklists', '++'), origin: { kind: 'plugin', name: 'brewmod-placeholders', asUser: true } }],
-  ])
-})
+    expect({ head: lines(out.text).slice(0, 2), code: out.exitCode, early, texts: ops.submits.map((x) => x.text), origins: ops.submits.map((x) => x.origin) }, who).toEqual({
+      ...want,
+      origins: want.texts.map(() => ({ kind: 'plugin', name: 'brewmod-placeholders', asUser: true })),
+    })
+  })
+}
+
+// `code` = what a run without a terminal ends with; an open session gets the same text and no code.
+const ends: { args: string; first: string; code?: 1; opts?: WireOpts }[] = [
+  { args: 'add ++db: use staging', first: '2 placeholders · type ++name anywhere in a prompt', code: 1, opts: { denyTools: true } },
+  { args: 'show ++zz', first: '++zz · full text as sent · plan mode off', code: 1 },
+  { args: 'show ++a ++zz', first: '++a, ++zz · full text as sent · plan mode off', code: 1 },
+  { args: 'list', first: 'failed: brewmod-placeholders: $.fs.exists: EACCES', code: 1, opts: { fail: 'exists' } },
+  { args: 'show ++a', first: '++a · full text as sent · plan mode off' },
+  { args: 'list', first: '2 placeholders · full text as sent · plan mode off' },
+  { args: '', first: '2 placeholders · type ++name anywhere in a prompt' },
+  { args: 'help', first: 'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt' },
+]
+for (const { args, first, code, opts } of ends) {
+  test(`GIVEN an open session and a run without a terminal WHEN "/placeholders ${args}" runs${opts === undefined ? '' : ` with ${JSON.stringify(opts)}`} THEN the text is one and only the run without a terminal gets the exit code`, async ($, on) => {
+    mock.clock(on, { now: 0 })
+    wireAll(on, { ...defaults() }, opts)
+    const answer = async (isInteractive: boolean) => {
+      await $.session.start({ cwd: ROOT, surface: null, isInteractive })
+      return run($, args)
+    }
+
+    const open = await answer(true)
+    const alone = await answer(false)
+
+    expect({ first: lines(open.text)[0], open: open.exitCode, alone: { text: alone.text, exitCode: alone.exitCode } }, args).toEqual({ first, open: undefined, alone: { text: open.text, exitCode: code } })
+  })
+}
 
 test('GIVEN a text that starts with a removed subcommand WHEN command.run runs THEN it goes to the model too', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })

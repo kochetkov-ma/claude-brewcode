@@ -57,6 +57,16 @@ describe('creators', { concurrency: true }, () => {
     assert.deepEqual(missing, [], 'a bare `x-y.md` is a file of references/; an example is `<name>.md`');
   });
 
+  test('GIVEN the owner ruling in frontmatter-fields.md WHEN compared with every shipped skill THEN only the listed ones are open to Claude', () => {
+    const ruling = /^.*Model-invocable by owner ruling, `disable-model-invocation: false`:(.*)$/m.exec(read('references/frontmatter-fields.md'))?.[1] ?? '';
+    const listed = [...ruling.matchAll(/`(\w+:[\w-]+)`/g)].map((m) => m[1]);
+    const flags = Object.fromEntries(['brewcode', 'brewdoc', 'brewtools'].flatMap((plugin) => readdirSync(join(PLUGIN, '..', plugin, 'skills'))
+      .filter((skill) => existsSync(join(PLUGIN, '..', plugin, 'skills', skill, 'SKILL.md')))
+      .map((skill) => [`${plugin}:${skill}`, /^---\n(?:(?!---$).*\n)*?disable-model-invocation: (.+)$/m.exec(read(`../${plugin}/skills/${skill}/SKILL.md`))?.[1]])));
+    const wanted = { ...Object.fromEntries(Object.keys(flags).map((id) => [id, 'true'])), ...Object.fromEntries(listed.map((id) => [id, 'false'])) };
+    assert.deepEqual(flags, wanted, 'change the list and the flag together, only by owner ruling');
+  });
+
   test('GIVEN the first table of the contract WHEN a skill follows each row THEN validate-skill.sh has nothing to say', async () => {
     const section = block(CONTRACT, '~~~md');
     const modes = read(CONTRACT).split('\n\n').find((part) => /^\|.*Mutates\?/.test(part)) ?? '';
@@ -75,15 +85,18 @@ describe('creators', { concurrency: true }, () => {
     assert.deepEqual(actual, [[0], [0], [0]], 'contract and validator agree');
   });
 
-  test('GIVEN a hostile prompt WHEN pasted into the contract fence THEN both shells read it unchanged', async () => {
+  test('GIVEN a hostile prompt WHEN pasted into both heredoc forms of the contract THEN both shells hand it on unchanged', async () => {
     const prompt = '  "it\'s" `touch pwned` $(touch pwned) $HOME ${x:-y} * ; touch pwned\nвторая строка %s \\';
-    const script = `${block(CONTRACT, '```bash').replaceAll('$ARGUMENTS', () => prompt)}printf %s "$ARGS"\n`;
-    const actual = await Promise.all([['/bin/bash'], ['zsh', '-f']].map(async ([shell, ...flags]) => {
+    write('stdin/scripts/x.sh', 'cat\n');
+    const [first, ...rest] = block(CONTRACT, '```bash').split('\n');
+    const variable = /`(IFS= read .+? \|\| true)`/.exec(read(CONTRACT))?.[1];
+    const forms = [[first, ...rest], [variable, ...rest, 'printf %s "$ARGS"']].map((lines) => lines.join('\n').replaceAll('$ARGUMENTS', () => prompt));
+    const actual = await Promise.all(forms.flatMap((script) => [['/bin/bash'], ['zsh', '-f']].map(async ([shell, ...flags]) => {
       const cwd = mkdtempSync(join(WORK, 'fence-'));
-      return { ...await run(shell, [...flags, '-c', script], { cwd }), files: readdirSync(cwd) };
-    }));
-    const same = { rc: 0, out: prompt, err: '', files: [] };
-    assert.deepEqual(actual, [same, same], 'text equal, nothing ran');
+      return { ...await run(shell, [...flags, '-c', script], { cwd, env: { ...process.env, CLAUDE_SKILL_DIR: join(WORK, 'stdin') } }), files: readdirSync(cwd) };
+    })));
+    const same = { rc: 0, out: `${prompt}\n`, err: '', files: [] };
+    assert.deepEqual(actual, [same, same, same, same], 'text equal, nothing ran');
   });
 
   test('GIVEN the agent example as printed WHEN it ships in a plugin THEN it validates, and a broken line does not', async () => {

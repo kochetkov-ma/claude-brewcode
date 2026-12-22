@@ -1,168 +1,121 @@
 ---
 name: memory-sync-setup
-description: "Generates a project-local /memory-sync skill that checks instruction files against the code and removes stale and duplicate facts."
+description: "Installs, upgrades, disables or removes the project command /memory-sync, which keeps CLAUDE.md, rules, agents, skills and, if wanted, documentation true to the code. Only when the user asks for this setup, never after a task. Triggers: install memory-sync, set up memory sync, upgrade memory-sync, включи документацию в memory-sync, установи memory-sync, обнови memory-sync, удали memory-sync."
 user-invocable: true
-disable-model-invocation: true
-argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge]"
-allowed-tools: [Read, Edit, Bash, Agent, AskUserQuestion]
-model: opus
+disable-model-invocation: false
+argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]"
+allowed-tools: [Read, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/generate.sh *)', Agent, AskUserQuestion]
 license: MIT
 ---
-<!-- brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 
 # Memory Sync Setup
 
-Writes one project skill, `.claude/skills/memory-sync/`: `SKILL.md`, four `references/*.md` and `scripts/verify.sh`. No hook, agent, rule or setting. `scripts/generate.sh` writes the files, you supply what only reading the project can tell. Never read the template or the references for that: they are copied as they are.
+Writes one project skill, `.claude/skills/memory-sync/`, and one line into `CLAUDE.md`. No hook, agent, rule or setting. Everything in the skill is the same in all projects except `references/project.md`: what only reading this project can tell. You write that file; `scripts/generate.sh` writes the rest. Never read the other files of the skill for it.
 
-This setup never syncs memory itself. Asked to do so, point to `/memory-sync`.
+This setup never syncs. Asked to do so, use `/memory-sync`.
 
 ## Prompt contract
 
 `$ARGUMENTS` is a free-form prompt in any language; mode words and flags may stand anywhere in it.
 A mode named as a command wins; else choose by meaning; else `status` if installed, else `install`. The rest is input: take targets and options from it.
-Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
-written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
+At most one `AskUserQuestion` call before work, only if the answer changes what is written. Never guess a destructive mode: ask.
+`auto`, or the same by meaning ("ask nothing"), or no `AskUserQuestion` tool -> no question at all: take the answer you would
+recommend, finish the work, end the report with `Decided for you:` and `Open:`. A destructive mode still needs the user's yes, and `auto` is none: without it delete nothing.
 
-Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project folder, emphasis>`.
-
-Put a question last in the reply: calls planned beside it do not run. On `install` the rest of the prompt is the emphasis of the new skill. It may sharpen the order facts, duplicates, compression, never invert it.
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <project folder, documentation yes or no, emphasis>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
 | `status` | reports what is installed and what is behind | no |
 | `install` | studies the project and writes the skill; refuses over an existing one | yes |
-| `upgrade` | updates what is behind; text the project edited or removed stays that way | yes |
-| `enable` / `disable` | renames the entry file so that `/memory-sync` appears or disappears; no byte changes | yes |
-| `uninstall` | deletes the files of this setup and the last-sync state, keeps files somebody added | yes, destructive |
-| `purge` | deletes the whole `.claude/skills/memory-sync/` folder | yes, destructive |
+| `upgrade` | brings our files up to date; `project.md` and files edited here stay; also changes the choice about documentation or private memory | yes |
+| `enable` / `disable` | shows or hides `/memory-sync` and its line in `CLAUDE.md` | yes |
+| `uninstall` | deletes the files of this setup, its record and its line; keeps files somebody added | yes, destructive |
+| `purge` | deletes the whole `.claude/skills/memory-sync/` folder, its record and its line | yes, destructive |
 
-Removed aliases `init`, `on`, `off`, `reset`, `create`, `cleanup`: take `init` and `create` as `install`, `on` as `enable`, `off` as `disable`; for `reset` and `cleanup` ask which of `uninstall` and `purge` is meant.
+Size, by meaning too: `fast` = no rows of your own under `Files`, at most 10 facts, no agents; `max` = every checkable fact, an owner for each area, a row for every documentation folder; no word = standard. No size changes the choice about documentation.
 
-Start every mode with this call. The other calls of `generate.sh` have the same form.
+Start with this call. All others have the same form, one per Bash call, nothing before or after it:
 
 ```bash
-CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" status
+bash ${CLAUDE_SKILL_DIR}/scripts/generate.sh status
 ```
 
-`TARGET=` in its output is the project folder: the nearest folder from the session folder up to the Git top that holds the skill, else the session folder. Paths below count from it.
-
-`❌` in the output of any call: show the line, fix the cause it names or stop. Never do by hand what a call refused.
+`TARGET=` is the project folder: the nearest one from the session folder up to the Git top that holds the skill, else the session folder. `❌` in the output of any call: show the line, fix the cause it names or stop. Never do by hand what a call refused.
 
 ## status
 
-Report the verdict and each `DRIFT=` row with the mode that fixes it. Write nothing.
+Report the `VERDICT=`, each `DRIFT=` row with the mode that fixes it, the `LINE` row and the `DOCUMENTATION=` and `MEMORY=` rows.
 
-- `INSTALLED=no`: `install`. A `LEFT=` row means a broken install; `install` completes it.
-- `INSTALLED=parked`: disabled, not missing. `enable` brings it back.
-- `INSTALLED=own`: the project wrote this skill itself. No mode changes it. To use ours, the user moves that folder away and runs `install`.
-- `FILE <name>=`: `outdated` (`upgrade` replaces it), `edited` (kept; an untouched `hard-sync.md` of an install without `refs_cksum` reads `edited` too), `missing` (`SKILL.md` names it, `upgrade` restores it), `dropped` (removed here, stays removed).
-- `NOTE=` is information, not a drift.
+- `INSTALLED=no` with a `LEFT=` row: an install that stopped half way, `install` completes it. `INSTALLED=parked`: `enable` brings it back. `INSTALLED=own`: the project wrote this skill itself, no mode changes it.
+- `BODY=old`: the old form with batches and phases, `upgrade` converts it.
+- `FILE <name>=`: `outdated` and `missing` are fixed by `upgrade`; `edited` and `dropped` are decisions of this project, a `DRIFT=` row says when ours is newer. `verify.sh` is the exception: a newer one always replaces it.
+- `VERDICT=NEWER THAN THIS PLUGIN`: the user updates the plugin first; change nothing.
 
 ## install
 
-**1. Scan.** Run `generate.sh scan`. Then read `CLAUDE.md`, the rules and what else the table below needs; search with `rg` and `find`. Above about 100 surface files let read-only `Explore` agents, one per area, collect checkable facts. Give each `Agent` call `model: "opus"` and `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere. In a terminal the reports arrive as completion notifications, not in the `Agent` result: end the turn after the spawn and go on from the notifications. This skill's own `model` and tool approval end with that turn.
+1. `generate.sh scan`. It prints what `/memory-sync` will take without any row, the agents (`(read-only)` ones cannot own files), documents with their class, folders it does not know, the private memory folder and the default branch.
+2. Read `CLAUDE.md`, the rules, the manifests and CI files. Above about 100 files, and with `max`, let read-only `Explore` agents collect checkable facts, one per area, in one message, each with `model: "opus"` and `run_in_background: false`.
+3. Ask, in one call with both questions, first option recommended. The prompt answers one already: leave that one out.
+   - "May `/memory-sync` correct documentation too?" `Leave it alone (recommended)`: only instruction files are edited, stale documents are named. `Include it`: README and documents below docs/ are corrected when they no longer match the code.
+   - Only if the scan found a private memory folder: "May it tidy Claude's private memory of this project?" `No (recommended)`: it lies outside Git, a deleted line is gone. `Yes`: outdated and duplicate entries are removed.
+   - Without a question: no to both.
+4. `generate.sh emit` with the whole `project.md` on its input writes everything, the line in `CLAUDE.md` last.
+5. `generate.sh validate`. A row it names: send the corrected file with `emit again` instead of `emit`.
+6. Report: what is edited, checked and left out, by kind and number; the choice about documentation and how to change it; owners; facts that cannot be checked; the `LINE` row; how to run it: `/memory-sync`, `/memory-sync full`, `/memory-sync all`; Claude usually starts it by itself after a large task because of that line. Outside auto mode Claude Code asks once before such a start; "don't ask again" keeps the answer. `claude -p` needs `--permission-mode auto`.
 
-**2. Decide.** Four tables and up to four scalars; everything else the script derives.
-
-| Decide | From | Goes to |
-|---|---|---|
-| Batches: disjoint groups of files with one owner | every file the scan lists except `.claude/skills/memory-sync/**`. Owner = the project agent for that area, else `general-purpose`. An agent the scan marks `(read-only)` cannot edit and never owns a batch | `ENUMERATION_BASH` |
-| Verify-only files | `LINK` and `VENDOR-MARKED` rows, any file another tool or setup writes | flag `verify` and the reason in the batch comment |
-| Memory homes | the memory dir and each per-agent store, also one born in a subfolder where a session ran | one batch per home, flag `nosplit` |
-| Exclusions, each with its reason | `docs/**`, source code, secrets, `.claude/features/**` and other task state, build output, reports, worktrees | `EXCLUDED_TABLE` |
-| Checkable facts | what the instruction files claim: paths, scripts, build aliases, lint rules, version pins, env-var names (never values), routes, migrations, test tiers, CI gates | `FACT_CATALOGUE` |
-| House invariants | list below | `INVARIANTS_TABLE` |
-| Memory dir | `MEMORY_DIR=` of the scan, in scope only if the user agrees; per-agent stores are a separate question | scalar `MEMORY_DIR`: `session` or `none`, never the path |
-| Languages | which files may carry non-English trigger words; removing an intended one is a regression | scalar `LANGUAGE_POLICY` |
-| Default branch | only when the scan says `UNDERIVABLE`: ask, never assume `main` | scalar `DEFAULT_BRANCH` |
-| Emphasis | the rest of the prompt | scalar `FOCUS_EMPHASIS` |
-
-Rows of `INVARIANTS_TABLE`, only those that exist here:
-- frontmatter keys in use and where each belongs (in a rule Claude Code reads only `paths:`), `[DICT: ...]` headers, stamps and marker blocks that belong to another setup;
-- numbered rule ids that other files cite by number: never renumber;
-- hooks that react to memory edits, and commands to run after an edit (an index or a mirror to regenerate, tests that pin instruction text);
-- checks this project's agents and skills must pass beyond the general audit;
-- runtime seats: agents that a program spawns. Search `.claude/workflows/`, scripts and skills for `subagent_type`, `agent(` and the agent names. One row per seat, `<agent> <- <caller file>, <grep anchor>`, never a line number;
-- the bar a new agent or skill must clear here, with the project's own precedents.
-
-Every row names a real path, command and agent. Leave out a fact whose command does not run here today and list it in the report as not checkable.
-
-**3. Ask** in one call, only what the scan and the files leave open: memory dir and per-agent stores in scope or not, `CONTRIBUTING.md` and `CONVENTIONS.md` as instructions or as documents for people, non-English trigger words intended or not, the default branch.
-
-**4. Write** in one Bash call, because shell state does not last. `ENUMERATION_BASH` is plain shell without a fence that prints `batch<TAB>path<TAB>flag`; list files with `ls` and `find`, so that a new file is found by the next run, and spell arguments `${1}`, because a skill load replaces a bare one. The other three hold a whole table with its header line.
-
-The skill is committed and runs in other clones and profiles, so no block holds a path of this machine. `verify.sh` sets `$MEMORY_DIR` for the enumeration to the memory dir of the session that runs it; a store in the profile is `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-memory/<agent>"`.
+### Form of project.md
 
 ```bash
-B=$(mktemp -d) && echo "BLOCKS=$B" &&
-cat > "$B/ENUMERATION_BASH.md" <<'BLOCK' &&
-row() { while IFS= read -r p; do printf '%s\t%s\t%s\n' "${1}" "$p" "${2:-}"; done; }
-# root: owner=general-purpose; verify-only: AGENTS.md, link into .codex/
-ls CLAUDE.md app/CLAUDE.md | row root
-ls AGENTS.md | row root verify
-# rules-api: owner=backend-expert
-find .claude/rules -name 'api-*.md' | sort | row rules-api
-# rules-rest: owner=general-purpose
-find .claude/rules -name '*.md' -not -name 'api-*.md' | sort | row rules-rest
-# memory: owner=general-purpose
-find "$MEMORY_DIR" -name '*.md' | sort | row memory nosplit
-BLOCK
-cat > "$B/EXCLUDED_TABLE.md" <<'BLOCK' &&
-| Excluded | Reason |
+bash ${CLAUDE_SKILL_DIR}/scripts/generate.sh emit <<'CARD'
+# What /memory-sync knows about this project
+
+Documentation: context only
+Language: English; other languages only as trigger words in descriptions
+Emphasis: none
+
+## Files
+
+The first row that matches a file counts; a file without a row is edited by `general-purpose`.
+
+| Files | Treatment | Owner | Why |
+|---|---|---|---|
+
+## Facts
+
+| Claim | How to verify |
 |---|---|
-BLOCK
-cat > "$B/FACT_CATALOGUE.md" <<'BLOCK' &&
-| Claim | How to verify (one command, short expected answer) |
+
+## House rules
+
+| What | Rule |
 |---|---|
-BLOCK
-cat > "$B/INVARIANTS_TABLE.md" <<'BLOCK' &&
-| Invariant | Rule |
-|---|---|
-BLOCK
-export LANGUAGE_POLICY='...' FOCUS_EMPHASIS='...' MEMORY_DIR='none' MEMORY_SYNC_BLOCKS="$B" &&
-CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit
+CARD
 ```
 
-Keep the single quotes, so that nothing in a value runs, and write a `'` inside it as `'\''`. Leave out a scalar you have no value for: `emit` prints each value it used. An `OPEN:` row is a slot without a block file: replace it in the written `SKILL.md` with Edit.
+Above 9,000 characters: `emit` with the first part, then `generate.sh more` with the next parts in the same form.
 
-**5. Check.** Run `generate.sh validate`, then the batch list with the new script. `DUP`, `GONE`, no `SNAPSHOT` line, or `MEMORY=none` with memory in scope: correct the block in the written `SKILL.md` and in the block file, run again.
-
-```bash
-B="<the BLOCKS path>"; V=.claude/skills/memory-sync/scripts/verify.sh
-cd "${CLAUDE_PROJECT_DIR}" && OUT=$(bash "$V" inventory < "$B/ENUMERATION_BASH.md"); printf '%s\n' "$OUT" | grep -E '^(MEMORY=|DUP|GONE|SNAPSHOT)'
-bash "$V" drop "$(printf '%s\n' "$OUT" | sed -n 's/^RUN=//p')"
-```
-
-Check by reading that every `owner=` is `general-purpose` or a `name:` from the scan's agent list: an invented agent breaks the first run.
-
-**6. Report:** files, lines and batches from the `SNAPSHOT` row; owners; verify-only files and exclusions with reasons, `docs/**` first, because people expect it to be synced; number of facts and invariants; facts that cannot be checked; branch, memory dir, stores, languages, emphasis. Then how to run it: `/memory-sync` (facts of this conversation), `/memory-sync full`, `/memory-sync all "only rules"`, `/memory-sync branch`, `/memory-sync all hard`. Auto mode asks almost nothing during a sync; in acceptEdits choose "allow Claude to edit files in this project's .claude folder" at the first question; `claude -p` needs `--permission-mode auto`, else edits below `.claude/` are refused. `/memory-sync` works from the user's next message.
+- **Documentation:** `included` or `context only`. **Emphasis:** the user's wish about the order of work.
+- **Files:** a row only where this project differs from the scan. Patterns in backticks: `*` stays in one folder, `**` crosses folders, `kind=<name>` takes a kind, `kind=memory` the private memory. Treatments: `edit`; `check` = facts are checked, never edited; `people` = document for readers, tone stays; `model` = document for assistants, may be shortened; `out`. Owner = an agent of the scan that may edit, else `-`. A `CLAUDE.local.md` that holds a secret is `out`. `CONTRIBUTING.md` and `CONVENTIONS.md` are documents unless a file that always loads tells to follow them.
+- **Facts:** what the instruction files claim and one command proves: paths, scripts, aliases, versions, names of variables (never values), routes, limits, CI gates. The claim names the subject ("upload limit"), the command gives the value, so that the row stays true. Leave out a fact whose command fails or finds nothing here today.
+- **House rules,** only those that exist: frontmatter keys and `[DICT: ...]` headers in use; numbered ids that others cite, never renumbered; hooks that react to edits; commands to run after an edit; checks that agents and skills must pass here; agents that a program starts, `<agent> <- <caller>, <text to search for>`; what a new agent or skill must prove; the default branch, only if the scan says `UNDERIVABLE`.
+- The file is committed: no path of this machine, no secret.
 
 ## upgrade
 
-> **Scope (normative):** `upgrade` edits only this setup's owned paths: `.claude/skills/memory-sync/`. Any other change (application source, tests, docs, CI, mirrors, `CLAUDE.md`, rules, agents, other setups' files) is a defect to report, never to apply: the drift it finds there is the emitted `/memory-sync`'s job, run later by the user.
+1. `generate.sh status`. Not installed, parked, own or no drift, and the prompt wants no change: say so and stop.
+2. `BODY=old`: read `${CLAUDE_SKILL_DIR}/references/convert.md` and follow it, then step 5.
+3. The prompt changes a choice: `generate.sh set documentation included`, or `"context only"`; `generate.sh set memory in`, or `out`.
+4. `generate.sh update`. It prints `UPDATED`, `RESTORED`, `DROPPED`, `REPLACED` and `KEPT` rows; `REPLACED` = an edited `verify.sh` gave way to ours, the row says where the project's text is: tell the user; `KEPT` are files edited here. By hand ask once for all of them, keep recommended; for each file to replace: `generate.sh update <file>`, with `replace` behind it where the row says that Git does not hold the text.
+5. `generate.sh validate`, then report the rows as printed. Facts in `project.md` are the job of the next `/memory-sync`.
 
-1. `generate.sh status`. Not installed, parked, own or no drift: say so and stop; nothing is written.
-2. Snapshot:
-   ```bash
-   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" snapshot "<the TARGET path>" memory-sync-upgrade
-   ```
-3. Edit only what a drift row names. Never re-add other template text the project lacks.
-   - `surface`: run `generate.sh scan` and correct the rows of the skill's own tables that name files which are gone or miss a new group of files. An older install has more than four tables; keep its layout.
-   - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 3 and 4 and the text after the END marker, let step 1 restore the fact from the `dedup_cross` row, and in step 2 search with `rg -nF`. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief and step 2.
-   - `the memory dir is a path of one machine`: in the lines it names replace that path, in the shell block with `$MEMORY_DIR`, in the sentence with "(of the session's profile)". A body that does not call `verify.sh inventory` sets it first in that block: `MEMORY_DIR=$(bash .claude/skills/memory-sync/scripts/verify.sh memory-dir)`. The same path anywhere else is the owner's text and stays. Name the old path in the report.
-4. For files that are `edited` while `content_version` is behind, ask once and name the files in the question: keep yours (default), take the shipped file, or see the diff (write it to a file outside the repository, then ask again with its path and a summary in the question). Say there that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
-5. Run `generate.sh restamp`, then `generate.sh validate`, then the check. A ❌ or an `OUTSIDE` row: stop and report it as a defect of this run.
-   ```bash
-   bash "${CLAUDE_SKILL_DIR}/scripts/scope-guard.sh" check "<the TARGET path>" memory-sync-upgrade .claude/skills/memory-sync/
-   ```
-6. Report each file or section that changed and why, then the `REF` rows as printed. `REF KEPT` and `REF DROPPED` are the project's decisions, not failures.
-
-To take the whole new text instead: `uninstall`, then `install`. The same for an install older than 5.0.
+`LINE removed by you` stays that way, and so does `LINE yours`, a mention of `/memory-sync` in the project's own words: say that Claude starts the sync by itself only if that text tells it to. Only a prompt that asks for the line runs `generate.sh line add-again`.
 
 ## enable, disable
 
-Run the mode; the request is the consent. The change counts in this session, in bare mode in the next one.
+`generate.sh enable` or `generate.sh disable`; the request is the consent.
 
 ## uninstall, purge
 
-List the files with `find "<the TARGET path>/.claude/skills/memory-sync" -type f`, then ask once and name their number. `uninstall`: edits to our files are lost, added files stay. `purge`: nothing can be recovered outside Git. Offer the other of the two and cancel. Run only the confirmed mode, then report its `REMOVED` and `KEPT` rows.
+`generate.sh files` lists them: `DELETE` = ours, `ADDED` = only `purge` deletes it. Ask once with the numbers and the other of the two as an option: edits to our files are lost. Run only the confirmed one, `generate.sh uninstall` or `generate.sh purge`, then report its rows. It leaves one line in `.claude/setup-skip.txt`, so that `/brewcode:setup-status apply` does not install it again; `install` takes the line out.

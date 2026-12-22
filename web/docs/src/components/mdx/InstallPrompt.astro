@@ -13,7 +13,7 @@ const allMods = ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminde
 
 const EXECUTE = 'Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:';
 const RELOAD = 'After all commands succeed, tell me to type `/reload-plugins`, or `exit` and `claude` if that command is unavailable.';
-const UPGRADE_SETUPS = 'Then, if brewcode is installed, tell me to type `/brewcode:setup-status` in each project that has brewcode setups: it prints the command for each stale one.';
+const UPGRADE_SETUPS = 'Then, if brewcode is installed, tell me to switch to auto mode (Shift+Tab) and type `/brewcode:setup-status apply` in each project that has brewcode setups: it upgrades and repairs them without questions and installs the missing ones.';
 const RUN_NOW = 'Run the commands now.';
 const VERSION_CHECK = 'First run `claude --version`. The mods need Claude Code 2.1.333 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.';
 const NOT_INSTALLED = 'If a command fails because that plugin is not installed, say so, treat it as done and continue with the next one.';

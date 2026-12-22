@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,11 +42,11 @@ function sandbox(t) {
   t.after(() => rmSync(base, { recursive: true, force: true }));
   return base;
 }
-function runHook(t, name, source, input) {
+function runHook(t, name, source, input, env = process.env) {
   const file = join(sandbox(t), name);
   writeFileSync(file, source);
   chmodSync(file, 0o755);
-  const { status, stdout, stderr } = spawnSync(file, [], { input, encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync(file, [], { input, env, encoding: 'utf8' });
   return { rc: status, out: stdout, err: stderr };
 }
 
@@ -122,15 +122,36 @@ test('GIVEN the two templates as printed WHEN fired THEN allow, deny and bad inp
   });
 });
 
-test('GIVEN the Stop loop guards as printed WHEN put into the templates THEN only a repeated Stop passes, empty stdin does not', (t) => {
-  const guard = (re) => templates.match(re)?.[1] ?? assert.fail(`guard ${re} must be printed`);
-  const bash = BASH.replace('INPUT=$(cat)\n', (line) => `${line}${guard(/`(if jq .+? fi)`/)}\n`);
-  const js = JS.replace('function decide(input) {\n', (line) => `${line}${guard(/`(if \(input\.stop_hook_active\) .+?;)`/)}\n`);
-  const stop = (active) => JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: active });
-  assert.deepEqual([[bash, 'hook.sh'], [js, 'hook.js']].map(([source, name]) =>
-    [stop(true), stop(false), ''].map((input) => runHook(t, name, source, input)).map(({ rc, out }) => [rc, out])),
-  [[[0, '{}\n'], [2, ''], [2, '']], [[0, '{}\n'], ...[INVALID, 'Unexpected end of JSON input'].map((reason) => [0, denied(`Hook validation failed: ${reason}`)])]],
-  'guard before the event check');
+test('GIVEN the Stop and SubagentStop gate as printed WHEN fired THEN a bad report is held and every loop ends', async (t) => {
+  const part = section(templates, '### Stop and SubagentStop Gate');
+  const gates = { 'hook.sh': fence(part, 'bash'), 'hook.mjs': fence(part, 'javascript') };
+  const bin = sandbox(t);   // a PATH without jq
+  for (const tool of ['cat', 'rm']) symlinkSync(`/bin/${tool}`, join(bin, tool));
+  const input = (stop_hook_active, last_assistant_message) => JSON.stringify({ session_id: 's', agent_id: 'a', stop_hook_active, last_assistant_message });
+  const GOOD = 'VERDICT: ok', first = input(false, 'bad'), bad = input(true, 'bad'), good = input(true, GOOD);
+  const main = (active, text) => JSON.stringify({ session_id: 's', stop_hook_active: active, last_assistant_message: text });   // Stop: no agent_id
+  const broken = ['', '{malformed', 'null', first + first], noJq = () => ({ PATH: bin });
+  const ownCheck = (source) => source.replace(/^REPORT=.*\n/m, '').replace('[[ $REPORT == *VERDICT:* ]]', 'false');   // reads no field
+  for (const [name, inputs, verdicts, { files = Object.keys(gates), vars = () => ({}), edit = (source) => source } = {}] of [
+    ['a report that stays bad', [first, bad, bad, bad, bad], ['block', 'block', 'block', 'gave up', 'block']],
+    ['closing text, then a bad report after the nudge', [input(false, 'closing'), bad, good], ['block', 'block', 'pass']],
+    ['closing text that passes, then a bad report after the nudge', [input(false, GOOD), bad, good], ['pass', 'block', 'pass']],
+    ['a good report', [input(false, GOOD)], ['pass']],
+    ['a resumed subagent', [first, good, first, bad, bad, bad], ['block', 'pass', 'block', 'block', 'block', 'gave up']],
+    ['a subagent that ends without text', [input(false), good], ['block', 'pass']],
+    ['a main session that ends without text', [main(false), main(true), main(true), main(true)], ['block', 'block', 'block', 'gave up']],
+    ['broken input', broken, broken.map(() => 'off')],
+    ['no temp folder', [first, bad, good], ['off', 'off', 'pass'], { vars: (dir) => ({ TMPDIR: join(dir, 'gone') }) }],
+    ['no jq', [first, good], ['off', 'off'], { files: ['hook.sh'], vars: noJq }],
+    ['a check that reads no field, no jq', [main(false, 'x'), main(true, 'x')], ['off', 'off'], { files: ['hook.sh'], vars: noJq, edit: ownCheck }],
+  ]) for (const file of files) await t.test(`GIVEN ${name} WHEN ${file} runs THEN ${verdicts.join(', ')}`, (t) => {
+    const TMPDIR = sandbox(t);
+    const fired = inputs.map((text) => runHook(t, file, edit(gates[file]), text, { ...process.env, TMPDIR, ...vars(TMPDIR) }));
+    const say = { '{}': 'pass', '{"decision":"block","reason":"The report needs a line VERDICT:"}': 'block', '{"systemMessage":"<hook>: gave up after 3 blocks"}': 'gave up' };
+    const verdict = (out) => { const json = JSON.stringify(JSON.parse(out)); return say[json] ?? json.replace(/^\{"systemMessage":"<hook>: off, (?:[^"\\]|\\.)+"\}$/, 'off'); };
+    assert.deepEqual({ fired: fired.map(({ rc, out }) => [rc, verdict(out)]), left: readdirSync(TMPDIR).length },
+      { fired: verdicts.map((v) => [0, v]), left: verdicts.at(-1) === 'block' ? 1 : 0 }, `verdicts, and a counter only behind a block; stderr: ${fired.map(({ err }) => err).join('')}`);
+  });
 });
 
 test('GIVEN the payload table WHEN each row runs in jq and in JS THEN both build the same object', () => {

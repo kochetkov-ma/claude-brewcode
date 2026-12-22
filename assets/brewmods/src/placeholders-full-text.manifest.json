@@ -1,8 +1,8 @@
 {
   "gif": {
     "file": "placeholders-full-text.gif",
-    "bytes": 947055,
-    "sha256": "4875dfe53e3fba585b9988d7ac48fe6deed067aefe252005a0c9b014926adccc",
+    "bytes": 955421,
+    "sha256": "0626f1d11005e98c1d1ed7b7fff0f8d87354410305242eac532b00ce6e6aebd7",
     "width": 1152,
     "height": 1024,
     "seconds": 24,
@@ -11,23 +11,23 @@
   },
   "still": {
     "file": "placeholders-full-text-still.png",
-    "sha256": "2701ba4cd81e2178221b17fa675d7847b0edbf29197cfa3e3b60d00eeab278ee",
+    "sha256": "853b510c4e35475a8b5343ce366f04b9fffb4f330664b33a5d4380edb7d0e51b",
     "width": 1152,
     "height": 1024,
     "t": 4
   },
   "sources": {
     "render.html": "0042136b38cdd12bc06b7590461d71dfa22b5489e6934f37a1719647e16cd107",
-    "placeholders-full-text.story.js": "b8c0d2aa3b5ff1da164b65ebf38b5ce1f93217fc07c9d5a688fa149b2bc06608",
-    "placeholders-full-text.data.js": "a9616d8eaec930fa4f49d28f244a5e0fd8b8a0eb0e8d6a86b961ac785fdca20e",
-    "record-gifs.mjs": "3bfa14c1d6a00cbf0adb6f2458171a7334c8183b7503065da18cbe44511714bd"
+    "placeholders-full-text.story.js": "88d9eea1e87ef67d4a1cec3e9d1da4e5aeff5e2f81f917a8328924c336b8956b",
+    "placeholders-full-text.data.js": "0704d2260f08bb748fc854517f201c9c45e139af292ea7ae39472797acc8945b",
+    "record-gifs.mjs": "474008a1813b4d4cf425f0039dd718da53e44f1505cab7721009d3b888e0b055"
   },
-  "ccVersion": "2.1.301",
+  "ccVersion": "2.1.355",
   "tools": {
     "playwrightCore": "1.64.0",
     "ffmpeg": "9.0.2",
-    "gifsicle": "1.96",
-    "node": "v24.19.0"
+    "gifsicle": "1.98",
+    "node": "v24.15.0"
   },
-  "recorded": "2026-10-17T00:28:50.753Z"
+  "recorded": "2026-12-22T14:00:20.839Z"
 }

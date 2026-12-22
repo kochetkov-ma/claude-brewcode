@@ -19,9 +19,9 @@ NL='
 usage() {
   cat <<'USAGE'
 Usage: convention.sh status | install | upgrade | enable | disable | uninstall | purge
-  facts [--paths a,b] [--since YYYY-MM-DD]   what to read, per worker; writes nothing
-  build                 .parts/<doc>.<n>.md -> documents, then cite; an existing document only grows
-  cite [doc]            checks every `path` and `path::symbol`; rc 1 = DEAD or NOSYM rows
+  facts [--restart] [--paths a,b] [--since YYYY-MM-DD]   what to read, per worker; --restart drops the parts of a stopped run
+  build [doc..]         .parts/<doc>.<n>.md -> documents, then cite; an existing document only grows; [doc..] stay without rows
+  cite                  checks every `path` and `path::symbol`, names a document over the limit; rc 1 = DEAD or NOSYM rows
   row <doc> <line>      stdin replaces that line, empty stdin deletes it
   put <path>            stdin -> .claude/convention/*.md or .claude/rules/*.md
   add <path>            the same, stdin goes behind the text of the file
@@ -51,8 +51,9 @@ project_files() {
 }
 
 facts() {
-  _paths='' _since=''
+  _paths='' _since='' _restart=''
   while [ $# -gt 0 ]; do
+    if [ "$1" = --restart ]; then _restart=1; shift; continue; fi
     [ -n "${2:-}" ] || { err "facts: $1 needs a value"; return 2; }
     case "$1" in
       --paths) _paths=$2 ;;
@@ -61,7 +62,12 @@ facts() {
     esac
     shift 2
   done
+  no_links "$PARTS" || return 2 # else the first `put` refuses, after the workers have read everything
   no_handmade
+  [ -z "$_restart" ] || rm -f "$PARTS"/*.md "$PARTS"/*.put.*
+  for _p in "$PARTS"/*.md; do
+    [ ! -e "$_p" ] || { err "facts: $_p belongs to a run that has not joined it: let that run end, or drop its parts with --restart"; return 1; }
+  done
   temp_dir
   project_files
   : >"$T/churn"; : >"$T/changed"
@@ -162,12 +168,12 @@ doc_name() {
   esac
 }
 
-# Checks the citations of the documents in $2 (default all) -> $T/cite. $1 = "<doc>=<line> ...": this build wrote from there on,
+# Checks the citations of the documents -> $T/cite. $1 = "<doc>=<line> ...": this build wrote from there on,
 # and only there a line without a citation is reported; without $1 every table row without one is.
 check_cites() {
-  _from=$1; _docs=${2:-$DOCS}
+  _from=$1
   set --
-  for _doc in $_docs; do [ ! -f "$DIR/$_doc.md" ] || set -- "$@" "$DIR/$_doc.md"; done
+  for _doc in $DOCS; do [ ! -f "$DIR/$_doc.md" ] || set -- "$@" "$DIR/$_doc.md"; done
   [ $# -gt 0 ] || { err "no convention document in $DIR"; return 1; }
   project_files || return 1
   # Paths that exist as written, git-ignored ones and folders included; an ignored one may be absent in a clone.
@@ -178,14 +184,18 @@ check_cites() {
     else printf '%s\n' "$_p" >&3
     fi
   done >"$T/disk" 3>"$T/absent"
-  if in_git; then grep -E '^[A-Za-z0-9_.@+/-]*[/.][A-Za-z0-9_.@+/-]*$' "$T/absent" | git check-ignore --stdin >>"$T/disk" 2>/dev/null || true; fi
+  # One call per path: `--stdin` stops at the first path inside a submodule.
+  if in_git; then awk '/[\/.]/ && !/[^]A-Za-z0-9_.@+()$[\/\200-\377-]/' "$T/absent" | while IFS= read -r _p; do
+    if git check-ignore -q -- "$_p" 2>/dev/null; then printf '%s\n' "$_p"; fi
+  done >>"$T/disk"; fi
   awk -v T="$T" -v from="$_from" '
+    function other_case(t) { return !(t in real) && (tolower(t) in low) ? low[tolower(t)] : "" }
     # Real path of a cited one: as written, else the file or folder that ends with it (many = how many do); "" = none, "?" = no citation.
     function resolve(t,   dir, n, p, c, m, j, hit) {
       many = 0
-      if (t in disk) return t
+      if (t in disk && !other_case(t)) return t # macOS finds a file in any letters, Linux does not
       if ((t "/") in disk) return t "/"
-      if (t !~ /^[A-Za-z0-9_.@+-]+(\/[A-Za-z0-9_.@+-]+)*\/?$/ || t ~ /\.\.|(^|\/)\.[a-z]+$/) return "?"
+      if (t !~ /^[]A-Za-z0-9_.@+()$[\200-\377-]+(\/[]A-Za-z0-9_.@+()$[\200-\377-]+)*\/?$/ || t ~ /\.\.\/|\/\.\.|(^|\/)\.[a-z]+$|^\$[A-Z]/) return "?"
       if (t !~ EXT && !(t ~ /\/.*\.(c|h|mm?)$/) && !(t ~ /\/.*\/$/)) return "?"
       dir = sub(/\/$/, "", t); n = split(t, p, "/"); n = p[n] (dir ? "/" : "")
       m = n in base ? split(base[n], c, "\n") : 0
@@ -227,6 +237,7 @@ check_cites() {
       EXT = "\\.(java|kts?|groovy|gradle|scala|clj|[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|cs|fs|rb|exs?|php|swift|cc|cpp|hpp|dart|lua|hs|sql|sh|bash|ya?ml|json|toml|mdx?|s?css|html|xml|properties|conf|cfg|ini|proto|graphql|tf|template)$"
       while ((getline l < (T "/disk")) > 0) disk[l] = 1
       while ((getline l < (T "/all")) > 0) {
+        real[l] = 1; low[tolower(l)] = l
         n = split(l, p, "/"); base[p[n]] = base[p[n]] "\n" l
         while (sub(/\/[^\/]*$/, "", l) && !(l in dirs)) { dirs[l] = 1; b = l; sub(/.*\//, "", b); base[b "/"] = base[b "/"] "\n" l }
       }
@@ -249,7 +260,7 @@ check_cites() {
         if (hit == "?") continue
         if (sym ~ /[*{}<>]/) sym = ""
         cited = 1; where = doc ":" FNR; fresh = start && FNR >= start
-        if (hit == "" || (many > 1 && fresh)) { print "DEAD " where " " t (many ? " (" many " files, write the full path)" : ""); dead++ }
+        if (hit == "" || (many > 1 && fresh)) { print "DEAD " where " " t (many ? " (" many " files, write the full path)" : other_case(t) ? " (is " other_case(t) ")" : ""); dead++ }
         else if (many > 1) { print "OK " where " " t " (" many " files)"; ok++ }
         else if (hit ~ /\/$/) { print "OK " where " " hit; ok++ }
         else if (sym == "") { print "OK " where " " hit ":1"; ok++ }
@@ -263,12 +274,17 @@ check_cites() {
 }
 
 cite() {
-  _one=''
-  [ $# -eq 0 ] || _one=$(doc_name "$1")
   temp_dir
-  check_cites '' "$_one"
+  check_cites ''
+  for _doc in $DOCS; do too_big "$_doc"; done
   cat "$T/cite"
   tail -n 1 "$T/cite" | grep -q ' dead=0 nosym=0 '
+}
+
+too_big() {
+  [ -f "$DIR/$1.md" ] || return 0
+  _bytes=$(($(wc -c <"$DIR/$1.md")))
+  [ "$_bytes" -le "$LIMIT" ] || echo "BIG $1 $_bytes bytes, limit $LIMIT"
 }
 
 # Joins parts: same-named sections merge, a line its section already has is dropped (table heads). $1 = heading marks.
@@ -286,17 +302,36 @@ join_parts() {
     } }' "$@"
 }
 
+# The lines that a run wrote and nobody has verified: `unverified` holds document and number of its `## Added` block, 0 = before the first.
+to_verify() {
+  [ -f "$PARTS/unverified" ] || return 0
+  sort -u "$PARTS/unverified" | while read -r _d _n; do
+    [ ! -f "$DIR/$_d.md" ] || awk -v doc="$_d" -v n="$_n" '/^## Added / { c++ } c + 0 == n { if (!a) a = NR; b = NR }
+      END { if (a) print "VERIFY " doc ": lines " a "-" b }' "$DIR/$_d.md"
+  done
+}
+
 build() {
+  no_links "$PARTS" || return 2
+  _zero=' '
+  for _doc in "$@"; do _zero="$_zero$(doc_name "$_doc") "; done
+  for _doc in $DOCS; do
+    set -- "$PARTS/$_doc".[0-9].md
+    case "$_zero" in *" $_doc "*) continue ;; esac
+    [ -e "$DIR/$_doc.md" ] || [ -f "$1" ] || { err "build: no part for $_doc, nothing written: its worker writes it again, or 'build $_doc' if nobody found a row"; return 1; }
+  done
   for _f in "$PARTS"/*; do
     [ -e "$_f" ] || continue # no worker found a row
     case "${_f##*/}" in
-      reference-patterns.[0-9].md|testing-conventions.[0-9].md|project-architecture.[0-9].md) ;;
+      reference-patterns.[0-9].md|testing-conventions.[0-9].md|project-architecture.[0-9].md|*.put.*|unverified) ;;
       *) err "build: not a part of a document: $_f, nothing written"; return 1 ;;
     esac
   done
   no_handmade
-  _pv=$(plugin_version); _cv=$(content_version); _today=$(date +%F); _marked='' _big=''
+  _pv=$(plugin_version); _cv=$(content_version); _today=$(date +%F); _marked=''
   temp_dir
+  mkdir -p "$PARTS" # stays until install: rows not verified yet
+  : >"$T/big"
   for _doc in $DOCS; do
     _f="$DIR/$_doc.md" _old=0
     set -- "$PARTS/$_doc".[0-9].md
@@ -307,6 +342,7 @@ build() {
       _marked="$_marked $_doc=$(($(wc -l <"$T/doc") + 1))"
       { echo; echo "## Added $_today"; join_parts '###' "$@"; } >"$T/new"
       cat "$T/new" >>"$T/doc"
+      echo "$_doc $(grep -c '^## Added ' "$T/doc")" >>"$PARTS/unverified"
     else
       case "$_doc" in reference-*) _title="Reference patterns" ;; testing-*) _title="Testing conventions" ;; *) _title="Project architecture" ;; esac
       { echo ---; echo ---; echo "# $_title"; } >"$T/new"
@@ -315,20 +351,21 @@ build() {
         _marked="$_marked $_doc=$(($(wc -l <"$T/doc") + 1))"
         join_parts '##' "$@" >"$T/new"
         cat "$T/new" >>"$T/doc"
+        echo "$_doc 0" >>"$PARTS/unverified"
       else
-        printf '\nNothing beyond CLAUDE.md and the rules.\n' >>"$T/doc"
+        printf '\nNo rows on %s.\n' "$_today" >>"$T/doc"
         echo "EMPTY $_doc: no part written"
       fi
     fi
     put_file "$_f" <"$T/doc"
-    _new=$(($(wc -c <"$_f")))
-    if [ "$_new" -gt "$LIMIT" ] && [ "$_old" -le "$LIMIT" ]; then _big="${_big}BIG $_doc $_new bytes, limit $LIMIT$NL"; fi
+    rm -f "$PARTS/$_doc".[0-9].md
+    [ "$_old" -gt "$LIMIT" ] || too_big "$_doc" >>"$T/big"
   done
-  rm -rf "$PARTS"
+  to_verify
   check_cites "${_marked:-none}"
   sed '/^OK /d' "$T/cite"
-  printf '%s' "$_big"
-  [ -z "$_big" ] && tail -n 1 "$T/cite" | grep -q ' dead=0 nosym=0 nocite=0$'
+  cat "$T/big"
+  [ ! -s "$T/big" ] && tail -n 1 "$T/cite" | grep -q ' dead=0 nosym=0 nocite=0$'
 }
 
 row() {
@@ -338,7 +375,7 @@ row() {
   _text=$(cat)
   case "$_text" in *"$NL"*) err "row: one line expected, nothing written"; return 2 ;; esac
   _body=$(awk 'NR > 1 && $0 == "---" { print NR; exit }' "$_f")
-  if [ "$_n" -le "${_body:-0}" ] || [ "$_n" -gt $(($(wc -l <"$_f"))) ]; then err "row: $_doc has no text line $_n"; return 1; fi
+  if [ "$_n" -le "${_body:-0}" ] || [ "$_n" -gt "$(awk 'END { print NR }' "$_f")" ]; then err "row: $_doc has no text line $_n"; return 1; fi
   temp_dir
   echo "$_doc:$_n"
   sed -n "${_n}s/^/- /p" "$_f"
@@ -376,7 +413,7 @@ no_handmade() {
 
 need_docs() {
   for _f in $FILES; do
-    owned_doc "$_f" || { err "$_f is missing or hand-written, nothing written; run convention-setup install"; return 1; }
+    owned_doc "$_f" || { err "$_f is missing or hand-written, nothing written: rename a hand-written one, then run convention-setup install"; return 1; }
   done
 }
 
@@ -389,7 +426,12 @@ rule_path() {
   fi
 }
 
-named_in_memory() { grep -qs '\.claude/convention/' CLAUDE.md .claude/CLAUDE.md AGENTS.md; }
+# CLAUDE.md loads the documents only if it names the folder and all three files.
+named_in_memory() {
+  for _name in $DIR/ reference-patterns.md testing-conventions.md project-architecture.md; do
+    grep -qsF "$_name" CLAUDE.md .claude/CLAUDE.md || return 1
+  done
+}
 
 status_convention() {
   _rule=$(rule_path) || return 1
@@ -419,6 +461,13 @@ status_convention() {
   printf '{"state":"%s","rule":"%s","docs":%s,"owned_docs":%s,"hand_written":%s,"loader":"%s"}\n' \
     "$_state" "$_rule" "$_docs" "$_owned" "$_hand" "$_loader"
   [ -z "$_above" ] || echo "ABOVE=$_above"
+  if [ -d "$PARTS" ]; then echo "UNFINISHED: a run stopped before its rows were verified$(part_age)"; to_verify; fi
+}
+
+# Workers may still be writing in another session: only the age of the newest part tells.
+part_age() {
+  _f=$(ls -t "$PARTS"/*.md 2>/dev/null | head -1)
+  [ -z "$_f" ] || echo "; newest part $((($(date +%s) - $(date -r "$_f" +%s)) / 60)) min old"
 }
 
 # Nothing here: _above = the nearest folder above, up to the Git top, that holds our documents. No `git` call: Git may refuse the folder.
@@ -451,28 +500,58 @@ stamped() {
     { print }' "$1"
 }
 
+# stdin -> $1 in one step: a kill leaves the old text or the new one. Mode and symbolic link stay. rc 2 = empty input.
+save() {
+  _to=$1
+  while [ -L "$_to" ] && [ -e "$_to" ]; do
+    _link=$(readlink "$_to")
+    case "$_link" in /*) _to=$_link ;; *) _to=$(dirname "$_to")/$_link ;; esac
+  done
+  [ ! -d "$_to" ] || { err "$1 is a folder"; return 1; }
+  _new="$_to.put.$$"
+  if [ -f "$_to" ]; then cp -p "$_to" "$_new" || return 1; fi
+  if cat >"$_new" && [ -s "$_new" ] && mv -f "$_new" "$_to"; then return 0; fi
+  if [ -s "$_new" ]; then _failed=1; else _failed=2; fi
+  rm -f "$_new"
+  return "$_failed"
+}
+
+# The end of a run; a kill between `cp` and `mv` above leaves a *.put.<pid>.
+end_run() {
+  for _f in "$PARTS"/*.md; do [ ! -e "$_f" ] || echo "DROPPED ${_f##*/}: a stopped run never joined it, its code counts as unread"; done
+  rm -rf "$PARTS"
+  rm -f "$DIR"/*.md.put.[0-9]* .claude/rules/*.put.[0-9]* .claude/setup-skip.txt.put.[0-9]*
+}
+
 restamp() {
   _pv=$(plugin_version) || return 1
   _cv=$(content_version) || return 1
   for _f in "$@"; do
     stamped "$_f" >"$T/doc" || return 1
     cmp -s "$T/doc" "$_f" && continue
-    cat "$T/doc" >"$_f" || return 1
+    save "$_f" <"$T/doc" || return 1
     echo "STAMP $_f"
   done
 }
 
-install_loading_rule() {
-  need_docs
-  _rule=$(rule_path)
-  temp_dir
-  if [ -n "$_rule" ]; then
-    owned_rule "$_rule"
-    restamp "$_rule"
-  elif ! named_in_memory; then
-    _pv=$(plugin_version); _cv=$(content_version)
-    mkdir -p .claude/rules
-    cat >"$RULE" <<EOF
+# `setup-status apply` leaves a setup named here alone: `uninstall` and `purge` add the line, `install` takes it out. $1 = 1: removed.
+note_removal() {
+  _skip=.claude/setup-skip.txt _own='^[[:space:]]*convention-setup([[:space:]]|$)' _rc=0
+  [ -d .claude ] || return 0
+  : >"$T/skip"
+  if [ -f "$_skip" ]; then
+    if [ "$1" = 0 ] && ! grep -Eq "$_own" "$_skip"; then return 0; fi
+    grep -Ev "$_own" "$_skip" >"$T/skip" || _rc=$?
+    [ "$_rc" -le 1 ] || { err "grep cannot read $_skip, nothing changed"; return 1; }
+  elif [ "$1" = 0 ]; then return 0; fi
+  [ "$1" = 0 ] || echo "convention-setup removed $(date +%F)" >>"$T/skip"
+  if [ -s "$T/skip" ]; then save "$_skip" <"$T/skip"; else rm -f "$_skip"; fi
+}
+
+# The one place of the loading rule, $1 = file. bump-version.sh finds the text by the line with `cat`.
+write_rule() (
+  RULE=$1
+  cat >"$RULE" <<EOF
 ---
 doc_type: llm
 version: "$_pv"
@@ -482,9 +561,50 @@ last_updated: "$(date +%F)"
 ---
 # Project conventions
 
-Before writing or reviewing code, read the matching \`.claude/convention/\` document: \`reference-patterns.md\` (what to copy), \`testing-conventions.md\` (tests), \`project-architecture.md\` (where things live). On a conflict the project rule wins; say so.
+| Document | Open it when |
+|---|---|
+| \`.claude/convention/reference-patterns.md\` | you add or change code |
+| \`.claude/convention/testing-conventions.md\` | you add or change a test |
+| \`.claude/convention/project-architecture.md\` | you add a file, a setting or a migration |
+
+Open it before the first edit. On a conflict the project rule wins; say so.
 EOF
+)
+
+rule_sum() { awk 'n > 1; $0 == "---" { n++ }' "$1" | cksum; }
+
+# A rule with a text we once wrote gets today's, live or parked; one edited here gets new stamps only.
+refresh_rule() {
+  _pv=$(plugin_version) || return 1
+  _cv=$(content_version) || return 1
+  write_rule "$T/rule"
+  _sum=$(rule_sum "$_rule")
+  case "$_sum" in
+    "$(rule_sum "$T/rule")") ;;
+    '1831694840 428'|'3122525579 273') # 6.3.0 to 6.16.1, 7.0.x
+      save "$_rule" <"$T/rule" || return 1
+      echo "RENEWED $_rule"
+      return ;;
+    *) echo "KEPT $_rule: its text was edited here; ours stands in $SCRIPT_DIR/convention.sh, write_rule" ;;
+  esac
+  restamp "$_rule"
+}
+
+install_loading_rule() {
+  need_docs
+  _rule=$(rule_path)
+  temp_dir
+  note_removal 0
+  if [ -n "$_rule" ]; then
+    owned_rule "$_rule"
+    refresh_rule
+  elif ! named_in_memory; then
+    _pv=$(plugin_version); _cv=$(content_version)
+    mkdir -p .claude/rules
+    write_rule "$T/rule"
+    save "$RULE" <"$T/rule"
   fi
+  end_run # last: without a loader and without this folder the setup reads as uninstalled by its owner
   status_convention
   if git check-ignore -q "$DIR/reference-patterns.md" 2>/dev/null; then
     echo "IGNORED by git: 'git add -f $DIR${_rule:+ $_rule}', else a clone has no documents"
@@ -496,11 +616,12 @@ upgrade_convention() {
   if [ -n "$_rule" ]; then owned_rule "$_rule"; fi
   need_docs
   temp_dir
+  [ -z "$_rule" ] || refresh_rule
   # shellcheck disable=SC2086
-  restamp $_rule $FILES
+  restamp $FILES
   status_convention
   if [ -n "$_rule" ] && named_in_memory; then
-    echo "LOADER duplicate: CLAUDE.md already names .claude/convention/, 'uninstall' removes the rule"
+    echo "LOADER duplicate: CLAUDE.md already names the three documents, 'uninstall' removes the rule"
   fi
   # shellcheck disable=SC2086
   echo "SINCE $(sed -n 's/^last_updated: "\(.*\)"$/\1/p' $FILES | sort | head -1)"
@@ -521,17 +642,26 @@ toggle_convention() {
 remove_convention() {
   _rule=$(rule_path) || return 1
   if [ -n "$_rule" ]; then owned_rule "$_rule" || return 1; fi
+  [ "$1" != purge ] || no_handmade || return 1
+  if [ "$1" = purge ] || ! named_in_memory; then temp_dir; note_removal 1; fi # with CLAUDE.md as loader `uninstall` only drops a double
+  end_run
   if [ "$1" = purge ]; then
-    no_handmade || return 1
     for _f in $FILES; do [ ! -e "$_f" ] || { rm -f "$_f"; echo "REMOVED $_f"; }; done
-    rm -rf "$PARTS"
     rmdir "$DIR" 2>/dev/null || true
   fi
   [ -z "$_rule" ] || rm -f "$_rule"
   status_convention
 }
 
-# put <path>: stdin -> owned file under .claude/. Write and Edit there ask in most modes, dontAsk and headless runs deny them.
+no_links() {
+  p=$1
+  while [ "$p" != . ]; do
+    [ ! -L "$p" ] || { err "symbolic link in path: $p"; return 2; }
+    p=$(dirname "$p")
+  done
+}
+
+# put <path>: stdin -> owned file under .claude/. Write and Edit there ask in most modes, `dontAsk` and `-p` outside auto mode refuse them.
 put_file() {
   dst=${1:-}
   case "$dst" in "$PWD"/*) dst=${dst#"$PWD"/} ;; esac
@@ -540,17 +670,11 @@ put_file() {
     .claude/convention/*.md|.claude/rules/*.md) ;;
     *) err "put: not an owned path (.claude/convention/*.md, .claude/rules/*.md): $dst"; return 2 ;;
   esac
-  p=$dst
-  while [ "$p" != . ]; do
-    [ ! -L "$p" ] || { err "put: symbolic link in path: $p"; return 2; }
-    p=$(dirname "$p")
-  done
+  no_links "$dst" || return 2
   mkdir -p "$(dirname "$dst")"
-  tmp="$dst.put.$$"
-  cat > "$tmp"
-  [ -s "$tmp" ] || { rm -f "$tmp"; err "put: empty input, $dst left untouched"; return 2; }
-  cat "$tmp" > "$dst"
-  rm -f "$tmp"
+  _rc=0; save "$dst" || _rc=$?
+  [ "$_rc" -ne 2 ] || err "put: empty input, $dst left untouched"
+  [ "$_rc" -eq 0 ] || return "$_rc"
   echo "PUT $dst $(wc -c < "$dst" | tr -d ' ') bytes"
 }
 

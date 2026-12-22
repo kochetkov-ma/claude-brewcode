@@ -116,6 +116,15 @@ describe('install', () => {
     { dry: [0, 'Dry run, nothing written. Add --apply.', {}], rc: 0, files: [...WRITTEN].sort(), slots: {}, limits: [30, 'all'], vars: VARS, recorded: [...UNIT, ...TEMPLATES].sort(), agents: true, state: ['state=live', 'next: nothing to do'], add: [0, 'ADDED T-API-X todo P2'] }, r.out.join('\n'));
   });
 
+  test('GIVEN recorded agents or none WHEN install THEN /task-spec has their table or nothing in its place, and Plan comes after the project agents of today', () => {
+    const got = [VARS, { ...VARS, domainAgents: [] }].map((vars) => {
+      const b = project(fresh()), { rc } = run(['install', b.dir, '--vars', varsFile(vars), '--apply']);
+      const [, before, step] = /^## 3\..*\n([^]*?)^1\. (.*)$/m.exec(readFileSync(b.at(ENTRIES[2]), 'utf8'));
+      return [rc, before.trim(), /table above.*project agent.*`Plan`/.test(step)];
+    });
+    assert.deepEqual(got, [[0, '| agent | domains | specialty |\n|---|---|---|\n| `api-expert` | API | REST \\| SQL |', true], [0, '', true]], 'rc, text before step 1, order of the choice');
+  });
+
   test('GIVEN wrong arguments or values WHEN a mode runs THEN usage is rc 2, a bad value rc 1, and nothing is written', () => {
     const rows = [
       [2, 'usage: ', []], [2, 'usage: ', ['frobnicate', '.']], [2, 'usage: ', ['install']], [2, 'usage: ', ['status', '.', '--force']], [2, 'usage: ', ['upgrade', '.', '--take', 'all']], [2, 'usage: ', ['install', '.', '--vars']], [2, 'usage: ', ['upgrade', '.', '--unignore']],
@@ -492,7 +501,7 @@ describe('park and remove', () => {
     assert.deepEqual([off.rc, gone, state, on.rc, changed(before, tree(b.root))], [0, [...ENTRIES.map((p) => `-${p}`), `~${KIT}`].sort(), ['state=uninstalled', `${NEXT} upgrade`], 0, []], 'uninstall round trip');
   });
 
-  test('GIVEN lines of other setups or none in setup-skip.txt WHEN purge, purge, install THEN only the own line comes once and goes', () => {
+  test('GIVEN lines of other setups or none in setup-skip.txt WHEN purge, install, uninstall THEN only the own line comes once and goes', () => {
     const other = 'other-setup removed 2026-01-01\ntask-board-setup-pro removed 2026-01-01';
     const got = ['', other].map((text) => {
       const b = live(), file = 'setup-skip.txt', seen = () => tree(b.root)[file];
@@ -501,6 +510,14 @@ describe('park and remove', () => {
       return steps;
     });
     assert.deepEqual(got, [[[0, SKIPPED], [0, undefined], [0, undefined]], [[0, `${other}\n${SKIPPED}`], [0, `${other}\n`], [0, `${other}\n`]]], 'rc and file after purge, install and uninstall');
+  });
+
+  // Bytes as latin1: \xf6 alone is no valid UTF-8.
+  for (const [what, own, other] of [['an indented own line', ' \ttask-board-setup why\n', 'teams-setup no\n'], ['a byte that is not UTF-8 in another line', '', 'teams-setup n\xf6\n']]) test(`GIVEN ${what} in setup-skip.txt WHEN purge, install THEN one own line, then none, and the other bytes stay`, () => {
+    const b = live(), file = b.at('setup-skip.txt');
+    writeFileSync(file, own + other, 'latin1');
+    const got = ['purge', 'install'].map((mode) => [run([mode, b.dir, '--apply']).rc, readFileSync(file, 'latin1')]);
+    assert.deepEqual(got, [[0, own + other + (own ? '' : SKIPPED)], [0, other]], 'rc and bytes after purge and install');
   });
 
   for (const mode of ['purge', 'upgrade']) test(`GIVEN a Git that fails WHEN ${mode} THEN nothing is written`, () => {

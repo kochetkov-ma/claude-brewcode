@@ -16,7 +16,7 @@ Then run `/reload-plugins`. Needs Claude Code 2.1.333 and Node.js 14.13.1, or ne
 
 | Type | Get |
 |---|---|
-| `remind me tomorrow at 9 to check the prod logs` | A Markdown file in `.claude/scheduled/`; tomorrow it shows up above the prompt |
+| `remind me tomorrow at 9 to check the prod logs` | A Markdown file in `.claude/scheduled/` of the folder you started Claude in; tomorrow it shows up above the prompt |
 | `/remind every weekday 9:00 check prod` | A repeating reminder: daily, on weekdays, or once a week |
 | `1`, then Enter | Runs the first one that is due. `**` lists what you can run |
 | `/remind snooze 1 +2h`, `/remind done 1`, `/remind cancel 1` | A new time, closed, dropped. A repeating one moves on after `done` and ends with `cancel` |

@@ -32,7 +32,7 @@ TaskUpdate, SubagentHandback.
 | Time used | What the subagent can do |
 |---|---|
 | 80% | everything; it gets the notice, and again after every further 10% |
-| 100% | only `Read`, `Write`, `Edit`, `NotebookEdit`, `TodoWrite`, `TaskUpdate` and `SubagentHandback`; `Bash`, `Agent`, `WebFetch` and the like are refused with the reason |
+| 100% | only `Read`, `Write`, `Edit`, `NotebookEdit`, `TodoWrite`, `TaskCreate`, `TaskUpdate` and `SubagentHandback`; `Bash`, `Agent`, `WebFetch` and the like are refused with the reason |
 | 200% | only `Write`, `Edit` and `SubagentHandback` |
 
 An agent of a workflow can always return its result. The main session has no limit.
@@ -40,10 +40,10 @@ An agent of a workflow can always return its result. The main session has no lim
 ## Modes
 
 ```text
-/brewtools:agent-deadline-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [minutes]
+/brewtools:agent-deadline-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [minutes] [auto]
 ```
 
-Write the prompt in any language. Without one you get `status`.
+Write the prompt in any language. Without one you get `status` if the limit is installed, else `install`. With `auto`, or "ask me nothing", no question comes: the budget is then 20 minutes unless you name another.
 
 | Mode | What it does |
 |---|---|
@@ -51,8 +51,10 @@ Write the prompt in any language. Without one you get `status`.
 | `install` | sets the budget, 1 to 600 minutes, and asks for it if none is known; run it again to change the number |
 | `upgrade` | replaces outdated hook files and repairs their registration; your config and a hook you edited stay |
 | `enable`, `disable` | switches the limit on or off; all files stay |
-| `uninstall` | removes the hooks and their registration, keeps the config |
-| `purge` | removes the config too |
+| `uninstall` | removes the hooks and their registration, keeps the config. A hook you edited stays as `<file>.bak.<time>` |
+| `purge` | removes the config and edited hooks too |
+
+After either of them [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) leaves the limit out unless you name it: the config that `uninstall` keeps says that you removed it, and `purge` writes a line into `.claude/setup-skip.txt`, which `install` takes out again.
 
 ## What it writes
 

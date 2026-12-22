@@ -156,8 +156,8 @@ for f in "$OUT"/*.ask; do
       "$OUT/$id.json" > "$OUT/$id.answer" 2>> "$OUT/$id.err"; then
     why=" run failed, see $id.err;"
   else
-    # The text ends at the last line `---`; the report follows it.
-    awk '{ a[NR] = $0 } /^---$/ { last = NR } END { n = last ? last - 1 : NR; for (i = 1; i <= n; i++) print a[i] }' "$OUT/$id.answer" > "$OUT/$id.text"
+    # The text begins below the first line `---`; the report stands above it.
+    awk '{ a[NR] = $0 } /^---$/ && !from { from = NR } END { for (i = from + 1; i <= NR; i++) if (n || a[i] != "") { print a[i]; n = 1 } }' "$OUT/$id.answer" > "$OUT/$id.text"
     if [ -f "$OUT/$id.keep" ]; then
       while IFS= read -r t; do grep -qF -- "$t" "$OUT/$id.text" || why="$why lost: $t;"; done < "$OUT/$id.keep"
       tells="$(grep -oE -f "$OUT/$id.gone" "$OUT/$id.text" | sort -u | tr '\n' ' ')"; [ -z "$tells" ] || why="$why still there: $tells;"

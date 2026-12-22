@@ -25,7 +25,7 @@
   "sources": {
     "render.html": "0042136b38cdd12bc06b7590461d71dfa22b5489e6934f37a1719647e16cd107",
     "hub-mini-light.story.js": "e66f0f951918c2ca83d0d9fd1989a3004907d5c087d9a0b020c62c81b84372e5",
-    "record-gifs.mjs": "3bfa14c1d6a00cbf0adb6f2458171a7334c8183b7503065da18cbe44511714bd"
+    "record-gifs.mjs": "474008a1813b4d4cf425f0039dd718da53e44f1505cab7721009d3b888e0b055"
   },
   "tools": {
     "playwrightCore": "1.64.0",

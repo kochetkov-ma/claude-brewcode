@@ -13,7 +13,7 @@ Five specialists that build parts of Claude Code for you. Each knows the current
 | Agent | Builds | Proves it with |
 |-------|--------|----------------|
 | [skill-creator](/brewcode/agents/skill-creator/) | a skill (slash command) | two validators, every shell block run once |
-| [agent-creator](/brewcode/agents/agent-creator/) | a subagent | a checklist, for plugin agents also `claude plugin validate` |
+| [agent-creator](/brewcode/agents/agent-creator/) | a subagent | a checklist and `claude plugin validate` |
 | [hook-creator](/brewcode/agents/hook-creator/) | a hook with its registration | sample input for every path: allow, deny, malformed |
 | [mod-creator](/brewcode/agents/mod-creator/) | a mod with tests | strict validation, type check, tests, a live run |
 | [bash-expert](/brewcode/agents/bash-expert/) | a bash or sh script for macOS and Linux | `bash -n`, ShellCheck, smoke runs |
@@ -34,7 +34,7 @@ Done when ShellCheck is clean and a second run changes nothing.
 
 An agent cannot ask you anything while it works. A brief that names the goal, the files it may change and when the work is done saves a round.
 
-All five run on the model of your session. The report starts with the verdict, has at most 30 lines, and lists the files, the checks with their results and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
+All five run on the model of your session. The report starts with the verdict, stays short, and lists the files, the checks with their results and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
 
 Files under `.claude/` are protected. In the modes `default` and `acceptEdits` Claude Code asks before a write until you allow the folder for the session, and before shell commands that write or move files there. A headless run (`claude -p`) in these modes refuses both.
 

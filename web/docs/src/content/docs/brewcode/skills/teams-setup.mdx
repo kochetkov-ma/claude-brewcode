@@ -35,17 +35,39 @@ From your next message on, just describe a task. Claude chooses the agent by its
 
 You can put wishes into the prompt: which domains, a model for the agents, "no review", "without intent-guard".
 
+Commit `.claude/agents/` and `.claude/teams/` afterwards. Git is how a later `install` tells an agent you deleted from one that was never written.
+
+## Without questions, smaller or larger
+
+```text
+/brewcode:teams-setup install auto fast
+```
+
+`auto`, or "ask me nothing" in any language, skips the question: the skill creates the team it would have proposed and lists its decisions and open points in the report. `auto` is never a yes to a deletion. The size is a second word:
+
+| Size | Agents | Reviews |
+|------|--------|---------|
+| `fast` | at most 4, neighbouring domains merged, written by a smaller model | none |
+| no word | usually 4 to 12 | one |
+| `max` | one per domain, up to 12, each with a file of details | two, the second after the fixes |
+
+Use auto mode (Shift+Tab) for it. In the other modes Claude Code often asks for permission while the agents are written, and a headless run (`claude -p`) refuses these writes, so no team is installed.
+
 ## Modes
 
 | Mode | What it does |
 |------|--------------|
 | `status` | checks the list, the agent files and the contract; changes nothing |
-| `install` | the steps above |
+| `install` | the steps above; finishes a team whose install stopped halfway |
 | `upgrade` | brings the shared contract to the current version: shows the changes, asks once |
 | `enable`, `disable` | parks all agents of the team as `<agent>.md.disabled`, or brings them back |
 | `uninstall` | shows what goes, asks once, deletes the agents of the team and its folder. `purge` does the same |
 
 Without a prompt you get `status`, or `install` if the project has no team. With one team you need no name; with several, name the team you mean. In a subfolder of a repository that has a team further up, the skill says so and asks first: Claude Code already uses those agents there.
+
+An unfinished team gets only the agents that are missing; finished ones stay as they are. An agent that Git knows and you deleted is not written again: the report names it, and you decide between a new one and deleting its row.
+
+A team you removed stays removed: with the last one, `uninstall` writes a line into `.claude/setup-skip.txt`, and [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) then leaves this setup alone unless you name it. `install` takes the line out again.
 
 ## What it writes
 
@@ -76,7 +98,7 @@ Only `team.md`, and in it only lines that this plugin wrote. Your agents belong 
 - **Add one:** ask for it, for example `/brewcode:teams-setup upgrade payments, add an agent for invoices`.
 - **Drop one:** delete its file and its row in `team.md`.
 
-Run `status` afterwards. A `FAIL` line names something broken: a missing file, a name that differs, a description Claude Code cannot load. A `WARN` line is advice, for example about a very long file.
+Run `status` afterwards. A `FAIL` line names something broken: a missing file, a name that differs, a description Claude Code cannot load. A `WARN` line is advice, for example about a very long file. `PARKED` means that only a part of the agents is switched off; `enable` or `disable` finishes it.
 
 <Spoiler id="shared-agents" title="Agents of other setups, several teams">
 

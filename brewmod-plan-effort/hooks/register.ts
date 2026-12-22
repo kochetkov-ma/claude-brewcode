@@ -75,10 +75,11 @@ export const register: Register = (on, options) => {
     const status = (head = 'status'): string => block(head, target, levels, held, mode)
     if (arg === undefined || arg === 'status') return { text: status() }
     if (arg === 'help') return { text: status(HELP) }
-    if (!levels.includes(arg)) return { text: status(`unknown '${words[0]}'`) }
+    // exitCode: read only where this command is the whole prompt of `claude -p`
+    if (!levels.includes(arg)) return { text: status(`unknown '${words[0]}'`), exitCode: 1 }
     const res = row === undefined ? undefined : await $.config.set({ key: row.key, value: arg }).catch(() => undefined)
-    if (res === undefined) return { text: status(HEADLESS) }
-    if (res.deny !== undefined) return { text: `${res.deny}\n${USAGE}` }
+    if (res === undefined) return { text: status(HEADLESS), exitCode: 1 }
+    if (res.deny !== undefined) return { text: `${res.deny}\n${USAGE}`, exitCode: 1 }
     const old = target
     target = arg
     return { text: status(`plan effort: ${old} -> ${arg}`) }

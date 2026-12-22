@@ -44,16 +44,25 @@
           .replace(/\s+/g, ' ')
           .trim();
 
+      // DocsLayout indexes the title 30 times for ranking: an excerpt made of these shows the start of the page instead
+      const pageExcerpt = (r: { content: string; excerpt: string }) => {
+        const titles = /^(.+?)(?: \1){29}/.exec(r.content)?.[0];
+        if (!titles?.includes(r.excerpt.replace(/<\/?mark>/g, '').slice(0, 40))) return r;
+        const text = r.content.slice(titles.length).replace(/^.+?\. /, '');
+        return { ...r, excerpt: text.split(' ').slice(0, 30).join(' ') };
+      };
+
       let pagefindLoaded = false;
       const loadPagefind = () => {
         if (pagefindLoaded) return;
         pagefindLoaded = true;
         import('@pagefind/default-ui').then(({ PagefindUI }) => {
-          // resetStyles/processTerm are real options of @pagefind/default-ui 1.6.0
+          // resetStyles/processTerm/processResult are real options of @pagefind/default-ui 1.6.0
           // (ui-core.js), but the minimal declaration in src/env.d.ts omits them.
           const options: ConstructorParameters<typeof PagefindUI>[0] & {
             resetStyles?: boolean;
             processTerm?: (term: string) => string;
+            processResult?: typeof pageExcerpt;
           } = {
             element: '#pagefind-search',
             showSubResults: true,
@@ -61,6 +70,7 @@
             autofocus: true,
             resetStyles: false,
             processTerm: (term: string) => normalizeQuery(term),
+            processResult: pageExcerpt,
           };
           new PagefindUI(options);
         });

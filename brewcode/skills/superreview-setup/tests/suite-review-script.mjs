@@ -46,7 +46,7 @@ const repo = (dir) => {
   return { dir, git, put, commit };
 };
 
-// The project with an installed review; .claude/ is git-ignored, so the board and the skill never enter the file lists.
+// The project with an installed review; .claude/ is git-ignored, so the skill never enters the file lists. `tracked` lifts that.
 const BASE = join(TMP, 'base');
 {
   mkdirSync(BASE);
@@ -59,49 +59,92 @@ const BASE = join(TMP, 'base');
   put('.claude/agents/intent-guard.md', '---\nname: intent-guard\ndescription: "x"\n---\n');
   put('.claude/agents/team/api.md', '---\nname: api-dev\ndescription: "Owns src/api"\ntools: Read\n---\nname: body\n');
   put('.claude/agents/web.md', '---\nname: web-dev\ndescription: >\n  Owns the\n  web part\ntools: Read\n---\n');
-  put('.gitignore', '.claude/\nsecret.js\n');
+  put('.git/info/exclude', '.claude/\nsecret.js\n');
 }
 const ZERO = '4b825dc642cb6eb9a060e54bf8d69288fbee4904..HEAD';
 const root = (r) => r.commit('root', { 'src/a.js': 'a\n' });
 const history = (r) => { root(r); r.commit('second', { 'src/b.js': 'b\n' }); r.commit('third', { 'src/файл.js': 'c\n', 'notes.txt': 'n\n' }); };
 const branch = (name, subject = 'work') => (r) => { root(r); r.git('checkout', '-qb', name); r.commit(subject, { 'src/new.js': 'n\n' }); };
 const task = (id, text, dir = BOARD) => (r) => r.put(`${dir}/${id}.md`, text);
+const slots = (edit) => (r) => r.put(`${SKILL}/scripts/review.sh`, render({ ...SLOTS, ...edit }));
+// Code patterns only, .claude/ in git, one commit with a rule, a document and the installed review.
+const tracked = (r) => { slots({ PATHSPEC: "'*.js'" })(r); r.put('.git/info/exclude', 'secret.js\n'); r.commit('root', { 'src/a.js': 'a\n', 'CLAUDE.md': '# x\n', 'docs/guide.md': 'g\n', 'notes.txt': 'n\n' }); };
 const all = (...steps) => (r) => steps.forEach((step) => step(r));
 
 // Output of `scope` as an object; file names and warnings in print order.
 const scopeOf = (out) => {
   const lines = out.trimEnd().split('\n'), at = lines.findIndex((l) => l.startsWith('MODE ')), field = (i) => lines[at + i].replace(/^[A-Z_]+ /, '');
-  return { warn: lines.slice(0, at).map((l) => l.replace(/^WARN /, '')), mode: field(0), ref: field(2), range: field(3), count: Number(field(4)), files: lines.slice(at + 6).filter(Boolean) };
+  return { warn: lines.slice(0, at).map((l) => l.replace(/^WARN /, '')), mode: field(0), ref: field(2), range: field(3), count: Number(field(4)), texts: Number(field(5)), files: lines.slice(at + 7).filter(Boolean) };
 };
-const scope = (mode, ref, range, files, warn = []) => ({ warn, mode, ref, range, count: files.length, files });
+// In these fixtures every reviewed file that is no .js is a text.
+const scope = (mode, ref, range, files, warn = []) => ({ warn, mode, ref, range, count: files.length, texts: files.filter((f) => !f.endsWith('.js')).length, files });
+const none = (name) => `${name} holds nothing to review: ignored by git, outside the project, a submodule, a link, task board, run data or this review itself`;
+const out = (n, names) => `${n} files are no part of the review, no pattern takes them: ${names}`;
 
 const SCOPE = [
-  ['clean tree -> last two commits, other file types out', history, [], scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'])],
+  ['clean tree -> last two commits, other file types out and named', history, [], scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'], [out(1, 'notes.txt')])],
   ['two commits -> the last one', all(root, (r) => r.commit('second', { 'src/b.js': 'b\n' })), [], scope('LAST_COMMITS', 'main', 'HEAD^..HEAD', ['src/b.js'])],
   ['one commit -> the root commit whole', root, [], scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'])],
   ['no commit yet -> every file', (r) => r.put('src/a.js'), [], scope('UNCOMMITTED', 'main', 'none', ['src/a.js'])],
   ['changed, staged and untracked files; ignored ones and earlier reports out',
     all(history, (r) => { r.put('src/a.js', '2\n'); r.put('src/s.js'); r.git('add', 'src/s.js'); r.put('src/u.js'); r.put('secret.js');
-      r.put('.gitignore', 'secret.js\n.claude/*\n!.claude/reports\n'); r.put('.claude/reports/1_superreview/REPORT.md'); }), [],
+      r.put('.git/info/exclude', 'secret.js\n.claude/*\n!.claude/reports\n'); r.put('.claude/reports/1_superreview/REPORT.md'); }), [],
     scope('UNCOMMITTED', 'main', 'none', ['src/a.js', 'src/s.js', 'src/u.js'])],
-  ['only an ignored and a foreign file changed -> last commits', all(history, (r) => { r.put('secret.js'); r.put('notes.txt', '2\n'); }), [],
-    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'])],
+  ['only a tracked file changed that no pattern takes -> it is named, older commits do not stand in for it', all(history, (r) => { r.put('secret.js'); r.put('notes.txt', '2\n'); }), [],
+    scope('UNCOMMITTED', 'main', 'none', [], [out(1, 'notes.txt')])],
+  ['only an untracked one -> last commits, both are named', all(history, (r) => r.put('todo.txt')), [],
+    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'], [out(2, 'notes.txt, todo.txt')])],
+  ['a changed CLAUDE.md is work to review', all(tracked, (r) => r.put('CLAUDE.md', '# y\n')), [], scope('UNCOMMITTED', 'main', 'none', ['CLAUDE.md'])],
+  ['texts of every kind are in; board, reports, run data, packed templates and a change log are not',
+    all(tracked, slots({ PATHSPEC: "'*.js'", BOARD_DIRS: "'../board' 'docs/board'" }), (r) => { r.commit('board elsewhere');
+      for (const path of ['.claude/rules/стиль 🚀.md', '.claude/settings.json', '.mcp.json', 'docs/x.md', 'web/.claude/agents/a.md', 'web/x.mdx', 'CHANGELOG.md', 'docs/board/T-1.md', '.claude/features/tasks/T-1/T-1.md',
+        'web/.claude/features/board.md', '.claude/reports/1_x/R.md', '.claude/scheduled/a.md', '.claude/scheduled_tasks.json', '.claude/agent-memory/a/MEMORY.md', '.claude/brewpage-history.md', `${SKILL}/.baseline`]) r.put(path); }), [],
+    scope('UNCOMMITTED', 'main', 'none', ['.claude/rules/стиль 🚀.md', '.claude/settings.json', '.mcp.json', 'docs/x.md', 'web/.claude/agents/a.md', 'web/x.mdx'], [out(1, 'CHANGELOG.md')])],
+  ['the board stays out although a pattern takes it', all(tracked, slots({}), (r) => { r.commit('patterns'); r.put('.claude/features/TRACKER.md'); r.put(`${BOARD}/T-1.md`); r.put('docs/x.md'); }), [],
+    scope('UNCOMMITTED', 'main', 'none', ['docs/x.md'])],
+  ['a task named by its path is no target', all(tracked, task('T-1', 'x\n')), [`${BOARD}/T-1.md`],
+    scope('EXPLICIT', 'main', 'none', [], [none(`${BOARD}/T-1.md`)])],
+  ...[BOARD, 'local'].map((dir) => [`the folder ${dir} says why it has nothing to review`, all(tracked, task('T-1', 'x\n'), (r) => { r.put('.git/info/exclude', 'local/\n'); r.put('local/a.js'); }), [dir],
+    scope('EXPLICIT', 'main', 'none', [], [none(dir)])]),
+  ['a commit that holds only this review itself says so', all(tracked, (r) => r.commit('upgrade', { [`${SKILL}/SKILL.md`]: '# new\n' })), ['HEAD'], scope('EXPLICIT', 'none', 'HEAD^..HEAD', [], [none('HEAD')])],
+  ['the review does not take itself, but other kits', all(tracked, (r) => { r.put(`${SKILL}/SKILL.md`, '# y\n'); r.put('.claude/skills/task-board/SKILL.md'); }), [], scope('UNCOMMITTED', 'main', 'none', ['.claude/skills/task-board/SKILL.md'])],
+  ['named, the review is a target, its packed templates are not', all(tracked, (r) => r.put(`${SKILL}/.baseline`)), [`${SKILL}/`],
+    scope('EXPLICIT', 'main', 'none', [`${SKILL}/SKILL.md`, ...['agent-prompt', 'report-template', 'scope', 'validator'].map((n) => `${SKILL}/references/${n}.md`), `${SKILL}/scripts/review.sh`])],
+  ['what the project excludes stays out as a text too, a pattern that only sounds like it does not', all(tracked, slots({ PATHSPEC: "'*.js' ':(exclude)vendor/**' ':!gen/**' ':(glob,exclude)**/dist/**' ':(glob)docs/exclude/**'" }), (r) => { r.commit('patterns');
+    for (const path of ['vendor/CLAUDE.md', 'gen/a.md', 'web/dist/x.md', 'docs/exclude/a.md', 'docs/exclude/b.js', 'docs/x.md']) r.put(path); }), [], scope('UNCOMMITTED', 'main', 'none', ['docs/exclude/a.md', 'docs/exclude/b.js', 'docs/x.md'])],
+  ['a folder of texts', tracked, ['.claude/rules'], scope('EXPLICIT', 'main', 'none', ['.claude/rules/avoid.md'])],
+  ['a folder names what it leaves out, at most five', all(tracked, (r) => { for (const n of [1, 2, 3, 4, 5, 6]) r.put(`infra/${n}.tf`); r.put('infra/README.md'); }), ['infra'],
+    scope('EXPLICIT', 'main', 'none', ['infra/README.md'], [out(6, 'infra/1.tf, infra/2.tf, infra/3.tf, infra/4.tf, infra/5.tf, ...')])],
+  ['a branch that is not checked out: its new, changed and deleted texts', all(tracked, (r) => { r.git('checkout', '-qb', 'feat/7-x'); r.git('rm', '-q', '.claude/rules/avoid.md');
+    r.commit('work', { 'docs/new.md': 'n\n', 'CLAUDE.md': '# y\n', 'src/new.js': 'n\n', 'x.tf': 'x\n' }); r.git('checkout', '-q', 'main'); }), ['feat/7-x'],
+    scope('EXPLICIT', 'feat/7-x', 'main...feat/7-x', ['.claude/rules/avoid.md', 'CLAUDE.md', 'docs/new.md', 'src/new.js'], [out(1, 'x.tf')])],
+  ['whole project: instruction files, no other documents', tracked, ['--all'],
+    scope('FULL_PROJECT', 'main', 'none', ['.claude/agents/intent-guard.md', '.claude/agents/team/api.md', '.claude/agents/web.md', '.claude/rules/avoid.md', 'CLAUDE.md', 'src/a.js'], [out(2, 'docs/guide.md, notes.txt')])],
   ['whole project', all(history, (r) => { r.put('src/u.js'); r.put('secret.js'); }), ['--all'],
-    scope('FULL_PROJECT', 'main', 'none', ['src/a.js', 'src/b.js', 'src/u.js', 'src/файл.js'])],
+    scope('FULL_PROJECT', 'main', 'none', ['src/a.js', 'src/b.js', 'src/u.js', 'src/файл.js'], [out(1, 'notes.txt')])],
   ['folder, not its namesake', all(history, (r) => r.commit('more', { 'src/api/x.js': 'x\n', 'src/api2/y.js': 'y\n' })), ['./src/api/'],
     scope('EXPLICIT', 'main', 'none', ['src/api/x.js'])],
   ['one file', history, ['src/a.js'], scope('EXPLICIT', 'main', 'none', ['src/a.js'])],
   ['an ignored file is never reviewed', all(history, (r) => r.put('secret.js')), ['secret.js'],
-    scope('EXPLICIT', 'main', 'none', [], ['secret.js is git-ignored and never reviewed'])],
+    scope('EXPLICIT', 'main', 'none', [], [none('secret.js')])],
   ['the named branch, not the checked out one', all(branch('feat/7-x'), (r) => { r.git('checkout', '-q', 'main'); r.commit('on main', { 'src/m.js': 'm\n' }); }), ['feat/7-x'],
     scope('EXPLICIT', 'feat/7-x', 'main...feat/7-x', ['src/new.js'])],
   ['a branch that exists only on origin', all(branch('tmp'), (r) => { r.git('update-ref', 'refs/remotes/origin/feat/7-x', 'HEAD'); r.git('checkout', '-q', 'main'); }), ['feat/7-x'],
     scope('EXPLICIT', 'feat/7-x', 'main...origin/feat/7-x', ['src/new.js'])],
+  ...[
+    ['a branch cut from develop is compared with develop', 'feat/7-x', (r) => r.git('checkout', '-q', 'main'), 'develop...feat/7-x', ['src/x.js']],
+    ['develop itself is compared with main', 'develop', () => {}, 'main...develop', ['src/d.js']],
+    ['a branch that develop has merged is compared with main', 'feat/7-x', (r) => { r.git('checkout', '-q', 'develop'); r.git('merge', '-q', '--ff-only', 'feat/7-x'); }, 'main...feat/7-x', ['src/d.js', 'src/x.js']],
+  ].map(([name, ref, then, range, files]) => [name, all(root, (r) => { r.git('checkout', '-qb', 'develop'); r.commit('on develop', { 'src/d.js': 'd\n' }); r.git('checkout', '-qb', 'feat/7-x'); r.commit('work', { 'src/x.js': 'x\n' }); }, then),
+    [ref], scope('EXPLICIT', ref, range, files)]),
   ['a merge commit shows what it brought in; merged work has no branch',
     all(branch('feat/7-x'), (r) => { r.git('checkout', '-q', 'main'); r.git('merge', '-q', '--no-ff', '-m', 'merge', 'feat/7-x'); r.git('tag', 'v1'); r.git('checkout', '-qb', 'feat/8-y'); }), ['v1'],
     scope('EXPLICIT', 'none', 'v1^..v1', ['src/new.js'])],
   ['a word that names nothing is focus', history, ['auth'],
-    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'], ["'auth' is no folder, file, branch or commit: read it as focus"])],
+    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'], ["'auth' is no folder, file, branch or commit: read it as focus", out(1, 'notes.txt')])],
+  ['a rule file with letters outside ASCII in its name is found, a dead one named', all(root, (r) => { r.put('.claude/rules/стиль-ts.md');
+    r.put(`${SKILL}/SKILL.md`, '## Project rules\n\n| File | What it decides |\n|---|---|\n| `.claude/rules/стиль-ts.md` | x |\n| [`нет-ts.md`](.claude/rules/нет-ts.md), every `**/CLAUDE.md` | x |\n\n## Next\n'); }), [],
+    scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing rule file .claude/rules/нет-ts.md', 'missing rule file нет-ts.md'])],
   ['missing parts are warnings', all(root, (r) => { r.put(`${SKILL}/references/scope.md`, ''); r.put('.claude/agents/intent-guard.md', 'no frontmatter\n'); rmSync(join(r.dir, '.claude/rules/avoid.md')); }), [],
     scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing references/scope.md: the step that reads it degrades',
       'no usable .claude/agents/intent-guard.md: intent pass not run, repair with /brewcode:superreview-setup', 'missing rule file .claude/rules/avoid.md'])],
@@ -137,9 +180,13 @@ const BASELINE = [
     ['TASK none', 'PR none', 'ISSUE none', 'BASELINE UNKNOWN (no task and no issue found)']],
   ['the task with the name of the branch', all(branch('feat/dark-mode'), task('T-5-dark-mode', 'x\n')), [], {},
     [`TASK ${BOARD}/T-5-dark-mode.md (its name holds the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ['the same with letters outside ASCII', all(branch('feat/возвраты-денег'), task('T-1-возвраты-денег', 'x\n')), [], {},
+    [`TASK ${BOARD}/T-1-возвраты-денег.md (its name holds the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
   ['the same for a branch without a prefix, in any case', all(branch('partial-refunds'), task('T-API-PARTIAL-REFUNDS', 'x\n')), [], {},
     [`TASK ${BOARD}/T-API-PARTIAL-REFUNDS.md (its name holds the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
   ...[
+    ...['develop', 'staging', 'production'].map((name) => [`the long-lived branch ${name}`, branch(name), `T-7-${name}-portal`]),
+    ['a part of a word', branch('release/product'), 'T-3-products-report'],
     ['master beside main', branch('master'), 'master-data'],
     ['the default branch of origin', all(branch('develop'), (r) => { r.git('update-ref', 'refs/remotes/origin/develop', 'HEAD'); r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop'); }), 'develop-api'],
     ['a branch called like the folder of the task', branch('progress'), 'login'],
@@ -161,13 +208,18 @@ const BASELINE = [
   return { summary: lines.slice(0, -1).filter((l) => l && !l.startsWith('COMMITS')), saved: lines.at(-1) === `SAVED ${dir}/baseline.txt` };
 }, { summary: want, saved: true }]);
 
-const LOG = (dir) => `${dir}/gate-bad_one.log`;
+const LOG = (dir) => `${dir}/gate-2-bad_one.log`;
 const OTHER = [
   ['gates: the exit code alone decides, a log line cannot fake a result', root, async (run) => {
     const dir = await run.start(), { out, rc } = await run('gates', dir);
     return { rc, saved: readFileSync(join(dir, 'gates.txt'), 'utf8') === out, lines: out.replaceAll(LOG(dir), 'LOG').trimEnd().split('\n') };
   }, { rc: 0, saved: true, lines: ['GATE good OK', `GATE bad one FAIL (exit 3) LOG: sh -c echo "GATE good OK"; exit 3`, '    GATE good OK', 'GATE deps not run (node_modules missing)', 'GATE folder not run (ghost missing)',
     'GATE program not run (no-such-program-x missing)', 'GATES done'] }],
+  ['gates of one name, or of names that differ only outside ASCII, keep their own logs', all(root, slots({ GATES: ['test api', 'test web', 'тест .', 'линт .'].map((gate, i) => `gate ${gate} - sh -c "echo out-${i}; exit 1"`).join('\n') }),
+    (r) => { r.put('api/x'); r.put('web/x'); }), async (run) => {
+    const { out } = await run('gates', await run.start());
+    return [...out.matchAll(/^GATE (\S+) FAIL \(exit 1\) (.+\.log): /gm)].map(([, name, log]) => `${name} ${readFileSync(log, 'utf8')}`);
+  }, ['test out-0\n', 'test out-1\n', 'тест out-2\n', 'линт out-3\n']],
   ['gates and board set to none', all(root, (r) => r.put(`${SKILL}/scripts/review.sh`, render({ ...SLOTS, GATES: '# none', BOARD_DIRS: 'none', TASK_ID_RE: 'none' }))), async (run) => {
     const dir = await run.start();
     return [(await run('gates', dir)).out, (await run('baseline', dir)).out.split('\n')[0]];

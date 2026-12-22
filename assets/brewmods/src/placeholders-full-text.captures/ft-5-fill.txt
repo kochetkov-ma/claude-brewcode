@@ -1,9 +1,9 @@
- ▐▛███▛█   Claude Code v2.1.301
-▝▜██████▀  Opus 5.5 · Claude Max
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 with medium effort · Claude Ultra
  ▝▝   ▝▝   ~/brewery
 
 
-⏺ Prompt dropped by a hook: ++m? = /placeholders show ++m · not sent to Claude ·
+∷ Prompt dropped by a hook: ++m? = /placeholders show ++m · not sent to Claude ·
   press Enter to print it
 placeholders 1                                                                      [-]
 ++m  Manager mode: orchestrate and deleg… plan + · Claude receives these lines now:
@@ -11,11 +11,11 @@ placeholders 1                                                                  
 
   [ROLE: MANAGER]
 
-  Manage; never code/build/test/hand-debug: the main context is for orchestration.
+  You orchestrate. Never code, build, test or debug in the main context: agents do
+  that.
 
-  Protocol: 1) TaskList; graph exists -> reuse it, else TaskCreate the full graph
-  ... 22 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 18 lines
+  ... 28 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 17 lines
 more: put the caret on ++m · send as typed: ++/ · help: /placeholders help
 
 ────────────────────────────────────────────────────────────────────────────────────────

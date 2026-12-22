@@ -1,7 +1,7 @@
 // Behaviour of scripts/deadline.mjs, black box: scratch projects, exact file trees before and after.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -29,7 +29,7 @@ function world(tree = {}) {
 // Every file below the scratch folder with its text.
 function snapshot(base) {
   const paths = readdirSync(base, { recursive: true, withFileTypes: true }).filter((e) => !e.parentPath.includes('/.git'));
-  return Object.fromEntries(paths.filter((e) => e.isFile()).map((e) => [relative(join(base, 'p'), join(e.parentPath, e.name)), read(e.parentPath, e.name).replaceAll(base, '<base>')]));
+  return Object.fromEntries(paths.filter((e) => e.isFile()).map((e) => [relative(join(base, 'p'), join(e.parentPath, e.name)).replace(/\.bak\.\d{10}$/, '.bak.<epoch>'), read(e.parentPath, e.name).replaceAll(base, '<base>').replace(/ removed \d{4}-\d\d-\d\d$/gm, ' removed <date>')]));
 }
 const expected = (tree) => Object.fromEntries(Object.entries(tree).filter(([, value]) => value !== null).map(([path, value]) => [path, text(value)]).sort());
 const sorted = (tree) => Object.fromEntries(Object.entries(tree).sort());
@@ -50,6 +50,7 @@ const node = (path, timeout, dir = '${CLAUDE_PROJECT_DIR}/') => ({ type: 'comman
 const PRE = { matcher: '.*', hooks: [node(GUARD, 5)] }, STOP = { hooks: [node(CLEANUP, 3)] };
 const WIRED = { hooks: { PreToolUse: [PRE], SubagentStop: [STOP] } };
 const NEW = { ...ASSET, [CONFIG]: config(), [SETTINGS]: WIRED };
+const SKIP = '.claude/setup-skip.txt', REMOVED = 'agent-deadline-setup removed <date>\n';
 const sh = (command) => ({ type: 'command', command });
 
 // ── install and the registration ──
@@ -110,10 +111,15 @@ const modes = {
   'disable twice': ['disable', { ...NEW, [CONFIG]: KEYS }, {}, []],
   'uninstall leaves own hooks and the config': ['uninstall', { ...NEW, [SETTINGS]: MIXED, [LOCAL]: { permissions: {}, ...WIRED }, '.claude/hooks/own.mjs': 'x' }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: LEFT, [LOCAL]: { permissions: {} } },
     [`strip ${SETTINGS} (2 hook entries)`, `strip ${LOCAL} (2 hook entries)`, `delete ${GUARD}`, `delete ${CLEANUP}`]],
-  'uninstall names an edited hook': ['uninstall', { ...NEW, [GUARD]: edited }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null }, [`delete ${SETTINGS}`, `delete ${GUARD} (edited here, 1 lines differ)`, `delete ${CLEANUP}`]],
+  'uninstall keeps an edited hook': ['uninstall', { ...NEW, [GUARD]: edited }, { [GUARD]: null, [`${GUARD}.bak.<epoch>`]: edited, [CLEANUP]: null, [SETTINGS]: null }, [`delete ${SETTINGS}`, `rename ${GUARD} to ${GUARD}.bak.<epoch> (edited here, 1 lines differ)`, `delete ${CLEANUP}`]],
+  'purge names an edited hook': ['purge', { ...NEW, [GUARD]: edited }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null, [CONFIG]: null, [SKIP]: REMOVED }, [`delete ${SETTINGS}`, `delete ${GUARD} (edited here, 1 lines differ)`, `delete ${CLEANUP}`, `delete ${CONFIG}`]],
   'uninstall ignores a broken config': ['uninstall', { ...NEW, [CONFIG]: '{oops' }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null }, [`delete ${SETTINGS}`, `delete ${GUARD}`, `delete ${CLEANUP}`]],
-  'purge leaves nothing of its own': ['purge', { ...NEW, [LOCAL]: WIRED }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null, [LOCAL]: null, [CONFIG]: null },
+  'purge leaves nothing of its own': ['purge', { ...NEW, [LOCAL]: WIRED }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null, [LOCAL]: null, [CONFIG]: null, [SKIP]: REMOVED },
     [`delete ${SETTINGS}`, `delete ${LOCAL}`, `delete ${GUARD}`, `delete ${CLEANUP}`, `delete ${CONFIG}`]],
+  'uninstall without a config leaves its line beside a foreign one': ['uninstall', { ...NEW, [CONFIG]: null, [SKIP]: 'own-setup never' }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null, [SKIP]: `own-setup never\n${REMOVED}` },
+    [`delete ${SETTINGS}`, `delete ${GUARD}`, `delete ${CLEANUP}`]],
+  'install takes only its own line out': ['install --minutes 20', { [SKIP]: `own-setup never\n${REMOVED}` }, { ...NEW, [SKIP]: 'own-setup never\n' },
+    [`copy ${GUARD}`, `copy ${CLEANUP}`, `write ${SETTINGS} (both hooks registered once)`, `write ${CONFIG}`]],
   'machine-wide purge touches the profile only': ['purge --profile', { ...NEW, ...MACHINE }, { ...Object.fromEntries(Object.keys(MACHINE).map((path) => [path, null])), '../cfg/settings.json': { model: 'opus' } },
     ['strip <base>/cfg/settings.json (2 hook entries)', 'delete <base>/cfg/hooks/agent-deadline-guard.mjs', 'delete <base>/cfg/hooks/agent-deadline-cleanup.mjs', 'delete <base>/cfg/agent-deadline.json']],
 };
@@ -127,10 +133,34 @@ describe('GIVEN an install', PARALLEL, () => {
       assert.deepEqual({ dry, untouched, done, tree: sorted(snapshot(base)) }, { dry: told('WILL'), untouched: start, done: told('DID'), tree: expected({ ...present, ...changes }) }, name);
     });
   }
-  test('WHEN purged THEN the emptied folders go, foreign ones stay', async () => {
+  const lists = {
+    // name: [list before, after an install, after the purge that follows]
+    'without a last newline': ['own-setup never', 'own-setup never', `own-setup never\n${REMOVED}`],
+    'with CRLF, a comment and an empty line': ['# mine\r\n\r\nown-setup never\r\n', '# mine\r\n\r\nown-setup never\r\n', `# mine\r\n\r\nown-setup never\r\n${REMOVED}`],
+    'with our line written by hand': ['  agent-deadline-setup\tnever\nown-setup never', 'own-setup never', `own-setup never\n${REMOVED}`],
+    'with only our name': ['agent-deadline-setup\nown-setup never\n', 'own-setup never\n', `own-setup never\n${REMOVED}`],
+    'with bytes that are not UTF-8': [Buffer.from('own-setup caf\xe9\n', 'latin1'), 'own-setup caf\xe9\n', `own-setup caf\xe9\n${REMOVED}`],
+  };
+  for (const [name, [before, installed, purged]] of Object.entries(lists)) {
+    test(`WHEN the list of removed setups is one ${name} THEN only our line changes`, async () => {
+      const base = world({ 'x.md': '' }), path = join(base, 'p', SKIP), seen = [];
+      mkdirSync(dirname(path));
+      writeFileSync(path, before);
+      for (const args of ['install --minutes 20 --apply', 'purge --apply']) {
+        await run(base, args);
+        seen.push(readFileSync(path, 'latin1').replace(/ removed \d{4}-\d\d-\d\d$/gm, ' removed <date>'));
+      }
+      assert.deepEqual(seen, [installed, purged], name);
+    });
+  }
+  test('WHEN the list of removed setups cannot be read THEN it stays, the rest is done and the message says so', async () => {
+    const base = world({ ...NEW, [`${SKIP}/x`]: 'mine' }), { rc, out } = await run(base, 'purge --apply');
+    assert.deepEqual([rc, out[1], sorted(snapshot(base))], [0, 'WARN .claude/setup-skip.txt: EISDIR: illegal operation on a directory, read; its line for agent-deadline-setup is not changed, edit it by hand', expected({ [`${SKIP}/x`]: 'mine' })], out.join('\n'));
+  });
+  test('WHEN purged THEN the emptied hooks folder goes, the line about the removal and foreign folders stay', async () => {
     const [bare, shared] = [world(NEW), world({ ...NEW, '.claude/rules/own.md': 'x' })];
     await Promise.all([bare, shared].map((base) => run(base, 'purge --apply')));
-    assert.deepEqual([existsSync(join(bare, 'p/.claude')), readdirSync(join(shared, 'p/.claude'))], [false, ['rules']], 'folders after purge');
+    assert.deepEqual([bare, shared].map((base) => readdirSync(join(base, 'p/.claude'))), [['setup-skip.txt'], ['rules', 'setup-skip.txt']], 'folders after purge');
   });
 });
 
@@ -150,7 +180,6 @@ const refusals = {
   'the project is a profile': ['install --minutes 20 --apply', {}, 1, /is a Claude Code profile, not a project.*Nothing written/, (base) => ({ root: join(base, 'home') })],
   'the project does not exist': ['install --minutes 20 --apply', {}, 1, /is not a folder\. Nothing written/, (base) => ({ root: join(base, 'none') })],
   'no --root': ['install --minutes 20 --apply', {}, 2, /--root <dir> is missing/, () => ({ root: null })],
-  'another installer holds the lock': ['install --minutes 20 --apply', { [`${SETTINGS}.lock/x`]: '' }, 1, /settings\.json\.lock is held by another installer\. Nothing written/],
   'no minutes': ['install --apply', {}, 2, /install needs --minutes 1-600/],
   '0 minutes': ['install --minutes 0 --apply', {}, 2, /install needs --minutes 1-600/],
   '601 minutes': ['install --minutes 601 --apply', {}, 2, /install needs --minutes 1-600/],
@@ -168,14 +197,29 @@ describe('GIVEN something is wrong', PARALLEL, () => {
   }
   test('WHEN a write fails half way THEN rc 1 and the message says how far it came', async () => {
     const { rc, out } = await run(world({ '.claude/hooks': 'a file' }), 'install --minutes 20 --apply');
-    assert.deepEqual([rc, out.slice(0, -1), /^FAIL .*\. 1 of 4 steps done, run status$/.test(out.at(-1))], [1, ['project=<base>/p', `DID write ${CONFIG}`], true], out.at(-1));
+    assert.deepEqual([rc, out.slice(0, -1), /^FAIL .*\. 0 of 4 steps done, run status$/.test(out.at(-1))], [1, ['project=<base>/p'], true], out.at(-1));
   });
-  test('WHEN the lock belongs to a dead installer THEN it is taken over', async () => {
-    const base = world({ 'x.md': '' }), lock = join(base, 'p', `${SETTINGS}.lock`), then = new Date(Date.now() - 60_000);
-    mkdirSync(lock, { recursive: true });
-    utimesSync(lock, then, then);
-    const { rc } = await run(base, 'install --minutes 20 --apply');
-    assert.deepEqual([rc, existsSync(lock), sorted(snapshot(base))], [0, false, expected({ ...NEW, 'x.md': '' })], 'stale lock');
+  // Preloaded into the script: SIGKILL right after its nth rename or deletion.
+  const killAfter = (n) => ({ NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(`import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+let left = ${n}; for (const f of ['renameSync', 'rmSync']) { const real = fs[f]; fs[f] = (...a) => { real(...a); if (!(left -= 1)) process.kill(process.pid, 'SIGKILL'); }; } syncBuiltinESMExports();`)}` });
+  const ORDER = [GUARD, CLEANUP, SETTINGS, CONFIG];
+  ORDER.forEach((file, i) => test(`WHEN an install is killed after ${file} THEN the config is not alone and the next install completes it`, async () => {
+    const base = world({ 'x.md': '' });
+    await run(base, 'install --minutes 20 --apply', { env: killAfter(i + 1) });
+    const killed = sorted(snapshot(base));
+    const { rc } = await run(base, 'install --minutes 20 --apply'), pick = Object.fromEntries(ORDER.slice(0, i + 1).map((path) => [path, NEW[path]]));
+    assert.deepEqual({ killed, rc, tree: sorted(snapshot(base)) }, { killed: expected({ ...pick, 'x.md': '' }), rc: 0, tree: expected({ ...NEW, 'x.md': '' }) }, file);
+  }));
+  test('WHEN a purge is killed after its first file THEN the removal is noted already', async () => {
+    const base = world(NEW);
+    await run(base, 'purge --apply', { env: { NODE_OPTIONS: killAfter(2).NODE_OPTIONS } });
+    assert.deepEqual(sorted(snapshot(base)), expected({ ...NEW, [SETTINGS]: null, [SKIP]: REMOVED }), 'setup-status apply leaves it alone');
+  });
+  test('WHEN settings.json is a link and holds nothing else THEN uninstall empties its target and leaves the link', async () => {
+    const base = world({ ...ASSET, [CONFIG]: config(), 'team/s.json': WIRED });
+    symlinkSync('../team/s.json', join(base, 'p', SETTINGS));
+    const { rc } = await run(base, 'uninstall --apply');
+    assert.deepEqual([rc, readlinkSync(join(base, 'p', SETTINGS)), read(base, 'p/team/s.json')], [0, '../team/s.json', '{}\n'], 'no hook stays registered in the shared file');
   });
 });
 

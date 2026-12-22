@@ -1,4 +1,16 @@
+     [38;5;153mbefore implementing[39m
+     [38;5;153m++c     plugin          Clean up: remove what this work left behind and prove that
+[39m     [38;5;153mit[39m [38;5;153mis[39m [38;5;153mmerged[39m [38;5;153mand[39m [38;5;153mclosed[39m
+     [38;5;153m++go[39m    [38;5;153mplugin[39m  [38;5;153mplan[39m [38;5;153m+[39m  [38;5;153mAutonomous[39m [38;5;153mwork:[39m [38;5;153mno[39m [38;5;153mquestions,[39m [38;5;153mown[39m [38;5;153mdecisions,[39m [38;5;153mdelivered[39m [38;5;153mto[39m
+     [38;5;153mproduction[39m [38;5;153mby[39m [38;5;153mthe[39m [38;5;153mproject's[39m [38;5;153mflow[39m
+     [38;5;153m++m[39m     [38;5;153mplugin[39m  [38;5;153mplan[39m [38;5;153m+[39m  [38;5;153mManager[39m [38;5;153mmode:[39m [38;5;153morchestrate[39m [38;5;153mand[39m [38;5;153mdelegate,[39m [38;5;153mnever[39m [38;5;153mcode[39m [38;5;153min[39m [38;5;153mthe[39m
+     [38;5;153mmain[39m [38;5;153mcontext[39m
+     [38;5;153m++r[39m     [38;5;153mplugin[39m          [38;5;153mTwo-phase[39m [38;5;153mreview:[39m [38;5;153mreview[39m [38;5;153mevery[39m [38;5;153msignificant[39m [38;5;153mchange,[39m [38;5;153mthen[39m
+     [38;5;153mdouble-check[39m [38;5;153meach[39m [38;5;153mfinding[39m
+     [38;5;153m++rr[39m    [38;5;153mplugin[39m          [38;5;153mAnti-regression[39m [38;5;153mreview:[39m [38;5;153mregression,[39m [38;5;153mproject[39m [38;5;153mstandard[39m [38;5;153mand[39m
      [38;5;153mfunctional[39m [38;5;153mcorrectness[39m [38;5;153maxes[39m
+     [38;5;153m++take[39m  [38;5;153mplugin[39m          [38;5;153mTake[39m [38;5;153mover:[39m [38;5;153mfind[39m [38;5;153manother[39m [38;5;153mClaude[39m [38;5;153mCode[39m [38;5;153msession,[39m [38;5;153mrestore[39m [38;5;153mits[39m
+     [38;5;153mtask[39m [38;5;153mgraph[39m [38;5;153mand[39m [38;5;153mfinish[39m [38;5;153mits[39m [38;5;153mwork[39m
      Caret on a token: the band shows up to 15 rows of what it sends · whole text:
      [38;5;153m/placeholders[39m [38;5;153mshow[39m [38;5;153m++r[39m, or [38;5;153m++r?[39m alone + Enter twice · [38;5;153m/placeholders[39m [38;5;153mlist[39m for all
      Send one message as typed: put [38;5;153m++/[39m anywhere in it
@@ -11,20 +23,8 @@
      Commands ([38;5;153mlist[39m, [38;5;153mshow[39m, [38;5;153mhelp[39m) are only faster; plain words work too · full help:
      [38;5;153m/placeholders[39m [38;5;153mhelp[39m
 
-[38;5;246m› Prompt from the brewmod-placeholders plugin[39m
-[38;5;246m[48;5;237m❯ Placeholder helper. My request: <request>global add ++db: bind SQL params, no query [39m
-  [38;5;246min a loop, use transactions</request>[39m
-  [38;5;246mAsk first: no save_placeholder or remove_placeholder call before I answered your one [39m
-  [38;5;246mAskUserQuestion about that exact change in this turn, even if my request is explicit [39m
-  [38;5;246m(only a remove of a name with files: none skips it).[39m
-  [38;5;246mScope: global (I said it; skip only the Where question).[39m
-  [38;5;246mUse the mcp__brewmod-placeholders__* tools (list_placeholders first); a placeholder [39m
-  [38;5;246mis inserted into prompts as ++name (not in this message: ++/).[39m
-
-[38;5;174m[49m·[39m [38;5;174mCombobulating…[39m
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[38;5;246m❯ [39m
+[39m❯ 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[39m  [38;5;246m⏸[39m [38;5;246mmanual[39m [38;5;246mmode[39m [38;5;246mon[39m [38;5;246m·[39m [38;5;246mesc[39m [38;5;246mto[39m [38;5;246minterrupt[39m [38;5;246m·[39m [38;5;246m←[39m [38;5;246mfor[39m [38;5;246magents[39m
+[39m  [38;5;248m⏸[39m [38;5;248mmanual[39m [38;5;248mmode[39m [38;5;248mon[39m [38;5;248m·[39m [38;5;248m?[39m [38;5;248mfor[39m [38;5;248mshortcuts[39m
 

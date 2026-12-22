@@ -6,6 +6,7 @@ import crypto from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { CASES, SESSIONS, INLINE, GLOBAL_FIXTURES } from './cases.mjs'
+import { sees } from './ansi.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '../../..')
@@ -23,8 +24,12 @@ const BORDER = /^(?:─{20,}|─{3} \S.* ─{10,})\s*$/
 const BAND_MARK = /send as typed:|move the caret off|names: \/placeholders list|placeholders off:|to turn them back on/
 const POLL_MS = 120
 const STABLE_MS = 350
-const CHECK_MS = 8000
-const FIRST_CHECK_MS = 15000
+// Hang guards, not speed limits: a loaded machine reaches every state late, a wait ends as soon as the state is there.
+const GUARD_MS = 60000
+const BOOT_MS = 180000
+const TURN_MS = 300000
+// Not a failure of the mod: Claude Code dropped a list call the next key had overtaken; what the list shows is checked on the screen.
+const INTERRUPTED = /\(prompt\.autocomplete; left out; the call was interrupted/
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // The copy reads its global layer root from this var (CLAUDE_CONFIG_DIR stays the real profile for login); isolated sessions get a scratch dir.
 const ISO_ENV = 'LP_PLACEHOLDERS_CFG'
@@ -128,6 +133,7 @@ const tuiOf = (x) => x.tui ?? SESSIONS[x.session]?.tui ?? 'default'
 
 const tmux = (...args) => execFileSync('tmux', ['-L', SOCK, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const grab = (name, opts = {}) => tmux('capture-pane', '-p', ...(opts.ansi ? ['-e'] : []), ...(opts.hist ? ['-S', '-'] : []), '-t', name)
+const cursorX = (name) => tmux('display-message', '-p', '-t', name, '#{cursor_x}').trim()
 const isDead = (name) => {
   try {
     return tmux('display-message', '-p', '-t', name, '#{pane_dead}').trim() === '1'
@@ -136,12 +142,15 @@ const isDead = (name) => {
   }
 }
 
+// Types in chunks, then waits until the box shows the text (wrapping and spaces aside), so the next key meets a drawn draft.
 async function typeText(name, text) {
   const chars = [...text]
   for (let i = 0; i < chars.length; i += 4) {
     tmux('send-keys', '-t', name, '-l', chars.slice(i, i + 4).join(''))
     await sleep(25)
   }
+  const bare = (s) => s.replace(/\s+/g, '')
+  await waitFor(name, (scr) => bare(regions(scr).prompt).includes(bare(text)), GUARD_MS)
 }
 
 async function press(name, key, n = 1) {
@@ -172,7 +181,8 @@ function boxRegions(screen) {
   return { band: lines.slice(0, top).join('\n'), prompt: lines.slice(top + 1, bot).join('\n'), below: lines.slice(bot + 1).join('\n') }
 }
 
-const has = (text, pat) => (pat instanceof RegExp ? pat.test(text) : text.includes(pat))
+// An array = the styled pieces of A(), looked up in the ANSI capture.
+const has = (text, pat) => (pat instanceof RegExp ? pat.test(text) : Array.isArray(pat) ? sees(text, pat) : text.includes(pat))
 const show = (pat) => (pat instanceof RegExp ? String(pat) : JSON.stringify(pat))
 // A fresh profile fills the empty box with a grey example: `Try "how does <filepath> work?"`.
 const promptEmpty = (screen) => /^❯\s*(?:Try ".*"\s*)?$/.test(regions(screen).prompt.split('\n')[0] ?? '')
@@ -191,7 +201,7 @@ function evaluate(snap, chk, debugText, tui) {
   const r = regions(snap.screen, tui)
   const pick = (item) => {
     const [where, pat] = Array.isArray(item) ? item : ['screen', item]
-    const text = where === 'hist' ? snap.hist : where === 'ansi' ? snap.ansi : where === 'screen' ? snap.screen : r[where]
+    const text = where === 'cursor' ? snap.cursor : where === 'hist' ? snap.hist : where === 'ansi' ? snap.ansi : where === 'screen' ? snap.screen : r[where]
     return { where, pat, text: text ?? '' }
   }
   const problems = []
@@ -221,7 +231,7 @@ function wants(chk, where) {
   return [...chk.expect, ...chk.forbid, ...(chk.order ?? [])].some((i) => Array.isArray(i) && i[0] === where)
 }
 
-async function runCheck(s, chk, timeoutMs, since) {
+async function runCheck(s, chk, since) {
   const needHist = wants(chk, 'hist')
   const needAnsi = wants(chk, 'ansi')
   const t0 = Date.now()
@@ -229,15 +239,23 @@ async function runCheck(s, chk, timeoutMs, since) {
   let stableAt = Date.now()
   let snap = null
   let problems = []
+  const guardMs = chk.timeout ?? GUARD_MS
   for (;;) {
-    snap = { screen: grab(s.name), hist: needHist ? grab(s.name, { hist: true }) : '', ansi: needAnsi ? grab(s.name, { ansi: true }) : '' }
+    snap = { screen: grab(s.name), cursor: cursorX(s.name), hist: needHist ? grab(s.name, { hist: true }) : '', ansi: needAnsi ? grab(s.name, { ansi: true }) : '' }
     problems = evaluate(snap, chk, debugSince(s.debug, since), s.spec.tui)
     const now = Date.now()
     if (snap.screen !== prev) {
       prev = snap.screen
       stableAt = now
     } else if (problems.length === 0 && now - stableAt >= STABLE_MS) break
-    if (now - t0 > timeoutMs || isDead(s.name)) break
+    if (isDead(s.name)) {
+      problems.push('the pane is dead')
+      break
+    }
+    if (now - t0 > guardMs) {
+      problems.push(problems.length === 0 ? `the screen never stood still in ${guardMs / 1000} s` : `given up after ${guardMs / 1000} s`)
+      break
+    }
     await sleep(POLL_MS)
   }
   return { problems, snap }
@@ -262,20 +280,17 @@ async function waitFor(name, test, ms) {
 }
 
 async function clearDraft(name) {
-  for (let i = 0; i < 3; i++) {
-    if (i === 2) await press(name, 'Escape')
-    await press(name, 'End')
-    await press(name, 'C-u')
-    const ok = await waitFor(name, (scr) => promptEmpty(scr) && !BAND_MARK.test(regions(scr).band), 3000)
-    if (ok !== null) return true
-  }
-  return false
+  await press(name, 'End')
+  await press(name, 'C-u')
+  return (await waitFor(name, (scr) => promptEmpty(scr) && !BAND_MARK.test(regions(scr).band), GUARD_MS)) !== null
 }
 
-// Enter; a typeahead that took the first Enter leaves the text in the box, so one more.
+// Enter; a typeahead row that took it changes the text in the box instead of sending it: then one more.
 async function submit(name) {
+  const before = regions(grab(name)).prompt
   await press(name, 'Enter')
-  if ((await waitFor(name, promptEmpty, 2500)) === null) await press(name, 'Enter')
+  const scr = await waitFor(name, (x) => regions(x).prompt !== before, GUARD_MS)
+  if (scr !== null && !promptEmpty(scr)) await press(name, 'Enter')
 }
 
 // One model turn; a plan-mode question or approval dialog is dismissed with Esc.
@@ -284,7 +299,7 @@ async function modelTurn(name, prompt, token) {
   await press(name, 'Enter')
   const t0 = Date.now()
   let dismissed = 0
-  while (Date.now() - t0 < 150000) {
+  while (Date.now() - t0 < TURN_MS) {
     const scr = grab(name)
     if (/enter to (select|confirm)/i.test(scr) && /esc to cancel/i.test(scr) && dismissed < 3) {
       dismissed++
@@ -299,7 +314,8 @@ async function modelTurn(name, prompt, token) {
 class Run {
   constructor(o) {
     this.o = o
-    this.id = `lp-${Date.now().toString(36)}`
+    // The pid keeps two runs started in the same millisecond apart.
+    this.id = `lp-${Date.now().toString(36)}-${process.pid}`
     // The profile under test (login, settings, guarded placeholders/ dir): CLAUDE_CONFIG_DIR, else Claude Code's own default.
     this.cfg = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
     // Unset stays unset for claude: an explicit ~/.claude makes the CLI read <dir>/.claude.json, not ~/.claude.json.
@@ -437,7 +453,7 @@ class Run {
     let keyAt = 0
     let yesAt = 0
     let ready = null
-    while (Date.now() - t0 < 60000 && !isDead(name)) {
+    while (Date.now() - t0 < BOOT_MS && !isDead(name)) {
       const scr = grab(name)
       // Trust dialog (default row `❯ No, exit`): a key sent while it mounts is dropped, so retry Down each 800 ms;
       // Enter only once `❯ Yes, I trust this folder` has held for 300 ms. No ~/.claude.json edit.
@@ -455,10 +471,10 @@ class Run {
       }
       await sleep(200)
     }
-    if (ready === null) return this.broken(s, 'claude did not reach an empty prompt in 60 s')
+    if (ready === null) return this.broken(s, `claude did not reach an empty prompt in ${BOOT_MS / 1000} s`)
     // Mod warm-up: our typeahead row for the bare prefix proves the module answered (fullscreen shows only the first rows).
     await typeText(name, '++')
-    if ((await waitFor(name, (x) => /\+\+a\s+Architecture-first/.test(regions(x, spec.tui).menu), 30000)) === null) return this.broken(s, 'mod typeahead for ++ never showed (module not loaded?)')
+    if ((await waitFor(name, (x) => /\+\+a\s+Architecture-first/.test(regions(x, spec.tui).menu), GUARD_MS)) === null) return this.broken(s, 'mod typeahead for ++ never showed (module not loaded?)')
     if (!(await clearDraft(name))) return this.broken(s, 'could not clear the warm-up draft')
     if (spec.warm === true && !(await modelTurn(name, 'Reply with exactly LPWARMOK and nothing else. Do not use any tools.', 'LPWARMOK'))) return this.broken(s, 'warm-up model turn did not finish')
     return s
@@ -485,7 +501,7 @@ class Run {
         k++
         const isLast = k === checks
         const chk = { ...st.check, expect: st.check.expect.map((i) => subst(i, s.pcfg)), forbid: st.check.forbid.map((i) => subst(i, s.pcfg)), order: (st.check.order ?? []).map((i) => subst(i, s.pcfg)) }
-        const { problems, snap } = await runCheck(s, chk, st.check.timeout ?? (s.cases.length === 0 && k === 1 ? FIRST_CHECK_MS : CHECK_MS), since)
+        const { problems, snap } = await runCheck(s, chk, since)
         const file = save(this.out, isLast ? x.id : `${x.id}.${k}`, snap, s.name)
         if (problems.length > 0) return { problems: isLast ? problems : [`check ${k}: ${problems.join(' | ')}`], file, since }
         if (isLast) return { problems: [], file, since }
@@ -513,7 +529,7 @@ class Run {
     if (this.pe !== '' && !text.includes('hooks module brewmod-plan-effort@inline loaded')) global.push('debug: no "hooks module brewmod-plan-effort@inline loaded"')
     if (/hooks module did not load|hooks module brewmod-placeholders\S* failed to load/.test(text)) global.push('debug: module did not load')
     global.push(...this.modulePaths(s.name, text))
-    const bad = text.split('\n').filter((l) => /ui\.render \(\w+\): a hook returned a tree that does not validate|hook failed: brewmod-placeholders|brewmod-placeholders: .*(skipped|refused)/.test(l))
+    const bad = text.split('\n').filter((l) => /ui\.render \(\w+\): a hook returned a tree that does not validate|hook failed: brewmod-placeholders|brewmod-placeholders: .*(skipped|refused)/.test(l) && !INTERRUPTED.test(l))
     for (const r of results) {
       const own = bad.filter((l) => r.since !== undefined && l.slice(0, 24) >= r.since && (r.until === undefined || l.slice(0, 24) <= r.until))
       r.problems.push(...global, ...own.slice(0, 3).map((l) => `debug: ${l.slice(24, 220).trim()}`))
@@ -565,7 +581,7 @@ class Run {
       for (const [file, text] of Object.entries(x.globalFiles)) fs.writeFileSync(path.join(own, 'placeholders', file), text)
       env = { ...this.env, [ISO_ENV]: own }
     }
-    const r = spawnSync('claude', args, { cwd: this.proj, env, input: '', encoding: 'utf8', timeout: 240000 })
+    const r = spawnSync('claude', args, { cwd: this.proj, env, input: '', encoding: 'utf8', timeout: TURN_MS })
     const file = path.join(this.out, `${x.id}.json`)
     fs.writeFileSync(file, r.stdout ?? '')
     fs.writeFileSync(path.join(this.out, `${x.id}.stderr.txt`), r.stderr ?? '')

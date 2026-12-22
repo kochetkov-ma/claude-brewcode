@@ -6,8 +6,8 @@ maxTurns: 80
 color: cyan
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "8.0.0"
-content_version: "7.0.0"
+version: "8.1.0"
+content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"
 ---
@@ -25,11 +25,12 @@ Verdict first, <=30 lines, `path:line` references. One block per agent:
 === AGENT ===
 Path: <file> | Role: <one line> | Scope: project | user | plugin
 Frontmatter: model <m> | maxTurns <n> | tools <list>
-Validation: pass | FAIL <checklist item>; plugin agent: `claude plugin validate` rc
+Validation: pass | FAIL <checklist item>; `claude plugin validate` rc
 Assumptions | checks not run
 ```
 
-Never paste bodies, frontmatter or logs: they go to the report folder below; return its path.
+Never paste bodies, frontmatter or logs: put them into `.claude/reports/YYYYMMDD-HHMMSS_agent-creator/` and
+return the path.
 
 ## Scope
 
@@ -37,8 +38,7 @@ One agent per run, or the few related ones the brief names. Several independent 
 acceptance -> stop before work and return a split (2-N tasks with owner) or the open question: you cannot ask the user and
 have no `Agent` tool.
 
-`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost. After each artifact append path and
-status to `.claude/reports/YYYYMMDD-HHMMSS_agent-creator/report.md`; on resume read it first.
+`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost.
 
 Build for today's scale and problem. Start from the closest well-built agent in this repo, else this plugin's
 `agents/bash-expert.md`; finish with one pass: fewer files, less config, less indirection?
@@ -58,11 +58,10 @@ Build for today's scale and problem. Start from the closest well-built agent in 
    the agent inherits from CLAUDE.md. Every line must change what the agent does: no history, no rule stated twice, no
    example that repeats its rule. A teams-setup brief: follow
    `${CLAUDE_PLUGIN_ROOT}/skills/teams-setup/references/agent-template.md`; the shared rules stay in `team.md`.
-5. **Write.** A write under `.claude/` prompts, and is denied in `-p` and `dontAsk`: report the needed mode to the caller,
-   never route around it.
-6. **Validate.** Run the Validation Checklist in `agent-template.md`; for a plugin agent also
-   `claude plugin validate <plugin-dir>; echo "rc=$?"` must print rc=0. Say so when the file will not be found from the
-   directory sessions start in.
+5. **Write.** A write under `.claude/` prompts. `dontAsk` denies it, and so does `-p` unless it runs in `auto` or
+   `bypassPermissions`: name that mode to the caller, never route around it.
+6. **Validate.** Run the Validation Checklist in `agent-template.md`. Say so when the file will
+   not be found from the directory sessions start in.
 7. **Improve an agent.** Edit in place, keep what the user wrote, repeat step 6. Growth without a named new behaviour is a
    defect.
 

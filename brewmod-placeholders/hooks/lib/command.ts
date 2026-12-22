@@ -2,7 +2,7 @@
 import { DEFAULT_PREFIX, escapeMarkers } from './match'
 import { planParts, type PlanParts } from './sent'
 import { FOCUS_MAX } from './band'
-import { layerSpecs, loadRegistry, newRegistryCache, parseDefinition, type Def, type Io, type Registry, type Roots } from './defs'
+import { layerSpecs, loadRegistry, newRegistryCache, parseDefinition, slotRoot, type Def, type Io, type Registry, type Roots } from './defs'
 
 export type StatLite = { kind: 'file' | 'dir' | 'other'; isLink: boolean; realPath?: string }
 export type CmdIo = Io & {
@@ -94,6 +94,8 @@ export function byName(reg: Registry, prefix: string): Named[] {
 }
 
 export const handoffAck = (status: string): string => `asking Claude to help with your placeholder ...\n${status}`
+// A run without the question tool (plain `claude -p`): the save dialog cannot open, and a hand-off would race the end of the process.
+export const HEADLESS = 'nothing was done: a change is confirmed in a dialog, and this run cannot open one · in claude -p leave out /placeholders, name global or project and add "save it without asking"'
 
 const ASK_FIRST = 'Ask first: no save_placeholder or remove_placeholder call before I answered your one AskUserQuestion about that exact change in this turn, even if my request is explicit (only a remove of a name with files: none skips it).'
 const NO_SCOPE = 'Scope: not given; infer it from my words outside the placeholder text, else ask "Where to save?" in the same dialog, Global first; a change keeps its layer, a remove uses the layer that holds it.'
@@ -246,8 +248,8 @@ export async function saveTool(io: CmdIo, roots: Roots, input: SaveInput, prefix
     if (dir === undefined) return fail(noDir(scope))
     const files: [string, string][] = []
     for (const [file, content] of [
-      [`${stem}.md`, text === null ? undefined : definitionFile(description, text, isPlanName ? 'add' : undefined)],
-      [`${stem}${PLAN_MD}`, planText === null ? undefined : definitionFile(description, planText, 'add')],
+      [`${stem}.md`, text === null ? undefined : definitionFile(description, slotRoot(text, roots.pluginRoot), isPlanName ? 'add' : undefined)],
+      [`${stem}${PLAN_MD}`, planText === null ? undefined : definitionFile(description, slotRoot(planText, roots.pluginRoot), 'add')],
     ] as const) {
       if (content === null) return fail(BAD_FENCE)
       if (content !== undefined) files.push([file, content])

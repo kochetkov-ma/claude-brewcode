@@ -1,6 +1,6 @@
 # Skill activation, listing, symptoms, try-out
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 Tags: (probe) = seen live, not in the docs; (changelog) = release note only; no tag = official docs.
 
@@ -27,7 +27,7 @@ Loading by Claude is best effort, and nobody publishes a rate. What must run at 
 
 ## `skillOverrides`
 
-A settings key per skill name, for skills whose file you do not want to edit. `/skills` writes it to `.claude/settings.local.json`. Marketplace plugin skills ignore it: use `/plugin`.
+A settings key per skill name, for skills whose file you do not want to edit. `/skills` writes it to `.claude/settings.local.json`. In a Git repository that file also counts in subfolders. `.claude/settings.json` counts only in a session started in its folder: from a subfolder a skill hidden there is open to Claude again (probe). Marketplace plugin skills ignore it: use `/plugin`.
 
 | Value | Claude sees | In the `/` menu |
 |---|---|---|
@@ -71,7 +71,7 @@ timeout 300 claude -p '/my-skill the prompt' --permission-mode acceptEdits > out
 echo "rc=$rc"; find . -type f -not -path './.git/*'
 ```
 
-- Never use a session scratchpad as the project: CLAUDE.md, rules and AGENTS.md in it are not loaded, and only the debug log says so, `[CLAUDE.md] not loading <path>` (probe).
+- Never use a session scratchpad as the project: CLAUDE.md, rules and AGENTS.md in it are not loaded, nor the user's CLAUDE.md and rules from a `CLAUDE_CONFIG_DIR` there. Skills and agents still load, so only the debug log says so: `[CLAUDE.md] not loading <path>` (probe).
 - Nobody answers a prompt in `-p`: grant what the skill needs with `--permission-mode` or `--allowedTools`.
 - Judge by the files written and by rc, not by words such as "error" or "fail" in the log.
 - With `--output-format json` read `result` and `earlier_results`: background work starts another turn, and the earlier answers stand there (2.1.353).

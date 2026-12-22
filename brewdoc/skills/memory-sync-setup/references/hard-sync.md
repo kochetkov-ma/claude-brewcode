@@ -1,7 +1,7 @@
-<!-- brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 # Hard Sync
 
-Two deletion passes for depth `HARD`. Run A before B: a narrower glob changes which files a reader loads at all. Neither pass widens the write limits of the user.
+Two deletion passes for a brief that says `Hard: yes`. Run A before B: a narrower glob changes which files a reader loads at all. Neither pass widens the write limits of the user.
 
 ## Pass A: `paths:` precision, rule files only
 
@@ -24,7 +24,7 @@ A rule without `paths:` loads into every context at launch, one with a broad glo
 ```bash
 git ls-files -- ':(glob)src/**/*.kt' | wc -l   # :(glob) stops at '/' like paths:, plain '*' does not
 find . -path ./.git -prune -o -path './src/*.kt' -print | head -5   # required: Git does not see ignored trees
-comm -13 <(git ls-files -- ':(glob)GLOB' | sort) <(git ls-files -- ':(glob)SUBJECT' | sort) | head   # rows = TOO_NARROW
+git ls-files -- ':(glob)SUBJECT'   # compare with the files of the glob: one that is only here = TOO_NARROW
 ```
 
 If the project gates loading with another frontmatter key, audit it the same way. Never invent a key.
@@ -55,4 +55,4 @@ Add under each file's key. Quote deleted lines verbatim: an ignored file has no 
   "domain_kept": ["<line a shallow purge would cut>"], "discriminator_uncertain": ["<line left in place>"]}
 ```
 
-Checker list (check g): each `obvious_deleted` line was generic; each `globs_declared` entry resolves by both probes; each `domain_kept` line still stands; each `discriminator_uncertain` line gets KEEP or DELETE; a file cut below half of its lines is read again in full.
+Checker list: each `obvious_deleted` line was generic; each `globs_declared` entry resolves by both probes; each `domain_kept` line still stands; each `discriminator_uncertain` line gets KEEP or DELETE; a file cut below half of its lines is read again in full.
