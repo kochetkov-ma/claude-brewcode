@@ -80,7 +80,7 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 
 - **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
 - **It will take hours:** add `+++`. Claude sets a timer, hourly by default, that compares the work with the goal and reports to you.
-- **It will take days:** keep the tasks in Git with a [task board](/brewtools/skills/task-board-setup/).
+- **It will take days:** keep the tasks in Git with a [task board](/brewtools/skills/task-board-setup/). Each one has a folder for its spec, notes and files.
 
 <Callout type="tip" title="Task list missing?">
   Claude Code gives Opus and Sonnet 5.x no task tools, and Claude then writes the list as text. `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` under `env` in your settings turns them on.

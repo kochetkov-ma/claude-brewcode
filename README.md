@@ -80,7 +80,7 @@ Your own takes one line: `/placeholders add ++ship: run the tests, then list the
 | **[brewtools](brewtools/README.md)** | **text and daily work** |
 | [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) * | prompts and docs with fewer tokens and the same facts |
 | [`/brewtools:text-human`](https://doc-claude.brewcode.app/brewtools/skills/text-human/) * | text that no longer sounds like AI, in English or Russian |
-| [`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) | a task board in files, with `/task-board` and, if you like, `/task-spec` |
+| [`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) | a task board in files, a folder for every task: `/task-board` keeps it, `/task-spec` writes the spec |
 | [`/brewtools:agent-deadline-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-deadline-setup/) | a time limit for subagents: a warning first, then only saving and reporting |
 | [`/brewtools:plugin-update`](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) | all installed plugins and mods updated, and what changed for you |
 | **[brewdoc](brewdoc/README.md)** | **documents** |
@@ -105,10 +105,10 @@ Each animation follows a real run; waiting time is shortened.
   <br><sub>Illustrative animation</sub>
 </p>
 
-[`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) turns a TODO list into a board of files; one plain sentence takes a bug from `todo/` to `closed/`.
+[`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) gives the project a board in plain files. One line adds a bug with a folder of its own, one plain sentence fixes it and closes it in the same commit.
 
 <p align="center">
-  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: task-board-setup asks four questions and moves a TODO file onto the board; the prompt take the free shipping bug, fix it and commit moves the task through progress to closed with a test and two commits; /task-board shows one task in todo, two closed and what comes next.">
+  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: /task-board add creates a folder for a free shipping bug, with three acceptance points and one open question; the prompt take the free shipping bug, fix it and commit ends with the fix, two tests and the closed task in one commit; /task-board shows one task in todo, one idea, two closed tasks and what comes next.">
   <br><sub>Illustrative animation</sub>
 </p>
 

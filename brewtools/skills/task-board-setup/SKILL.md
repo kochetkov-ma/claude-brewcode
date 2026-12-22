@@ -1,9 +1,9 @@
 ---
 name: task-board-setup
-description: "Installs, upgrades or removes a file-based task board in .claude/features/ with a tracker agent, a dashboard skill and an optional spec layer."
+description: "Installs, upgrades or removes a task board in .claude/features/ with its script, the commands /task-board and /task-spec, an agent and a rule."
 disable-model-invocation: true
-argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge] [target repo path]"
-allowed-tools: [Read, Write, Edit, Bash, Agent, AskUserQuestion, CronList, CronDelete]
+argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [target repo path]"
+allowed-tools: [Read, Bash]
 model: sonnet
 license: MIT
 ---
@@ -11,66 +11,68 @@ license: MIT
 
 # Task board setup
 
-`scripts/board.mjs` writes and removes the files. You find the values, ask, run it and report. Never write a kit file by hand, never commit.
+`scripts/board.mjs` makes every change. Never edit a board file by hand, never commit.
 
 ## Prompt contract
 
 `$ARGUMENTS` is a free-form prompt in any language; mode words and flags may stand anywhere in it.
 A mode named as a command wins; else choose by meaning; else `status` if the target has a board, else `install`. The rest is input: take targets and options from it.
-Never guess a destructive mode: ask. At most one `AskUserQuestion` call before work, only if the answer changes what is
-written; nobody to ask (`-p`, subagent) -> take the non-destructive reading and report the open point.
+At most one `AskUserQuestion` call before work, only if the answer changes what is written. Never guess a destructive mode: ask.
+`auto`, or the same by meaning ("ask nothing"), or no `AskUserQuestion` tool -> no question at all: take the answer you would
+recommend, finish the work, end the report with `Decided for you:` and `Open:`. A destructive mode still needs the user's yes, and `auto` is none: without it delete nothing.
 
-Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <target, options>`.
+Start the final report with one line in the user's language: `<mode> (<named in the prompt | by meaning | default>): <targets and options>`.
 
 | Mode | What it does | Mutates? |
 |---|---|---|
-| `status` | task counts, sizes, state of every kit file, next command | no |
-| `install` | writes a new board | yes |
-| `upgrade` | updates kit files the user did not edit; brings the machinery back after `uninstall`; tasks are never touched | yes |
-| `enable` / `disable` | restores / parks the agent, the skills and the rule; all tasks stay | yes |
-| `uninstall` | removes the agent, the skills and the rule; `.claude/features/` stays | yes, destructive |
-| `purge` | `uninstall` and all tasks | yes, destructive |
+| `status` | task counts, limits, state of the kit files | no |
+| `install` | writes a new board, finishes an interrupted install | yes |
+| `upgrade` | brings the board to this version, restores lost kit files, undoes `uninstall` | yes |
+| `enable` / `disable` | restores / parks the agent, the commands and the rule | yes |
+| `uninstall` | deletes these; `.claude/features/` stays | yes, destructive |
+| `purge` | `uninstall`, and deletes every task | yes, destructive |
 
-Start every mode with this. An existing directory named in the prompt is the target; then give its absolute path instead.
+Start with `status`: it ends with the state and the next command. The target is this project, or the existing folder the prompt names, as an absolute path.
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/board.mjs" status "${CLAUDE_PROJECT_DIR}"
 ```
 
-All commands run the same way: `<mode> <target> [options]`. They print a plan and write only with `--apply`. Exit code 1: nothing was written; show the reason, fix it or stop, never work around a refusal. `ABOVE=`: installed in a folder above, which Claude Code already uses here -> say so and ask before a second install; never install by default. `BLOCKED`: uncommitted edits; `--apply` refuses until the user commits or deletes the file. A question is the last call of a reply.
+Every mode runs as `<mode> <target>` and changes nothing without `--apply`.
+
+- `state=foreign`: not our board, stop. `ABOVE=<dir>`: that board works here too; a second one only if the user asks for it.
+- Exit 1: nothing was written; show the reason, never work around it. Lines for `.gitignore` in it: append exactly these once the user agrees, under `auto` at once, and run the command again.
 
 ## install
 
-1. Run `detect <target>` and derive the values from its facts:
+1. `detect <target>` prints the facts for the values below.
+   - `domains`: parts of the code, short words in capitals, from the project agents, else the main folders; none visible: leave it out. `lang`: of the project's documents.
+   - `domainAgents`: the project agent that knows a domain's code, no reviewer or tester, with all three keys. No row: the built-in `Plan`.
+   - `repoName`: only if the folder is not named like the project.
+2. Ask in one call what the prompt leaves open: are these domains right? Move the tasks of the `old task documents` onto the board? Unattended: your domains, move nothing, name the documents under `Open:`.
+3. Install:
 
-   ```json
-   {"repoName": "shop", "domains": ["API", "WEB"], "exclusions": ["src/", "tests/"], "lang": "English", "closeMarker": "tag", "spec": true,
-    "domainAgents": [{"agent": "api-expert", "domains": ["API"], "specialty": "REST and database"}], "architectAgent": "Plan",
-    "methods": [{"domain": "API", "instructions": "src/api/CLAUDE.md", "review": "contracts, migrations", "checks": "npm test"}]}
-   ```
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/board.mjs" install "${CLAUDE_PROJECT_DIR}" --vars /dev/stdin --apply <<'EOF'
+{"domains": ["API", "WEB"], "lang": "English", "domainAgents": [{"agent": "api-expert", "domains": ["API"], "specialty": "REST and database"}]}
+EOF
+```
 
-   - `domains`: short upper-case id parts, from the project agents first, then from top-level modules; `CORE` if there are none. Only when the facts do not show them: one read-only `Explore` agent with `model: "sonnet"` and `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere, where you end the turn and its report arrives as a notification.
-   - `exclusions`: source, test, build and document directories; the tracker never writes there. `lang`: language of the project's documents.
-   - `closeMarker`: `tag` when releases are version tags, `sha` when work ends with a commit, else `date`.
-   - `architectAgent`: the project agent best at system design, else `Plan`.
-   - `methods`: one row per domain. `checks`: only commands that ran once, by you or in CI; else `missing`.
-2. Ask once: are the domains right (name those without an agent: `Plan` designs them); spec layer (recommended with two or more domain agents); closed tasks to keep (the newest 10, recommended: older records are deleted after a close, Git keeps them; or all); old task documents found: move them onto the board? Nobody to ask: install with your suggestions, move no document, and report both as open points.
-3. Write the values to a file in a fresh `mktemp -d` directory. Run `install <target> --vars <file> --keep <10|all> --apply`; no dry run, it refuses conflicts itself.
 4. Documents to move: follow `${CLAUDE_SKILL_DIR}/references/migrate-docs.md`.
-5. Report: files; domains without an agent (`brewcode:agent-creator` can write one); the commands work from the user's next message; commit `.claude/features/**`, the agent, the skills and the rule (`git -C <target> check-ignore -q .claude/features/board.md` exits 0: Git ignores the board, and no close can be committed until `.gitignore` allows it); first command `/task-board add <task>`; a long `CLAUDE.md`: `/brewtools:text-optimize CLAUDE.md`.
 
 ## upgrade
 
-1. Run `upgrade <target>` and read its table: `current`, `update` (will be replaced), `new` (will be added), `yours` (edited by the user or of unknown origin, kept), `removed` (deleted by the user, stays away). All `current`: say so and stop. A board without `.claude/features/.kit.json` also needs `--vars <file>`: fill it from `detect`, section 5 of its `TRACKER.md` and the exclusions in its `agents/task-tracker.md`; `spec` is true when it has a `task-spec` skill or the user wants one. With `.kit.json`, `--vars` holds only values that change, such as a new domain list.
-2. With `yours` or `removed` files ask once, with the changed rows of the table in the question: safe updates only (recommended), also take the new rule set, or stop. The rule set is one choice, because its files point to each other: `TRACKER.md`, the rule, the agent and both skills. Offer other `yours` files by name. Say that a taken file loses the user's edits; `diff <target> --take <path>` shows them.
-   Without `.kit.json` ask in the same call: keep all closed tasks (recommended) or the newest 10, with the counts and sizes from the dry run.
-3. Run with `--apply`, one `--take <path>` per chosen file, and `--keep` as answered.
-4. Report. `legacy` files are no longer part of the kit: delete none, the user can once the new rule set is in. Old closed tasks go later, with `node .claude/features/prune.mjs` in the project; `--assets` only when the user names the screenshots.
+Run it with `--apply` at once: it deletes no task, saves every edited file it replaces and takes the values from the board. `--vars` only for what the prompt changes (a list replaces the old one); with `kit no record` in `status` for all of them, the domains from the ids in use.
 
-## disable, uninstall, purge
+Pass on, with their paths, all lines but `current`, `new`, `update`, `write`, `move` and `links`; change none of the files they name. Offer:
 
-First stop the timers: `CronList`, then `CronDelete` for each timer whose prompt names this absolute target and a task id of its board, then `CronList` again. Touch no other timer. A timer that cannot be stopped: report it and stop here. Timers of other sessions are not visible: say so when a task file names one.
+- for own rules in a `yours` file: `/task-board for all tasks: <rule>`; no upgrade touches these.
+- for `later`: `"archive": "all"` in `.claude/features/.kit.json` keeps every task.
 
-`disable` then runs with `--apply`; the request is the consent, and `enable` reverses it. For `uninstall` and `purge` do the dry run and ask once. The question names what it deletes and the files marked `yours`, they hold the user's edits; for `purge` also state the task counts and the uncommitted files and offer `uninstall` instead.
+## enable, disable, uninstall, purge
 
-After any change run `status` again and report it.
+`enable` and `disable` run with `--apply`, `uninstall` and `purge` first without. Ask once and name what goes: files marked `(yours)`, for `purge` also the task counts and the line `final`; offer `uninstall` instead. The mode word is no yes.
+
+## Report
+
+After a change give the state of a second `status`. After `install` and `upgrade` also: the user commits `.claude/features/`, `.claude/agents/task-tracker.md`, `.claude/skills/task-board/`, `.claude/skills/task-spec/`, `.claude/rules/tasks.md` and a changed `.gitignore`, or the line `ignored` with its rule; the commands work from the next message, first `/task-board add <task>`.

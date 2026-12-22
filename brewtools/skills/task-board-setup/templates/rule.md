@@ -4,11 +4,9 @@ paths:
 {{STAMP}}
 ---
 
-# Task board rules
+# Task board
 
-Procedure and every rule: `.claude/features/TRACKER.md`; read it before you change the board.
+Rules: `.claude/features/TRACKER.md`; read it before you change a task.
 
-- `board.md` is the list. A task move changes the file, its `status:`, the board and `PROGRESS.md` in one change.
-- Start of work: `todo -> progress` first. End of work: close or park. One task: do it directly (`/task-board`). Several, a groom or a repair: the `task-tracker` agent.
-- Timers belong to the main session (TRACKER 11).
-- Commit `.claude/features/**` after a close. No root `TODO.md`.
+- Tasks, specs, notes and methods change only through `node .claude/features/tasks.mjs`, never with Write or Edit; `board.md` is generated.
+- `set <ID> --status progress` comes before the work, the close goes into the same commit as the work.

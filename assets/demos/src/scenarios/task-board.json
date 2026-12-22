@@ -11,7 +11,7 @@
  ],
  "forbidAllow": [],
  "meta": {
-  "version": "2.1.354",
+  "version": "2.1.355",
   "model": "Opus 5.6",
   "cwd": "~/shop",
   "footer": "  [[gold|⏵⏵ auto mode on]][[dim| (shift+tab to cycle)]]",
@@ -20,250 +20,225 @@
  "chapters": [
   {
    "at": 0,
-   "label": "install"
+   "label": "add"
   },
   {
-   "at": 8.2,
+   "at": 7.4,
    "label": "work"
   },
   {
-   "at": 13.9,
+   "at": 13.4,
    "label": "board"
   }
  ],
  "captions": [
   {
    "at": 0,
-   "text": "A task board in your repository, from one command"
+   "text": "Say what is wrong, and it is a task on the board"
   },
   {
-   "at": 1.6,
-   "text": "One round of questions, before anything is written"
+   "at": 2.2,
+   "text": "One command creates the folder of the task and updates the list"
   },
   {
-   "at": 4.0,
-   "text": "The old TODO list is on the board, every task is a file"
+   "at": 3.8,
+   "text": "What you did not say stays an open question, not a guess"
   },
   {
-   "at": 8.3,
-   "text": "Say it in plain words, Claude keeps the board while it works"
+   "at": 7.5,
+   "text": "Plain words are enough: \"take the free shipping bug\""
   },
   {
-   "at": 10.6,
-   "text": "Test first, then the change, a commit, and the task is closed"
+   "at": 9.7,
+   "text": "Fix, tests and the closed task are one commit"
   },
   {
-   "at": 13.9,
-   "text": "What is open, what is blocked, what comes next"
+   "at": 13.4,
+   "text": "What is in work, what comes next, what is only an idea"
   },
   {
    "at": 17.1,
-   "text": "Plain Markdown files, the history is in Git"
+   "text": "Plain files in your repository, the history is in Git"
   }
  ],
  "events": [
   {
    "type": "type",
    "at": 0.2,
-   "text": "/brewtools:task-board-setup install",
+   "text": "/task-board add an order of exactly 50.00 still pays shipping, P1",
    "cps": 45
   },
   {
    "type": "key",
-   "at": 1.08,
+   "at": 1.72,
    "glyph": "⏎",
-   "word": "enter · install"
+   "word": "enter · add"
   },
   {
    "type": "submit",
-   "at": 1.23
+   "at": 1.87
   },
   {
    "type": "print",
-   "at": 1.35,
+   "at": 2,
    "lines": [
-    "  [[dim|Ran 2 shell commands]]"
-   ]
+    "  [[dim|⎿  Read .claude/features/TRACKER.md (100 lines)]]"
+   ],
+   "gap": 0
   },
   {
-   "type": "ask",
-   "at": 1.6,
-   "until": 3.5,
+   "type": "print",
+   "at": 2.3,
    "lines": [
-    "  [[b wt|Ask]]  [[dim|Domains ✔   Spec layer ✔   Closed tasks ✔   TODO.md ✔]]   [[code|Submit]]",
-    "",
-    "  [[dim|Domains:]]       ORDERS + STORAGE (Recommended)",
-    "  [[dim|Spec layer:]]    No",
-    "  [[dim|Closed tasks:]]  10 (Recommended)",
-    "  [[dim|TODO.md:]]       Move them (Recommended)",
-    "",
-    "  [[code|❯]] [[dim|1.]] [[code|Submit answers]]",
-    "    [[dim|2.]] Cancel",
-    "",
-    "  [[dim|↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel]]"
+    "[[ok|⏺]] [[b wt|Bash]](node \"~/shop/.claude/skills/task-board/../../features/tasks.mjs\" add BUG-ORDERS-F…)",
+    "  [[dim|⎿]]  ADDED BUG-ORDERS-FREE-SHIPPING-AT-50 todo P1",
+    "     FOLDER .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50",
+    "     FILE .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50/BUG-ORDERS-FREE-SHIPPING-",
+    "     [[dim|… +2 lines]]"
    ]
-  },
-  {
-   "type": "key",
-   "at": 3.1,
-   "glyph": "⏎",
-   "word": "enter · submit"
   },
   {
    "type": "skip",
-   "at": 3.5,
-   "until": 4.4,
-   "label": "⏩ 39s"
+   "at": 2,
+   "until": 3.8,
+   "label": "⏩ 16s"
+  },
+  {
+   "type": "hl",
+   "at": 2.7,
+   "hold": 1,
+   "match": "FOLDER .claude/features/tasks/BUG-ORDERS-FREE-SHIPPING-AT-50"
   },
   {
    "type": "print",
-   "at": 4.0,
+   "at": 3.8,
    "bullet": true,
+   "reveal": 0.05,
    "lines": [
-    "install (named in the prompt): ~/shop, domains ORDERS and STORAGE, no spec layer, keep 10",
-    "  closed tasks, move [[code|docs/TODO.md]].",
+    "add (named in the prompt): BUG-ORDERS-FREE-SHIPPING-AT-50, P1",
     "",
-    "  The board is installed, and [[code|status]] reports it as live with all 7 kit files current. Nothing",
-    "  is committed. [[code|npm run lint]] and [[code|npm test]] (3 tests) passed before the install, and both are",
-    "  recorded as the checks for each domain.",
-    "  [[dim|…]]",
-    "  [[b wt|Tasks moved from docs/TODO.md]] (the file is unchanged)",
-    "  ┌───────────────────────────────────────────────────────────────────┬─────────┬──────────┐",
-    "  │                               Task                                │ Folder  │ Priority │",
-    "  ├───────────────────────────────────────────────────────────────────┼─────────┼──────────┤",
-    "  │ BUG-ORDERS-FREE-SHIPPING-AT-50: an order of exactly 50.00 pays    │ todo    │ P1       │",
-    "  │ shipping                                                          │         │          │",
-    "  ├───────────────────────────────────────────────────────────────────┼─────────┼──────────┤",
-    "  │ T-ORDERS-CANCEL-UNPAID: cancel an unpaid order                    │ todo    │ P2       │",
-    "  ├───────────────────────────────────────────────────────────────────┼─────────┼──────────┤",
-    "  │ Weekly sales mail idea                                            │ backlog │ none     │",
-    "  ├───────────────────────────────────────────────────────────────────┼─────────┼──────────┤",
-    "  │ T-STORAGE-SQLITE-ORDERS: orders stored in SQLite (5a51084)        │ closed  │ P2       │",
-    "  └───────────────────────────────────────────────────────────────────┴─────────┴──────────┘",
+    "  I added the bug to the board as todo, with no spec needed. I haven't looked at the code or",
+    "  started the fix.",
+    "",
+    "  [[b wt|Acceptance]]",
+    "  - S1: an order of exactly 50.00 pays no shipping",
+    "  - S2: an order of 49.99 still pays shipping",
+    "  - S3: a test covers the 50.00 boundary",
+    "",
+    "  [[b wt|Open:]] is the 50.00 compared before or after discounts and tax? You didn't say, so it's",
+    "  recorded in the task to settle before the work starts.",
     "  [[dim|…]]"
    ]
   },
   {
    "type": "hl",
-   "at": 5.2,
-   "hold": 1.4,
-   "match": "BUG-ORDERS-FREE-SHIPPING-AT-50"
+   "at": 5.4,
+   "hold": 1.5,
+   "match": "Open:"
   },
   {
    "type": "clear",
-   "at": 8.2
+   "at": 7.4
   },
   {
    "type": "type",
-   "at": 8.35,
+   "at": 7.55,
    "text": "take the free shipping bug, fix it and commit",
    "cps": 45
   },
   {
    "type": "key",
-   "at": 9.45,
+   "at": 8.65,
    "glyph": "⏎",
    "word": "enter · go"
   },
   {
    "type": "submit",
-   "at": 9.6
-  },
-  {
-   "type": "print",
-   "at": 9.8,
-   "lines": [
-    "[[ok|⏺]] [[b wt|Skill]](task-board)",
-    "[[dim|  ⎿  Loaded skill · 5 tools allowed]]"
-   ]
+   "at": 8.8
   },
   {
    "type": "skip",
-   "at": 9.8,
-   "until": 10.9,
-   "label": "⏩ 34s"
+   "at": 9,
+   "until": 10,
+   "label": "⏩ 44s"
   },
   {
    "type": "print",
-   "at": 10.6,
+   "at": 9.7,
    "bullet": true,
    "reveal": 0.05,
    "lines": [
-    "move (by meaning): BUG-ORDERS-FREE-SHIPPING-AT-50, [[code|todo/]] -> [[code|progress/]] -> [[code|closed/]]",
+    "move (by meaning): BUG-ORDERS-FREE-SHIPPING-AT-50, started, fixed and closed",
     "",
-    "  The free shipping bug is fixed and committed: an order of exactly 50.00 now ships free, and",
-    "  49.99 still pays 4.90.",
-    "  - [[b wt|Fix:]] the comparison in [[code|src/shipping.js:5]] was [[code|>]] and is now [[code|>=]].",
-    "  - [[b wt|Test:]] the shipping test now checks 49.99, 50.00 and 50.01. It failed before the fix. All 3",
-    "    tests and lint pass now.",
-    "  - [[b wt|Commits:]] [[code|c44949f]] is the fix and [[code|e2b363c]] closes the task on the board. Both are on a new",
-    "    branch, [[code|fix/free-shipping-at-50]], because you were on [[code|main]]. Nothing is merged or pushed.",
+    "  An order of exactly 50.00 now ships free. The fix is committed on [[code|main]] as [[code|7e88470]], not",
+    "  pushed.",
+    "",
+    "  - [[b wt|Cause:]] [[code|src/shipping.js:5]] checked for a total above 50.00 ([[code|>]]) instead of 50.00 or more",
+    "    ([[code|>=]]).",
+    "  - [[b wt|Tests:]] I added two in [[code|test/orders.test.js]]: 50.00 ships free, and 49.99 still pays 4.90.",
+    "    All 3 tests pass.",
     "  [[dim|…]]",
-    "  Next on the board is T-ORDERS-CANCEL-UNPAID (cancel an unpaid order)."
+    "  The task is closed with all three acceptance points ticked, in the same commit as the fix."
    ]
   },
   {
    "type": "hl",
    "at": 11.4,
-   "hold": 1.0,
-   "match": "todo/"
-  },
-  {
-   "type": "hl",
-   "at": 11.7,
-   "hold": 1.0,
-   "match": "progress/"
-  },
-  {
-   "type": "hl",
-   "at": 12.0,
-   "hold": 1.2,
-   "match": "closed/"
+   "hold": 1.7,
+   "match": "in the same commit as the fix"
   },
   {
    "type": "type",
-   "at": 13.9,
+   "at": 13.4,
    "text": "/task-board",
    "cps": 30
   },
   {
    "type": "key",
-   "at": 14.37,
+   "at": 13.87,
    "glyph": "⏎",
    "word": "enter · show"
   },
   {
    "type": "submit",
-   "at": 14.52
+   "at": 14.02
   },
   {
    "type": "print",
-   "at": 14.7,
+   "at": 14.2,
+   "lines": [
+    "  [[dim|Ran 1 shell command]]"
+   ]
+  },
+  {
+   "type": "print",
+   "at": 14.4,
    "bullet": true,
    "lines": [
-    "view (default): whole board, 1 open task",
+    "view (default): the whole board",
     "",
-    "  [[b wt|Counts:]] backlog 1, todo 1, progress 0, closed 2",
-    "  [[b wt|Focus:]] T-ORDERS-CANCEL-UNPAID",
+    "  ┌─────────────┬───────┬───────────────────────────────────────────────────────┐",
+    "  │   Status    │ Count │                         Tasks                         │",
+    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
+    "  │ In progress │ 0     │ none                                                  │",
+    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
+    "  │ Todo        │ 1     │ T-ORDERS-CANCEL-UNPAID (P2): Cancel an unpaid order   │",
+    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
+    "  │ Backlog     │ 1     │ one idea, not named in this view                      │",
+    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
+    "  │ Closed      │ 2     │ includes BUG-ORDERS-FREE-SHIPPING-AT-50 from just now │",
+    "  ├─────────────┼───────┼───────────────────────────────────────────────────────┤",
+    "  │ Archived    │ 0     │ none                                                  │",
+    "  └─────────────┴───────┴───────────────────────────────────────────────────────┘",
     "",
-    "  [[b wt|Progress:]] empty",
-    "",
-    "  [[b wt|Todo]]",
-    "  ┌────────────────────────┬────────────────────────┬──────┬───────┐",
-    "  │           id           │         title          │ prio │ owner │",
-    "  ├────────────────────────┼────────────────────────┼──────┼───────┤",
-    "  │ T-ORDERS-CANCEL-UNPAID │ Cancel an unpaid order │ P2   │ none  │",
-    "  └────────────────────────┴────────────────────────┴──────┴───────┘",
-    "",
-    "  [[b wt|Blocked:]] nothing",
-    "  [[b wt|Next:]] T-ORDERS-CANCEL-UNPAID"
+    "  Next up is [[code|T-ORDERS-CANCEL-UNPAID]], the only task in todo. Say \"take it\" and I'll start."
    ]
   },
   {
    "type": "hl",
-   "at": 15.3,
+   "at": 15.2,
    "hold": 1.4,
-   "match": "backlog 1, todo 1, progress 0, closed 2"
+   "match": "Next up is"
   },
   {
    "type": "card",
@@ -297,7 +272,7 @@
     "text": "T-ORDERS-CANCEL-UNPAID",
     "cls": "ok"
    },
-   "note": "Every task is a Markdown file in .claude/features/, its folder is its status"
+   "note": "Every task has a folder in .claude/features/tasks/, a script writes the list"
   },
   {
    "type": "clear",
@@ -307,39 +282,31 @@
  "facts": [
   {
    "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "counts, focus, Progress and Todo tables, then `Blocked` and `Next`"
+   "has": "| `add` | one `add` call | yes |"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "| `move` |"
+   "has": "| `move` | starts, parks, closes, cancels or reopens a task | yes |"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "start, close or park one task"
-  },
-  {
-   "src": "brewtools/skills/task-board-setup/templates/skill.md",
-   "has": "| `view` |"
+   "has": "one `view` call: in work, next, owed specs, open questions"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
-   "has": "| backlog -> todo |"
+   "has": "Every task has its own folder `tasks/<ID>/`:"
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
-   "has": "| todo -> progress |"
+   "has": "What the user did not say is an `Open:` line, never a guess."
   },
   {
    "src": "brewtools/skills/task-board-setup/templates/TRACKER.md",
-   "has": "| progress -> closed |"
+   "has": "One command closes and commits:"
   },
   {
-   "src": "brewtools/skills/task-board-setup/SKILL.md",
-   "has": "Installs, upgrades or removes a file-based task board in .claude/features/"
-  },
-  {
-   "src": "brewtools/skills/task-board-setup/SKILL.md",
-   "has": "old task documents found: move them onto the board?"
+   "src": "brewtools/skills/task-board-setup/templates/tasks.mjs",
+   "has": "`ADDED ${id} ${t.status} ${t.priority}`, `FOLDER ${shown(dir, folder)}`, `FILE ${shown(dir, path)}`"
   }
  ]
 }

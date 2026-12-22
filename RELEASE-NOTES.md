@@ -4,6 +4,41 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.0.0 (2026-12-22)
+
+> Docs: [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/)
+
+**What changed for you**
+
+- **Every task on the board has its own folder.** `.claude/features/tasks/<ID>/` holds the task, its spec, notes and scripts, and in `local/` what you gave: files are copied, pasted text is saved word for word. `local/` never goes into Git. What several tasks share goes into an epic, how you want work to be done into a method; both appear only when you ask for them.
+- **A script does the bookkeeping.** Claude adds, starts or closes a task with one command instead of editing three or four files. The script also writes `board.md`, so the list always fits the tasks.
+- **The board stays small.** It shows 30 tasks. When a close goes above that, the oldest closed ones move to an archive, ten at a time. It keeps another 30, and older ones are deleted once Git has them. Before, any document that named a task kept it for ever.
+- **Specs cost what the task needs.** `/task-spec` is part of every board. Most tasks need no spec, a `short` one is written without agents, and a `full` one takes one agent per part of the code and one review.
+- **`/superreview` knows the new folders.** It reads the spec and the notes beside the task, and it finds a task by its issue in any field of the task file or, for your own repository, among its references.
+
+**Removed**
+
+- `/task-spec design` and `/task-spec refresh`, the separate design document and the line `SPEC WAIVER`.
+- `PROGRESS.md`, `prune.mjs` and the hourly timer of a task.
+- Choices of the setup: specs yes or no, the marker of a close (tag, commit or date), a separate architect agent, folders the agent must not touch, checks per part of the code, and taking single files at an upgrade.
+
+**Migration:**
+
+- **Every board:** commit, run `/brewtools:task-board-setup upgrade`, then commit again. If the board is disabled, run `enable` first. The upgrade moves each task and its documents into the folder of the task, adjusts the links between them and deletes no task. An idea from `backlog/` gets an id, and a task that was only a row in `board.md` gets a file.
+- **Rules you edited:** `TRACKER.md`, the agent, both commands and the rule are replaced as one set. Your versions are saved to `.claude/features/archive/KIT-<date>/` first. Bring a rule of your own back with `/task-board for all tasks: <rule>`. It goes into `.claude/features/commons/METHODOLOGY.md`, which Claude reads at every start and no upgrade touches. Edited templates go to the same `KIT-<date>` folder: copy your sections into `templates/task.md` or `templates/spec.md`, later upgrades keep those.
+- **Old closed tasks are deleted:** those above 30 on the board and 30 in `archive/`, with screenshots and all other files of the task. This also holds for boards from 6.x, which kept everything. It does not happen at once: the upgrade deletes nothing, the next close or `check` fills the archive, and a later one deletes what is committed. So Git still has it, except the files in `local/`. To keep all, set `"archive": "all"` in `.claude/features/.kit.json` before the next close. A board with `"keepClosed": "all"` stays that way.
+- **Boards that Git does not have:** as before, no task is deleted. Closed ones above the limit only move to `archive/`.
+- **/task-spec:** instead of `design` say `full`. Instead of `refresh` run `/task-spec <ID>` again: it updates the spec, and the numbers stay. Old design documents become `design.md` in the folder of the task and are still read.
+- **METHODOLOGY.md:** if you edited it, it moves to `commons/`, and Claude reads it at every start of a task. If not, only a copy is saved.
+- **Timer:** to have it back for all tasks, type `/task-board for all tasks: when a task starts, set an hourly timer that compares the work with the goal`. It becomes one line in `commons/METHODOLOGY.md`.
+- **PROGRESS.md:** the last one is saved with your edited rules. `/task-board` shows what is in work and what comes next.
+- **Commits:** closing a task commits its work and the board together, on the current branch. Adding and starting a task needs no commit.
+- **superreview-setup:** if the project has `/superreview`, run `/brewcode:superreview-setup upgrade "specs are now in .claude/features/tasks/*/"` after the board.
+- **Your own documents and scripts:** the upgrade lists files that still name `.claude/features/todo`, `closed`, `specs` and the like, and changes none of them. Shorter paths, such as `closed/T-1.md`, you have to find yourself.
+- **Other branches:** if a merge brings tasks back in the old folders, `/task-board` says so. Run `upgrade` again.
+
+---
+
 ## v7.0.0 (2026-12-22)
 
 > Docs: [Update guide](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md) · [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Semble Setup](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Teams Setup](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) · [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Text Optimize](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) · [Text Human](https://doc-claude.brewcode.app/brewtools/skills/text-human/) · [Reminders](https://doc-claude.brewcode.app/mods/reminders/)

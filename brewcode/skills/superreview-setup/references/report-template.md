@@ -46,7 +46,7 @@ At `QUICK` write only the header, Intent, Gates, Findings, Verdict, Numbers and 
 
 **Baseline:** {KNOWN | UNKNOWN (reason, findings capped at P2) | INFORMATIONAL}; task {id, file | none}, issue {id "title" | none | not reached}, decisions {ids | none}
 **Acceptance criteria covered:** {c} of {total}
-**Scope ids done as claimed:** {c} of {total in} ({u} honestly unfinished)   {only if the task has a `## Scope` table}
+**Scope ids done as claimed:** {c} of {total boxes or `in` ids} ({u} honestly unfinished | not ticked)   {only if the task has scope ids `S#`}
 **Delivery:** D1 {n} / D2 {n} / D3 {n}{ / D5 {n}, only with a `## Scope` table}; reductions: {none | accepted, recorded in {where} | unrecorded, D4}
 **Closeout:** PR {id}: body {OK | C1}, `Closes`/`Refs` {OK | C2}, issue comments {OK | C3}, AI attribution {none | C4} | **PR: none**
 

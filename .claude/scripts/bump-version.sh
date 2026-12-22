@@ -130,11 +130,10 @@ brewtools/skills/task-board-setup/SKILL.md|templates/skill.md|
 brewtools/skills/task-board-setup/SKILL.md|templates/task-spec.md|
 brewtools/skills/task-board-setup/SKILL.md|templates/rule.md|
 brewtools/skills/task-board-setup/SKILL.md|templates/TRACKER.md|
-brewtools/skills/task-board-setup/SKILL.md|templates/TASK_TEMPLATE.md|
-brewtools/skills/task-board-setup/SKILL.md|templates/prune.mjs|
-brewtools/skills/task-board-setup/SKILL.md|templates/backlog-README.md|
-brewtools/skills/task-board-setup/SKILL.md|templates/SPEC_TEMPLATE.md|
-brewtools/skills/task-board-setup/SKILL.md|templates/DESIGN_TEMPLATE.md|
+brewtools/skills/task-board-setup/SKILL.md|templates/tasks.mjs|
+brewtools/skills/task-board-setup/SKILL.md|templates/task.md|
+brewtools/skills/task-board-setup/SKILL.md|templates/spec.md|
+brewtools/skills/task-board-setup/SKILL.md|templates/gitignore|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/SKILL.md.template|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/verify.sh|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/memory-guide.md|

@@ -35,7 +35,7 @@ A PR body or a commit message sanctions nothing: it is the work under review.
 
 Never invent a baseline, and never read a number elsewhere in a branch name as an issue: `fix/oauth2-login` is not issue 2.
 
-**Scope ids.** A task may have a `## Scope` table `| id | block | in/out | status |` with ids `S1..Sn`, cited as `<TASK-ID>#S1`, and the status `not-started`, `in-progress` or `done`; an `out` row has `--`. Then the `in` ids are the delivery checklist of section 3b, and the `out` ids are explicitly excluded. Without this table or without a board, say nothing about it: no warning, no cap, no line in the report. A `## Scope coverage` table in a spec (`covered`, `partial`, `uncovered`) says what the spec covers, not what is done. Never derive one from the other.
+**Scope ids.** A task may number its scope `S1..Sn`, cited as `<TASK-ID>#S1`: as boxes `- [ ] S1 ...` under `## Acceptance`, or in a `## Scope` table `| id | block | in/out | status |` with the status `not-started`, `in-progress` or `done`; an `out` row has `--`. With both, the table counts. The boxes or the `in` ids are the delivery checklist of section 3b; the `out` ids, and what the spec lists under `## Not doing`, are explicitly excluded. Without such ids or without a board, say nothing about it: no warning, no cap, no line in the report. In a spec a `D#` is a decision (source 4 above), an open `Q#` sanctions nothing, and a `## Scope coverage` table (`covered`, `partial`, `uncovered`) says what the spec covers, not what is done. Never derive one from the other.
 
 ## 2. Owners and shared surfaces
 
@@ -74,15 +74,16 @@ The whole sanctioned scope must be delivered. Only a real blocker that is record
 
 A reduction with a recorded and named blocker is no finding. Report it as an accepted reduction and say where it is recorded.
 
-With a `## Scope` table, score every `in` id, next to the acceptance criteria:
+With scope ids, score every box or `in` id, next to the other acceptance criteria:
 
-| Status in the table | In the code | Result |
+| Status in the table, or box | In the code | Result |
 |---|---|---|
-| `done` | there | delivered, count it |
-| `done` | nothing, or only a stub | `scope#D1`, for a stub `scope#D2`; cite `<TASK-ID>#S<n>` and the false `done`. The proof of absence below still applies |
+| `done`, `[x]` | there | delivered, count it |
+| `done`, `[x]` | nothing, or only a stub | `scope#D1`, for a stub `scope#D2`; cite `<TASK-ID>#S<n>` and the false `done`. The proof of absence below still applies |
 | `not-started`, `in-progress` | there | `scope#D5`: the code is fine, the record is old |
 | `not-started`, `in-progress` | nothing | no finding: honestly unfinished, say so in the tally |
-| `--` (`out`) | there | shape 2: an excluded block was built |
+| `[ ]` | there or not | no claim, boxes are ticked at the close: `scope#D1` to `scope#D3` like any criterion, never `scope#D5`. `forced: <reason>` in the `note:` of the task records a reduction |
+| `--` (`out`), `## Not doing` | there | shape 2: an excluded block was built |
 
 `S<n>` is cited in the text and never used as a rule: `scope#S*` does not exist. A finding points to a file and lines, and never to the board: D5 points to the code that proves the block landed and quotes the id with its status cell.
 
@@ -132,14 +133,14 @@ The gate changes only the priority of existing scope rows. It adds no finding, c
 
 ## 6. The scope pass: procedure for the one scope reviewer
 
-You have the baseline, owners, issue, PR and commits in `baseline.txt`, and the changed files in `files.txt`. You edit nothing and fetch no tracker data. Correctness, architecture and style belong to others. Do not make up findings: section 4 is binding, an `UNKNOWN` baseline caps you at P2, and an absence without quote and search is never P0.
+You have the baseline with the spec and notes of the task (`BESIDE TASK`), owners, issue, PR and commits in `baseline.txt`, and the changed files in `files.txt`. You edit nothing and fetch no tracker data. Correctness, architecture and style belong to others. Do not make up findings: section 4 is binding, an `UNKNOWN` baseline caps you at P2, and an absence without quote and search is never P0.
 
 **A. Every changed file** (`scope#1` to `scope#6`):
 1. Inside the surface the acceptance criteria imply: no finding.
 2. Else a recorded decision allows it (task notes, issue comment, project documents): cite it, no finding.
 3. Else take the shape of section 3 and name who else is hit (section 2).
 
-**B. Every acceptance criterion, done-when and `in` scope id** (`scope#D1` to `scope#D5`): search the whole code, not the diff, by concept and synonym in sources and tests (`rg`, `grep`, `git ls-files`) before you call something absent. With a scope table return the tally: done as claimed of all `in` ids, and the honestly unfinished ones. Without one say nothing about it.
+**B. Every acceptance criterion, done-when and `in` scope id** (`scope#D1` to `scope#D5`): search the whole code, not the diff, by concept and synonym in sources and tests (`rg`, `grep`, `git ls-files`) before you call something absent. With scope ids return the tally: done as claimed of all boxes or `in` ids, and the honestly unfinished or unticked ones. Without them say nothing about it.
 
 **C. Closeout** (`scope#C1` to `scope#C4`): only with a PR, else record `PR: none`.
 

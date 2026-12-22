@@ -11,7 +11,7 @@
       "scenario": "4dc6aa91e43e701a21c54b227255b90435b0440ad5e6fafc0e40068456c6e2f5",
       "sources": {
         "brewcode/skills/superreview-setup/references/SKILL.md.template": "0798abfd03d0ed52f83bba0d5aa745fa198b86309ec5821e44c09bdc8ea7c6fc",
-        "brewcode/skills/superreview-setup/references/scope.md.template": "b07acbf178d658dc0c1db523565068cfa5fe05f68c5a2cbb63c36a0f45bb20cd",
+        "brewcode/skills/superreview-setup/references/scope.md.template": "8b7d6e3ab9ea5529051b8a688448a73895fe3abb8e7c776cb956a9ab5862d7ce",
         "brewcode/skills/superreview-setup/references/intent-guard.md.template": "bb94be38caf4ffa922bb279bba989b0fe7b7262ff726b2c4e5602a43e1507b5e",
         "brewcode/skills/superreview-setup/SKILL.md": "10e2e0e6c361a04bbd23c05e973e43b0f4642ed12220e8dc30486d2170d92b56"
       },
@@ -21,19 +21,19 @@
     "task-board": {
       "gif": {
         "file": "task-board.gif",
-        "bytes": 1149404,
-        "sha256": "40b1b295367a95c21d107826ea51f9280d24db3c78445e87788b6df307f3df30",
+        "bytes": 1083361,
+        "sha256": "4003fcc32ab798e4cb0014e6352cddf0c622dff9d9022b68132477dd2fc1aa67",
         "width": 800,
         "seconds": 20.04
       },
-      "scenario": "b59001a8c0c790ea3781051fff302ad563ccc1b8a0c7eefaf6bafcf0b797b63f",
+      "scenario": "960d94feefe7feda57295d3a625029782aca78be717543b5d8c26d6fa13b094f",
       "sources": {
-        "brewtools/skills/task-board-setup/templates/skill.md": "96b8965f5e387dfb0e5770bd2fa885ee276648795f551eef1195eb494317a5ec",
-        "brewtools/skills/task-board-setup/templates/TRACKER.md": "52e32e7697f4ae67dd2133a067575cc945b6796ad9176c5a2e7bc8c767fd0884",
-        "brewtools/skills/task-board-setup/SKILL.md": "9c010dc803a5f9aeb9c6bcf267b70dfa52b9ddd0866dccea450f8862ab558746"
+        "brewtools/skills/task-board-setup/templates/skill.md": "508b50bd260202e53733da9df7683d83b866fd94b2574981dc1384b208440937",
+        "brewtools/skills/task-board-setup/templates/TRACKER.md": "504f34852e46f12007c8260314f962f39fa8c67cdb2f4e946e036456c5a1b39e",
+        "brewtools/skills/task-board-setup/templates/tasks.mjs": "fab6d75249e2042f66f688b4c0be8c4c0ea2e507eba42de65fb5e1a4409335a5"
       },
-      "ccVersion": "2.1.354",
-      "recorded": "2026-12-22T03:18:50.034Z"
+      "ccVersion": "2.1.355",
+      "recorded": "2026-12-22T09:45:57.990Z"
     },
     "text-optimize": {
       "gif": {
@@ -57,6 +57,6 @@
     "playwrightCore": "1.64.0",
     "ffmpeg": "9.0.2",
     "gifsicle": "1.98",
-    "node": "v24.15.0"
+    "node": "v26.13.1"
   }
 }
