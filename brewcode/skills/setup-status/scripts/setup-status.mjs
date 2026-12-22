@@ -8,15 +8,16 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { run as teamRun } from '../../teams-setup/scripts/team.mjs';
 
 const MARKET = 'claude-brewcode';
 const PLUGINS = ['brewcode', 'brewdoc', 'brewtools'];
 const SELF = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const md = (dir, ...names) => names.map((n) => `${dir}/${n}.md`);
-const MS = 'skills/memory-sync', SR = 'skills/superreview', CONVENTION = 'rules/convention.md';
+const MS = 'skills/memory-sync', SR = 'skills/superreview', BOARD = 'skills/task-board/SKILL.md', CONVENTION = 'rules/convention.md';
 
 // One object = one setup, in run order; project paths are relative to .claude/, assets to the skill folder. `files` must exist,
-// `park` = what `disable` renames, `copies` = byte copies, `keeps` = left by `uninstall`, `fix` = mode that repairs an install.
+// `park` = what `disable` renames, `copies` = byte copies, `keeps` = left by `uninstall`, `fix` = mode that repairs an install, `lost` = the mode for one lost file.
 export const ROSTER = [
   { plugin: 'brewcode', skill: 'semble-setup', anchor: 'rules/semble-first.md', park: ['rules/semble-first.md'],
     copies: { 'rules/semble-first.md': 'assets/semble-first.md.template' },
@@ -28,13 +29,14 @@ export const ROSTER = [
   { plugin: 'brewtools', skill: 'agent-deadline-setup', anchor: 'hooks/agent-deadline-guard.mjs',
     copies: { 'hooks/agent-deadline-guard.mjs': 'assets/agent-deadline-guard.mjs', 'hooks/agent-deadline-cleanup.mjs': 'assets/agent-deadline-cleanup.mjs' },
     hooks: ['PreToolUse agent-deadline-guard.mjs', 'SubagentStop agent-deadline-cleanup.mjs'], flag: ['agent-deadline.json', 'opt-in'] },
-  { plugin: 'brewcode', skill: 'superreview-setup', anchor: `${SR}/SKILL.md`, park: [`${SR}/SKILL.md`],
-    files: [...md(`${SR}/references`, 'agent-prompt', 'report-template', 'scope', 'validator'), `${SR}/scripts/review.sh`], fix: 'upgrade' },
-  // `record` replaces the stamps of the single files; `upgrade` never re-creates a kit file the user deleted.
-  { plugin: 'brewtools', skill: 'task-board-setup', anchor: 'skills/task-board/SKILL.md', record: 'features/.kit.json',
-    park: ['agents/task-tracker.md', 'skills/task-board/SKILL.md', 'skills/task-spec/SKILL.md', 'rules/tasks.md'],
-    files: ['features/board.md', 'features/TRACKER.md'], keeps: ['features/board.md', 'features/TRACKER.md'], fix: 'upgrade' },
-  // `cited`: a reference the skill no longer names was removed on purpose.
+  // `cited`: only a file that the live SKILL.md names is required; the others were removed on purpose or came with a later release.
+  { plugin: 'brewcode', skill: 'superreview-setup', anchor: `${SR}/SKILL.md`, park: [`${SR}/SKILL.md`], cited: true,
+    files: [...md(`${SR}/references`, 'agent-prompt', 'report-template', 'scope', 'validator'), `${SR}/scripts/review.sh`], fix: 'upgrade', lost: { [`${SR}/SKILL.md`]: 'upgrade' } },
+  // `record` replaces the stamps of the single files. `upgrade` brings a deleted kit file back only by name, `board.md` not at all.
+  { plugin: 'brewtools', skill: 'task-board-setup', anchor: BOARD, record: 'features/.kit.json',
+    park: ['agents/task-tracker.md', BOARD, 'skills/task-spec/SKILL.md', 'rules/tasks.md'],
+    files: ['features/board.md', 'features/TRACKER.md'], keeps: ['features/board.md', 'features/TRACKER.md'], fix: 'status',
+    lost: Object.fromEntries([BOARD, 'features/TRACKER.md'].map((p) => [p, `upgrade --take ${p}`])) },
   { plugin: 'brewdoc', skill: 'memory-sync-setup', anchor: `${MS}/SKILL.md`, park: [`${MS}/SKILL.md`], cited: true, fix: 'upgrade',
     copies: { ...Object.fromEntries(['memory-guide', 'agent-audit', 'prompting-guide', 'hard-sync'].map((n) => [`${MS}/references/${n}.md`, `references/${n}.md`])),
       [`${MS}/scripts/verify.sh`]: 'references/verify.sh' } },
@@ -115,18 +117,6 @@ function handlers(settings) {
   }));
 }
 
-// Agent ids of a team.md table; null = no readable table. Rows with Status `removed` are gone, other setups' agents stay out.
-function members(text, agent) {
-  const part = text.replace(/\r/g, '').split(/^## (?:Agents|Domain agents).*$/m)[1]?.split(/^## /m)[0] ?? '';
-  const rows = part.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, '')));
-  const from = rows.findIndex((r) => r.every((c) => /^:?-{3,}:?$/.test(c)));
-  if (from < 0 || rows.length === from + 1) return null;
-  return rows.slice(from + 1).filter((r) => r[3] !== 'removed' && /^[a-z0-9][a-z0-9-]*$/.test(r[0])).map((r) => r[0]).filter((id) => {
-    const by = /^generated_by:\s*["']?([a-z0-9-]+:[a-z0-9-]+)/m.exec((agent(id) ?? '').split(/^---\s*$/m)[1] ?? '')?.[1];
-    return id !== 'intent-guard' && id !== 'task-tracker' && (!by || by === 'brewcode:teams-setup');
-  });
-}
-
 function inspect(s, ctx) {
   const at = (p) => join(ctx.project, '.claude', p);
   const live = (p) => existsSync(at(p)), parked = (p) => existsSync(at(`${p}.disabled`)), here = (p) => live(p) || parked(p);
@@ -144,66 +134,81 @@ function inspect(s, ctx) {
   if (s.team) {
     const teams = names(at('teams')).filter((t) => /^\w[\w-]*$/.test(t) && live(`teams/${t}/team.md`));
     if (teams.length) return teams.map((t) => judge(`teams/${t}/team.md`, ` ${t}`));
-  } else if (here(s.anchor) && !(s.handmade && !all.some(ours))) return [judge(s.anchor)];
+  // Unstamped files are the project's own unless a registered hook runs them; semble's `upgrade` stamps any rule, so that one always counts.
+  } else if (here(s.anchor) && (s.mcp || mine.length || all.some(ours) || (s.record && here(s.record)))) return [judge(s.anchor)];
 
   const left = all.filter(here), stamped = left.filter((p) => ours(p) && !keeps.includes(p)).map(label);
-  if (stamped.length) return [row('broken', `incomplete, only ${stamped.join(', ')} left`, run(s.keeps ? 'upgrade' : 'install'))];
+  if (stamped.length) return [row('broken', `incomplete, only ${stamped.join(', ')} left`, run([...keeps, ...left].every(live) ? s.lost?.[s.anchor] ?? 'install' : 'status'))];
   if (mine.length) return [row('broken', `settings run ${[...new Set(mine.map((h) => h.script))].join(', ')}, the file is missing`, run('install'))];
   const found = left.map(label).join(', ');
-  if (keeps.some(ours) || (left.length && s.record && here(s.record))) return [row('missing', `uninstalled, your data is kept: ${found}`, run('upgrade'))];
-  return [row('missing', found && `own files at the same paths: ${found}`, run('install'))];
+  if (keeps.some(ours) || (left.length && s.record && here(s.record))) return [row('missing', `uninstalled, your data is kept: ${found}`, run(keeps.every(live) ? 'upgrade' : 'status'))];
+  // Only convention's `install` can work around files of the project.
+  return [row('missing', found && `own files at the same paths: ${found}`, found && !s.handmade ? '' : run('install'))];
 
   function judge(anchor, name = '') {
     const bad = [], behind = [], edited = [], gone = [], record = s.record && text(s.record);
     const asset = copies[anchor] && stampOf(read(join(dir, copies[anchor])));
     const seen = stampOf(record || text(anchor)), source = asset || skillStamp, custom = mine.some((h) => h.custom);
     const older = (stamp) => !V.test(stamp ?? '') || (V.test(source ?? '') && cmp(stamp, source) < 0);
-    let off = false, unknown = false;
+    const damage = (what, mode = fix) => bad.push({ what, mode }); // mode '' = only the user can repair it
+    let off = false;
     for (const p of s.team ? [anchor] : all) {
       const body = text(p), stamp = stampOf(body), file = label(p);
-      if (live(p) && parked(p)) bad.push(`${p} exists live and as .disabled, delete one`);
+      if (live(p) && parked(p)) damage(`${p} exists live and as .disabled, delete one`, '');
       if (body === null) {
-        if (p in copies ? !s.cited || text(anchor).includes(basename(p)) : files.includes(p)) gone.push(p);
-      } else if (stamp && /[{}<>]/.test(stamp)) bad.push(`${p} has the unfilled stamp ${stamp}`);
+        const cite = p in copies ? basename(p) : p.slice(dirname(anchor).length + 1); // as the generators look for it
+        if ((p in copies || files.includes(p)) && (!s.cited || text(anchor).includes(cite))) gone.push(p);
+      } else if (stamp && /[{}<>]/.test(stamp)) damage(`${p} has the unfilled stamp ${stamp}`);
       else if (p in copies) {
         const want = read(join(dir, copies[p])), base = stampOf(want);
-        if (want === null) { unknown = true; bad.push(`cannot compare ${file}: plugin ${s.plugin} has no ${copies[p]}, update it`); }
+        if (want === null) damage(`cannot compare ${file}: plugin ${s.plugin} has no ${copies[p]}, update it`, '');
         else if (stripMeta(body) !== stripMeta(want)) {
-          if (stamp && base && V.test(stamp) && cmp(stamp, base) >= 0) edited.push(file);
+          // An upgrade that keeps an edited reference moves only the stamp of the skill that cites it.
+          if (base && ((s.cited && !older(seen)) || (V.test(stamp ?? '') && cmp(stamp, base) >= 0))) edited.push(file);
           else behind.push(`${file} ${stamp ?? (base ? 'unstamped' : 'differs')}`);
         }
       } else if (record) continue;
       else if (stamp ? older(stamp) : p === anchor) behind.push(`${file} ${stamp ?? 'unstamped'}`);
     }
-    if (!V.test(source ?? '')) { unknown = true; bad.push(`cannot compare: plugin ${s.plugin} states no content_version`); }
+    if (!V.test(source ?? '')) damage(`cannot compare: plugin ${s.plugin} states no content_version`, '');
     if (record && older(seen)) behind.push(`${label(s.record)} ${seen ?? 'unstamped'}`);
-    // Absent from an older install = that release did not have it yet; absent from a current one = damage.
-    if (older(seen)) behind.push(...gone.map((p) => `${label(p)} absent`));
-    else bad.push(...gone.map((p) => `${p} is missing`));
+    // Absent from an older install = that release did not have it yet (every board had both files); from a current one = damage.
+    if (older(seen) && !s.record) behind.push(...gone.map((p) => `${label(p)} absent`));
+    else gone.forEach((p) => damage(`${p} is missing`, s.lost?.[p]));
 
-    if (s.mcp && !ctx.mcp.has(s.mcp)) bad.push(`MCP server ${s.mcp} is neither in .mcp.json nor in this profile`);
-    if (s.loader && !park.some(here) && !ctx.memory.includes(s.loader)) bad.push(`nothing loads the documents: no ${CONVENTION}, no mention of ${s.loader} in CLAUDE.md or AGENTS.md`);
-    if (s.hooks && !mine.length) bad.push('no hook registered in the project settings');
+    if (s.mcp && !ctx.mcp.has(s.mcp)) damage(`MCP server ${s.mcp} is neither in .mcp.json nor in this profile`);
+    if (s.hooks) ctx.ignored.forEach((f) => damage(`Claude Code ignores .claude/${f}, a PreToolUse entry in it is malformed`, 'status'));
+    if (s.hooks && !mine.length) damage('no hook registered in the project settings');
     const wired = s.hooks?.filter((x) => mine.some((h) => `${h.event} ${h.script}` === x)).length;
     if (mine.length && !custom && wired < s.hooks.length) behind.push(`${wired} of ${s.hooks.length} hooks registered`);
     if (s.flag) {
       const [path, kind] = s.flag, config = json(at(path));
-      if (config) off = kind === 'opt-in' ? config.enabled !== true : config.enabled === false;
-      else if (kind === 'opt-in') bad.push(`.claude/${path} is ${live(path) ? 'not valid JSON' : 'missing'}, the hook does nothing`);
+      if (kind === 'opt-in') {
+        if (config && typeof config === 'object' && !Array.isArray(config)) off = config.enabled !== true;
+        else damage(`.claude/${path} is ${live(path) ? 'not a JSON object' : 'missing'}, the hook does nothing`, live(path) ? 'status' : fix);
+      } else if (!ctx.tracked.has(s.mcp)) off = config?.enabled === false;
+      else if (live(path)) behind.push(`old ${path}`); // the server in .mcp.json replaced this switch
     }
-    const parts = s.team ? members(text(anchor), (id) => text(`agents/${id}.md`))?.map((id) => `agents/${id}.md`) : park.filter(here);
-    if (!parts) bad.push('no readable agent table in team.md');
-    else if (parts.length) {
-      const asleep = parts.filter((p) => parked(p) && !live(p));
-      if (asleep.length === parts.length) off = true;
-      else if (asleep.length) bad.push(`${asleep.length} of ${parts.length} ${s.team ? 'agents' : 'entry files'} are .disabled`);
-      if (s.team) bad.push(...parts.filter((p) => !here(p)).map((p) => `no file ${p}`), ...parts.filter((p) => live(p) && parked(p)).map((p) => `${p} exists live and as .disabled, delete one`));
+    if (s.mcp && ctx.rejected.has(s.mcp)) off = true;
+    if (s.team) {
+      const { out: said } = teamRun(['verify', name.trim()], { root: ctx.project }), half = said.find((l) => l.startsWith('PARKED '));
+      said.filter((l) => l.startsWith('FAIL ')).forEach((l) => damage(l.slice(5)));
+      if (half) damage(`only a part of the agents is .disabled: ${half.slice(7)}`, 'enable');
+      off = said.at(-1) === 'DISABLED';
+    } else {
+      const parts = park.filter(here), asleep = parts.filter((p) => !live(p));
+      if (asleep.length && asleep.length === parts.length) off = true;
+      else if (asleep.length) damage(`${asleep.length} of ${parts.length} entry files are .disabled`, 'enable');
     }
 
     const drift = [behind.length && `behind: ${few(behind, 3, ', ')}`, edited.length && `edited here: ${edited.join(', ')}`].filter(Boolean).join('; ');
     const out = (state, found, mode) => row(state, found, mode && run(mode, name), { setup: s.skill + name, installed: seen ?? '-', plugin: source ?? '-' });
     if (off) return out('disabled', drift, 'enable');
-    if (bad.length) return out('broken', few(bad, 2, '; '), custom || unknown ? '' : fix);
+    if (s.mcp && ctx.mcp.has(s.mcp) && ctx.muted.has(s.mcp)) return out('disabled', [`${s.mcp} is turned off in /mcp`, drift].filter(Boolean).join('; '));
+    // `uninstall` leaves exactly this.
+    if (s.loader && !bad.length && !park.some(here) && !ctx.memory.includes(s.loader)) return out('missing', `your documents are kept, nothing loads them: no ${CONVENTION}, no ${s.loader} in CLAUDE.md or AGENTS.md`, 'install');
+    const modes = [...new Set(bad.map((b) => b.mode))];
+    if (bad.length) return out('broken', few(bad.map((b) => b.what), 2, '; '), custom ? '' : modes.length > 1 ? 'status' : modes[0]);
     if (custom) return out('custom', `own launcher${drift && `; ${drift}`}`);
     if (behind.length) return out('stale', drift, 'upgrade');
     return out(edited.length ? 'modified' : 'current', drift);
@@ -213,16 +218,20 @@ function inspect(s, ctx) {
 export function report({ project, config, home = homedir(), self = SELF, filter = [], todo = false, env = process.env }) {
   const odd = filter.find((x) => !ROSTER.some((s) => x === s.plugin || x === s.skill));
   if (odd !== undefined) return { rows: [], text: `ERROR unknown name ${odd}; ${USAGE}`, rc: 2 };
-  const profile = config ?? join(home, '.claude'), settings = [];
+  const profile = config ?? join(home, '.claude'), settings = [], ignored = [];
   try { readdirSync(project); } catch (e) { return { rows: [], text: `ERROR project folder not readable: ${e.message}`, rc: 1 }; }
   for (const f of ['settings.json', 'settings.local.json'].map((n) => join(project, '.claude', n)).filter(existsSync)) {
     try { settings.push(JSON.parse(readFileSync(f, 'utf8')) ?? {}); } catch (e) { return { rows: [], text: `ERROR ${f}: ${e.message.replace(/\s+/g, ' ')}`, rc: 1 }; }
+    // One such entry and Claude Code loads nothing from the whole file; the installer (deadline.mjs, `malformed`) says so too.
+    if (list(settings.at(-1).hooks?.PreToolUse).some((g) => !Array.isArray(g?.hooks) || !['string', 'undefined'].includes(typeof g.matcher))) ignored.push(basename(f));
   }
   const plugins = env.CLAUDE_CODE_PLUGIN_CACHE_DIR || join(profile, 'plugins');
   const roots = Object.fromEntries(PLUGINS.map((p) => [p, pluginRoot(p, { project, plugins, self })]));
   const user = json(join(config ?? home, '.claude.json')) ?? {};
-  const servers = [user, user.projects?.[project], user.projects?.[real(project)], json(join(project, '.mcp.json'))];
-  const ctx = { project, roots, handlers: handlers(settings), mcp: new Set(servers.flatMap((x) => Object.keys(x?.mcpServers ?? {}))),
+  const local = [user.projects?.[project], user.projects?.[real(project)]], shared = json(join(project, '.mcp.json'));
+  const named = (key, ...from) => new Set(from.flatMap((x) => list(x?.[key]).flatMap((v) => (typeof v === 'string' ? v : Object.keys(v)))));
+  const ctx = { project, roots, ignored, handlers: handlers(settings), mcp: named('mcpServers', user, ...local, shared), tracked: named('mcpServers', shared),
+    rejected: named('disabledMcpjsonServers', ...settings), muted: named('disabledMcpServers', ...local),
     memory: ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'].map((f) => read(join(project, f)) ?? '').join('\n') };
 
   const rows = ROSTER.filter((s) => !filter.length || filter.includes(s.plugin) || filter.includes(s.skill)).flatMap((s) => inspect(s, ctx));

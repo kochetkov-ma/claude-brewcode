@@ -14,13 +14,13 @@ Run the printed commands yourself, one per session, top to bottom: `broken` befo
 
 | State | Meaning | Command |
 |---|---|---|
-| 🔴 `broken` | installed, but does not work here: a file, hook, config or MCP server is missing, or only part of it is switched off | repairs it |
+| 🔴 `broken` | installed, but does not work here: a file, hook, config or MCP server is missing, an agent of a team does not load, or only part of the setup is switched off | the one that repairs it; `status` if it takes several steps or your decision; none if you have to do what the row says |
 | 🔵 `stale` | made by an older release | `upgrade` |
 | 🟢 `current` | matches the installed plugin | none |
 | ⚪ `modified` | a copied file was edited in this project | none, your version stays |
 | ⚪ `custom` | the project starts the hook through its own launcher | none |
-| ⚪ `disabled` | switched off; the row also says what is behind | `enable` |
-| ⚪ `missing` | not installed; files of your own at the same paths are named | `install` |
+| ⚪ `disabled` | switched off; the row also says what is behind | `enable`; none for a server turned off in `/mcp`: turn it on there |
+| ⚪ `missing` | not installed, or uninstalled with your documents or board kept; files of your own at the same paths are named | `install`, or `upgrade` for a kept board; none while your own files stand in the way |
 | ⚪ `n/a` | the plugin is not installed for this project | `claude plugin install ...` |
 
 A `REMOVED` line names a setup that no longer ships but still has files or hooks here, and how to take it out.
@@ -39,7 +39,7 @@ node scripts/setup-status.mjs [--project <dir>] [--todo] [<plugin>|<setup>]...
 | 1 | not checked: the project folder or its `settings.json` cannot be read |
 | 2 | unknown flag or name |
 
-Versions are the `content_version` stamps described in [artifact-metadata.md](references/artifact-metadata.md): it moves only when the emitted text changes, so a new release alone does not make a setup `stale`.
+`Installed` and `Plugin` are `content_version` stamps: the number moves only when the emitted text changes, so a new release alone does not make a setup `stale`. Fields and places: [Artifact metadata](https://doc-claude.brewcode.app/brewcode/overview/#artifact-metadata).
 
 To add a setup, add one object to `ROSTER` in [setup-status.mjs](scripts/setup-status.mjs). Tests: `bash tests/run.sh`.
 

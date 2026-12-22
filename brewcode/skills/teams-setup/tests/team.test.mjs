@@ -106,6 +106,8 @@ test('upgrade', async (t) => {
       doc(HEAD, STAMPS, '|Registry|`.claude/agents/`|', '|Intent guard|legacy-absent|', '', '## Domain agents', '|a|b|', '|---|---|'), ['NOT ADDED contract: team.md has no "## Shared Agent Contract" section']],
     ['stamps and guard policy are missing', doc(HEAD, '|Created|2026-01-02|', '', OLD_ROSTER, OLD_GUARD_ROW), doc(HEAD, STAMPS, '|Intent guard|required|', '', OLD_ROSTER, OLD_GUARD_ROW),
       ['NOT ADDED contract: team.md has no "## Shared Agent Contract" section']],
+    ['a Status cell the old disable wrote', oldTeam('legacy-absent', all, [...OLD_ROSTER, '|web|web/|UI|disabled||||', '| ops | disabled | x | removed |']),
+      newTeam('legacy-absent', fresh, [...OLD_ROSTER, '|web|web/|UI|||||', '| ops | disabled | x | removed |']), []],
     ['CRLF file', oldTeam('legacy-absent', all).replaceAll('\n', '\r\n'), newTeam('legacy-absent', fresh).replaceAll('\n', '\r\n'), []],
     ['large file with own sections and current stamps', cookbook(all), cookbook(fresh).replace('2026-10-13', '2031-02-03'), [], [`MENTION ${T1}:30: Rows go to trace.jsonl.`]],
   ];
@@ -139,6 +141,7 @@ test('upgrade', async (t) => {
     ['no header table', { [T1]: doc('# Team', '', OLD_ROSTER) }, { rc: 1, out: [`FAIL ${T1}: no "| Field | Value |" table above the first section, nothing changed`] }],
     ['bytes that are not UTF-8', { [T1]: Buffer.concat([Buffer.from(current), Buffer.from([0xff])]) }, { rc: 1, out: [`FAIL ${T1} is not UTF-8: nothing changed`] }],
     ['a symlinked team.md', { 'shared.md': current, [T1]: { to: '../../../shared.md' } }, { rc: 1, out: [`FAIL ${T1} is a symlink: nothing written`] }],
+    ['a symlinked team folder', { 'shared/team.md': current, '.claude/teams/t1': { to: '../../shared' } }, { rc: 1, out: ['FAIL .claude/teams/t1 is a symlink: nothing written'] }],
     ['no such team', { '.claude/teams/t2/team.md': current }, { rc: 1, out: ['FAIL no team "t1"; teams here: t2'] }],
   ]) await t.test(`GIVEN ${name} WHEN upgraded THEN the outcome is exact`, () => assert.deepEqual(team(world(files), 'upgrade t1 --apply'), expected, name));
 });
@@ -149,15 +152,16 @@ test('list and owners', async (t) => {
     [`${AG}api-dev.md`]: agent('api-dev'), [`${AG}shared.md`]: agent('shared'), [`${AG}foo---bar.md.disabled`]: agent('foo---bar'), [`${AG}task-tracker.md`]: agent('task-tracker'),
     [`${AG}mine.md`]: agent('mine', { by: '' }), [`${AG}e2e.md`]: agent('e2e', { by: 'brewcode:e2e' }), [`${AG}away.md.disabled`]: agent('away'),
     [`${AG}stale.md`]: agent('stale'), [`${AG}stale.md.disabled`]: agent('stale', { by: 'brewcode:e2e' }),
+    [`${AG}sub/file.md`]: agent('nested', { by: '' }), [`${AG}sub/folder.md`]: null,
   };
   const broken = { ...files, '.claude/teams/t3/team.md': simple('legacy-absent', 'x').replace('|---|---|---|', '|---/|---|---|') };
   const unknown = 'FAIL .claude/teams/t3/team.md: no readable "## Agents" table, owners unknown';
   for (const [name, given, args, expected] of [
     ['two teams', files, 'list', { rc: 0, out: ['PLUGIN 9.2.0 CONTENT 9.1.0', 'TEAM t1 agents=4 live=2 parked=1 missing=1 cv=9.1.0', 'TEAM t2 agents=1 live=1 parked=0 missing=0 cv=9.1.0'] }],
     ['no team', {}, 'list', { rc: 0, out: ['PLUGIN 9.2.0 CONTENT 9.1.0'] }],
-    ['every kind of name', files, `owners free api-dev shared foo---bar old task-tracker intent-guard e2e mine stale away ${ESCAPE} Upper café constructor`, { rc: 0, out: [
+    ['every kind of name', files, `owners free api-dev shared foo---bar old task-tracker intent-guard e2e mine stale nested away ${ESCAPE} Upper café constructor`, { rc: 0, out: [
       'free FREE', 'api-dev TEAM t1', 'shared TEAM t1 t2', 'foo---bar TEAM t1', 'old FREE', 'task-tracker FOREIGN brewtools:task-board-setup', 'intent-guard FOREIGN brewcode:superreview-setup',
-      'e2e FOREIGN brewcode:e2e', `mine FOREIGN ${AG}mine.md`, `stale FOREIGN ${AG}stale.md`, 'away PARKED', `${ESCAPE} INVALID`, 'Upper INVALID', 'café INVALID', 'constructor FREE'] }],
+      'e2e FOREIGN brewcode:e2e', `mine FOREIGN ${AG}mine.md`, `stale FOREIGN ${AG}stale.md`, `nested FOREIGN ${AG}sub/file.md`, 'away PARKED', `${ESCAPE} INVALID`, 'Upper INVALID', 'café INVALID', 'constructor FREE'] }],
     ['a roster nobody can read', broken, 'owners free', { rc: 1, out: [unknown] }],
     ['a roster nobody can read', broken, 'remove t2 --apply', { rc: 1, out: [unknown] }],
   ]) await t.test(`GIVEN ${name} WHEN ${args.split(' ')[0]} runs THEN the answer is exact`, () => assert.deepEqual(team(world(given), args), expected, name));
@@ -181,17 +185,18 @@ test('init', async (t) => {
   }
   const files = { [T1]: simple('legacy-absent', 'api-dev'), [`${AG}mine.md`]: 'hand-written\n' };
   const unsafe = (dir) => `FAIL "${dir}" is not a safe report folder: relative path, segments of A-Z a-z 0-9 . _ -`;
-  for (const [args, stdin, out] of [
+  for (const [args, stdin, out, given = files] of [
     ['init t1 --reports r', 'new|a|b', ['FAIL team "t1" exists: use upgrade']],
     ['init pay --reports r', '', ['FAIL no rows on stdin, expected name|domain|mission']],
     ['init pay --reports r', `api-dev|a|b\nmine|a|b\ntask-tracker|a|b\n${ESCAPE}|a|b\nx|a\ny|a|b\ny|a|b`, ['FAIL api-dev: TEAM t1', `FAIL mine: FOREIGN ${AG}mine.md`,
       'FAIL task-tracker: FOREIGN brewtools:task-board-setup', `FAIL ${ESCAPE}: INVALID`, 'FAIL row 5: expected name|domain|mission', 'FAIL y: listed twice']],
     ['init ../x --reports r', 'new|a|b', ['FAIL "../x" is not a team name (letters, digits, _ and -, no leading dash)']],
     ...['/abs', '~/r', 'a/../b', './a', 'a//b', 'a/', 'a`id`', '$(id)', 'a;b', '{REPORT_ROOT}', 'é'].map((dir) => [`init pay --reports ${dir}`, 'new|a|b', [unsafe(dir)]]),
+    ['init pay --reports r', 'new|a|b', ['FAIL .claude/teams is a symlink: nothing written'], { 'real/x': '', '.claude/teams': { to: '../real' } }],
   ]) {
     await t.test(`GIVEN ${args} WHEN it must refuse THEN nothing is written`, () => {
-      const root = world(files);
-      assert.deepEqual([team(root, `${args} --guard required --apply`, { stdin: () => stdin }), tree(root)], [{ rc: 1, out }, files], 'every reason is named');
+      const root = world(given);
+      assert.deepEqual([team(root, `${args} --guard required --apply`, { stdin: () => stdin }), tree(root)], [{ rc: 1, out }, given], 'every reason is named');
     });
   }
 });
@@ -223,20 +228,21 @@ test('verify', async (t) => {
       warn('task-tracker: belongs to brewtools:task-board-setup, not a team member', 'e2e: belongs to brewcode:e2e, not a team member', 'old: row with Status removed, counted as absent')],
     ['size and shape', { [T1]: contract + 'x'.repeat(3000), [LIVE]: agent('api-dev', { description: 'd'.repeat(401), body: 'y'.repeat(5000) }) }, warn(`${T1}: ${contract.length + 3000} bytes, over 3000; every agent reads it on every task`,
       'api-dev: description has 401 characters, over 400', 'api-dev: body has 5002 bytes, over 5000', 'api-dev: never names team.md, so it misses the shared contract')],
-    ['a description YAML reads differently', one(agent('api-dev', { description: 'Owns: the API' })), warn('api-dev: description is not a plain one-line YAML string, put it in double quotes')],
+    ['a description that drops the agent', one(agent('api-dev', { description: '"Owns the API' })), fail('api-dev: Claude Code does not load an agent with the description "Owns the API, put the text in double quotes')],
+    ['a roster under another heading', { ...one(agent('api-dev')), [T1]: simple('legacy-absent', 'api-dev').replace('## Agents', '## Domain agents') }, warn()],
   ]) await t.test(`GIVEN ${name} WHEN verified THEN the report is exact`, () => assert.deepEqual(team(world(files), 'verify t1'), expected, name));
 });
 
-test('GIVEN YAML spellings WHEN a description is read THEN value and plainness are right', () => {
-  const cases = [
-    ['Owns the API', 'Owns the API', true], ['"Owns: \\"API\\" # all"', 'Owns: "API" # all', true], ["'it''s: ours'", "it's: ours", true], ['"a" # note', 'a', true], ['é'.repeat(3), 'ééé', true],
-    ['a:b c#d', 'a:b c#d', true], ['3d models', '3d models', true], ['- a', '- a', false], ['-a', '-a', true], ['? a', '? a', false], ['a: b', 'a: b', false], ['a:', 'a:', false], ['a # b', 'a', false],
-    ['[a, b]', '[a, b]', false], ['{a: b}', '{a: b}', false], ['*a', '*a', false], ['&a b', '&a b', false], ['!a b', '!a b', false], ['%a', '%a', false], ['@a', '@a', false], ['`a`', '`a`', false],
-    ['"a', '"a', false], ["'a", "'a", false], ['"a\\qb"', 'a\\qb', false], ['"a\\nb"', 'a\nb', false], ['true', 'true', false], ['No', 'No', false], ['1.5', '1.5', false], ['2026-01-02', '2026-01-02', false], ...['2026-08-28T12:34:56Z', '-7', '1e6', '0x2a', '-.Inf', '.NaN', 'a\u0085b', 'a\u2028b'].map((raw) => [raw, raw, false]), ["'a\u009fb'", 'a\u009fb', false],
-    ['~', '', false], ['null', '', false], ['""', '', true], ["''", '', true], ['', '', true], ['|\n  a\n  b', 'a   b', false], ['>-\n  a', 'a', false], ['a\n  b', 'a b', false],
+test('GIVEN description spellings WHEN they are read THEN value and "Claude Code drops this agent" match 2.1.354', () => {
+  const loaded = [
+    ['Owns the API', 'Owns the API'], ['"Owns: the API # all"', 'Owns: the API # all'], ["'it''s: ours'", "it''s: ours"], ['"a" # note', 'a'], ['Owns: the API', 'Owns: the API'], ['@a thing', '@a thing'], ['a # b', 'a'],
+    ['[a](b.md) links', '[a](b.md) links'], ['true thing', 'true thing'], ['3d models', '3d models'], ['2026-01-02', '2026-01-02'], ['"Owns: the API', '"Owns: the API'], ['|\n  a: b\n  c:', 'a: b c:'], ['>-\n  a', 'a'], ['a\n  b', 'a b'], ['"a\n  b"', 'a b'],
   ];
+  const dropped = ['"a', "'a", '"a" b', '[a, b]', '{a: b}', 'true', 'False', '1.5', '-7', '1e6', 'Owns the API. Triggers:', '- a', 'Owns it.\n  Triggers: a'].map((raw) => [raw, raw.replace('\n ', '')]);
+  const empty = ['""', "''", '', '~', 'null', '# note'].map((raw) => [raw, '']);
+  const cases = [...[...loaded, ...empty].map((c) => [...c, false]), ...dropped.map((c) => [...c, true])];
   const got = cases.map(([raw]) => [raw, ...Object.values(readProfile(agent('x', { description: raw })).description)]);
-  assert.deepEqual(got, cases, 'value and plain per spelling');
+  assert.deepEqual(got, cases, 'value and dropped per spelling');
 });
 
 test('enable and disable', async (t) => {

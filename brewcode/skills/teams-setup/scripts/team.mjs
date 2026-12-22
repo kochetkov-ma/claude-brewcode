@@ -77,24 +77,21 @@ function versions(skill) {
   };
 }
 
-// One frontmatter value. `plain` = a one-line YAML string that every parser reads the same way.
-const printable = (value, plain) => ({ value, plain: plain && !/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\ufffe\uffff]/.test(value) });
+// Unquoted or badly quoted values with which Claude Code 2.1.354 drops the agent (probed); one line that holds `: ` it repairs itself.
+const isDropped = (value, oneLine) => /^(?:\[[^\]]*\]|\{[^}]*\}|true|false)$/i.test(value) || (value !== '' && !Number.isNaN(Number(value)))
+  || (/^["']|^[-?] |: |:$/.test(value) && !(oneLine && value.includes(': ')));
 function scalar(head, key) {
   const lines = head.split(/\r?\n/);
   const at = lines.findIndex((l) => l.startsWith(`${key}:`));
-  if (at < 0) return { value: '', plain: false };
-  const raw = lines[at].slice(key.length + 1).trim();
+  if (at < 0) return { value: '', dropped: false };
   const next = lines.findIndex((l, i) => i > at && /^\S/.test(l));
-  const more = lines.slice(at + 1, next < 0 ? undefined : next).join(' ').trim();
-  if (more || /^[|>]/.test(raw)) return { value: `${raw.replace(/^[|>]\S*/, '')} ${more}`.trim(), plain: false };
-  const quoted = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:\s+#.*)?$/.exec(raw)?.[1];
-  if (quoted?.[0] === '"') {
-    try { return printable(JSON.parse(quoted).trim(), true); } catch { return { value: quoted.slice(1, -1), plain: false }; }
-  }
-  if (quoted) return printable(quoted.slice(1, -1).replaceAll("''", "'").trim(), true);
+  const parts = [lines[at].slice(key.length + 1), ...lines.slice(at + 1, next < 0 ? undefined : next)].map((l) => l.trim()).filter(Boolean);
+  const raw = parts.join(' ');
+  if (/^[|>]/.test(raw)) return { value: raw.replace(/^\S+\s*/, ''), dropped: false };
+  const quoted = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')(?:\s+#.*)?$/.exec(raw);
+  if (quoted) return { value: (quoted[1] ?? quoted[2]).trim(), dropped: false };
   const value = raw.replace(/(^|\s+)#.*$/, '').replace(/^(?:~|null)$/i, '');
-  const special = /^[,[\]{}&*!'"%@`]|^[-?:](?:\s|$)|:(?:\s|$)|^(?:[-+]?[\d.][\da-f_.:+tzx-]*|[-+]?\.(?:inf|nan)|true|false|yes|no|on|off)$/i;
-  return printable(value, value === raw && !special.test(value));
+  return { value, dropped: isDropped(value, parts.length < 2) };
 }
 
 export function readProfile(text) {
@@ -105,17 +102,17 @@ export function readProfile(text) {
   };
 }
 
-// Rows of `## Agents`, column 1 = agent; null when there is no readable table.
+// Rows of `## Agents` (or `## Domain agents`), column 1 = agent; null when there is no readable table.
 function roster(text) {
   const lines = text.split('\n').map((l) => l.trim());
   let readable = false;
   const rows = [];
-  for (let i = lines.findIndex((l) => /^## Agents\b/.test(l)) + 1; i > 0 && i < lines.length && !lines[i].startsWith('## '); i++) {
+  for (let i = lines.findIndex((l) => /^## (?:Domain )?agents\b/i.test(l)) + 1; i > 0 && i < lines.length && !lines[i].startsWith('## '); i++) {
     if (SEPARATOR.test(lines[i])) readable = true;
     else if (readable && lines[i].startsWith('|') && !SEPARATOR.test(lines[i + 1] ?? '')) {
       const cells = lines[i].split('|').map((c) => c.trim());
       const id = cells[1].replaceAll('`', '');
-      if (id) rows.push({ id, removed: cells[4] === 'removed' });
+      if (id) rows.push({ id, at: i, removed: cells[4] === 'removed' });
     }
   }
   return readable ? rows : null;
@@ -197,12 +194,12 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     const profile = (id, path) => {
       const p = fs.existsSync(abs(path)) && readProfile(read(abs(path)));
       if (!p) { fail.push(`${id}: no frontmatter`); return; }
-      const { value, plain } = p.description;
+      const { value, dropped } = p.description;
       const token = UNFILLED.exec(p.head) ?? /<PLUGIN>|<YYYY-MM-DD>/.exec(p.head) ?? /\.claude\/teams\/(?:\{TEAM_NAME\}|<team>)/.exec(p.body);
       const bytes = Buffer.byteLength(p.body);
       if (p.name !== id) fail.push(`${id}: frontmatter name is "${p.name}"`);
       if (!value) fail.push(`${id}: empty description`);
-      else if (!plain) warn.push(`${id}: description is not a plain one-line YAML string, put it in double quotes`);
+      else if (dropped) fail.push(`${id}: Claude Code does not load an agent with the description ${clip(value)}, put the text in double quotes`);
       if (value.length > 400) warn.push(`${id}: description has ${value.length} characters, over 400`);
       if (token) fail.push(`${id}: ${token[0]} was never filled in`);
       if (bytes > 5000) warn.push(`${id}: body has ${bytes} bytes, over 5000`);
@@ -293,6 +290,9 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
       if (!whole) notes.push(...[...fresh].filter(([t]) => !topics.includes(t)).map(([t, l]) => `NOT ADDED ${t}: ${l}`));
     }
 
+    // Older versions wrote `disabled` into the Status cell; now the file name alone is the state.
+    for (const { at: row } of roster(lines.join('\n')) ?? []) lines[row] = lines[row].replace(/^((?:\s*\|[^|]*){3}\|\s*)disabled(?=\s*\|)/, '$1');
+
     // 3. The trace journal of older versions: nothing writes to it, it goes only with --drop-trace.
     const result = lines.join(eol);
     const undated = (s) => s.replace(/^(\|\s*Last update\s*\|).*$/im, '$1');
@@ -351,12 +351,17 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     if (!names(abs(TEAMS)).length) fs.rmdirSync(abs(TEAMS));
   }
 
+  // Claude Code knows an agent by its `name:`, in subfolders too; the file name does not matter.
+  const namesake = (id) => (has(AGENTS) ? fs.readdirSync(abs(AGENTS), { recursive: true }).sort() : []).map((f) => `${AGENTS}/${f}`)
+    .find((f) => f.endsWith('.md') && fs.statSync(abs(f), { throwIfNoEntry: false })?.isFile() && readProfile(read(abs(f)))?.name === id);
+
   const status = (id, ownedBy) => {
     if (!AGENT_ID.test(id)) return 'INVALID';
     if (foreign(id)) return `FOREIGN ${foreign(id)}`;
     if (ownedBy(id).length) return `TEAM ${ownedBy(id).join(' ')}`;
     // A file in no roster may be the owner's own agent: never hand its name to a writer.
-    if (has(liveFile(id))) return `FOREIGN ${liveFile(id)}`;
+    const taken = has(liveFile(id)) ? liveFile(id) : namesake(id);
+    if (taken) return `FOREIGN ${taken}`;
     return has(parkedFile(id)) ? 'PARKED' : 'FREE';
   };
 

@@ -49,7 +49,7 @@ The other commands run the same way. They print a plan and write only with `--ap
 
 ## status
 
-`verify <team>`. Report agents live, parked and missing, then `FAIL` and `WARN` lines with what to do. A `WARN` is information: never rewrite an agent because of its size or headings.
+`verify <team>`, then `claude plugin validate .claude/agents`, of which only lines about agents of this team count. Report agents live, parked and missing, then `FAIL` and `WARN` lines with what to do. A `WARN` is information: never rewrite an agent because of its size or headings.
 
 ## install
 
@@ -64,7 +64,7 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 
 Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` the file, the wanted change and the rule "change nothing else", then show the diff.
 
-A new member, only on request: `owners <agent>` must say `FREE`; add its row under `## Agents` with Edit, then do steps 5 and 7 of `${CLAUDE_SKILL_DIR}/references/mode-install.md` for it. A row whose file is missing: the user decides between a new profile and deleting the row.
+A new member, only on request: `owners <agent>` must say `FREE`; add its row to the agent table of `team.md` with Edit, then do steps 5 and 7 of `${CLAUDE_SKILL_DIR}/references/mode-install.md` for it. A row whose file is missing: the user decides between a new profile and deleting the row.
 
 ## enable, disable
 

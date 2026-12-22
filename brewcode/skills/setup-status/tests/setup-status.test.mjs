@@ -35,7 +35,7 @@ function healthy(root) {
   };
   const hooks = {};
   for (const s of ROSTER) {
-    const cites = Object.keys(s.copies ?? {}).join(' ');
+    const cites = [...Object.keys(s.copies ?? {}), ...(s.files ?? [])].join(' ');
     for (const path of s.team ? [] : new Set([s.anchor, ...(s.files ?? []), ...(s.park ?? [])])) p.put(path, stamped(s, now(s), cites));
     for (const [path, asset] of Object.entries(s.copies ?? {})) p.put(path, source(s, asset));
     for (const [event, script] of (s.hooks ?? []).map((h) => h.split(' '))) (hooks[event] ??= []).push({ hooks: [node(script)] });
@@ -45,35 +45,43 @@ function healthy(root) {
   put(join(dir, '.mcp.json'), '{"mcpServers": {"semble_code": {}}}');
   const team = ROSTER.find((s) => s.team);
   p.put('teams/core/team.md', teamMd(now(team), 'api|x|x|', '`web`|x|x|'));
-  for (const id of ['api', 'web']) p.put(`agents/${id}.md`, stamped(team, now(team)));
+  for (const id of ['api', 'web']) p.put(`agents/${id}.md`, stamped(team, now(team)).replace('name: x', `name: ${id}\ndescription: Owns ${id}`));
   return p;
 }
 
 const line = (r) => [r.state, r.installed, r.plugin, r.found, r.run].join(' | ');
 const GUARD = 'hooks/agent-deadline-guard.mjs', CLEANUP = 'hooks/agent-deadline-cleanup.mjs', RULE = 'rules/semble-first.md';
 const SR = 'skills/superreview', MS = 'skills/memory-sync', BOARD = 'skills/task-board/SKILL.md', DOCS = ['reference-patterns', 'testing-conventions', 'project-architecture'].map((n) => `convention/${n}.md`);
+const rejected = (p) => p.put('settings.local.json', '{"disabledMcpjsonServers": ["semble_code"]}'), profile = (p, project) => put(join(p.config, '.claude.json'), JSON.stringify({ projects: { [p.dir]: project } }));
+const own = (path) => (p) => { p.drop(dirname(path)); p.put(path, '---\nname: x\n---\n# Mine\n'); };
 const launcher = (h) => ({ ...h, command: '"$CLAUDE_PROJECT_DIR/run.py" exec', args: ['node', ...h.args] });
 const OK = 'current | NOW | NOW |  | ';
 
-// setup -> case -> [change to a healthy project, `state | installed | plugin | found | command`]; NOW = the plugin's version.
+// setup -> case -> [change to a healthy project, `state | installed | plugin | found | command`, other options of report()]; NOW = the plugin's version.
 const CASES = {
   'semble-setup': {
     'fresh': [() => {}, OK],
-    'server only in the profile': [(p) => { rmSync(join(p.dir, '.mcp.json')); put(join(p.config, '.claude.json'), JSON.stringify({ projects: { [p.dir]: { mcpServers: { semble_code: {} } } } })); }, OK],
+    'server only in the profile': [(p) => { rmSync(join(p.dir, '.mcp.json')); profile(p, { mcpServers: { semble_code: {} } }); }, OK],
+    'server only in the default profile': [(p) => { rmSync(join(p.dir, '.mcp.json')); put(join(p.dir, '../.claude.json'), '{"mcpServers": {"semble_code": {}}}'); }, OK, (p) => ({ config: undefined, home: dirname(p.dir) })],
     'no server': [(p) => rmSync(join(p.dir, '.mcp.json')), 'broken | NOW | NOW | MCP server semble_code is neither in .mcp.json nor in this profile | /brewcode:semble-setup upgrade'],
     'rule parked': [(p) => p.park(RULE), 'disabled | NOW | NOW |  | /brewcode:semble-setup enable'],
     'old off-switch, no server': [(p) => { rmSync(join(p.dir, '.mcp.json')); p.put('semble/state.json', '{"enabled": false}'); }, 'disabled | NOW | NOW |  | /brewcode:semble-setup enable'],
+    'old off-switch beside a tracked server': [(p) => p.put('semble/state.json', '{"enabled": false}'), 'stale | NOW | NOW | behind: old semble/state.json | /brewcode:semble-setup upgrade'],
+    'rejected in the project settings': [rejected, 'disabled | NOW | NOW |  | /brewcode:semble-setup enable'],
+    'turned off in /mcp': [(p) => profile(p, { disabledMcpServers: ['semble_code'] }), 'disabled | NOW | NOW | semble_code is turned off in /mcp | '],
     'only the stamp is older': [(p) => p.old(RULE), 'current | 1.0.0 | NOW |  | '],
     'CRLF checkout': [(p) => p.edit(RULE, (x) => x.replaceAll('\n', '\r\n')), OK],
     'edited': [(p) => p.edit(RULE, (x) => `${x}mine\n`), 'modified | NOW | NOW | edited here: semble-first.md | '],
     'edited and older': [(p) => { p.edit(RULE, (x) => `${x}mine\n`); p.old(RULE); }, 'stale | 1.0.0 | NOW | behind: semble-first.md 1.0.0 | /brewcode:semble-setup upgrade'],
     'edited and unstamped': [(p) => p.put(RULE, 'mine\n'), 'stale | - | NOW | behind: semble-first.md unstamped | /brewcode:semble-setup upgrade'],
     'removed': [(p) => p.drop(RULE), 'missing | - | - |  | /brewcode:semble-setup install'],
+    'plugin without the file and version to compare with': [(p) => put(join(p.dir, '../bare/.claude-plugin/plugin.json'), '{}'), 'broken | NOW | - | cannot compare semble-first.md: plugin brewcode has no assets/semble-first.md.template, update it; cannot compare: plugin brewcode states no content_version | ', (p) => ({ self: join(p.dir, '../bare') })],
   },
   'convention-setup': {
     'fresh': [() => {}, OK],
     'loaded by CLAUDE.md': [(p) => { p.drop('rules/convention.md'); put(join(p.dir, 'CLAUDE.md'), 'Read `.claude/convention/` first.'); }, OK],
-    'nothing loads it': [(p) => p.drop('rules/convention.md'), 'broken | NOW | NOW | nothing loads the documents: no rules/convention.md, no mention of .claude/convention/ in CLAUDE.md or AGENTS.md | /brewcode:convention-setup install'],
+    'loaded by AGENTS.md': [(p) => { p.drop('rules/convention.md'); put(join(p.dir, 'AGENTS.md'), 'Read `.claude/convention/` first.'); }, OK],
+    'uninstalled': [(p) => p.drop('rules/convention.md'), 'missing | NOW | NOW | your documents are kept, nothing loads them: no rules/convention.md, no .claude/convention/ in CLAUDE.md or AGENTS.md | /brewcode:convention-setup install'],
     'rule parked': [(p) => p.park('rules/convention.md'), 'disabled | NOW | NOW |  | /brewcode:convention-setup enable'],
     'own documents': [(p) => { p.drop('rules/convention.md'); DOCS.forEach((d) => p.put(d, '# Ours\n')); }, 'missing | - | - | own files at the same paths: reference-patterns.md, testing-conventions.md, project-architecture.md | /brewcode:convention-setup install'],
     'anchor document gone': [(p) => p.drop(DOCS[0]), 'broken | - | - | incomplete, only testing-conventions.md, project-architecture.md, convention.md left | /brewcode:convention-setup install'],
@@ -83,11 +91,13 @@ const CASES = {
     'old': [(p) => p.old('teams/core/team.md'), 'stale | 1.0.0 | NOW | behind: team.md 1.0.0 | /brewcode:teams-setup upgrade core'],
     'all agents parked beside rows that never move': [(p) => {
       p.put('teams/core/team.md', teamMd(now(ROSTER.find((s) => s.team)), 'api|x|x|', 'web|x|x|', 'gone|x|x|removed', 'intent-guard|x|x|', 'task-tracker|x|x|', 'theirs|x|x|'));
-      p.put('agents/theirs.md', '---\ngenerated_by: "acme:tool"\n---\n'); p.park('agents/api.md', 'agents/web.md');
+      p.put('agents/theirs.md', '---\ngenerated_by: "acme:tool"\n---\n'); p.put('agents/intent-guard.md', 'x'); p.park('agents/api.md', 'agents/web.md');
     }, 'disabled | NOW | NOW |  | /brewcode:teams-setup enable core'],
-    'half parked': [(p) => p.park('agents/api.md'), 'broken | NOW | NOW | 1 of 2 agents are .disabled | /brewcode:teams-setup status core'],
-    'agent without a file': [(p) => p.drop('agents/web.md'), 'broken | NOW | NOW | no file agents/web.md | /brewcode:teams-setup status core'],
-    'no agent table': [(p) => p.edit('teams/core/team.md', (x) => x.replace('## Agents', '## People')), 'broken | NOW | NOW | no readable agent table in team.md | /brewcode:teams-setup status core'],
+    'half parked': [(p) => p.park('agents/api.md'), 'broken | NOW | NOW | only a part of the agents is .disabled: api | /brewcode:teams-setup enable core'],
+    'live and parked copy': [(p) => p.put('agents/api.md.disabled', 'x'), 'broken | NOW | NOW | api: .claude/agents/api.md and .claude/agents/api.md.disabled both exist, keep one | /brewcode:teams-setup status core'],
+    'agent Claude Code does not load': [(p) => p.put('agents/api.md', 'x'), 'broken | NOW | NOW | api: no frontmatter | /brewcode:teams-setup status core'],
+    'agent without a file': [(p) => p.drop('agents/web.md'), 'broken | NOW | NOW | web: no file | /brewcode:teams-setup status core'],
+    'no agent table': [(p) => p.edit('teams/core/team.md', (x) => x.replace('## Agents', '## People')), 'broken | NOW | NOW | .claude/teams/core/team.md: no readable "## Agents" table | /brewcode:teams-setup status core'],
     'linked folder beside a nested archive': [(p) => { renameSync(p.at('teams'), join(p.dir, 'teams')); symlinkSync(join(p.dir, 'teams'), p.at('teams')); p.put('teams/old/archive/team.md', 'x'); }, OK],
   },
   'agent-deadline-setup': {
@@ -97,38 +107,57 @@ const CASES = {
     'switched off': [(p) => p.put('agent-deadline.json', '{"enabled": false}'), 'disabled | NOW | NOW |  | /brewtools:agent-deadline-setup enable'],
     'config without the switch': [(p) => p.put('agent-deadline.json', '{}'), 'disabled | NOW | NOW |  | /brewtools:agent-deadline-setup enable'],
     'no config': [(p) => p.drop('agent-deadline.json'), 'broken | NOW | NOW | .claude/agent-deadline.json is missing, the hook does nothing | /brewtools:agent-deadline-setup install'],
-    'broken config': [(p) => p.put('agent-deadline.json', '{'), 'broken | NOW | NOW | .claude/agent-deadline.json is not valid JSON, the hook does nothing | /brewtools:agent-deadline-setup install'],
+    'broken config': [(p) => p.put('agent-deadline.json', '{'), 'broken | NOW | NOW | .claude/agent-deadline.json is not a JSON object, the hook does nothing | /brewtools:agent-deadline-setup status'],
+    'config is a list': [(p) => p.put('agent-deadline.json', '[]'), 'broken | NOW | NOW | .claude/agent-deadline.json is not a JSON object, the hook does nothing | /brewtools:agent-deadline-setup status'],
+    'files from before the stamps': [(p) => [GUARD, CLEANUP].forEach((f) => p.edit(f, (x) => x.replace(/^.*brewcode-meta:.*\n/m, 'x\n'))), 'stale | - | NOW | behind: agent-deadline-guard.mjs unstamped, agent-deadline-cleanup.mjs unstamped | /brewtools:agent-deadline-setup upgrade'],
     'no hook registered': [(p) => p.drop('settings.json'), 'broken | NOW | NOW | no hook registered in the project settings | /brewtools:agent-deadline-setup install'],
+    'settings file Claude Code ignores': [(p) => p.put('settings.local.json', '{"hooks": {"PreToolUse": [{"matcher": ["Bash"], "hooks": []}]}}'), 'broken | NOW | NOW | Claude Code ignores .claude/settings.local.json, a PreToolUse entry in it is malformed | /brewtools:agent-deadline-setup status'],
+    'settings entry without a hooks list': [(p) => p.put('settings.local.json', '{"hooks": {"PreToolUse": [{"matcher": "Bash"}]}}'), 'broken | NOW | NOW | Claude Code ignores .claude/settings.local.json, a PreToolUse entry in it is malformed | /brewtools:agent-deadline-setup status'],
     'one hook short': [(p) => p.put('settings.json', JSON.stringify({ hooks: { PreToolUse: [{ hooks: [node('agent-deadline-guard.mjs')] }] } })), 'stale | NOW | NOW | behind: 1 of 2 hooks registered | /brewtools:agent-deadline-setup upgrade'],
     'hook registered, files gone': [(p) => p.drop(GUARD, CLEANUP), 'broken | - | - | settings run agent-deadline-guard.mjs, agent-deadline-cleanup.mjs, the file is missing | /brewtools:agent-deadline-setup install'],
     'file missing from a current install': [(p) => p.drop(CLEANUP), `broken | NOW | NOW | ${CLEANUP} is missing | /brewtools:agent-deadline-setup install`],
     'file missing from an old install': [(p) => { p.drop(CLEANUP); p.old(GUARD); }, 'stale | 1.0.0 | NOW | behind: agent-deadline-cleanup.mjs absent | /brewtools:agent-deadline-setup upgrade'],
     'own launcher': [(p) => p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))), 'custom | NOW | NOW | own launcher | '],
+    'own launcher, edited file': [(p) => { p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))); p.edit(GUARD, (x) => `${x}mine\n`); }, 'custom | NOW | NOW | own launcher; edited here: agent-deadline-guard.mjs | '],
     'own launcher, no config': [(p) => { p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))); p.drop('agent-deadline.json'); }, 'broken | NOW | NOW | .claude/agent-deadline.json is missing, the hook does nothing | '],
   },
   'superreview-setup': {
     'fresh': [() => {}, OK],
     'newer than the plugin': [(p) => p.edit(`${SR}/SKILL.md`, (x) => x.replace(/content_version: "[^"]*/, 'content_version: "99.0.0')), 'current | 99.0.0 | NOW |  | '],
     'file new in this release': [(p) => { p.old(`${SR}/SKILL.md`); p.drop(`${SR}/scripts/review.sh`); }, 'stale | 1.0.0 | NOW | behind: superreview/SKILL.md 1.0.0, review.sh absent | /brewcode:superreview-setup upgrade'],
+    'old text kept by the owner, names no new file': [(p) => { p.drop(`${SR}/scripts/review.sh`, `${SR}/references/validator.md`); p.edit(`${SR}/SKILL.md`, (x) => x.replace(/\S*(validator\.md|review\.sh)/g, 'validator.md review.sh')); }, OK],
     'file lost': [(p) => p.drop(`${SR}/scripts/review.sh`), `broken | NOW | NOW | ${SR}/scripts/review.sh is missing | /brewcode:superreview-setup upgrade`],
     'one file not ported': [(p) => p.old(`${SR}/references/scope.md`), 'stale | NOW | NOW | behind: scope.md 1.0.0 | /brewcode:superreview-setup upgrade'],
+    'skill without a stamp beside our files': [(p) => p.put(`${SR}/SKILL.md`, 'mine\n'), 'stale | - | NOW | behind: superreview/SKILL.md unstamped | /brewcode:superreview-setup upgrade'],
+    'skill file lost': [(p) => p.drop(`${SR}/SKILL.md`), 'broken | - | - | incomplete, only agent-prompt.md, report-template.md, scope.md, validator.md, review.sh left | /brewcode:superreview-setup upgrade'],
+    'own skill': [own(`${SR}/SKILL.md`), 'missing | - | - | own files at the same paths: superreview/SKILL.md | '],
     'unfilled stamps': [(p) => { p.put(`${SR}/SKILL.md`, 'content_version: "{CONTENT_VERSION}"\n'); p.put(`${SR}/references/scope.md`, 'content_version: "{{CONTENT_VERSION}}"\n'); }, `broken | {CONTENT_VERSION} | NOW | ${SR}/SKILL.md has the unfilled stamp {CONTENT_VERSION}; ${SR}/references/scope.md has the unfilled stamp {{CONTENT_VERSION}} | /brewcode:superreview-setup upgrade`],
     'malformed stamp': [(p) => p.put(`${SR}/SKILL.md`, 'content_version: "latest"\n'), 'stale | latest | NOW | behind: superreview/SKILL.md latest | /brewcode:superreview-setup upgrade'],
-    'live and parked': [(p) => p.put(`${SR}/SKILL.md.disabled`, 'x'), `broken | NOW | NOW | ${SR}/SKILL.md exists live and as .disabled, delete one | /brewcode:superreview-setup upgrade`],
+    'live and parked': [(p) => p.put(`${SR}/SKILL.md.disabled`, 'x'), `broken | NOW | NOW | ${SR}/SKILL.md exists live and as .disabled, delete one | `],
     'parked and old': [(p) => { p.old(`${SR}/SKILL.md`); p.park(`${SR}/SKILL.md`); }, 'disabled | 1.0.0 | NOW | behind: superreview/SKILL.md 1.0.0 | /brewcode:superreview-setup enable'],
   },
   'task-board-setup': {
     'fresh, no spec layer': [(p) => p.drop('skills/task-spec'), OK],
     'record newer than the files': [(p) => { p.old(BOARD, 'rules/tasks.md'); p.put('features/.kit.json', JSON.stringify({ content_version: now(ROSTER.find((s) => s.record)) })); }, OK],
     'old record': [(p) => p.put('features/.kit.json', '{"content_version": "1.0.0"}'), 'stale | 1.0.0 | NOW | behind: .kit.json 1.0.0 | /brewtools:task-board-setup upgrade'],
-    'board file lost': [(p) => p.drop('features/TRACKER.md'), 'broken | NOW | NOW | features/TRACKER.md is missing | /brewtools:task-board-setup upgrade'],
-    'half parked': [(p) => p.park(BOARD), 'broken | NOW | NOW | 1 of 4 entry files are .disabled | /brewtools:task-board-setup upgrade'],
+    'tracker lost': [(p) => p.drop('features/TRACKER.md'), 'broken | NOW | NOW | features/TRACKER.md is missing | /brewtools:task-board-setup upgrade --take features/TRACKER.md'],
+    'board lost from an old install': [(p) => { p.drop('features/board.md'); p.old(BOARD); }, 'broken | 1.0.0 | NOW | features/board.md is missing | /brewtools:task-board-setup status'],
+    'skill lost': [(p) => p.drop(dirname(BOARD)), 'broken | - | - | incomplete, only task-tracker.md, task-spec/SKILL.md, tasks.md left | /brewtools:task-board-setup upgrade --take skills/task-board/SKILL.md'],
+    'skill and board lost': [(p) => p.drop(dirname(BOARD), 'features/board.md'), 'broken | - | - | incomplete, only task-tracker.md, task-spec/SKILL.md, tasks.md left | /brewtools:task-board-setup status'],
+    'half parked': [(p) => p.park(BOARD), 'broken | NOW | NOW | 1 of 4 entry files are .disabled | /brewtools:task-board-setup enable'],
+    'half parked, tracker lost': [(p) => { p.park(BOARD); p.drop('features/TRACKER.md'); }, 'broken | NOW | NOW | features/TRACKER.md is missing; 1 of 4 entry files are .disabled | /brewtools:task-board-setup status'],
+    'own skill': [(p) => { p.drop('agents/task-tracker.md', 'skills/task-spec', 'rules/tasks.md', 'features'); own(BOARD)(p); }, 'missing | - | - | own files at the same paths: task-board/SKILL.md | '],
     'uninstalled': [(p) => p.drop('agents/task-tracker.md', 'skills/task-board', 'skills/task-spec', 'rules/tasks.md'), 'missing | - | - | uninstalled, your data is kept: board.md, TRACKER.md | /brewtools:task-board-setup upgrade'],
+    'uninstalled, board lost': [(p) => p.drop('agents/task-tracker.md', 'skills/task-board', 'skills/task-spec', 'rules/tasks.md', 'features/board.md'), 'missing | - | - | uninstalled, your data is kept: TRACKER.md | /brewtools:task-board-setup status'],
   },
   'memory-sync-setup': {
     'fresh': [() => {}, OK],
     'reference removed with its mention': [(p) => { p.drop(`${MS}/references/hard-sync.md`); p.edit(`${MS}/SKILL.md`, (x) => x.replace(/\S*hard-sync\.md/, '')); }, OK],
+    'reference lost that the skill names without its folder': [(p) => { p.drop(`${MS}/references/hard-sync.md`); p.edit(`${MS}/SKILL.md`, (x) => x.replace(/\S*hard-sync\.md/, 'hard-sync.md')); }, `broken | NOW | NOW | ${MS}/references/hard-sync.md is missing | /brewdoc:memory-sync-setup upgrade`],
     'cited reference lost': [(p) => p.drop(`${MS}/references/hard-sync.md`), `broken | NOW | NOW | ${MS}/references/hard-sync.md is missing | /brewdoc:memory-sync-setup upgrade`],
+    'old reference kept by an upgrade': [(p) => { p.edit(`${MS}/references/hard-sync.md`, (x) => `${x}mine\n`); p.old(`${MS}/references/hard-sync.md`); }, 'modified | NOW | NOW | edited here: hard-sync.md | '],
+    'old reference before the upgrade': [(p) => { p.edit(`${MS}/references/hard-sync.md`, (x) => `${x}mine\n`); p.old(`${MS}/references/hard-sync.md`, `${MS}/SKILL.md`); }, 'stale | 1.0.0 | NOW | behind: memory-sync/SKILL.md 1.0.0, hard-sync.md 1.0.0 | /brewdoc:memory-sync-setup upgrade'],
+    'own skill': [own(`${MS}/SKILL.md`), 'missing | - | - | own files at the same paths: memory-sync/SKILL.md | '],
     'script differs': [(p) => p.edit(`${MS}/scripts/verify.sh`, (x) => `${x}# x\n`), 'stale | NOW | NOW | behind: verify.sh differs | /brewdoc:memory-sync-setup upgrade'],
   },
 };
@@ -136,10 +165,10 @@ const CASES = {
 for (const [skill, cases] of Object.entries(CASES)) {
   test(`GIVEN ${skill} healthy, damaged, old, edited or off WHEN the report runs THEN each row names its state, reason and command`, (t) => {
     const version = now(ROSTER.find((s) => s.skill === skill));
-    const actual = Object.fromEntries(Object.entries(cases).map(([name, [change]]) => {
+    const actual = Object.fromEntries(Object.entries(cases).map(([name, [change, , options]]) => {
       const p = healthy(scratch(t));
       change(p);
-      return [name, report({ project: p.dir, config: p.config, self: SELF, filter: [skill], env: {} }).rows.map((r) => line(r).replaceAll(version, 'NOW')).join('\n')];
+      return [name, report({ project: p.dir, config: p.config, self: SELF, filter: [skill], env: {}, ...options?.(p) }).rows.map((r) => line(r).replaceAll(version, 'NOW')).join('\n')];
     }));
     assert.deepEqual(actual, Object.fromEntries(Object.entries(cases).map(([name, [, want]]) => [name, want])), `${skill}: every case, whole row`);
   });
@@ -243,17 +272,20 @@ test('GIVEN the command line WHEN it runs THEN output, exit codes and an untouch
   const removed = RETIRED.map((r) => `REMOVED ${r.skill}, still installed here: ${r.say}\n`).join('');
   const sums = (n) => `SETUPS broken=0 stale=0 modified=0 custom=0 disabled=0 current=${n} missing=0 n/a=0\n`, head = `brewcode ${v}, brewdoc ${v}, brewtools ${v} | ${p.dir}\n`;
   const before = tree();
-  const full = `${head}\n| Setup | State | Installed | Plugin | Found | Run |\n|---|---|---|---|---|---|\n| task-board-setup | 🟢 current | ${now(board)} | ${now(board)} |  |  |\n\n${removed}Note: Opus and Sonnet 5.x get no Task tools; "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1" in settings env turns them on.\n${sums(1)}`;
+  const TOOLS = 'Note: Opus and Sonnet 5.x get no Task tools; "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1" in settings env turns them on.\n';
+  const full = (note) => `${head}\n| Setup | State | Installed | Plugin | Found | Run |\n|---|---|---|---|---|---|\n| task-board-setup | 🟢 current | ${now(board)} | ${now(board)} |  |  |\n\n${removed}${note}${sums(1)}`;
   const quiet = `${head}No setup here needs work.\n${removed}${sums(ROSTER.length)}`;
   const usage = 'usage: setup-status.mjs [--project <dir>] [--todo] [<plugin>|<setup>]...\n';
   const actual = {
     one: cli(['--project', p.dir, 'task-board-setup']), fromSubfolder: cli(['--todo'], { CLAUDE_CODE_ENABLE_TODO_TOOLS: '0' }, p.at('hooks')),
     flag: cli(['--json']), name: cli(['nope-setup']), noFolder: cli(['--project', join(p.dir, 'nope')])[0], tree: tree(),
   };
+  put(join(p.config, 'settings.json'), '{"env": {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}}');
+  const toolsOn = cli(['--project', p.dir, 'task-board-setup']);
   p.put('settings.json', '{"hooks": ');
   const [rc, out, err] = cli(['--project', p.dir]);
-  assert.deepEqual({ ...actual, badSettings: [rc, out.startsWith(`ERROR ${p.at('settings.json')}: `), out.trim().split('\n').length, err] }, {
-    one: [0, full, ''], fromSubfolder: [0, quiet, ''], flag: [2, `ERROR bad argument --json; ${usage}`, ''], name: [2, `ERROR unknown name nope-setup; ${usage}`, ''],
+  assert.deepEqual({ ...actual, toolsOn, badSettings: [rc, out.startsWith(`ERROR ${p.at('settings.json')}: `), out.trim().split('\n').length, err] }, {
+    one: [0, full(TOOLS), ''], toolsOn: [0, full(''), ''], fromSubfolder: [0, quiet, ''], flag: [2, `ERROR bad argument --json; ${usage}`, ''], name: [2, `ERROR unknown name nope-setup; ${usage}`, ''],
     noFolder: 1, tree: before, badSettings: [1, true, 1, ''],
   }, 'report rc 0, not checked rc 1, usage rc 2, no file touched');
 });
