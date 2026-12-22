@@ -50,14 +50,14 @@ Every mode is one script, run in the project root:
 cd "${CLAUDE_PROJECT_DIR}" && bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" status
 ```
 
-`status`, `enable`, `disable` and `uninstall`: run that mode, report what it prints, stop. Accepted rules and a line in CLAUDE.md that names the folder stay active after them; say so. `purge`: the same, after one question with the three paths unless the prompt already asks for exactly that. If the script refuses, report its message and change nothing by hand.
+`status`, `enable`, `disable` and `uninstall`: run that mode, report what it prints, stop. Accepted rules and a line in CLAUDE.md that names the folder stay active after them; say so. `purge`: the same, after one question which says that the three documents go, with every row the user edited; no question if the prompt already asks for exactly that. If the script refuses, report its message and change nothing by hand.
 
 Write and Edit under `.claude/` ask the user in most permission modes and are denied in `dontAsk` and headless runs. Every write there goes through this script: `build`, `row`, `put`.
 
 ## install
 
-1. **State.** Run `status`. With `owned_docs` 3 and no wish to start over, run `install` (it restores a missing loader), then follow `upgrade`. If only some of the three exist, go on and leave those out of `docs=` in step 3.
-2. **Facts.** Run `facts`, with `--paths a,b` if the prompt names folders. `src=0`: say that there is no code to read and stop. An `OWN` line means that a hand-written document has one of our names; ask whether it may be renamed to `<doc>-own.md`, else stop. Then print the PLAN.
+1. **State.** Run `status`. With `owned_docs` 3 run `install` (it restores a missing loader), then follow `upgrade`. "Start over" is `purge` with its question, then a new `install`. If only some of the three exist, go on and leave those out of `docs=` in step 3.
+2. **Facts.** Run `facts`, with `--paths a,b` if the prompt names folders. `src=0`: say that there is no code to read and stop. `hand-written`: the project has its own file with one of our names; report the message and stop, the user renames that file first. Then print the PLAN.
 3. **Workers.** One message, one `Agent` per `WORKER` line. Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. With several workers wait for the last one.
 
 ```
@@ -74,7 +74,7 @@ DONE: part written with `bash ${CLAUDE_SKILL_DIR}/scripts/convention.sh put '.cl
 agent-router: skip")
 ```
 
-4. **Build.** A worker that failed, or wrote no part without reporting zero rows, is spawned once more. Then run `build`; add `--fresh` only if the user asked to start over or agreed to the renaming. Correct or delete each row it names, bottom line first, then run `cite` until it ends in `dead=0 nosym=0 nocite=0`. `BIG`: delete the weakest rows. Empty input to `row` deletes the line:
+4. **Build.** A worker that failed, or wrote no part without reporting zero rows, is spawned once more. Then run `build`. Correct or delete each row it names, bottom line first, then run `cite` until it ends in `dead=0 nosym=0 nocite=0`. `BIG`: delete the weakest rows. Empty input to `row` deletes the line:
 
 ```bash
 bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" row reference-patterns 14 <<'ROW'

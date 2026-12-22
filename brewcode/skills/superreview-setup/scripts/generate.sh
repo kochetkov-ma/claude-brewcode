@@ -14,7 +14,6 @@ BASELINE="$TARGET/.baseline"
 SLOTS="$TARGET/slots.txt"
 IG=.claude/agents/intent-guard.md
 OWNER=brewcode:superreview-setup
-SEED='<!-- SEEDED-DEFAULT:'
 IG_BLOCKS='PROJECT_INVARIANTS_TABLE DRIFT_EXAMPLES_TABLE EVIDENCE_COMMANDS_BASH'
 TODAY="$(date +%F)"
 
@@ -41,8 +40,8 @@ Usage: generate.sh <command>, in the project root
   slot NAME          new value on stdin: stored in slots.txt and merged into the files that use it
   upgrade [--apply]  without --apply: the lines below and a diff, nothing is written
   accept FILE [--stdin]  the live text, or the one on stdin, stands; the current template becomes its baseline
-  emit-agent [--slots]   creates .claude/agents/intent-guard.md or leaves an existing one; facts from the environment
-                         (PROJECT_NAME TRACKER_LABEL SPEC_LOCATION PLAN_LOCATION POLICY_LOCATION), its blocks on stdin
+  emit-agent --slots  creates .claude/agents/intent-guard.md or leaves an existing one; its three blocks on stdin, facts from
+                      the environment (PROJECT_NAME TRACKER_LABEL SPEC_LOCATION PLAN_LOCATION POLICY_LOCATION)
 Lines: SAME | UPDATE f +A -D (never edited: replaced) | MERGE f +A -D (your edits kept) | CONFLICT f k hunks (untouched)
   | NO-BASELINE f (untouched) | NEW f | NEEDS-SLOT NAME for f (f untouched) | ORPHAN f (no longer part of the review)
 USAGE
@@ -76,7 +75,7 @@ shipped() {
 
 unpack() {
   mkdir -p "$TMP/base"
-  [ ! -f "$BASELINE" ] || gzip -dc "$BASELINE" | tar -xf - -C "$TMP/base" || die "cannot read $BASELINE: restore it from git"
+  [ ! -f "$BASELINE" ] || tar -xzf "$BASELINE" -C "$TMP/base" || die "cannot read $BASELINE: restore it from git"
   cp -R "$TMP/base" "$TMP/was"
 }
 
@@ -104,6 +103,7 @@ read_slots() {
       print; next
     }
     /^[ \t]*$/ { if (body) blank = blank "\n"; next }
+    name == "" && /^#/ { next } # the first line of a kept slots.txt
     name == "" { bad("text before the first @@ NAME: " $0); exit }
     { printf "%s%s\n", blank, $0; blank = ""; body = 1 }
     END { done(); exit rc }' >"$1" || exit 1
@@ -116,40 +116,6 @@ tokens() {
   awk '{ s = $0
     while (match(s, /[{][{][A-Z_]+[}][}]/)) { print substr(s, RSTART + 2, RLENGTH - 4); s = substr(s, RSTART + RLENGTH) } }' "$@" |
     LC_ALL=C sort -u
-}
-
-# Runnable defaults of the three intent-guard blocks. `validate` warns while a marker is left.
-write_seeds() {
-  cat >"$TMP/seeds" <<SEEDS
-@@ EVIDENCE_COMMANDS_BASH
-\`\`\`bash
-git diff --stat HEAD~1..HEAD          # size of what was delivered
-git log --oneline -10                 # what the commits claim
-git status --porcelain                # uncommitted spill
-git diff --name-only --diff-filter=A  # files added
-git diff -- '*package.json' '*requirements*.txt' '*pom.xml' '*build.gradle*' '*go.mod' '*Cargo.toml'
-\`\`\`
-$SEED evidence-commands - generic, replace with this repo's real commands -->
-@@ PROJECT_INVARIANTS_TABLE
-| Invariant | Value | Drift it makes checkable |
-|---|---|---|
-| Planned scale | not recorded: read it out of the request before flagging | \`intent#scale\` |
-| Testing policy | the project's own convention (rules, CLAUDE.md) wins over any default | \`intent#tests\` |
-| Dependency policy | a new runtime dependency needs an explicit request or a recorded decision | \`intent#deps\` |
-| File layout policy | follow the existing tree; a new top-level folder needs a stated reason | \`intent#files\`, \`intent#naming\` |
-| Architecture stance | keep the pattern already in the repo unless the request replaces it | \`intent#arch\`, \`intent#indirection\` |
-
-> Generic values. Read the project's \`CLAUDE.md\`, rules and conventions on each run and treat the concrete values there as the invariants.
-$SEED project-invariants - generic, replace with facts read from this repo -->
-@@ DRIFT_EXAMPLES_TABLE
-| Asked | Delivered | Class |
-|---|---|---|
-| "fix this one function" | the function fixed plus a refactor of its two callers | \`intent#scope\` |
-| "add a small helper" | a new package with an interface, a factory and an implementation | \`intent#indirection\` |
-| "one script" | a folder of scripts plus a README nobody asked for | \`intent#files\`, \`intent#artifacts\` |
-| "do A and B" | A done, B silently dropped, the report says done | \`intent#skip\` |
-$SEED drift-examples - generic, replace with real instances from this repo -->
-SEEDS
 }
 
 # --- stamps ---
@@ -196,7 +162,7 @@ render() {
         out = out pre ((t in v) ? v[t] : "{{" t "}}")
       }
       print out s }
-    END { exit rc }' mode=v "$TMP/seeds" "$2" "$TMP/stamps" mode=t "$1" >"$3" || exit 1
+    END { exit rc }' mode=v "$2" "$TMP/stamps" mode=t "$1" >"$3" || exit 1
 }
 
 # $TMP/out still holds a token -> says so and succeeds: the file cannot be written yet.
@@ -216,7 +182,8 @@ report_diff() {
   cat "$TMP/one" >>"$TMP/diffs"
 }
 
-# Live file $1, old render $2, new render $3 -> line, WORD and, for UPDATE and MERGE, the text in $TMP/out.
+# Live file $1, old render $2, new render $3 -> line, WORD and the text in $TMP/out. $4 = 1: a conflict leaves a copy with
+# markers outside the project, for `accept --stdin`.
 merge_file() {
   local rc=0 k
   WORD=UPDATE
@@ -231,11 +198,19 @@ merge_file() {
       echo "CONFLICT $1 $k hunks"
       awk -v f="$1" 'BEGIN { print "=== " f ", hunks in conflict" } /^<<<<<<< yours$/ { p = 1 } p { print } /^>>>>>>> new template$/ { p = 0 }' \
         "$TMP/out" >>"$TMP/diffs"
+      if [ "$4" = 1 ]; then
+        [ -n "$MARKED" ] || MARKED="$(mktemp -d "${TMPDIR:-/tmp}/superreview-merge.XXXXXX")"
+        cp "$TMP/out" "$MARKED/${1##*/}"
+        echo "=== $1, whole file with markers: $MARKED/${1##*/}" >>"$TMP/diffs"
+      fi
       return 0
     fi
   fi
   if needs_slot "$1"; then WORD=NEEDS-SLOT; else report_diff "$WORD" "$1"; fi
 }
+
+# A reference or script belongs to the review only while SKILL.md ($2) names it: a kept older SKILL.md needs none that came later.
+unused() { case "$1" in */*) ! grep -qsF -- "$1" "$2" ;; *) return 1 ;; esac; }
 
 write_out() { # $1 live path, then the three stamps
   mkdir -p "$(dirname "$1")"
@@ -258,19 +233,22 @@ no_baseline() {
 
 begin() { # everything a merge needs
   [ -d "$TARGET" ] || die "not installed: no $TARGET"
-  shipped; unpack; write_seeds
+  shipped; unpack
   : >"$TMP/diffs"
+  MARKED=""
   if [ -f "$SLOTS" ]; then cp "$SLOTS" "$TMP/slots"; else : >"$TMP/slots"; fi
 }
 
 upgrade() {
-  local apply=0 key f new base marked=""
+  local apply=0 key f new base
   case "${1:-}" in '') ;; --apply) apply=1 ;; *) die "unknown option: $1" ;; esac
   begin
   if [ ! -f "$BASELINE" ]; then no_baseline; return 0; fi
+  cat "$(live SKILL.md)" >"$TMP/skill" 2>/dev/null || true
   for key in $KEYS; do
     f="$(live "$key")"; new="$TMP/new/$key"; base="$TMP/base/$key"
     if [ ! -s "$f" ]; then
+      if unused "$key" "$TMP/skill"; then continue; fi
       stamp_slots "$VERSION" "$CONTENT" "$TODAY"
       render "$new" "$TMP/slots" "$TMP/out"
       if needs_slot "$f"; then continue; fi
@@ -291,17 +269,13 @@ upgrade() {
       stamp_slots "$V" "$C" "$L"
       render "$base" "$TMP/slots" "$TMP/old.txt"
       render "$new" "$TMP/slots" "$TMP/new.txt"
-      merge_file "$f" "$TMP/old.txt" "$TMP/new.txt"
+      merge_file "$f" "$TMP/old.txt" "$TMP/new.txt" "$apply"
     fi
+    case "$WORD" in NEEDS-SLOT | CONFLICT) continue ;; esac
+    [ "$key" != SKILL.md ] || cp "$TMP/out" "$TMP/skill"
     [ "$apply" = 1 ] || continue
-    case "$WORD" in
-      NEEDS-SLOT) ;;
-      CONFLICT)
-        [ -n "$marked" ] || marked="$(mktemp -d "${TMPDIR:-/tmp}/superreview-merge.XXXXXX")"
-        cp "$TMP/out" "$marked/$(basename "$key")"
-        echo "=== $f, whole file with markers: $marked/$(basename "$key")" >>"$TMP/diffs" ;;
-      *) write_out "$f" "$VERSION" "$CONTENT" "$TODAY"; keep_baseline "$key" ;;
-    esac
+    write_out "$f" "$VERSION" "$CONTENT" "$TODAY"
+    keep_baseline "$key"
   done
   while IFS= read -r key; do
     [ ! -f "$TMP/new/$key" ] || continue
@@ -334,7 +308,7 @@ slot() {
     stamp_slots "$V" "$C" "$L"
     render "$TMP/base/$key" "$TMP/slots" "$TMP/old.txt"
     render "$TMP/base/$key" "$TMP/slots.new" "$TMP/new.txt"
-    merge_file "$f" "$TMP/old.txt" "$TMP/new.txt"
+    merge_file "$f" "$TMP/old.txt" "$TMP/new.txt" 1
     case "$WORD" in UPDATE | MERGE) write_out "$f" "$V" "$C" "$TODAY" ;; esac
   done
   cp "$TMP/slots.new" "$SLOTS"
@@ -382,9 +356,9 @@ install() {
     fi
   done
   read_slots "$TMP/slots"
-  shipped; write_seeds; stamp_slots "$VERSION" "$CONTENT" "$TODAY"
+  shipped; stamp_slots "$VERSION" "$CONTENT" "$TODAY"
   for key in $KEYS; do tokens "$TMP/new/$key"; done | LC_ALL=C sort -u >"$TMP/wanted"
-  missing="$(names "$TMP/seeds" "$TMP/slots" "$TMP/stamps" | LC_ALL=C comm -13 - "$TMP/wanted" | tr '\n' ' ')"
+  missing="$(names "$TMP/slots" "$TMP/stamps" | LC_ALL=C comm -13 - "$TMP/wanted" | tr '\n' ' ')"
   unknown="$(names "$TMP/slots" | LC_ALL=C comm -23 - "$TMP/wanted" | tr '\n' ' ')"
   [ -z "$unknown" ] || echo "❌ unknown slots: $unknown" >&2
   [ -z "$missing" ] || echo "❌ missing slots: $missing" >&2
@@ -418,20 +392,21 @@ install() {
 
 # intent-guard alone, also called by /brewcode:teams-setup. stdout is exactly one INTENT_GUARD line.
 emit_agent() {
-  local unknown
-  : >"$TMP/slots"
-  case "${1:-}" in '') ;; --slots) read_slots "$TMP/slots" ;; *) die "unknown option: $1" ;; esac
+  local unknown left
+  [ "${1:-}" = --slots ] || die "usage: generate.sh emit-agent --slots, the blocks $IG_BLOCKS on stdin"
+  read_slots "$TMP/slots"
   if reuse_guard; then echo "INTENT_GUARD: REUSE $IG"; return 0; fi
   unknown="$(names "$TMP/slots" | grep -vxE "${IG_BLOCKS// /|}" | tr '\n' ' ' || true)"
   [ -z "$unknown" ] || die "unknown slots: $unknown; this command takes $IG_BLOCKS"
-  shipped; write_seeds; stamp_slots "$VERSION" "$CONTENT" "$TODAY"
+  shipped; stamp_slots "$VERSION" "$CONTENT" "$TODAY"
   # shellcheck disable=SC2016  # literal backticks
   printf '@@ %s\n%s\n' PROJECT_NAME "${PROJECT_NAME:-this project}" \
     TRACKER_LABEL "${TRACKER_LABEL:-local task board + issue tracker (read-only)}" \
     SPEC_LOCATION "${SPEC_LOCATION:-.claude/specs/**}" PLAN_LOCATION "${PLAN_LOCATION:-.claude/features/**}" \
     POLICY_LOCATION "${POLICY_LOCATION:-"$(printf '`CLAUDE.md`, `.claude/rules/**`')"}" >>"$TMP/slots"
   render "$TMP/new/intent-guard.md" "$TMP/slots" "$TMP/out"
-  if needs_slot "$IG" >&2; then die "the template needs slots this command does not have"; fi
+  left="$(tokens "$TMP/out" | tr '\n' ' ')"
+  [ -z "$left" ] || die "missing slots: $left"
   mkdir -p "$(dirname "$IG")"
   cp "$TMP/out" "$IG"
   echo "INTENT_GUARD: CREATED $IG"
@@ -447,7 +422,7 @@ agents() {
   done
 }
 
-# Agents the review starts: subagent_type="x" in any emitted text, and the column `Agent` of the tables in SKILL.md ($1).
+# Agents the review starts: subagent_type="x" in any emitted text, and "x owner" from the column `Agent` of the tables in SKILL.md ($1).
 used_agents() {
   awk -v skill="$1" '
     { s = $0
@@ -458,25 +433,25 @@ used_agents() {
     { row = $0; gsub(/\\[|]/, "/", row); gsub(/[`*]/, "", row); m = split(row, c, "|") }
     !col { col = -1; for (i = 1; i <= m; i++) if (c[i] ~ /^[ \t]*Agent[ \t]*$/) col = i; next }
     col > 0 { m = split(c[col], p, ",")
-      for (i = 1; i <= m; i++) { a = p[i]; sub(/.*->/, "", a); sub(/^[ \t]+/, "", a); sub(/[ \t].*/, "", a); if (a ~ /[A-Za-z]/) print a } }' "$@" |
+      for (i = 1; i <= m; i++) { a = p[i]; sub(/.*->/, "", a); sub(/^[ \t]+/, "", a); sub(/[ \t].*/, "", a); if (a ~ /[A-Za-z]/) print a, "owner" } }' "$@" |
     LC_ALL=C sort -u
 }
 
 ignored() {
-  if git check-ignore -q "$BASELINE" 2>/dev/null && ! git check-ignore -q "$TARGET/SKILL.md" 2>/dev/null; then
-    echo "⚠️ git ignores $BASELINE: 'git add -f' it and slots.txt, else 'upgrade' cannot merge in a clone"
+  if git check-ignore -q "$BASELINE" 2>/dev/null; then
+    echo "⚠️ git ignores $BASELINE: 'git add -f $TARGET $IG', else a clone has no review or cannot upgrade it"
   fi
 }
 
 # Checks the tree under $1: `.` or a rendered one. rc 1 = at least one ❌ line.
 check() {
-  local root="$1" key f left bad=0 known experts=0 a
+  local root="$1" key f left bad=0 known experts=0 a owner
   err() { echo "❌ $*"; bad=1; }
   set --
   for key in $KEYS; do
     f="$root/$(live "$key")"
     if [ "$key" = intent-guard.md ] && [ ! -e "$f" ]; then f="$IG"; fi
-    if [ ! -s "$f" ]; then err "missing: $f"; continue; fi
+    if [ ! -s "$f" ]; then unused "$key" "$root/$(live SKILL.md)" || err "missing: $f"; continue; fi
     left="$(tokens "$f" | tr '\n' ' ')" || die "cannot read $f"
     [ -z "$left" ] || err "unfilled slots in $f: $left"
     case "$key" in
@@ -486,19 +461,18 @@ check() {
         [ -z "$left" ] || err "$f line $left: Claude Code replaces \$0-\$9 in a skill, write \${1} or move it to review.sh" ;;
       *.sh) left="$(bash -n "$f" 2>&1)" || err "$f is not valid bash: $left" ;;
       intent-guard.md)
-        grep -Eq '^name:[[:space:]]*"?intent-guard"?[[:space:]]*$' "$f" || err "$f has no 'name: intent-guard', the review cannot start it"
-        ! grep -qF "$SEED" "$f" || echo "⚠️ UNTAILORED: generic blocks left in $f ($(grep -oE 'SEEDED-DEFAULT: [a-z-]+' "$f" | cut -d' ' -f2 | tr '\n' ' ')): fill them with 'slot'" ;;
+        grep -Eq '^name:[[:space:]]*"?intent-guard"?[[:space:]]*$' "$f" || err "$f has no 'name: intent-guard', the review cannot start it" ;;
       *) [ $# -eq 0 ] || set -- "$@" "$f" ;;
     esac
   done
   if [ $# -gt 0 ]; then
     known=" $(agents | cut -f2 | tr '\n' ' ')" || die "cannot read .claude/agents"
     used_agents "$@" >"$TMP/used" || die "cannot read the agents of $1"
-    while IFS= read -r a; do
+    while read -r a owner; do
       case "$a" in Explore | Plan | general-purpose | intent-guard) continue ;; esac
-      case "$known" in *" $a "*) experts=$((experts + 1)) ;; *) err "unknown agent: $a is neither in .claude/agents/ nor built in" ;; esac
+      case "$known" in *" $a "*) [ -z "$owner" ] || experts=1 ;; *) err "unknown agent: $a is neither in .claude/agents/ nor built in" ;; esac
     done <"$TMP/used"
-    [ "$experts" -gt 0 ] || echo "⚠️ DEGRADED: no project agent owns a file group, every review goes to generic agents"
+    [ "$experts" = 1 ] || echo "⚠️ DEGRADED: no project agent owns a file group, every review goes to generic agents"
   fi
   return "$bad"
 }

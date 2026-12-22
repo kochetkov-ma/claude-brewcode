@@ -14,8 +14,7 @@ last_updated: "{{LAST_UPDATED}}"
 
 <!-- TEMPLATE HEADER, removed on emit. The only writer is `scripts/generate.sh` (`install`, `emit-agent`); teams-setup calls
      `emit-agent`. Slots are described in `slots.md`; a source the project does not have is `none`, and every rule below still holds.
-     The frontmatter comes first and the tail comment last, because the generator checks both after it removed this header.
-     Blocks without a value get a generic default with a `SEEDED-DEFAULT` marker; `validate` warns while a marker is left. -->
+     The frontmatter comes first and the tail comment last, because the generator checks both after it removed this header. -->
 
 # intent-guard ({{PROJECT_NAME}})
 

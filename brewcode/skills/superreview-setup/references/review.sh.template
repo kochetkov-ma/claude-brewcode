@@ -127,7 +127,7 @@ gate() {
   log="$DIR/gate-$(printf '%s' "$n" | tr -c 'A-Za-z0-9._-' _).log"
   (cd "$d" && "$@") > "$log" 2>&1 < /dev/null; rc=$?
   if [ "$rc" -eq 0 ]; then echo "GATE $n OK"; return 0; fi
-  echo "GATE $n FAIL (exit $rc) $log"; tail -n 30 "$log" | sed 's/^/    /'
+  echo "GATE $n FAIL (exit $rc) $log: $*"; tail -n 30 "$log" | sed 's/^/    /'
 }
 cmd_gates() {
 {{GATES}}

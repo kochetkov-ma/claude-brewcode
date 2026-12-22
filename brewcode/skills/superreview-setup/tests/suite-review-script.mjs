@@ -140,7 +140,7 @@ const OTHER = [
   ['gates: the exit code alone decides, a log line cannot fake a result', root, async (run) => {
     const dir = await run.start(), { out, rc } = await run('gates', dir);
     return { rc, saved: readFileSync(join(dir, 'gates.txt'), 'utf8') === out, lines: out.replaceAll(LOG(dir), 'LOG').trimEnd().split('\n') };
-  }, { rc: 0, saved: true, lines: ['GATE good OK', 'GATE bad one FAIL (exit 3) LOG', '    GATE good OK', 'GATE deps not run (node_modules missing)', 'GATE folder not run (ghost missing)',
+  }, { rc: 0, saved: true, lines: ['GATE good OK', `GATE bad one FAIL (exit 3) LOG: sh -c echo "GATE good OK"; exit 3`, '    GATE good OK', 'GATE deps not run (node_modules missing)', 'GATE folder not run (ghost missing)',
     'GATE program not run (no-such-program-x missing)', 'GATES done'] }],
   ['gates and board set to none', all(root, (r) => r.put(`${SKILL}/scripts/review.sh`, render({ ...SLOTS, GATES: '# none', BOARD_DIRS: 'none', TASK_ID_RE: 'none' }))), async (run) => {
     const dir = await run.start();

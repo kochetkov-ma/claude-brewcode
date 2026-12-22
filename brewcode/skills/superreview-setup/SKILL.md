@@ -54,7 +54,7 @@ RESULT: <what the user ends up holding>
 |---|---|---|
 | `status` | shows state, missing parts and defects | no |
 | `install` | reads the project and writes the review; wishes in the prompt set its focus order | yes |
-| `upgrade` | moves an installed review to the current version and keeps your edits; a fact in the prompt changes that value first | yes |
+| `upgrade` | moves an installed review to the current version and keeps your edits; a fact in the prompt changes that value too | yes |
 | `enable` / `disable` | shows / hides `/superreview`: renames its `SKILL.md`, deletes nothing | yes |
 | `uninstall` | deletes the review folder; keeps reports and `intent-guard.md` | yes, destructive |
 | `purge` | `uninstall`, and deletes all its reports under `.claude/reports/` | yes, destructive |
@@ -98,7 +98,21 @@ A second `install` is refused. For a clean start the user runs `uninstall`, then
 
 ## upgrade
 
-1. **Facts from the prompt,** such as "the database moved to infra/db" or a `SETUP DRIFT` line of a review: find the slot in `references/slots.md`, take its present value from `.claude/skills/superreview/slots.txt`, and pass the whole new value. The script changes only the files that use it and prints the diff.
+1. **Compare.** Run `upgrade`. It writes nothing and prints one line per file and the diffs:
+
+   | Line | Meaning | What to do |
+   |---|---|---|
+   | `SAME` | the template did not change | nothing |
+   | `UPDATE`, `NEW` | the file was never edited, or is missing | `--apply` writes it |
+   | `MERGE` | the new parts fit beside the user's edits | `--apply` writes it; edits and removed sections stay as they are |
+   | `CONFLICT` | user and template changed the same place | step 3 |
+   | `NEEDS-SLOT` | the new template asks for a value the install lacks | set it as in step 4, then compare again |
+   | `ORPHAN` | the file is no longer part of the review | the user deletes it, or keeps it with `accept <file>` |
+   | `NO-BASELINE` | installed by a release up to 6.16.1: nothing to merge against, nothing is written | the user decides: `accept <file>` keeps a file and lets it take part from now on, or `uninstall` and `install` for a clean start |
+
+2. **Apply.** Only `SAME` lines: run `upgrade --apply` to refresh the version stamps. Otherwise show the PLAN with these lines and what changes in the user's words, ask once, then run it.
+3. **Conflicts.** Such a file stays untouched and counts as outdated until it is settled. For each one show the hunks and let the user choose per hunk. `--apply` prints the path of a copy with conflict markers outside the project: edit that copy, then run `accept <file> --stdin < <copy>`. To keep the user's file as it is, run `accept <file>`. After a conflict in `SKILL.md` run `upgrade --apply` once more: it adds the files that the new text names.
+4. **Facts from the prompt,** such as "the database moved to infra/db" or a `SETUP DRIFT` line of a review: find the slot in `references/slots.md`, take its present value from `.claude/skills/superreview/slots.txt`, and pass the whole new value. The script changes only the files that use it and prints the diff. Except for `NEEDS-SLOT`, only after step 3: `accept` ends a conflict on the current template, so a file that is still outdated would lose its new parts.
 
    ```bash
    cd "${CLAUDE_PROJECT_DIR}" && bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" slot SHARED_SURFACES_TABLE <<'VALUE'
@@ -106,20 +120,7 @@ A second `install` is refused. For a clean start the user runs `uninstall`, then
    VALUE
    ```
 
-2. **Compare.** Run `upgrade`. It writes nothing and prints one line per file and the diffs:
-
-   | Line | Meaning | What to do |
-   |---|---|---|
-   | `SAME` | the template did not change | nothing |
-   | `UPDATE`, `NEW` | the file was never edited, or is missing | `--apply` writes it |
-   | `MERGE` | the new parts fit beside the user's edits | `--apply` writes it; edits and removed sections stay as they are |
-   | `CONFLICT` | user and template changed the same place | step 4 |
-   | `NEEDS-SLOT` | the new template asks for a value the install lacks | set it as in step 1, then compare again |
-   | `ORPHAN` | the file is no longer part of the review | the user deletes it, or keeps it with `accept <file>` |
-   | `NO-BASELINE` | installed by a release up to 6.16.1: nothing to merge against, nothing is written | the user decides: `accept <file>` keeps a file and lets it take part from now on, or `uninstall` and `install` for a clean start |
-
-3. **Apply.** Only `SAME` lines: run `upgrade --apply` to refresh the version stamps. Otherwise show the PLAN with these lines and what changes in the user's words, ask once, then run it.
-4. **Conflicts.** Such a file stays untouched and counts as outdated until it is settled. For each one show the hunks and let the user choose per hunk. `--apply` prints the path of a copy with conflict markers outside the project: edit that copy, then run `accept <file> --stdin < <copy>`. To keep the user's file as it is, run `accept <file>`.
+   `CONFLICT`: the user edited that place, so the value is stored but not in the file. Settle it as in step 3 with the copy that `slot` printed.
 5. Run `validate` and report: files changed, conflicts and how they were settled, files left as they are.
 
 `upgrade` changes only `.claude/skills/superreview/` and `.claude/agents/intent-guard.md`. Anything else you notice in the project is something to report, not to change.
@@ -141,5 +142,5 @@ Ask once: name the folder, say that the user's edits in it are lost, and for `pu
 | no rules or conventions | `RULE_POINTER_TABLE` points to `CLAUDE.md` only; say that findings can cite little |
 | no command that builds, lints or tests | `# none` in `GATES`; never invent a script name |
 | `broken` state: folder without `SKILL.md` | `upgrade` restores the file if `.baseline` is there, else `uninstall` and `install` |
-| `⚠️ git ignores ...` | the user adds both files with `git add -f`; without them a clone cannot upgrade |
+| `⚠️ git ignores ...` | the user runs the `git add -f` it names; else a clone has no review or cannot upgrade it |
 | git asks for trust or refuses | the user trusts the top folder of the repository |

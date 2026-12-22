@@ -4,7 +4,7 @@ Your brief names the documents, your part number N and the files to start from. 
 
 ## How to work
 
-1. Read every file of your `WORKER` block. `churn` = commits in 12 months, `fanin` = files that import it: high values mark what others copy or depend on. Open neighbours to see whether a pattern repeats and which copy is the best one.
+1. Read every file of your `WORKER` block; of a file with `bytes` above 30000 only its outline (`rg` for the definitions) and the parts you need, 30 KB at most. `churn` = commits in 12 months, `fanin` = files that import it: high values mark what others copy or depend on. Open neighbours to see whether a pattern repeats and which copy is the best one.
 2. For each candidate row run the four checks below. Count with `rg -c`, do not estimate.
 3. Write each document of your brief with one `put` call from the project root, fed the whole part by a quoted heredoc. Write and Edit ask the user under `.claude/` or are refused there. A document without rows gets no file: say "zero rows" in your report.
 4. Do not run `build`: the main session does that when every worker has reported.

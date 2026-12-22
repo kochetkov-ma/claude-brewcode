@@ -37,19 +37,22 @@ const many = (dir, n, ext) => Object.fromEntries(Array.from({ length: n }, (_, i
 
 // [files, args, expected lines; WORKER files without their numbers]
 const FACTS = {
-  'small, fan-in ranks, vendored and generated files stay out': [
-    { 'package.json': '{}', '.prettierrc': '{}', 'CLAUDE.md': 'x', '.claude/rules/avoid.md': 'x', 'src/orders.ts': pad(), 'src/a.ts': pad("import { b } from './orders'"),
-      'test/a.test.ts': pad("import '../src/orders'"), 'vendor/v.ts': pad(), 'build/b.ts': pad(), 'src/api.min.js': pad(), 'src/x_pb2.py': pad() }, [],
-    ['SIZE small src=3 test=1', 'BUILD package.json', 'ENFORCED .prettierrc', 'STATED .claude/rules/avoid.md CLAUDE.md',
-      'WORKER 1 docs=reference-patterns,testing-conventions,project-architecture', 'src/orders.ts fanin=2', 'test/a.test.ts fanin=0', 'src/a.ts fanin=0']],
+  'small, fan-in ranks; vendored, generated and tiny files and minified lines stay out': [
+    { 'package.json': '{}', '.prettierrc': '{}', 'src/orders.ts': pad(), 'src/a.ts': pad("import { b } from './orders'"), 'src/tiny.ts': '',
+      'test/a.test.ts': pad(`import '../src/orders'\nimport '../src/a' // ${'x'.repeat(1000)}`), 'vendor/v.ts': pad(), 'build/b.ts': pad(), 'src/api.min.js': pad(), 'src/x_pb2.py': pad() }, [],
+    ['SIZE small src=4 test=1', 'ENFORCED .prettierrc', 'WORKER 1 docs=reference-patterns,testing-conventions,project-architecture', 'src/orders.ts fanin=2', 'test/a.test.ts fanin=0', 'src/a.ts fanin=0']],
+  'the folder of the best file comes first, not the fullest one, and a folder gives more than three files': [
+    { 'many/a.ts': pad(), 'many/b.ts': pad(), 'many/c.ts': pad(), 'many/d.ts': pad(), 'one/core.ts': pad(), 'x/u.ts': pad("import './a'\nimport './b'\nimport './c'\nimport './d'\nimport './core'"),
+      'x/v.ts': pad("import './core'"), 'x/w.ts': pad("import './core'") }, [],
+    ['SIZE small src=8 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'one/core.ts fanin=3', 'many/a.ts fanin=1', 'x/u.ts fanin=0', 'many/b.ts fanin=1', 'x/v.ts fanin=0',
+      'many/c.ts fanin=1', 'x/w.ts fanin=0', 'many/d.ts fanin=1']],
   'medium splits code and tests': [{ ...many('src', 150, 'py'), ...many('tests', 60, 'py'), 'src/core.py': pad(), 'tests/base.py': pad() }, [],
     ['SIZE medium src=212 test=61', 'WORKER 1 docs=reference-patterns,project-architecture', 'WORKER 2 docs=testing-conventions']],
   'large splits off the biggest module': [{ ...many('api/src', 1200, 'go'), ...many('web/src', 301, 'ts') }, [],
     ['SIZE large src=1501 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'WORKER 2 docs=reference-patterns,project-architecture']],
   '--paths limits the files': [{ 'a/x.go': pad(), 'lib/мой y.go': pad(), 'lib2/z.go': pad() }, ['--paths', 'lib/'],
     ['SIZE small src=1 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'lib/мой y.go fanin=0']],
-  'no source files, a hand-written document in the way': [{ 'notes.txt': 'x', '.claude/convention/testing-conventions.md': '# Mine\n' }, [],
-    ['SIZE small src=0 test=0', 'OWN .claude/convention/testing-conventions.md is hand-written']],
+  'no source files': [{ 'notes.txt': 'x' }, [], ['SIZE small src=0 test=0']],
 };
 
 test('facts sizes the project, picks files per worker and writes nothing', (t) => {
@@ -61,7 +64,7 @@ test('facts sizes the project, picks files per worker and writes nothing', (t) =
     const r = run(root, ['facts', ...args]);
     const lines = r.stdout.split('\n').map((l) => l.trim().replace(/ churn=0| commits12m=0| bytes=\d+/g, ''));
     // THEN the groups and picks match; pick rows are compared for the small projects only.
-    const shown = lines.filter((l) => l && !/^(BUILD|ENFORCED|STATED)$/.test(l) && (want[0].includes('small') || /^[A-Z]/.test(l)));
+    const shown = lines.filter((l) => l && l !== 'ENFORCED' && (want[0].includes('small') || /^[A-Z]/.test(l)));
     assert.deepEqual([r.status, shown, readdirSync(root, { recursive: true }).length], [0, want, before], `${name}: ${r.stderr}`);
   }
 });
@@ -74,17 +77,17 @@ test('facts counts commits per file, and --since keeps only what changed after t
   write(root, { 'src/draft.rb': pad() });
   // WHEN facts runs without and with a date.
   const files = (args) => run(root, ['facts', ...args]).stdout.split('\n').filter((l) => /^ |^SIZE/.test(l)).map((l) => l.trim().replace(/ fanin.*/, ''));
-  // THEN only the recent commit counts, and the old file leaves the second list.
+  // THEN a file without a commit gives way to one that has some, but not when the date already chose the files.
   assert.deepEqual([files([]), files(['--since', '2021-01-01'])], [
-    ['SIZE small src=3 test=0 commits12m=1', 'src/new.rb churn=1', 'src/draft.rb churn=0', 'src/old.rb churn=0'],
-    ['SIZE small src=2 test=0 commits12m=1', 'src/new.rb churn=1', 'src/draft.rb churn=0'],
+    ['SIZE small src=3 test=0 commits12m=1', 'src/new.rb churn=1'],
+    ['SIZE small src=2 test=0 commits12m=1', 'src/draft.rb churn=0', 'src/new.rb churn=1'],
   ], 'churn and --since');
 });
 
 const CODE = {
   'src/orders/service.py': 'from x import OrderService\ndef create(): pass\nclass OrderService:\n    def create(self):\n        pass\n',
   'src/web/service.py': 'x = 1\n', 'src/orders/repo.py': 'def load(): pass\n', 'package.json': '{\n  "scripts": {\n    "build": "x"\n  }\n}\n',
-  '.gitignore': 'secret.env\ngen/\n', 'secret.env': 'A=1\n',
+  '.gitignore': 'secret.env\ngen/\n', 'secret.env': 'A=1\n', 'src/app/[...slug]/page.tsx': 'export function Page() {}\n',
 };
 const HEAD = (doc, date = today) => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -100,7 +103,7 @@ const PART = (name, n) => `.claude/convention/.parts/${name}.${n}.md`;
 test('cite resolves paths and symbols and names every row that does not hold', (t) => {
   // GIVEN a document with one row per kind of citation, and a tracked file deleted on disk.
   const rows = ['`src/orders/service.py::OrderService`', '`orders/service.py::OrderService.create()`', '`repo.py:7`', '`package.json::scripts.build`', '`secret.env`', '`gen/`',
-    '`service.py`', '`src/gone.py`', '`old.py`', '`src/orders/repo.py::save`', '`*_test.py`, `std::vector`, `a.b`'];
+    '`service.py`', '`src/gone.py`', '`old.py`', '`src/orders/repo.py::save`', '`*_test.py`, `std::vector`, `a.b`, `../x.py`', '`src/app/[...slug]/page.tsx::Page`'];
   const root = project(t, { ...CODE, 'src/old.py': '', [DOC('reference-patterns')]: `${HEAD('R')}\n${TABLE}${rows.map((r) => `| w | ${r} | t |\n`).join('')}\n\`\`\`\n\`no/file.py\`\n\`\`\`\n` }, '2026-01-01T00:00:00');
   rmSync(join(root, 'src/old.py'));
   // WHEN cite reads it.
@@ -108,7 +111,15 @@ test('cite resolves paths and symbols and names every row that does not hold', (
   // THEN each row has one line with the resolved place.
   assert.deepEqual([r.status, r.stdout.trim().split('\n').map((l) => l.replace('reference-patterns:', ''))], [1, [
     'OK 12 src/orders/service.py:3', 'OK 13 src/orders/service.py:4', 'OK 14 src/orders/repo.py:1', 'OK 15 package.json:3', 'OK 16 secret.env:1', 'OK 17 gen/',
-    'OK 18 service.py (2 files)', 'DEAD 19 src/gone.py', 'DEAD 20 old.py', 'NOSYM 21 src/orders/repo.py::save', 'NOCITE 22', 'CITED ok=7 dead=2 nosym=1 nocite=1']], `cite lines: ${r.stderr}`);
+    'OK 18 service.py (2 files)', 'DEAD 19 src/gone.py', 'DEAD 20 old.py', 'NOSYM 21 src/orders/repo.py::save', 'NOCITE 22', 'OK 23 src/app/[...slug]/page.tsx:1', 'CITED ok=8 dead=2 nosym=1 nocite=1']], `cite lines: ${r.stderr}`);
+});
+
+test('build without a part creates the three documents, so that install can follow', (t) => {
+  // GIVEN workers that found no row. WHEN build and install run. THEN both succeed.
+  const root = project(t, CODE);
+  const [built, installed] = [run(root, ['build']), run(root, ['install'])];
+  assert.deepEqual([built.status, built.stdout.split('\n').filter((l) => !l.startsWith('PUT ')), installed.status, JSON.parse(installed.stdout).state],
+    [0, [...DOCS.map((d) => `EMPTY ${d}: no part written`), 'CITED ok=0 dead=0 nosym=0 nocite=0', ''], 0, 'installed'], `zero rows: ${built.stderr}${installed.stderr}`);
 });
 
 test('build joins parts, appends to an existing document, and never takes over a hand-written one', (t) => {
@@ -123,21 +134,19 @@ test('build joins parts, appends to an existing document, and never takes over a
     [PART('reference-patterns', 1)]: `## Web\n${TABLE}| y | \`src/web/service.py\` | - |\n` });
   const second = run(root, ['build']);
   const grown = read(root, DOC('reference-patterns'));
-  write(root, { [DOC('testing-conventions')]: '# Mine\n', [PART('testing-conventions', 1)]: `## T\n${TABLE}| z | \`package.json\` | - |\nplain words\n` });
-  const refused = run(root, ['build']);
-  const kept = read(root, DOC('testing-conventions'));
-  const fresh = run(root, ['build', '--fresh']);
-  // THEN sections merge, bad new rows fail the build, old text stays byte for byte, the hand-written file is only renamed.
+  write(root, { [DOC('testing-conventions')]: '# Mine\n', [PART('testing-conventions', 1)]: `## T\n${TABLE}| z | \`package.json\` | - |\n` });
+  const refused = ['facts', 'build', 'purge'].map((mode) => run(root, [mode]));
+  // THEN sections merge, bad new rows fail the build, old text stays byte for byte, the hand-written file stops every command.
   const body = `${HEAD('Reference patterns')}\n## Orders\n\n${TABLE}| service | \`src/orders/service.py::OrderService\` | - |\n| repo | \`src/orders/repo.py::load\` | - |\n\n## Web\n\n${TABLE}| x | \`service.py\` | - |\nno citation\n`;
   const empty = (d) => `EMPTY ${d}: no part written\nPUT ${DOC(d)} ${`${HEAD(d.replace('-', ' '))}\nNothing beyond CLAUDE.md and the rules.\n`.length} bytes\n`;
   assert.deepEqual({
-    first: [first.status, first.stdout], built, second: second.status, grown, refused: [refused.status, refused.stdout], kept,
-    fresh: fresh.status, own: read(root, DOC('testing-conventions-own')), doc: read(root, DOC('testing-conventions')), parts: existsSync(join(root, '.claude/convention/.parts')),
+    first: [first.status, first.stdout], built, second: second.status, grown, refused: refused.map((r) => [r.status, r.stdout, r.stderr]),
+    kept: [DOC('testing-conventions'), DOC('reference-patterns')].map((f) => read(root, f)), parts: readdirSync(join(root, '.claude/convention/.parts')),
   }, {
     first: [1, `PUT ${DOC('reference-patterns')} ${body.length} bytes\n${empty('testing-conventions')}${empty('project-architecture')}DEAD reference-patterns:21 service.py (2 files, write the full path)\nNOCITE reference-patterns:22\nCITED ok=2 dead=1 nosym=0 nocite=1\n`],
     built: body, second: 0, grown: `${body.replace('`service.py`', '`src/web/service.py`')}\n## Added ${today}\n\n### Web\n\n${TABLE}| y | \`src/web/service.py\` | - |\n`,
-    refused: [1, ''], kept: '# Mine\n', fresh: 1, own: '# Mine\n', doc: `${HEAD('Testing conventions')}\n## T\n\n${TABLE}| z | \`package.json\` | - |\nplain words\n`, parts: false,
-  }, `build: ${first.stderr}${second.stderr}${fresh.stderr}`);
+    refused: Array(3).fill([1, '', `${DOC('testing-conventions')} is hand-written, nothing changed: rename it first\n`]), kept: ['# Mine\n', grown], parts: ['testing-conventions.1.md'],
+  }, `build: ${first.stderr}${second.stderr}`);
 });
 
 test('a document that grows past 12 KB fails the build, one that was over it before does not', (t) => {
@@ -198,8 +207,7 @@ const PUT = {
   'new rule file': [{}, {}, '.claude/rules/java-avoid.md', 'row\n', { status: 0, out: 'PUT .claude/rules/java-avoid.md 4 bytes', body: 'row\n' }],
   'overwrite convention doc': [{ '.claude/convention/reference-patterns.md': 'old\n' }, {}, '.claude/convention/reference-patterns.md', 'new doc\n',
     { status: 0, out: 'PUT .claude/convention/reference-patterns.md 8 bytes', body: 'new doc\n' }],
-  'absolute path under the root, nested report': [{}, {}, 'ROOT/.claude/reports/20261209-000000_rules-organizer/report.md', 'cp\n',
-    { status: 0, out: 'PUT .claude/reports/20261209-000000_rules-organizer/report.md 3 bytes', body: 'cp\n' }],
+  'absolute path under the root': [{}, {}, 'ROOT/.claude/rules/x.md', 'cp\n', { status: 0, out: 'PUT .claude/rules/x.md 3 bytes', body: 'cp\n' }],
   'unowned .claude path': [{}, {}, '.claude/settings.json', '{}\n', { status: 2, out: '', body: 'ABSENT' }],
   'dot-dot escape': [{}, {}, '.claude/rules/../../x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
   'empty input keeps the file': [{ '.claude/rules/avoid.md': 'keep\n' }, {}, '.claude/rules/avoid.md', '', { status: 2, out: '', body: 'keep\n' }],

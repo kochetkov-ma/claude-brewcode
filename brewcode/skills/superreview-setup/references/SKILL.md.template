@@ -180,7 +180,7 @@ DONE: only the JSON object of validator.md.
 ")
 ```
 
-The validator is the first of these that owns no finding in the batch: `{{ARBITER_AGENT}}`, a domain expert, `general-purpose`, `Explore`. Name a generic one in the report. `intent-guard` never validates. A batch that fails is started again with the next agent of the list; if that fails too, its findings ship as `UNVALIDATED`, named and counted.
+The validator is the first of these that owns no finding in the batch: `subagent_type="{{ARBITER_AGENT}}"`, a domain expert, `general-purpose`, `Explore`. Name a generic one in the report. `intent-guard` never validates. A batch that fails is started again with the next agent of the list; if that fails too, its findings ship as `UNVALIDATED`, named and counted.
 
 **Scope gate:** when all batches are back, follow `references/scope.md` section 5. It may ask one question and changes only the priority of existing scope rows.
 

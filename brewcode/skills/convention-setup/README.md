@@ -31,7 +31,7 @@ claude plugin install brewcode@claude-brewcode
 | `install` | a script picks the files by commits and imports, 1-3 workers write, a script checks every reference, one verifier checks every row |
 | `upgrade` | refreshes stamps and repairs rows whose file or symbol is gone. Your own wording stays; new rows are only added, and only if you ask to read the code again |
 | `enable`, `disable` | restores the loading rule or parks it as `convention.md.disabled` |
-| `uninstall`, `purge` | removes the loading rule; `purge` also deletes the three documents |
+| `uninstall`, `purge` | removes the loading rule; `purge` also deletes the three documents. To start over, `purge`, then `install` |
 
 Sessions load the documents through `.claude/rules/convention.md`. If your CLAUDE.md or AGENTS.md already names `.claude/convention/`, no rule is written. Rules that must always hold are offered once and go into your own `.claude/rules/`; no mode removes them.
 
