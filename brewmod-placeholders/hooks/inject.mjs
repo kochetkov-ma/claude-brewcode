@@ -57,17 +57,16 @@ export function compileMatchers(prefix, defs) {
   return { prefix, byName, words: joint.filter((m) => m.kind === 'word').map((m) => m.name), run }
 }
 
-// A word run cut into names without a rest, the longest first; null = it does not come out even. From the right, so linear in the run.
-function splitRun(words, run) {
-  const at = Array(run.length)
-  for (let i = run.length - 1; i >= 0; i--) at[i] = words.find((w) => (i + w.length === run.length || at[i + w.length] !== undefined) && run.startsWith(w, i))
-  const out = []
-  for (let i = 0; i < run.length; ) {
-    if (at[i] === undefined) return null
-    out.push(at[i])
-    i += at[i].length
+// A word run cut into names without a rest, each at most once, the longest tried first; null = no such cut. Never deeper than the names.
+function splitRun(words, run, from = 0, used = []) {
+  if (from === run.length) return used
+  for (const w of words) {
+    if (!run.startsWith(w, from) || used.includes(w)) continue
+    used.push(w)
+    if (splitRun(words, run, from + w.length, used) !== null) return used
+    used.pop()
   }
-  return out
+  return null
 }
 
 // Tokens of a text sorted by start, one per name; a defined name wins, then a combination of names, else `P\w+` is unknown.

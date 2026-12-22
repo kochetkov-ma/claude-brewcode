@@ -765,7 +765,7 @@ const M_BODY = [
 const M_ADDITION = [
   '[ADDON: PLAN MODE]',
   ' ',
-  'Stay read-only: no code, board or task writes, no installation or',
+  'Stay read-only: no code, board or task writes, installation or',
   'configuration; expert agents only explore.',
   ' ',
   'This text is gone after approval, so the plan contains, short, in English and',

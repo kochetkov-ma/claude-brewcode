@@ -274,6 +274,8 @@ const COMBO_TREE = {
   [`proj/${P}/db.md`]: 'DB',
   [`proj/${P}/dbg.md`]: 'DBG',
   [`proj/${P}/cram.md`]: 'CRAM',
+  [`proj/${P}/d.md`]: 'D',
+  [`proj/${P}/b.md`]: 'B',
   [`proj/${P}/lnk.md`]: fm('insert: inline', 'LINK'),
 };
 // [prompt, names in draft order]; `?x` = unknown, nothing of it is sent
@@ -288,10 +290,14 @@ const COMBOS = [
   ['+++a', ['+', 'a']],
   ['++dbm', ['db', 'm']],
   ['++rrr', ['rr', 'r']],
-  ['++mm', ['m', 'm']],
-  ['++mac ++cargo', ['m', 'a', 'c', 'c', 'a', 'r', 'go']],
+  ['++mac ++cargo ++arr', ['m', 'a', 'c', 'c', 'a', 'r', 'go', 'a', 'rr']],
+  // each name at most once
+  ['++mm ++cc ++acc ++rrrr ++armarm', ['?mm', '?cc', '?acc', '?rrrr', '?armarm']],
+  ['+++mm', []],
   // the longest name first, a shorter one when that leaves a rest
   ['++dbgm ++dbgo', ['dbg', 'm', 'db', 'go']],
+  // `db` twice is no cut, `db` + `d` + `b` is
+  ['++dbdb', ['db', 'd', 'b']],
   // a defined name wins
   ['++go ++take ++rr ++cram', ['go', 'take', 'rr', 'cram']],
   ['+++cram', ['+', 'cram']],

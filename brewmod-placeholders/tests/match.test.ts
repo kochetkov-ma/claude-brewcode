@@ -62,30 +62,30 @@ for (const text of ['i++', 'C++ code', '--flag', 'x++y', 'for (i=0;i<n;i++) {}',
 }
 
 test('GIVEN ++c beside longer words WHEN scanned THEN only the whole ++c is the clean-up token', async () => {
-  const out = tokens('++count ++cx ++c.')
+  const out = tokens('++count ++cc ++c.')
 
   expect(out, 'tokens').toEqual([
     { text: '++count', name: 'count', isKnown: false, start: 0, end: 7 },
-    { text: '++cx', name: 'cx', isKnown: false, start: 8, end: 12 },
+    { text: '++cc', name: 'cc', isKnown: false, start: 8, end: 12 },
     { text: '++c', name: 'c', isKnown: true, start: 13, end: 16 },
   ])
 })
 
-test('GIVEN a word that names cover only in part WHEN scanned THEN it is one unknown token', async () => {
-  const out = tokens('++mx ++mx_1')
+test('GIVEN a doubled word name and a word with a rest WHEN scanned THEN each is one unknown token', async () => {
+  const out = tokens('++mm ++mx_1')
 
   expect(out, 'tokens').toEqual([
-    { text: '++mx', name: 'mx', isKnown: false, start: 0, end: 4 },
+    { text: '++mm', name: 'mm', isKnown: false, start: 0, end: 4 },
     { text: '++mx_1', name: 'mx_1', isKnown: false, start: 5, end: 11 },
   ])
 })
 
 test('GIVEN the custom prefix @@ WHEN scanned THEN only @@ tokens count and the default prefix is inert', async () => {
-  const out = tokens('@@m x@@m @@mz ++m', '@@')
+  const out = tokens('@@m x@@m @@mm ++m', '@@')
 
   expect(out, 'tokens').toEqual([
     { text: '@@m', name: 'm', isKnown: true, start: 0, end: 3 },
-    { text: '@@mz', name: 'mz', isKnown: false, start: 9, end: 13 },
+    { text: '@@mm', name: 'mm', isKnown: false, start: 9, end: 13 },
   ])
 })
 
@@ -152,17 +152,10 @@ test('GIVEN the 8-char boundary prefix WHEN validated THEN it is accepted', asyn
   expect(validatePrefix('!"#$%&\'(').prefix, 'prefix').toBe('!"#$%&\'(')
 })
 
-// Every cut of a word into names, the longest name first at each place; undefined = none.
-function cut(words: string[], run: string): string[] | undefined {
-  if (run === '') return []
-  for (const w of words) {
-    const rest = run.startsWith(w) ? cut(words, run.slice(w.length)) : undefined
-    if (rest !== undefined) return [w, ...rest]
-  }
-  return undefined
-}
+// Every cut of a word into names, those with the longest name first in front.
+const cuts = (words: string[], run: string): string[][] => (run === '' ? [[]] : words.filter((w) => run.startsWith(w)).flatMap((w) => cuts(words, run.slice(w.length)).map((rest) => [w, ...rest])))
 
-// Oracle: single names by their own pattern, then each `P+word` or `P+symbol+word` cut by plain recursion.
+// Oracle: single names by their own pattern, then each `P+word` or `P+symbol+word`: the first of all its cuts that repeats no name.
 function scanDraftOracle(ms: Matchers, text: string): PlaceholderToken[] {
   if (!text.includes(ms.prefix)) return []
   const out: PlaceholderToken[] = []
@@ -181,7 +174,7 @@ function scanDraftOracle(ms: Matchers, text: string): PlaceholderToken[] {
     const symbol = text.charAt(at) === '+' && !/[\p{L}+]/u.test(text.charAt(start - 1)) ? '+' : ''
     const word = /^\w+/.exec(text.slice(at + symbol.length))?.[0] ?? ''
     if (word === '' || (symbol === '' && ms.byName.has(word.toLowerCase()))) continue
-    const names = cut(words, word.toLowerCase())
+    const names = cuts(words, word.toLowerCase()).find((c) => new Set(c).size === c.length)
     if (names === undefined && symbol === '') out.push({ text: ms.prefix + word, name: word.toLowerCase(), isKnown: false, start, end: at + word.length })
     let from = start
     for (const name of names === undefined ? [] : [...(symbol === '' ? [] : [symbol]), ...names]) {
@@ -222,7 +215,7 @@ test('GIVEN 600 seeded random drafts over three prefixes WHEN scanned THEN every
   }
   const flat = expected.flat()
 
-  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([517, 333])
+  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([404, 363])
   expect(actual, 'scanDraft vs oracle, seed 20261014').toEqual(expected)
 })
 

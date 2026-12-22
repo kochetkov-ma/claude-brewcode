@@ -36,7 +36,7 @@ function minOf(text: string): number {
 for (const [name, draft] of [
   ['a realistic draft', fill('Refactor the billing module and keep tests green ++m then ++rr, mention ++nope here. ')],
   ['a token-dense draft', fill('++m ++zz ++rr ++q +++ ')],
-  ['a draft dense with combinations', fill('++arm +++rrgo ++armx ++rrr ')],
+  ['a draft with a combination in every third word', fill('fix the ++arm part now +++rrgo then test ++armx and also ++rrrr ')],
   ['one long codeword that comes out uneven', (chars: number) => `++${'r'.repeat(chars - 3)}x`],
   ['one long word at the caret', (chars: number) => `++m ${'x'.repeat(chars - 4)}`],
   ['one long word before the caret', (chars: number) => `++m ${'x'.repeat(chars - 5)} `],

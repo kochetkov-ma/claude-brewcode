@@ -10,13 +10,13 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 **What changed for you**
 
-- **Several placeholders in one word.** `++arm` is `++a ++r ++m`, and `+++arm` adds the hourly check `+++`. It works with your own placeholders (`++dbm` if you have a `++db`), in every permission mode and in Codex. The order and the case of the letters do not matter, and the rows above the prompt list what was found before you press Enter. A name that exists wins (`++go`, `++take`), and a word that does not come out even sends nothing.
+- **Several placeholders in one word.** `++arm` is `++a ++r ++m`, and `+++arm` adds the hourly check `+++`. It works with your own placeholders (`++dbm` if you have a `++db`), in every permission mode and in Codex. The order and the case of the letters do not matter, and the rows above the prompt list what was found before you press Enter. A name that exists wins (`++go`, `++take`), each name counts once, and a word with a rest sends nothing.
 - **Plans end with your project's own checks.** A plan made with `++m` now closes with `/superreview` on the change and then `/memory-sync`, each if the project has it. Without `/memory-sync` it gets a task that updates the docs and instruction files.
 - **All built-in placeholders fit into one plan-mode prompt.** Together they were slightly over the limit of 9,000 characters, and the end of `++c` was cut off.
 
 **Migration:**
 
-- **Words that were unknown can now send something:** `++mm` sends `++m`, and in pasted code `++arr[i]` sends `++a` and `++rr`. Put `++/` anywhere in the message to send it as typed.
+- **Pasted code can now set off more:** `++arr[i]` sends `++a` and `++rr`. Put `++/` anywhere in the message to send it as typed.
 
 ---
 

@@ -64,18 +64,16 @@ export function compileMatchers(prefix: string, names: Iterable<string>, single:
   return { prefix, byName, words: joint.filter((m) => m.kind === 'word').map((m) => m.name), run, escape: escapeScan(prefix) }
 }
 
-// A word run cut into names without a rest, the longest first; null = it does not come out even. From the right, so linear in the run.
-function splitRun(words: readonly string[], run: string): string[] | null {
-  const at: (string | undefined)[] = Array(run.length)
-  for (let i = run.length - 1; i >= 0; i--) at[i] = words.find((w) => (i + w.length === run.length || at[i + w.length] !== undefined) && run.startsWith(w, i))
-  const out: string[] = []
-  for (let i = 0; i < run.length; ) {
-    const w = at[i]
-    if (w === undefined) return null
-    out.push(w)
-    i += w.length
+// A word run cut into names without a rest, each at most once, the longest tried first; null = no such cut. Never deeper than the names.
+function splitRun(words: readonly string[], run: string, from = 0, used: string[] = []): string[] | null {
+  if (from === run.length) return used
+  for (const w of words) {
+    if (!run.startsWith(w, from) || used.includes(w)) continue
+    used.push(w)
+    if (splitRun(words, run, from + w.length, used) !== null) return used
+    used.pop()
   }
-  return out
+  return null
 }
 
 // `P/` and `P\`: either one anywhere in a message sends it as typed, every placeholder off.
