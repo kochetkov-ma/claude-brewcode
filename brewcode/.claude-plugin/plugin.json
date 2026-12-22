@@ -1,6 +1,6 @@
 {
   "name": "brewcode",
-  "version": "8.1.2",
+  "version": "8.2.0",
   "description": "Brewcode - Claude Code authoring toolkit: skill, agent, hook and mod creator agents, semantic code search (semble), project conventions, E2E tests, generated review and domain-team skills, setup dashboard",
   "author": {
     "name": "Maksim Kochetkov",

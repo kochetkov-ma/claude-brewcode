@@ -53,7 +53,7 @@ For the bundled runner, substitute this quoted path for `{runner}` here and in t
 "${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh"
 ```
 
-The runner uses `ClaudeCode/8.1.2 (+https://brewpage.app)` for direct REST requests.
+The runner uses `ClaudeCode/8.2.0 (+https://brewpage.app)` for direct REST requests.
 
 To keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them. `OWNER TOKEN SAVED` means: written with mode 0600, ignored by Git, read back. Check nothing afterwards; an empty `brewpage-recovery.json` is normal.
 

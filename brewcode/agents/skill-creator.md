@@ -6,7 +6,7 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash
 doc_type: llm
-version: "8.1.2"
+version: "8.2.0"
 content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"
