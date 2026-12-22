@@ -46,17 +46,40 @@ brewmod-*/.state/
 !/.agents/skills/**
 .codex/reports/
 
-# Shared rules and scripts; other Claude runtime files stay ignored.
+# Shared Claude files; other Claude runtime files stay ignored.
 !/.claude/
 /.claude/*
 !/.claude/rules/
 !/.claude/rules/**
 !/.claude/scripts/
 !/.claude/scripts/**
+!/.claude/settings.json
+!/.claude/agent-deadline.json
+!/.claude/hooks/
+/.claude/hooks/*
+!/.claude/hooks/agent-deadline-guard.mjs
+!/.claude/hooks/agent-deadline-cleanup.mjs
+!/.claude/agents/
+!/.claude/agents/**
+!/.claude/teams/
+!/.claude/teams/**
+!/.claude/convention/
+/.claude/convention/*
+!/.claude/convention/*.md
+!/.claude/features/
+!/.claude/features/**
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/docs/
 !/.claude/skills/docs/**
+!/.claude/skills/superreview/
+!/.claude/skills/superreview/**
+!/.claude/skills/memory-sync/
+!/.claude/skills/memory-sync/**
+!/.claude/skills/task-board/
+!/.claude/skills/task-board/**
+!/.claude/skills/task-spec/
+!/.claude/skills/task-spec/**
 .claude/brewpage-history.md
 .claude/brewpage-recovery.json
 brewpage-reconciliation.json

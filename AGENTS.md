@@ -13,6 +13,9 @@ Claude Code loads `.claude/rules/` by path. In Codex, read the file whose condit
 | [docs.md](.claude/rules/docs.md) | READMEs, `APPROACHES.md`, release notes, docs pages, or behavior they describe | levels, page shape, checks, release notes |
 | [astro-avoid.md](.claude/rules/astro-avoid.md) | anything under `web/docs/src/` | site traps, owner rulings on style |
 | [brewpage-skill-distribution.md](.claude/rules/brewpage-skill-distribution.md) | a BrewPage skill package, its release or catalog entry | host folders, permissions, User-Agent |
+| [convention.md](.claude/rules/convention.md) | before the first edit of code, tests or structure | which convention document to open |
+| [semble-first.md](.claude/rules/semble-first.md) | searching the code | search by meaning, LSP or `rg` |
+| [tasks.md](.claude/rules/tasks.md) | anything under `.claude/features/` | how the task board changes |
 
 A new rule needs a row here.
 
@@ -46,7 +49,7 @@ Owner ruling: full tests run only locally, and a new suite goes into `test-full.
 
 ## Codex
 
-`.codex/config.toml` leaves model, effort and review model to the user's profile and keeps plugins off; never add `CLAUDE.md` as an instruction fallback. Call a skill by `$name`; Claude Code does not have them.
+`.codex/config.toml` leaves model, effort and review model to the user's profile and keeps plugins off; never add `CLAUDE.md` as an instruction fallback. Call a skill by `$name`; Claude Code has its own `/superreview` and `/memory-sync`.
 
 | Skill | Use when |
 |---|---|
@@ -55,3 +58,5 @@ Owner ruling: full tests run only locally, and a new suite goes into `test-full.
 | `$memory-sync` | the user asks to check or shorten these instructions |
 
 A skill lives in `.codex/skills/<name>/`, its discovery link in `.agents/skills/`. Whether Codex really loads them: `python3 -B .codex/scripts/check-setup-loader.py . --home <CODEX_HOME that trusts this checkout>`.
+
+After every finished large task run `/memory-sync` (Claude Code only).

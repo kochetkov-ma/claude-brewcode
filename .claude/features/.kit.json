@@ -1,0 +1,82 @@
+{
+  "version": "8.1.1",
+  "content_version": "8.1.0",
+  "generated_by": "brewtools:task-board-setup",
+  "last_updated": "2026-12-22",
+  "cap": 30,
+  "archive": "all",
+  "vars": {
+    "repoName": "claude-brewcode",
+    "domains": [
+      "CORE",
+      "SETUP",
+      "TEXT",
+      "MOD",
+      "PAGE",
+      "DOCS",
+      "CI"
+    ],
+    "lang": "English",
+    "domainAgents": [
+      {
+        "agent": "authoring-core",
+        "domains": [
+          "CORE"
+        ],
+        "specialty": "creator agents, authoring references, validators and hooks of brewcode"
+      },
+      {
+        "agent": "setup-engineer",
+        "domains": [
+          "SETUP"
+        ],
+        "specialty": "the seven setups and setup-status, their scripts, templates and upgrades"
+      },
+      {
+        "agent": "text-tools",
+        "domains": [
+          "TEXT"
+        ],
+        "specialty": "text skills, plugin-update, deploy-admin and the generated Codex copies"
+      },
+      {
+        "agent": "mod-engineer",
+        "domains": [
+          "MOD"
+        ],
+        "specialty": "the three mods, the Codex adapter and the Node launchers"
+      },
+      {
+        "agent": "brewpage-publisher",
+        "domains": [
+          "PAGE"
+        ],
+        "specialty": "the BrewPage publish skill, its copies and the MCP notes"
+      },
+      {
+        "agent": "docs-site",
+        "domains": [
+          "DOCS"
+        ],
+        "specialty": "docs site, READMEs, release notes and recordings"
+      },
+      {
+        "agent": "release-ci",
+        "domains": [
+          "CI"
+        ],
+        "specialty": "test runner, workflows, version, release and docs deployment"
+      }
+    ]
+  },
+  "files": {
+    "features/TRACKER.md": "6015782dbc732c1e935c2aafef9e53f7dc3ac53f08bb23b973cb17d2b606db59",
+    "features/tasks.mjs": "fab6d75249e2042f66f688b4c0be8c4c0ea2e507eba42de65fb5e1a4409335a5",
+    "features/templates/task.md": "ddaecdeb4504827a691938adbd79b713fb4da590199016998ba53be203dea778",
+    "features/templates/spec.md": "0dd491516b32607493d2742479cbb7245ee5ef0319246be796912a6b2ebab0c8",
+    "agents/task-tracker.md": "3cc34080c71ba2852492d1e428ef7f3e77358c1d18cc3b2f66e51df37ff61da6",
+    "skills/task-board/SKILL.md": "7c3b74b0c6da67d0729714ee9df1368256ead660357c01735451977420f3a89a",
+    "skills/task-spec/SKILL.md": "1e481a5983c6fa0a149e3dd10be97a33ca8f030938bade479841440536c65895",
+    "rules/tasks.md": "02b153fddd041d2c253eb48c8d00be9a21fe593f75913ea7bebb46c697c198d4"
+  }
+}
