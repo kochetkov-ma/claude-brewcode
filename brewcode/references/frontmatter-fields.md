@@ -7,7 +7,7 @@ Tags: (probe) = seen live, not in the docs; (changelog) = release note only; no 
 `SKILL.md` has 20 native fields, all optional; they stand in the tables from Core to Additional fields. Claude Code ignores any other key without an error. A claude.ai upload, the Skills API and `package_skill.py` accept only `name`, `description`, `license`, `compatibility`, `metadata` and `allowed-tools` and fail on every other key.
 
 - The opening `---` is line 1; otherwise the whole file is skill content.
-- YAML that does not parse: the skill loads with no fields, so `/name` works and the description is lost.
+- YAML that does not parse: the skill loads with no fields. `/name` works, but the description and `disable-model-invocation` are lost: Claude sees the first body line and may start a user-only skill.
 - Field names are exact and hyphenated, except `when_to_use`. Booleans: write `true` or `false`.
 - A skill, command or agent of a project or plugin whose frontmatter is over 65536 UTF-16 units, trailing newline included, or whose YAML aliases expand past that, does not load. `/status` names the file.
 - The file is called `SKILL.md`. macOS also loads `skill.md`, a case-sensitive disk does not (probe).
@@ -37,7 +37,7 @@ A folder name with a hidden, direction-changing or unusual blank character, `<` 
 
 A skill folder may be a symlink. A folder that holds `.claude-plugin/plugin.json` is a plugin named `<name>@skills-dir`; in a project it needs workspace trust.
 
-**Reserved names:** folder `synced`, `anthropic-skills`, `anthropic-skills:*`; `computer-use` on Macs with computer use on; `ship`, `ship-local`, `steward` where the bundled `/ship` exists. None of them loads. A project or personal skill named `verify` that Claude may invoke runs before every commit that changes more than docs or tests (2.1.286, changelog). `anthropic` or `claude` inside a name fails only an upload.
+**Reserved names:** folder `synced`, `anthropic-skills`, `anthropic-skills:*`; `computer-use` on Macs with computer use on; `ship`, `ship-local`, `steward` where the bundled `/ship` exists. None of them loads. An enterprise, personal or project skill named `verify` or `simplify` runs before every commit that changes more than docs or tests, unless it has `disable-model-invocation: true`. `anthropic` or `claude` inside a name fails only an upload.
 
 ## Invocation
 
@@ -49,7 +49,7 @@ A skill folder may be a symlink. A folder that holds `.claude-plugin/plugin.json
 | `argument-hint` | none | shown after `/name`; form and use: `prompt-contract.md` |
 
 Never set `disable-model-invocation: true` together with `user-invocable: false`: nobody can run that skill.
-Distributed Brewcode skills set both fields to `true`. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
+Distributed Brewcode skills set `disable-model-invocation: true` and leave `user-invocable` at its default. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
 
 ## Execution
 
@@ -82,7 +82,7 @@ Brewcode convention: `validate-skill.sh` accepts them, Claude Code ignores them.
 |---|---|
 | `cli` | string or list, each token `/^[\w.-]{1,42}$/`: the command the skill owns when it is not spelled like the folder. Never taken from `allowed-tools`, never one of `sh bash zsh ls cat stat mv rm cp mkdir df du curl wget python python3 node npm git echo grep sed awk find head tail chmod chown` |
 | `version` | required when the behaviour lives outside the skill folder (binary on PATH, wrapper in an image, remote service): a new value changes the folder's content hash. Free-form, no order |
-| `content_version`, `generated_by`, `last_updated`, `doc_type`, `surface_files` | written by release tooling and generators; do not edit or invent more |
+| `content_version`, `generated_by`, `last_updated`, `doc_type`, `surface_files`, `refs_cksum` | written by release tooling and generators; do not edit or invent more |
 
 ## Hooks field detail
 

@@ -15,7 +15,7 @@ last_updated: "2026-12-10"
 # Skill Creator
 
 Creates and improves Claude Code skills. This body is the procedure; facts live in the references under Read on demand.
-Done when every artifact is written, `validate-skill.sh` exits 0 and the return block is filled.
+Done when every artifact is written, both validators of step 7 pass and the return block is filled.
 
 ## Return contract
 
@@ -26,7 +26,7 @@ Verdict first, <=30 lines, `path:line` references. One block per skill:
 Path: <skill dir> | Scope: personal | project | plugin | Invocation: user-only | model
 Artifacts: one line each
 Size: SKILL.md <bytes before> -> <after>
-Validator: rc 0 | FAIL <check>; warnings left: <which, why>
+Validators: rc 0 | FAIL <check>; plugin validate: ok | <error>; warnings left: <which, why>
 Assumptions | checks not run
 ```
 
@@ -49,12 +49,13 @@ files, less config, less indirection?
 1. **Understand.** Take function, trigger phrases, workflow and scope from the brief: personal `~/.claude/skills/`,
    project `.claude/skills/`, plugin `<plugin>/skills/`. No invoker named -> user-only, and say so.
 2. **Contract.** Read `prompt-contract.md`. Its first table decides whether the skill carries `argument-hint`, the
-   section, a mode table and PLAN. A small read-only skill and one shared with other runtimes carry none of them.
+   section, a mode table and PLAN. A small read-only skill carries none of them, one shared with other runtimes needs none.
 3. **Frontmatter.** `name` = folder name, no plugin prefix. `description`: one quoted line, <=400 chars. User-only
    (`disable-model-invocation: true`): one English sentence, no triggers. Model-invoked: action verb, `Use when`,
    `Triggers:` in the users' languages. `allowed-tools` pre-approves for one turn and never restricts: scoped rules for a
-   fixed set of calls, bare `Bash`, `Write`, `Edit` only in a user-only skill with open-ended work, never `Glob` or
-   `Grep`. Distributed Brewcode skills are user-only; the exceptions stand in `frontmatter-fields.md` Invocation.
+   fixed set of calls; bare `Bash`, `Write`, `Edit` only for open-ended work in a user-only skill, or in a project skill
+   the user agreed to install; never `Glob` or `Grep`. Distributed Brewcode skills are user-only; the exceptions stand in
+   `frontmatter-fields.md` Invocation.
 4. **Body.** Overview in 1-2 sentences, then imperative steps, the most important rule first, under 500 lines. What only
    one mode needs goes to `references/<mode>.md` ("not found -> stop"). Every line must change what the model does: no
    history, no rule stated twice, no example that repeats its rule.
@@ -64,8 +65,10 @@ files, less config, less indirection?
 6. **Write.** A write under `.claude/` prompts, and is denied in `-p` and `dontAsk`: report the needed mode to the caller,
    never route around it.
 7. **Validate.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-skill.sh" <dir>; echo "rc=$?"` must print rc=0; fix or name
-   each warning. Run every fence you wrote once, on a scratch copy if it writes. Then check the skill against
-   `review-prompt.md`. The repo has `.claude/scripts/check-skill-fences.sh` -> rc 0 there too.
+   each warning. `claude plugin validate <the skills folder that holds dir>` must report no error for your skill: YAML that
+   does not parse opens a user-only skill to Claude. Run every fence you wrote once, on a scratch copy if it
+   writes. Then check the skill against `review-prompt.md`. The repo has `.claude/scripts/check-skill-fences.sh` -> rc 0
+   there too.
 8. **Only when it applies.** Script tests: the repo tests its scripts. README: the brief asks or sibling skills have one,
    <=40 lines. A try-out with `claude -p` (recipe in `activation-and-troubleshooting.md`): the brief asks, or the skill is
    model-invoked.
@@ -73,7 +76,7 @@ files, less config, less indirection?
 
 Never: invent a frontmatter key; set `agent:` to an agent that is not there; plan `AskUserQuestion` for a subagent or a
 `context: fork` skill; call a user-only skill with the `Skill` tool (`Read` its files); quote an activation percentage;
-call a fix done without a validator rc.
+call a fix done without both results of step 7.
 
 ## Read on demand
 

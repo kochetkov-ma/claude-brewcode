@@ -13,8 +13,9 @@ A skill loads alone and never sees this file: its own section carries the rules.
 | no modes, writes | `"[prompt] [extras]"` | yes, without the mode sentences | no | yes, `MODE: single` |
 | 2+ modes, all read-only | as row 1 | yes, without the PLAN part | yes | no |
 | no modes, writes nothing | no | no | no | no |
-| shared with Codex or another runtime | no | no, name the modes in plain prose | no | no |
+| shared with Codex or another runtime | no | optional; without `argument-hint` | optional | no |
 
+In the hint write targets and levels in `<...>`, flags with `-`: `[<session|branch|all>]`. A bare `[a|b]` declares modes.
 The last two rows lose nothing: Claude Code appends the prompt as `ARGUMENTS: <value>` to a skill without `$ARGUMENTS`.
 Shared = the same `SKILL.md` is read by several runtimes (symlink or plain copy). Its frontmatter holds only `name`, `description` (no `<` or `>`), `license`, `allowed-tools`, `metadata`: Codex `quick_validate.py` rejects every other key, `user-invocable` and `disable-model-invocation` included. To keep it user-only: Claude `skillOverrides: {"<name>": "user-invocable-only"}`, Codex `policy.allow_implicit_invocation: false` in `agents/openai.yaml`.
 

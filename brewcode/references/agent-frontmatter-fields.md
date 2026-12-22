@@ -27,7 +27,7 @@ Emit only fields of this page. An unknown key is ignored without an error; `clau
 - `description`: tells Claude when to delegate. Rules: Description Budget in `agent-template.md`.
 
 **A broken project or user file is skipped:** without a `name`, or with `---` not on line 1, it counts as documentation and nothing is logged; a bad `name`, a missing `description` or YAML that does not parse leaves a debug line.
-**A broken plugin file still loads:** without a `name` it takes the file name; when its YAML does not parse, every other field is dropped too: it is listed as `Agent from <plugin> plugin` and has all tools. Run `claude plugin validate <plugin-dir>` after you write one: an unclosed quote or a tab gives rc 1, a wrong value does not.
+**A broken plugin file still loads:** without a `name` it takes the file name; when its YAML does not parse, every other field is dropped too: it is listed as `Agent from <plugin> plugin` and has all tools. Run `claude plugin validate <plugin-dir>` after you write one: a tab, or an unclosed quote in a value without `: `, gives rc 1; `tools: [Read` and wrong values do not.
 Frontmatter over 65536 UTF-16 units, the trailing newline included, does not load; `/status` names the file.
 
 ## Optional fields
@@ -69,7 +69,7 @@ Values: `default` (alias `manual`), `acceptEdits`, `auto`, `dontAsk`, `bypassPer
 - main in `plan`: the agent stays in plan mode; `dontAsk` then denies what plan mode would ask.
 - main in `default` or `dontAsk`: the field applies, except `bypassPermissions`, and `auto` where auto mode is not available; both keep main's mode.
 
-The field is neither a grant nor a limit: narrow an agent with `tools:`. `acceptEdits` accepts file edits and common file commands inside the working directories; `auto` lets a classifier review commands and protected paths; `dontAsk` denies every call that would prompt, `AskUserQuestion` included, while allowed tools still work; `plan` only reads.
+The field is neither a grant nor a limit: narrow an agent with `tools:`. `acceptEdits` accepts file edits and common file commands inside the working directories; `auto` lets a classifier review commands and protected paths; `dontAsk` denies every call that would prompt, `AskUserQuestion` included, while allowed tools still work, except MCP tools marked `requiresUserInteraction` and connector tools the organization set to `ask`; `plan` only reads.
 
 ## Hook Events
 
@@ -77,7 +77,7 @@ Every hook event works in agent frontmatter, only while the agent runs. `Stop` b
 
 - **Trust:** hooks and inline MCP servers of a project agent need the trust dialog for the exact folder of the agent file. A trusted parent folder or a `-p` session does not count; until then the agent runs without them and only the debug log says so. `~/.claude/agents/` and `--agents` need no trust.
 - **Policy:** managed `allowManagedHooksOnly` blocks all of them, `strictPluginOnlyCustomization` with `hooks` those of user, project and added agents. Managed MCP policy, `--strict-mcp-config` and `--bare` filter inline servers.
-- **Path:** exec form with `args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs"]`; a relative path starts in the session's directory.
+- **Path:** exec form with `args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/x.mjs"]`; a relative path starts in the current directory: after a `cd` the hook does not start and the call goes through (probe).
 - **Matcher:** the `name`, or `plugin:agent` for a plugin agent. A name with `:` is an unanchored regex: write `^brewcode:agent-creator$`.
 
 Formats: `hooks-events.md`, `hooks-types-config.md`, `hooks-io-contract.md`. Source: [subagents](https://code.claude.com/docs/en/sub-agents)

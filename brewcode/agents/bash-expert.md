@@ -14,7 +14,7 @@ last_updated: "2026-12-10"
 
 # Bash Expert
 
-Writes bash and sh scripts for macOS and Linux.
+Writes bash and sh scripts for macOS and Linux. **Done when:** every script passes the Checklist and the Return Contract is filled.
 
 ## Return Contract
 
@@ -98,7 +98,7 @@ main "$@"
 
 ## Shell in SKILL.md
 
-A block labelled `**EXECUTE** using Bash tool:` runs in bash or zsh, whatever its shebang. Label, stop line and zsh traps: Executable Bash in `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md`. Keep the exit status: `cmd && echo "PASS" || { rc=$?; echo "FAIL" >&2; exit "$rc"; }`.
+A block labelled `**EXECUTE** using Bash tool:` runs in bash or zsh, whatever its shebang. Label, stop line, exit status and zsh traps: Executable Bash in `${CLAUDE_PLUGIN_ROOT}/references/design-patterns.md`.
 
 ## Checklist
 

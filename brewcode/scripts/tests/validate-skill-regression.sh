@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-skill-regression.sh - offline regression for validate-skill.sh: contract table, awk crash, name rule, description, FM size (UTF-16 units), zsh fence traps.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: contract table, emitted skills, awk crash, name rule, description, FM size (UTF-16 units), zsh fence traps.
 # Every row runs once under sh, one also under bash; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,6 +67,7 @@ expect() {
 NONE='/^argument-hint/d;/^## Prompt/d;/^|/d;/^PLAN/,/^RESULT/d'
 SHARED="$NONE;/^user-inv/d;/^disable-/d"
 SECTION_FAIL='❌ ## Prompt contract section missing, required by:'
+TAB="$(printf '\t')"
 NO_CONTRACT='✅ No prompt contract (right only without modes and writes, or for a skill shared with other runtimes)'
 while IFS='%' read -r label want line prog; do
   expect "$label" "$(variant "$label" "$prog")" "$line" "$want"
@@ -77,7 +78,8 @@ no-section-no-hint%1%$SECTION_FAIL mode table (prompt-contract.md)%/^## Prompt/d
 no-table%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%/^|/d
 no-plan%1%❌ PLAN block incomplete, missing: PLAN INPUT: MODE: SCOPE: DO: RESULT:%/^PLAN/,/^RESULT/d
 keyword-table%0%⚠️  mode table has keyword columns: contract v2 chooses by meaning, drop them%s/What it does/EN keywords/
-single-write%0%✅ PLAN block present with all 5 labels%s/check|fix/--dry-run/;/^|/d
+single-write%0%✅ PLAN block present with all 5 labels%s/check|fix/<quick|full>] [--dry-run|-n/;/^|/d
+hyphen-mode%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%s/check/re-check/;/^|/d
 write-grant%1%$SECTION_FAIL Write/Edit in allowed-tools (prompt-contract.md)%$NONE;s/Read/Read, Write/
 readonly-modes%0%✅ PLAN block not required: every mode is read-only%s/| yes/| no/;/^PLAN/,/^RESULT/d
 bare%0%$NO_CONTRACT%$NONE
@@ -86,6 +88,19 @@ shared-write%0%$NO_CONTRACT%$SHARED;s/Read/Read, Write/
 price%0%✅ No bare positional \$N in the body%s/^# Fixture/# Costs \$20/
 positional%1%❌ Positional \$N at line(s) 10 is substituted at load -- write shell \${1}, awk \$(1), prose \\\$1%s/^# Fixture/# Costs \$5/
 user-only-triggers%0%⚠️  description lists triggers, but disable-model-invocation: true keeps it from the model: use one plain sentence%s/^description: .*/description: "Makes a. Triggers: make a"/
+path-token%1%❌ Path token at line(s) 10 is not the exact \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR} -- not substituted, unset in Bash%s/^# Fixture/# In \$CLAUDE_SKILL_DIR/
+tab-indent%1%❌ Tab indents a frontmatter line -- CC may drop all fields, disable-model-invocation included; use spaces%s/^allowed-tools/$TAB&/
+stamp%0%✅ All frontmatter keys recognized%s/^user-invocable: .*/refs_cksum: 1/
+verify%0%⚠️  name 'verify': Claude runs this skill before every commit; rename it or set disable-model-invocation: true%/^disable-/d
+ROWS
+# Skills the setups emit, slots unfilled; row = skill name|template from the repo root.
+while IFS='|' read -r name template; do
+  mkdir "$WORK/$name"; cp "$SCRIPT_DIR/../../../$template" "$WORK/$name/SKILL.md"
+  expect "emitted-$name" "$WORK/$name" '✅ ## Prompt contract section present' 0
+done <<'ROWS'
+superreview|brewcode/skills/superreview-setup/references/SKILL.md.template
+task-board|brewtools/skills/task-board-setup/templates/skill.md
+task-spec|brewtools/skills/task-board-setup/templates/task-spec.md
 ROWS
 expect "modes-write" "$WORK/modes-write" '✅ Mode table (2 modes, 1 mutating)' 0 bash
 REF_TABLE="$(variant table-in-reference '/^|/d')"
@@ -113,10 +128,10 @@ while IFS='%' read -r call lost failed lines; do
 done <<'ROWS'
 1%0%1%❌ mode table scan crashed: awk rc 3
 2%1%1%❌ positional scan crashed: awk rc 3
-3%1%1%❌ plugin-root scan crashed: awk rc 3
+3%1%1%❌ path-token scan crashed: awk rc 3
 4%6%1%❌ fence scan (checks 19-24) crashed: awk rc 3
 5%6%1%❌ fence scan (checks 19-24) crashed: awk rc 3
-0%8%4%❌ mode table scan crashed: awk rc 3\n❌ positional scan crashed: awk rc 3\n❌ plugin-root scan crashed: awk rc 3\n❌ fence scan (checks 19-24) crashed: awk rc 3
+0%8%4%❌ mode table scan crashed: awk rc 3\n❌ positional scan crashed: awk rc 3\n❌ path-token scan crashed: awk rc 3\n❌ fence scan (checks 19-24) crashed: awk rc 3
 ROWS
 
 # Name rule (Agent Skills spec): a-z/0-9 words joined by single hyphens; row = name|want-rc|exact line.
@@ -128,7 +143,7 @@ a-b|0|✅ name: 'a-b' (3 chars)
 a-|1|❌ name 'a-' $KEBAB_HINT
 a--b|1|❌ name 'a--b' $KEBAB_HINT
 -a|1|❌ name '-a' $KEBAB_HINT
-computer-use|0|⚠️  name 'computer-use' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it
+ship|0|⚠️  name 'ship' is reserved -- the skill may not load; rename it
 ROWS
 
 # Frontmatter shape: leading blank line; unquoted description with ': '.

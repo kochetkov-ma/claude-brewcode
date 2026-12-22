@@ -85,13 +85,10 @@ At the concurrency limit a spawn is refused with `Concurrent subagent limit reac
 | Symptom | Cause | Fix |
 |---|---|---|
 | file ignored | not on the walk-up path; no `name`, or `---` not on line 1; `strictPluginOnlyCustomization` | move it to the launch folder's repo root; fix the frontmatter |
-| new or edited agent not picked up | first file of a new `agents` folder, an added folder, `--disable-slash-commands` | restart |
+| new or edited agent not picked up | written in this turn; an added folder; `--disable-slash-commands` | it counts from the user's next message; restart for the last two |
 | a declared tool is absent | a filter removed it, or `Glob`/`Grep` stand next to `Bash` | check the pool in `agent-scope-and-tools.md` |
 | plugin agent has every tool and its file name as name | frontmatter did not parse | validate the plugin |
-| agent has no tools | empty `tools:`, or `disallowedTools` removed all | list a tool of its pool |
 | hooks, `mcpServers` or `permissionMode` ignored | plugin agent; untrusted folder; main's mode or managed policy wins | project or user agent; trust that exact folder |
 | stops early | `maxTurns` | raise it, resume from the checkpoint |
-| cannot call a skill | no `Skill` in `tools:`, or a user-only skill | add `Skill`; `Read` the files |
-| hangs | no time limit exists | `PreToolUse` deadline, `TaskStop` |
 
 Sources: [subagents](https://code.claude.com/docs/en/sub-agents), [variables](https://code.claude.com/docs/en/env-vars)

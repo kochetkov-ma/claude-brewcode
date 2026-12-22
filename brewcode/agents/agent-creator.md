@@ -56,8 +56,8 @@ Build for today's scale and problem. Start from the closest well-built agent in 
    `mcpServers`, `permissionMode` and `initialPrompt`: an agent that needs one belongs in the project or user folder.
 4. **Body.** Sections and Guardrails from `agent-template.md`. Write project facts (stack, conventions, commands), not rules
    the agent inherits from CLAUDE.md. Every line must change what the agent does: no history, no rule stated twice, no
-   example that repeats its rule. A teams-setup brief: follow `teams-setup/references/agent-template.md`; the shared rules
-   stay in `team.md`.
+   example that repeats its rule. A teams-setup brief: follow
+   `${CLAUDE_PLUGIN_ROOT}/skills/teams-setup/references/agent-template.md`; the shared rules stay in `team.md`.
 5. **Write.** A write under `.claude/` prompts, and is denied in `-p` and `dontAsk`: report the needed mode to the caller,
    never route around it.
 6. **Validate.** Run the Validation Checklist in `agent-template.md`; for a plugin agent also
@@ -83,10 +83,6 @@ and resumes from there; a short read-only agent needs only its Return Contract.
 
 ## Never
 
-- Invent a frontmatter key: an unknown one is ignored without an error.
-- Write `isolation: remote`, or `once` in an agent's hooks.
-- Put `background: true` on an agent that a teammate may spawn: the spawn fails.
-- Plan a step that asks the user: a subagent returns the question to its caller.
 - Ship an agent without `## Return Contract` (a team agent has it in `team.md`), or copy credentials into one.
 - Call an agent done without the validation result.
 

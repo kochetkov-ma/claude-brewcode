@@ -2,7 +2,7 @@
 
 > verified_on: 2.1.354
 
-A teams-setup brief: follow `teams-setup/references/agent-template.md`; the shared rules stay in `team.md`. The rest of this page does not apply to it.
+A teams-setup brief: follow `skills/teams-setup/references/agent-template.md` of this plugin; the shared rules stay in `team.md`. The rest of this page does not apply to it.
 
 ## Description Budget
 
@@ -34,7 +34,7 @@ About 800-1,500 words, in this order. `agents/bash-expert.md` of this plugin sho
 |---|---|---|
 | `# <Name>` | role in one sentence; scope: read-only, write or full; `**Done when:**` the state that ends the run | always |
 | `## Return Contract` | block below | always |
-| `## Scope Fit` | block below | the agent writes code, scripts, SQL, schemas or config |
+| `## Scope Fit` | block below, or its content inside `## Scope` | the agent writes code, scripts, SQL, schemas or config |
 | `## Delegation` | block below | `tools:` has `Agent` |
 | Context, patterns, commands | stack with versions, project idioms to prefer and avoid, the command for each task | what the project has |
 | `## Checklist` | the checks that prove the work, with commands | always, last |

@@ -32,7 +32,7 @@ A block that Claude must run looks like this; without the label it reads as an e
 **EXECUTE** using Bash tool:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/check.sh" "src/main" && echo "✅" || echo "❌ FAILED"
+bash "${CLAUDE_SKILL_DIR}/scripts/check.sh" "src/main" && echo "✅" || { rc=$?; echo "❌ FAILED" >&2; exit "$rc"; }
 ```
 
 > **STOP if ❌** — fix before continuing.

@@ -51,7 +51,7 @@ fi
 check ok "SKILL.md exists"
 
 # 3. Frontmatter delimiters (opening and closing ---)
-# `|| true`, not `|| echo 0`: grep -c already prints 0 on no-match, it just exits 1
+# `|| true`: grep -c prints 0 on no match and exits 1
 FM_COUNT=$(grep -c '^---$' "$SKILL_FILE" 2>/dev/null || true); FM_COUNT=${FM_COUNT:-0}
 if [ "$FM_COUNT" -ge 2 ]; then
     check ok "Frontmatter has opening and closing --- delimiters"
@@ -89,6 +89,11 @@ else
     check ok "Frontmatter $FM_UNITS chars (max 65536)"
 fi
 
+# 3c. Tab indentation breaks the YAML; other parse errors: `claude plugin validate <skills folder>`.
+if printf '%s\n' "$FRONTMATTER" | grep -q "^ *$(printf '\t')[[:space:]]*[^[:space:]]"; then
+    check fail "Tab indents a frontmatter line -- CC may drop all fields, disable-model-invocation included; use spaces"
+fi
+
 # 4. name: bare kebab-case (spec: no leading/trailing/double hyphen), <=64 chars, == dir name, no
 # `plugin:` prefix (Claude Code adds it).
 NAME=$(echo "$FRONTMATTER" | grep -E '^name:' | head -1 | sed 's/^name:[[:space:]]*//' | tr -d '"' | tr -d "'" || true)
@@ -106,9 +111,11 @@ elif [ "$NAME" != "$DIR_NAME" ]; then
 else
     check ok "name: '$NAME' (${#NAME} chars)"
 fi
-# Reserved names warn, not fail: `computer-use` is reserved only on Macs with computer use on (2.1.332).
+# Reserved names warn, not fail: most depend on the machine (frontmatter-fields.md Reserved names).
 case "$NAME" in
-    synced|anthropic-skills|computer-use) warn "name '$NAME' is reserved (synced, anthropic-skills: claude.ai sync; computer-use: Macs with computer use on, 2.1.332+) -- the SK may not load; rename it" ;;
+    synced|anthropic-skills|computer-use|ship|ship-local|steward) warn "name '$NAME' is reserved -- the skill may not load; rename it" ;;
+    verify|simplify) echo "$FRONTMATTER" | grep -qE '^disable-model-invocation:[[:space:]]*true' \
+        || warn "name '$NAME': Claude runs this skill before every commit; rename it or set disable-model-invocation: true" ;;
 esac
 
 # 5. description field: present, max 1024 chars, not multiline (no | after description:)
@@ -145,7 +152,6 @@ else
 fi
 
 # 6. Body (content after frontmatter) is non-empty.
-# Everything AFTER the frontmatter's closing `---` (FM_CLOSE, computed above).
 BODY=$(tail -n +"$((${FM_CLOSE:-0} + 1))" "$SKILL_FILE" 2>/dev/null | grep -v '^$' || true)
 if [ -z "$BODY" ]; then
     check fail "Body content after frontmatter is empty"
@@ -182,10 +188,10 @@ case "$ARG_HINT" in
     '[prompt]'*) check ok "argument-hint is prompt-first: '$ARG_HINT'" ;;
     *) check fail "argument-hint '$ARG_HINT' does not start with [prompt]" ;;
 esac
-# Modes declared in the hint: `<...>` groups are targets, `[-x|--yy]` groups flags (stripped twice: they nest).
+# Modes declared in the hint: `<...>` groups are targets, groups that open with `-` flags (stripped twice: they nest).
 HINT_MODES=0
-if echo "$ARG_HINT" | sed -e 's/\[prompt\]//g' -e 's/<[^>]*>//g' -e 's/\[[^][]*-[^][]*\]//g' \
-    -e 's/\[[^][]*-[^][]*\]//g' -e 's/\[[^][a-zA-Z0-9]*\]//g' | grep -q '|'; then HINT_MODES=1; fi
+if echo "$ARG_HINT" | sed -e 's/\[prompt\]//g' -e 's/<[^>]*>//g' -e 's/\[ *-[^][]*\]//g' \
+    -e 's/\[ *-[^][]*\]//g' -e 's/\[[^][a-zA-Z0-9]*\]//g' | grep -q '|'; then HINT_MODES=1; fi
 
 # 8. Section: required by a hint, a mode table, or a Write/Edit grant in a Claude-only skill.
 WHY=""
@@ -221,7 +227,7 @@ if [ "$KEYWORD_COLS" -eq 1 ]; then warn "mode table has keyword columns: contrac
 ALLOWED_KEYS="name description when_to_use disable-model-invocation user-invocable arguments \
 argument-hint allowed-tools disallowed-tools model effort context background agent hooks paths \
 shell metadata license compatibility cli version content_version generated_by last_updated \
-doc_type surface_files"
+doc_type surface_files refs_cksum"
 FM_KEYS=$(echo "$FRONTMATTER" | grep -E '^[a-zA-Z_-]+:' | sed -E 's/^([a-zA-Z_-]+):.*/\1/' | sort -u || true)
 UNKNOWN_KEYS=""
 for k in $FM_KEYS; do
@@ -231,15 +237,14 @@ for k in $FM_KEYS; do
     esac
 done
 if [ -n "$UNKNOWN_KEYS" ]; then
-    warn "Unknown frontmatter key(s):$UNKNOWN_KEYS -- not in the 20 native fields or house custom keys (see references/frontmatter-fields.md); verify before shipping, or use metadata: for free-form data"
+    warn "Unknown frontmatter key(s):$UNKNOWN_KEYS -- not a native or house key (frontmatter-fields.md); own data goes under metadata:"
 else
     check ok "All frontmatter keys recognized"
 fi
 
-# 12. Bare top-level 'once:' — a suboption of a hook entry (hooks.<Event>[].hooks[].once), never a
-# sibling of name/description.
+# 12. Bare top-level 'once:'.
 if echo "$FRONTMATTER" | grep -qE '^once:'; then
-    check fail "'once' found as a top-level frontmatter field -- it is a suboption of a hook entry (hooks.<Event>[].hooks[].once), not a sibling of name/description"
+    check fail "'once' found as a top-level frontmatter field -- it belongs on a hook entry (hooks.<Event>[].hooks[].once)"
 else
     check ok "No top-level 'once' field"
 fi
@@ -249,14 +254,14 @@ AGENT_VAL=$(echo "$FRONTMATTER" | grep -E '^agent:' | head -1 | sed 's/^agent:[[
 if [ -n "$AGENT_VAL" ]; then
     case "$AGENT_VAL" in
         Explore|Plan|general-purpose) check ok "agent: '$AGENT_VAL' is a built-in SA type" ;;
-        *) warn "agent: '$AGENT_VAL' is not one of the confirmed built-ins (Explore, Plan, general-purpose) -- fine only if '$AGENT_VAL' is a real custom agent under .claude/agents/ or ~/.claude/agents/" ;;
+        *) warn "agent: '$AGENT_VAL' is not a built-in (Explore, Plan, general-purpose) -- fine only for an existing custom agent" ;;
     esac
 fi
 
-# 14. UTF-8 BOM at file start.
+# 14. UTF-8 BOM.
 BOM=$(head -c 3 "$SKILL_FILE" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
 if [ "$BOM" = "efbbbf" ]; then
-    check fail "UTF-8 BOM detected at file start -- strip it (files starting with a BOM were silently ignored by CC before 2.1.239; keep authoring clean regardless)"
+    check fail "UTF-8 BOM detected at file start -- strip it"
 else
     check ok "No UTF-8 BOM"
 fi
@@ -273,16 +278,16 @@ else
     check ok "No bare positional \$N in the body"
 fi
 
-# 16. Plugin root: only the exact `${CLAUDE_PLUGIN_ROOT}` is substituted at load. The unbraced and
-# `${CLAUDE_PLUGIN_ROOT:-x}` forms reach the shell verbatim, where the variable is unset.
+# 16. Path tokens: only the exact `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SKILL_DIR}` are substituted at load.
+# The unbraced and `:-x` forms reach the shell verbatim, where the variable is unset.
 SCAN_RC=0
-ROOT_FORM=$(awk -v s="${FM_CLOSE:-0}" 'NR > s && /\$CLAUDE_PLUGIN_ROOT|\$\{CLAUDE_PLUGIN_ROOT[^}]/ { printf "%s%d", (n++ ? "," : ""), NR }' "$SKILL_FILE") || SCAN_RC=$?
+ROOT_FORM=$(awk -v s="${FM_CLOSE:-0}" 'NR > s && /\$CLAUDE_(PLUGIN_ROOT|SKILL_DIR)|\$\{CLAUDE_(PLUGIN_ROOT|SKILL_DIR)[^}]/ { printf "%s%d", (n++ ? "," : ""), NR }' "$SKILL_FILE") || SCAN_RC=$?
 if [ "$SCAN_RC" -ne 0 ]; then
-    check fail "plugin-root scan crashed: awk rc $SCAN_RC"
+    check fail "path-token scan crashed: awk rc $SCAN_RC"
 elif [ -n "$ROOT_FORM" ]; then
-    check fail "Plugin root at line(s) $ROOT_FORM is not the exact \${CLAUDE_PLUGIN_ROOT} -- never substituted, unset in the Bash tool"
+    check fail "Path token at line(s) $ROOT_FORM is not the exact \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR} -- not substituted, unset in Bash"
 else
-    check ok "Plugin root spelled \${CLAUDE_PLUGIN_ROOT} or absent"
+    check ok "Path tokens spelled exactly or absent"
 fi
 
 # 17. context: `fork` is the only documented value.

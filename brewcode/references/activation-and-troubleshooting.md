@@ -48,7 +48,7 @@ The listing of all skills may take 1% of the context window (`skillListingBudget
 | | the description lacks the user's words | rewrite it, add the exact phrases to `Triggers:` |
 | | the file does not match `paths` (`frontmatter-fields.md`) | for a file in another folder start there or `/cd`; after `/add-dir` ask Claude to `cd` there |
 | Claude picks it too often | the description is too wide | narrow it, or make the skill user-only |
-| A new or edited skill is missing | the top-level `skills` folder is new | `/reload-skills`. In an existing folder a skill is callable as soon as it is saved (2.1.345, changelog). A `SessionStart` hook that installs skills returns `reloadSkills: true` |
+| A new or edited skill is missing | the top-level `skills` folder is new | it counts from the user's next message (`-p` with stream-json input: the one after), or after `/reload-skills`. In an existing folder a skill is callable as soon as it is saved (2.1.345, probe). A `SessionStart` hook that installs skills returns `reloadSkills: true` |
 | A skill is missing in every session | frontmatter too large or broken, or the name refused | `/status`, `claude plugin validate`, `claude --debug` |
 | Claude stops following it | compaction keeps the first 5,000 tokens of each used skill, 25,000 in total, newest first | important rules first; type `/name` again. A rule that must always hold becomes a hook in settings or a plugin |
 | It follows only once | the body is read once, not every turn | word it for the whole task: "run the tests after every edit" |
@@ -56,9 +56,9 @@ The listing of all skills may take 1% of the context window (`skillListingBudget
 
 ## Validation tools
 
-`validate-skill.sh` is the gate; these add to it.
+`validate-skill.sh` and `claude plugin validate` are both the gate.
 
-- `claude plugin validate <dir>`, also for `.claude/skills` and `~/.claude/skills`: frontmatter that does not parse or is too large.
+- `claude plugin validate <dir>` takes a plugin or a `skills` or `agents` folder and exits 1 on frontmatter that does not parse or is too large. A single skill folder or `SKILL.md` gives rc 1 even when it is right; a symlinked skill is not read.
 - `/doctor prompt-audit [path]`: instructions written for older models in skills, agents, commands and CLAUDE.md, from 2.1.354 also in saved memories. It also flags general style rules such as "be concise" or "drop articles" (probe: its bundled guide): limit a style rule to one named kind of text.
 - `claude plugin eval`: runs prompts with and without the plugin and scores them. It takes `<name>@inline` for a `--plugin-dir` plugin (2.1.349), and uses the claude.ai login after you declined an `ANTHROPIC_API_KEY` (2.1.346, changelog).
 
