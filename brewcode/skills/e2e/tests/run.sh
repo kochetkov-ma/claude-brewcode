@@ -3,9 +3,10 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d)"; readonly TMP
+export GIT_CONFIG_GLOBAL=/dev/null XDG_CONFIG_HOME="$TMP" # the ignore list of this machine may name .claude/
 trap 'case "$TMP" in "${TMPDIR:-/tmp}"*|/tmp/*|/private/*) rm -rf -- "$TMP" ;; esac' EXIT
 
-# name | seed (path=body, or link:path=target) | dest (ROOT = abs project) | stdin | rc | stdout | resulting body (ABSENT = no file)
+# name | seed (path=body, link:path=target, or git:<ignored>) | dest (ROOT = abs project) | stdin | rc | stdout | resulting body (ABSENT = no file)
 ROWS=$(cat <<'T'
 new file|-|.claude/e2e/rules/project.md|{}|0|PUT .claude/e2e/rules/project.md 2 bytes|{}
 nested scenario, absolute path|-|ROOT/.claude/e2e/scenarios/auth/login.md|s|0|PUT .claude/e2e/scenarios/auth/login.md 1 bytes|s
@@ -15,6 +16,8 @@ dot-dot escape|-|.claude/e2e/../settings.json|x|2||ABSENT
 folder instead of a file|-|.claude/e2e/scenarios/|x|2||ABSENT
 empty input keeps the file|.claude/e2e/a.md=keep|.claude/e2e/a.md||2||keep
 symlinked e2e folder|link:.claude/e2e=elsewhere|.claude/e2e/a.md|x|2||ABSENT
+folder that git ignores|git:.claude/|.claude/e2e/a.md|x|0|PUT .claude/e2e/a.md 1 bytes; IGNORED by git: 'git add -f .claude/e2e', else a clone has no scenarios|x
+git ignores something else|git:build/|.claude/e2e/a.md|x|0|PUT .claude/e2e/a.md 1 bytes|x
 T
 )
 fail=0; n=0
@@ -24,11 +27,12 @@ while IFS='|' read -r name seed dest input want_rc want_out want_body; do
   mkdir -p "$TMP/$n/.claude" "$TMP/$n/elsewhere"; root=$(cd "$TMP/$n" && pwd -P)
   case "$seed" in
     link:*) s=${seed#link:}; ln -s "$root/${s#*=}" "$root/${s%%=*}" ;;
+    git:*) git init -q "$root"; echo "${seed#git:}" > "$root/.gitignore" ;;
     -) ;;
     *) mkdir -p "$(dirname "$root/${seed%%=*}")"; printf '%s' "${seed#*=}" > "$root/${seed%%=*}" ;;
   esac
   # WHEN put.sh gets the row's stdin
-  out=$(cd "$root" && printf '%s' "$input" | bash "$HERE/../scripts/put.sh" "${dest/ROOT/$root}" 2>/dev/null); rc=$?
+  out=$(cd "$root" && printf '%s' "$input" | bash "$HERE/../scripts/put.sh" "${dest/ROOT/$root}" 2>/dev/null); rc=$?; out=${out//$'\n'/; }
   file="$root/${dest#ROOT/}"; body=ABSENT; [ ! -f "$file" ] || body=$(cat "$file")
   # THEN rc, stdout and bytes match the row exactly
   if [ "$rc|$out|$body" != "$want_rc|$want_out|$want_body" ]; then

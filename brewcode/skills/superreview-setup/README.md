@@ -4,8 +4,8 @@ Reads your project and writes a review skill into it. After that `/superreview` 
 
 ```text
 /brewcode:superreview-setup install, weight reuse highest
-/superreview the refund flow                   # quick: build checks and "is this what was asked?"
-/superreview deep review of the refund flow    # also your experts, scope check, validated findings
+/superreview src/billing                       # quick: build checks and "is this what was asked?"
+/superreview deep review of src/billing        # also your experts, scope check, validated findings
 ```
 
 | Mode | What it does |
@@ -16,6 +16,6 @@ Reads your project and writes a review skill into it. After that `/superreview` 
 | `enable`, `disable` | shows or hides `/superreview` |
 | `uninstall`, `purge` | deletes the review folder; `purge` also deletes its reports |
 
-Commit the folder with `slots.txt` and `.baseline`: `upgrade` needs both to keep your edits.
+Commit the folder with `slots.txt` and `.baseline` before the first review: `upgrade` needs both to keep your edits.
 
 Full text: [superreview-setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/), [/superreview](https://doc-claude.brewcode.app/brewcode/skills/review/). Installation: [brewcode](../../README.md).

@@ -32,7 +32,15 @@ The project then has these files:
     .baseline          the templates these files were made from
 ```
 
-Start a review with `/superreview the refund flow`.
+Commit these files, then start a review and name a folder, branch or commit: `/superreview src/billing`. Without one it takes your uncommitted files or the last two commits, right after the install that is the review itself.
+
+Outside auto mode a review asks for permission before it stores its report. The final report of `install` names the rule that ends this question, with the path of your project:
+
+```json
+{ "permissions": { "allow": ["Bash(bash \"/path/to/project/.claude/skills/superreview/scripts/review.sh\" *)"] } }
+```
+
+It goes into `.claude/settings.local.json`. A review in `claude -p` works without it.
 
 <Callout type="note" title="Commit all of it">
 `upgrade` needs `slots.txt` and `.baseline` to tell your edits from new template text. Without them a clone cannot be upgraded.
@@ -54,7 +62,7 @@ Write the prompt in any language and put the mode anywhere in it. Without a prom
 
 | Mode | What it does |
 |---|---|
-| `status` | shows whether the review is installed, enabled and complete; changes nothing |
+| `status` | shows whether the review is installed, enabled and complete, or installed in a folder above (`ABOVE=<that folder>`); changes nothing |
 | `install` | writes the review. Wishes in the prompt set what it looks at first |
 | `upgrade` | brings the files to the current version and keeps your edits, see below |
 | `disable`, `enable` | hides `/superreview` and shows it again; deletes nothing |
@@ -112,7 +120,7 @@ What was asked comes from these sources, the strongest first:
 
 Your latest explicit correction always counts as part of the request. The verdict is `ALIGNED`, `MINOR DRIFT` or `MAJOR DRIFT`; if the request cannot be read, it is `not run`, never `ALIGNED`. The [kinds of drift](/brewcode/skills/review/#finding-ids) are on the review page.
 
-[teams-setup](/brewcode/skills/teams-setup/) uses the same agent. If your project already had this file, `install` and `upgrade` leave it as it is.
+[teams-setup](/brewcode/skills/teams-setup/) uses the same agent. If your project already had this file, `install` and `upgrade` leave it as it is. `status` warns when such a file points to a heading that the review no longer has.
 
 ## When something is missing
 

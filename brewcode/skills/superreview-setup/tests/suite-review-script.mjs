@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Behaviour of the emitted review.sh (scope, preflight, roster, gates, baseline, report) on git fixtures.
+// Behaviour of the emitted review.sh (scope, preflight, roster, gates, baseline, report, append) on git fixtures.
 // Renders references/review.sh.template itself; `gh` is a stub, no network. Cases run in parallel, each in its own copy.
 import { execFile, execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -153,10 +153,10 @@ const OTHER = [
   }, ['mine']],
   ['roster: nested and folded descriptions, without intent-guard', root, async (run) => (await run('roster')).out.trimEnd().split('\n'),
     ['.claude/agents/team/api.md :: api-dev :: "Owns src/api"', '.claude/agents/web.md :: web-dev :: Owns the web part']],
-  ['report: stdin is stored; no text and no report folder are errors', root, async (run) => {
-    const dir = await run.start(), stored = await run('report', dir, {}, '# R\n$1 `x`\n'), text = readFileSync(join(dir, 'REPORT.md'), 'utf8');
-    return { stored: stored.out === `REPORT ${dir}/REPORT.md\n`, text, empty: (await run('report', dir)).rc, noDir: (await run('gates', join(run.dir, 'src'))).rc, usage: (await run('nope')).rc };
-  }, { stored: true, text: '# R\n$1 `x`\n', empty: 1, noDir: 1, usage: 1 }],
+  ['report: stdin is stored and append puts the next part behind it; no first part, no text and no report folder are errors', root, async (run) => {
+    const dir = await run.start(), early = (await run('append', dir, {}, 'x\n')).rc, parts = [await run('report', dir, {}, '# R\n$1 `x`\n'), await run('append', dir, {}, '| {y} |\n')], text = readFileSync(join(dir, 'REPORT.md'), 'utf8');
+    return { early, stored: parts.map((p) => p.out === `REPORT ${dir}/REPORT.md\n`), text, empty: (await run('report', dir)).rc, noDir: (await run('gates', join(run.dir, 'src'))).rc, usage: (await run('nope')).rc };
+  }, { early: 1, stored: [true, true], text: '# R\n$1 `x`\n| {y} |\n', empty: 1, noDir: 1, usage: 1 }],
   ['two runs in one second get two folders; a subfolder is the same project', root, async (run) => {
     const dirs = await Promise.all([run.start(), run.start(), run.start()]);
     const sub = scopeOf((await run.at('src', 'scope')).out);

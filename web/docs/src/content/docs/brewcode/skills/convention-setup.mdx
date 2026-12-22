@@ -38,7 +38,7 @@ In a small TypeScript service, `reference-patterns.md` then holds rows like thes
 | Money | `src/lib/money.ts::Cents` | the only type for amounts, never a float |
 ```
 
-At the end you get the number of rows per document, the rejected rows with the reason, the rules that were added, and what makes sessions read the documents. Commit the files; new sessions use them.
+At the end you get the number of rows per document, the rejected rows with the reason, the rules that were added, and what makes sessions read the documents. Commit the files; new sessions use them. If your Git ignores `.claude/`, the report names the `git add -f` command.
 
 ## Modes
 
@@ -70,6 +70,8 @@ Write the prompt in any language and put the mode anywhere in it. Without a prom
 
 ## Good to know
 
+- While it works, Claude Code asks for permission to run the script, unless you use auto mode. The text before the first question names the rule that ends them.
+- In a subfolder of a repository whose top folder has the documents, `status` prints `ABOVE=<that folder>`. Nothing is installed a second time without a question.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
 - Rules that you accepted stay in every mode, `purge` included. A line in `CLAUDE.md` that names the folder stays too, and keeps the documents loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.

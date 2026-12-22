@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # brewcode-meta: version={{PLUGIN_VERSION}} content_version={{CONTENT_VERSION}} generated_by={{GENERATED_BY}} last_updated={{LAST_UPDATED}}
-# Shell side of /superreview: review.sh scope [TOKEN|--all] | roster | baseline DIR | gates DIR | report DIR
+# Shell side of /superreview: review.sh scope [TOKEN|--all] | roster | baseline DIR | gates DIR | report DIR | append DIR
 set -uo pipefail
 
 PATHSPEC=({{PATHSPEC}} ':(exclude).claude/reports/*_superreview/*')
@@ -234,8 +234,8 @@ cmd=${1:-}
 case $cmd in
   scope) cmd_scope "${2:-}"; exit ;;
   roster) cmd_roster; exit ;;
-  gates | baseline | report) ;;
-  *) die "usage: review.sh scope [TOKEN|--all] | roster | baseline DIR | gates DIR | report DIR" ;;
+  gates | baseline | report | append) ;;
+  *) die "usage: review.sh scope [TOKEN|--all] | roster | baseline DIR | gates DIR | report DIR | append DIR" ;;
 esac
 DIR=${2:-}
 [ -n "$DIR" ] && [ -s "$DIR/scope.txt" ] || die "$cmd needs the REPORT_DIR that scope printed, got '$DIR'"
@@ -245,5 +245,9 @@ case $cmd in
   report)
     cat > "$DIR/REPORT.md"
     [ -s "$DIR/REPORT.md" ] || die "empty report on stdin"
+    echo "REPORT $DIR/REPORT.md" ;;
+  append)
+    [ -s "$DIR/REPORT.md" ] || die "no report to append to, store its first part with 'report'"
+    cat >> "$DIR/REPORT.md"
     echo "REPORT $DIR/REPORT.md" ;;
 esac

@@ -26,3 +26,4 @@ cat > "$tmp"
 [ -s "$tmp" ] || err "empty input, $dst left untouched"
 cat "$tmp" > "$dst"
 echo "PUT $dst $(wc -c < "$dst" | tr -d ' ') bytes"
+if git check-ignore -q "$dst" 2>/dev/null; then echo "IGNORED by git: 'git add -f .claude/e2e', else a clone has no scenarios"; fi

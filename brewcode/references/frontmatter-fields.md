@@ -57,7 +57,7 @@ Distributed Brewcode skills set `disable-model-invocation: true` and leave `user
 |---|---|---|
 | `allowed-tools` | none | space or comma string, or a YAML list; what it grants and how rules match: `execution-model.md` Tool pre-approval |
 | `disallowed-tools` | none | same syntax; refuses these tools for the rest of the turn; with `context: fork`, inside the fork |
-| `model` | session model | alias (`opus`, `sonnet`, `haiku`, `fable`), full ID or `inherit`. Acts for one turn and only when the user types `/name`; a skill Claude runs keeps the session model. With `context: fork` it picks the subagent's model. Keep the alias even where an organization or cloud provider offers only an older version: that version runs (2.1.354, changelog) |
+| `model` | session model | alias (`opus`, `sonnet`, `haiku`, `fable`), full ID or `inherit`. Acts for one turn, which a task notification ends (`execution-model.md` Tool pre-approval), and only when the user types `/name`; a skill Claude runs keeps the session model. With `context: fork` it picks the subagent's model. Keep the alias even where an organization or cloud provider offers only an older version: that version runs (2.1.354, changelog) |
 | `effort` | session level | `low`, `medium`, `high`, `xhigh`, `max`, for the turn or the fork. `CLAUDE_CODE_EFFORT_LEVEL` and `maxEffortLevel` win |
 | `context` | inline | `fork` is the only value: `execution-model.md` Context modes |
 | `background` | `true` | acts only in a fork; `false` = the invoking turn waits for the result |

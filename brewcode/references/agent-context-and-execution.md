@@ -33,7 +33,7 @@ A plugin agent's body gets `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${
 ## Execution modes
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
-`run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm.
+`run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm, so a skill that waits for reports passes it in every call: the turn stays open, and with it the skill's tool approval and `model` (`execution-model.md` Tool pre-approval).
 
 A spawn runs in the background, except:
 
@@ -68,7 +68,7 @@ At the concurrency limit a spawn is refused with `Concurrent subagent limit reac
 
 ## Hooks and recovery
 
-- `PreToolUse` runs inside the subagent (`agent_id`, `agent_type` in its input) and is the only place for a time limit: warn at 80% of the budget, deny everything but `Write` at 100%.
+- `PreToolUse` runs inside the subagent (`agent_id`, `agent_type` in its input) and is the only place for a time limit: warn at 80% of the budget; at 100% leave only `Read`, `Write`, `Edit`, `SubagentHandback` and `StructuredOutput`, else the report is lost. Ready-made: `/brewtools:agent-deadline-setup`.
 - `SubagentStop`: exit 2 or `decision: "block"` forces continuation; `last_assistant_message` is the report in every mode from 2.1.353. Older CLI in auto mode: `PreToolUse:SubagentHandback`, `tool_input.message`. More: `hooks-events.md` "Subagent report and synthetic prompts".
 - Transcript: `projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl` in the config directory.
 - `SendMessage` to an ID or name resumes a finished or `TaskStop`-stopped subagent with its context. A name now held by a newer agent is refused; after a restart a name from before the last compaction needs the ID. `Explore` and `Plan` cannot be resumed.

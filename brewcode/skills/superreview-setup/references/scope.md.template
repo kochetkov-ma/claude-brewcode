@@ -120,7 +120,7 @@ These texts are as short and clear as possible. Report an essay, repeated reason
 
 **Asked when** a confirmed finding of shape 1, 2 or 5 has no sanction in section 1, or a D1 or D4 has `deliveryProofMissing: true`. Nothing else is asked: shapes 3, 4 and 6, all `scope#C*`, D5 and rows with proof are reported as they are.
 
-One `AskUserQuestion` call, alone and last in the reply, with one question per expansion and at most 4; the rest joins the largest. Each question names the files, the surface, who else owns it and the baseline that was checked. For a missing proof it quotes the criterion and asks whether it was delivered, perhaps under another name. Options, in this order:
+One `AskUserQuestion` call, alone and last in the reply, with one question per expansion and at most 4; the rest joins the largest. Each question names the files, the surface, who else owns it and the baseline that was checked. For a missing proof it quotes the criterion and asks whether it was delivered, perhaps under another name. Options in the user's language, in this order:
 
 1. `Not sanctioned — report as {P0|P1}` (recommended): the priority of the tables above, also for D1 and D4. While the baseline is `UNKNOWN` the P2 cap stays: the user confirmed the expansion, not the baseline.
 2. `Sanctioned — decision exists`: P3, "record the decision".

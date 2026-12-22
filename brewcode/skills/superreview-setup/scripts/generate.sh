@@ -443,6 +443,24 @@ ignored() {
   fi
 }
 
+# A kept agent ($1) may point to a heading that the references of this version ($2) lost: "`agent-prompt.md` SS Finding format".
+lost_headings() {
+  awk -v agent="$1" -v dir="$2" '
+    { s = $0
+      while (match(s, /(agent-prompt|report-template|scope|validator)[.]md[`)]* (§|SS|section) [^`,.;:()]+/)) {
+        hit = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        file = hit; sub(/[.]md.*/, ".md", file); sub(/^[^ ]* [^ ]* /, "", hit); sub(/[ \t]+$/, "", hit)
+        want = tolower(hit); if (want ~ /^[0-9]/) sub(/ .*/, "", want)
+        found = 0
+        while ((getline h < (dir "/" file)) > 0) if (h ~ /^#/) {
+          sub(/^#+ */, "", h); h = tolower(h); no = h; sub(/[. ].*/, "", no); sub(/^[0-9]+[a-z]?[.] */, "", h)
+          if (want == no || index(h, want) == 1 || (h != "" && index(want, h) == 1)) found = 1
+        }
+        close(dir "/" file)
+        if (!found) print "⚠️ " agent " cites \"" hit "\" in " file ", which has no such heading: correct that line, or delete the agent and run upgrade"
+      } }' "$1"
+}
+
 # Checks the tree under $1: `.` or a rendered one. rc 1 = at least one ❌ line.
 check() {
   local root="$1" key f left bad=0 known experts=0 a owner
@@ -461,7 +479,8 @@ check() {
         [ -z "$left" ] || err "$f line $left: Claude Code replaces \$0-\$9 in a skill, write \${1} or move it to review.sh" ;;
       *.sh) left="$(bash -n "$f" 2>&1)" || err "$f is not valid bash: $left" ;;
       intent-guard.md)
-        grep -Eq '^name:[[:space:]]*"?intent-guard"?[[:space:]]*$' "$f" || err "$f has no 'name: intent-guard', the review cannot start it" ;;
+        grep -Eq '^name:[[:space:]]*"?intent-guard"?[[:space:]]*$' "$f" || err "$f has no 'name: intent-guard', the review cannot start it"
+        lost_headings "$f" "$root/$TARGET/references" ;;
       *) [ $# -eq 0 ] || set -- "$@" "$f" ;;
     esac
   done
@@ -541,7 +560,18 @@ state() {
   elif [ -f "$PARKED" ]; then s='disabled, /superreview is hidden until enable'
   elif [ -d "$TARGET" ]; then s="broken: $TARGET has no SKILL.md"; fi
   echo "superreview: $s"
+  if [ "$s" = 'not installed' ]; then above; fi
   if [ -s "$IG" ]; then echo "intent-guard: exists, install and emit-agent leave it as it is"; else echo "intent-guard: absent"; fi
+}
+
+# The review of a folder above, up to the Git top, is active here too.
+above() {
+  local d="$PWD"
+  git rev-parse --git-dir >/dev/null 2>&1 || return 0
+  while [ ! -e "$d/.git" ] && [ "$d" != / ]; do
+    d="$(dirname "$d")"
+    if [ -f "$d/$TARGET/SKILL.md" ] || [ -f "$d/$PARKED" ]; then echo "ABOVE=$d"; return 0; fi
+  done
 }
 
 reports() { { find .claude/reports -maxdepth 1 -type d -name '*_superreview' 2>/dev/null || true; } | LC_ALL=C sort; }

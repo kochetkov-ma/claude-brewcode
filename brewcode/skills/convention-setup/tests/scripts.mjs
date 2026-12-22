@@ -214,14 +214,22 @@ const PUT = {
   'symlinked rules dir': [{ 'elsewhere/.keep': '' }, { '.claude/rules': 'elsewhere' }, '.claude/rules/x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
 };
 
-test('put writes only owned .claude/ paths from stdin, refusing escapes, symlinks and empty input', (t) => {
-  for (const [name, [files, links, dest, input, want]] of Object.entries(PUT)) {
+const RULES = '.claude/rules/avoid.md';
+// The same columns, for `add`.
+const ADD = {
+  'rows go behind the text, also after a missing last newline': [{ [RULES]: '| 1 | a |' }, {}, RULES, '| 2 | {b} |\n', { status: 0, out: `PUT ${RULES} 22 bytes`, body: '| 1 | a |\n| 2 | {b} |\n' }],
+  'a file that does not exist': [{}, {}, RULES, '| 2 |\n', { status: 2, out: '', body: 'ABSENT' }],
+  'a file outside our folders': [{ 'CLAUDE.md': 'x\n' }, {}, 'CLAUDE.md', 'y\n', { status: 2, out: '', body: 'x\n' }],
+};
+
+test('put and add write only owned .claude/ paths from stdin, refusing escapes, symlinks and empty input', (t) => {
+  for (const [command, name, [files, links, dest, input, want]] of [...Object.entries(PUT).map((row) => ['put', ...row]), ...Object.entries(ADD).map((row) => ['add', ...row])]) {
     // GIVEN a project with the row's files and links.
     const root = project(t, { ...files, '.claude/.keep': '' });
     for (const [link, target] of Object.entries(links)) symlinkSync(join(root, target), join(root, link));
     const arg = dest.replace('ROOT', root);
-    // WHEN put receives the row's stdin.
-    const r = run(root, ['put', arg], input);
+    // WHEN the command receives the row's stdin.
+    const r = run(root, [command, arg], input);
     const file = join(root, dest.replace('ROOT/', ''));
     // THEN status, output and the resulting bytes match exactly.
     assert.deepEqual({ status: r.status, out: r.stdout.trim(), body: existsSync(file) ? readFileSync(file, 'utf8') : 'ABSENT' },

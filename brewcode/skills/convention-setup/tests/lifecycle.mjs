@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 const script = fileURLToPath(new URL('../scripts/convention.sh', import.meta.url));
-const invoke = (cwd, mode) => spawnSync('sh', [script, mode], { cwd, encoding: 'utf8' });
+const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', XDG_CONFIG_HOME: '/dev/null' }; // the ignore list of this machine may name .claude/
+const invoke = (cwd, mode) => spawnSync('sh', [script, mode], { cwd, encoding: 'utf8', env });
 const state = (cwd) => JSON.parse(invoke(cwd, 'status').stdout).state;
 
 function fixture(t) {
@@ -111,9 +112,9 @@ const RULE = '.claude/rules/convention.md';
 const TWINS = ['project-architecture.md', 'reference-patterns.md', 'testing-conventions.md'];
 // [generated documents?, own documents, project files, modes to run, output of the last mode]
 const STATUS = {
-  'hand-written documents with other names': [false, ['architecture.md', 'logging.md'], {}, ['status'], { state: 'missing', rule: '', docs: 2, owned_docs: 0, hand_written: true, loader: 'none' }],
-  'hand-written documents with our names': [false, ['design.md', ...TWINS], {}, ['status'], { state: 'missing', rule: '', docs: 4, owned_docs: 0, hand_written: true, loader: 'none' }],
-  'nothing loads the documents': [true, ['design.md'], {}, ['status'], { state: 'partial', rule: '', docs: 4, owned_docs: 3, hand_written: false, loader: 'none' }],
+  'hand-written documents with other names': [false, ['architecture.md', 'logging.md'], {}, ['status'], { state: 'missing', rule: '', docs: 0, owned_docs: 0, hand_written: false, loader: 'none' }],
+  'hand-written documents with our names': [false, ['design.md', ...TWINS], {}, ['status'], { state: 'missing', rule: '', docs: 3, owned_docs: 0, hand_written: true, loader: 'none' }],
+  'nothing loads the documents': [true, ['design.md'], {}, ['status'], { state: 'partial', rule: '', docs: 3, owned_docs: 3, hand_written: false, loader: 'none' }],
   'install writes the rule': [true, [], {}, ['install'], { state: 'installed', rule: RULE, docs: 3, owned_docs: 3, hand_written: false, loader: 'rule' }],
   'install leaves loading to CLAUDE.md': [true, [], { 'CLAUDE.md': 'Read `.claude/convention/` first.\n' }, ['install'], { state: 'installed', rule: '', docs: 3, owned_docs: 3, hand_written: false, loader: 'claude-md' }],
   'install leaves loading to AGENTS.md': [true, [], { 'AGENTS.md': 'Read .claude/convention/ first.\n' }, ['install'], { state: 'installed', rule: '', docs: 3, owned_docs: 3, hand_written: false, loader: 'claude-md' }],
@@ -134,5 +135,27 @@ test('status names what loads the documents, and install writes the rule only wh
     const results = modes.map((mode) => invoke(root, mode));
     // THEN the last one prints exactly this.
     assert.deepEqual([results.map((r) => r.status), results.at(-1).stdout], [modes.map(() => 0), `${typeof want === 'string' ? want : JSON.stringify(want)}\n`], `${name}: ${results.at(-1).stderr}`);
+  }
+});
+
+// [git at the top?, .gitignore, where install runs, where status runs, own .git there?, lines after the JSON of [install, status]]
+const PLACES = {
+  'a folder below the documents names the folder that holds them': [true, '', 'app', false, [], ['ABOVE=ROOT']],
+  'a repository of its own below the documents stands alone': [true, '', 'app', true, [], []],
+  'without git nothing is said about folders above': [false, '', 'app', false, [], []],
+  'an ignored folder comes with the command that commits it': [true, '.claude/\n', '.', false, [`IGNORED by git: 'git add -f .claude/convention ${RULE}', else a clone has no documents`], []],
+};
+
+test('status names an install in a folder above, install names documents that git ignores', (t) => {
+  for (const [name, [git, ignore, where, own, installed, status]] of Object.entries(PLACES)) {
+    // GIVEN documents at the top and the row's folder.
+    const root = realpathSync(fixture(t)), below = join(root, where);
+    mkdirSync(below, { recursive: true });
+    for (const dir of [...(git ? [root] : []), ...(own ? [below] : [])]) assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0, 'git init');
+    writeFileSync(join(root, '.gitignore'), ignore);
+    // WHEN install runs at the top and status in the folder.
+    const got = [invoke(root, 'install'), invoke(below, 'status')].map((r) => r.stdout.replaceAll(root, 'ROOT').split('\n').slice(1, -1));
+    // THEN only these lines follow the JSON.
+    assert.deepEqual(got, [installed, status], name);
   }
 });

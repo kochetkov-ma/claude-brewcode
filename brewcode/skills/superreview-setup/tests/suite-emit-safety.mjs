@@ -310,6 +310,31 @@ const cases = [
     }];
   }],
 
+  ['GIVEN an agent that was there before and cites headings WHEN validate runs THEN only the lost ones are named, and upgrade writes the agent of this version after it was deleted', async () => {
+    const root = project('cites');
+    write(join(root, IG), '---\nname: intent-guard\n---\nThe JSON of `references/agent-prompt.md` SS Finding format, nothing after it. Read `references/agent-prompt.md` § Brief, `scope.md` section 2 and `scope.md` section 9 first.\n');
+    await install(root);
+    change(join(root, SR, 'references/scope.md'), 'Rule one.', '## 2. Owners\n\nRule one.');
+    const kept = await gen(root, V1, 'validate');
+    rmSync(join(root, IG));
+    const up = await gen(root, V1, 'upgrade --apply'), after = await gen(root, V1, 'validate');
+    const lost = (heading, file) => `⚠️ ./${IG} cites "${heading}" in ${file}, which has no such heading: correct that line, or delete the agent and run upgrade`;
+    return [{ kept: [kept.code, ...kept.lines], up: statusLines(up).at(-1), after: after.lines }, {
+      kept: [0, lost('Finding format', 'agent-prompt.md'), lost('9 first', 'scope.md'), '✅ valid'], up: `NEW ${IG}`, after: ['✅ valid'],
+    }];
+  }],
+
+  ['GIVEN a review at the top of a repository WHEN status runs in folders below THEN it names the top, but not from a repository of its own and not without git', async () => {
+    const root = project('above'), sub = join(root, 'mod/deep'), own = join(root, 'other');
+    await install(root);
+    for (const dir of [sub, own]) mkdirSync(dir, { recursive: true });
+    const plain = await gen(sub, V1, 'status');
+    for (const dir of [root, own]) await run(dir, 'git', ['init', '-q']);
+    const all = [plain, await gen(sub, V1, 'status'), await gen(sub, V1, 'scan'), await gen(own, V1, 'status'), await gen(root, V1, 'status')];
+    return [all.map(r => [r.lines[0], ...r.lines.filter(l => l.startsWith('ABOVE='))]), [['superreview: not installed'], ['superreview: not installed', `ABOVE=${root}`],
+      ['superreview: not installed', `ABOVE=${root}`], ['superreview: not installed'], ['superreview: enabled']]];
+  }],
+
   ['GIVEN the shipped templates WHEN install gets exactly the slots of slots.md THEN the review is valid, upgrade finds nothing to do, and an arbiter must exist but owns no group', async () => {
     const root = project('shipped');
     const own = { ...SLOTS, ARBITER_AGENT: 'dev', SCOPE_AGENT: 'Explore', TRACKER_LABEL: 'GitHub issues', PATHSPEC: "'*.py' '*Dockerfile*'", BOARD_DIRS: 'none', TASK_ID_RE: 'T-[0-9]+' };

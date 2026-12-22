@@ -2,7 +2,7 @@
 
 `<skill>` is this skill's folder, the one above `references/`. Commands run in the project root.
 
-Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification.
+Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Give every `Agent` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere.
 
 With that turn this skill's `model` and tool approval end too, so every `Agent` call below carries `model: "opus"`.
 

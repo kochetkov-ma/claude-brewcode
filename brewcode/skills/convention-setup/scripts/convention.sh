@@ -24,6 +24,7 @@ Usage: convention.sh status | install | upgrade | enable | disable | uninstall |
   cite [doc]            checks every `path` and `path::symbol`; rc 1 = DEAD or NOSYM rows
   row <doc> <line>      stdin replaces that line, empty stdin deletes it
   put <path>            stdin -> .claude/convention/*.md or .claude/rules/*.md
+  add <path>            the same, stdin goes behind the text of the file
 USAGE
   exit 2
 }
@@ -392,21 +393,20 @@ named_in_memory() { grep -qs '\.claude/convention/' CLAUDE.md .claude/CLAUDE.md 
 
 status_convention() {
   _rule=$(rule_path) || return 1
-  _loader=none
+  _loader=none _above=''
   case "$_rule" in
     "$RULE") _loader=rule ;;
     ?*) _loader=disabled ;;
     *) if named_in_memory; then _loader=claude-md; fi ;;
   esac
   _docs=0 _owned=0 _hand=false _state=missing
-  for _f in "$DIR"/*.md; do
+  for _f in $FILES; do # other files in the folder are the user's
     [ -f "$_f" ] || continue
     _docs=$((_docs + 1))
-    if owned_doc "$_f"; then _owned=$((_owned + 1)); fi
+    if owned_doc "$_f"; then _owned=$((_owned + 1)); else _hand=true; fi
   done
   if [ -n "$_rule" ]; then owned_rule "$_rule" || return 1; fi
-  if [ -z "$_rule" ] && [ "$_owned" -eq 0 ]; then
-    if [ "$_docs" -gt 0 ]; then _hand=true; fi
+  if [ -z "$_rule" ] && [ "$_owned" -eq 0 ]; then above
   elif [ "$_loader" = disabled ]; then _state=disabled
   elif [ "$_loader" = none ] || ! need_docs 2>/dev/null; then _state=partial
   else
@@ -418,6 +418,17 @@ status_convention() {
   fi
   printf '{"state":"%s","rule":"%s","docs":%s,"owned_docs":%s,"hand_written":%s,"loader":"%s"}\n' \
     "$_state" "$_rule" "$_docs" "$_owned" "$_hand" "$_loader"
+  [ -z "$_above" ] || echo "ABOVE=$_above"
+}
+
+# Nothing here: _above = the folder above, up to the Git top, that holds our documents.
+above() {
+  in_git || return 0
+  _d=$PWD
+  while [ ! -e "$_d/.git" ] && [ "$_d" != / ]; do
+    _d=$(dirname "$_d")
+    if owned_doc "$_d/$DIR/reference-patterns.md"; then _above=$_d; return 0; fi
+  done
 }
 
 # Prints $1 with version and content_version refreshed and missing keys added; last_updated moves only to a date in $2.
@@ -474,6 +485,9 @@ Before writing or reviewing code, read the matching \`.claude/convention/\` docu
 EOF
   fi
   status_convention
+  if git check-ignore -q "$DIR/reference-patterns.md" 2>/dev/null; then
+    echo "IGNORED by git: 'git add -f $DIR${_rule:+ $_rule}', else a clone has no documents"
+  fi
 }
 
 upgrade_convention() {
@@ -543,6 +557,7 @@ case "${1:-}" in
   status) status_convention ;;
   facts|build|cite|row) "$@" ;;
   put) put_file "${2:-}" ;;
+  add) { awk 1 "${2:-}"; cat; } | put_file "${2:-}" ;; # awk ends the last line; no such file: nothing is written
   install) install_loading_rule ;;
   upgrade) upgrade_convention ;;
   enable|disable)

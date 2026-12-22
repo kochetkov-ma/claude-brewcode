@@ -2,7 +2,7 @@
 name: superreview
 description: "Reviews {{PROJECT_NAME}} changes, one report, changes no project file. Quick: gates and intent check. Deep: also domain experts, scope, validated findings. Triggers: review code, deep review, superreview, super review, quick review, validate changes, check architecture, check standards, check reuse, check scope, blast radius, scope creep, drift check, did I build what was asked."
 user-invocable: true
-argument-hint: "[prompt] [quick|deep] [commit|branch|folder]"
+argument-hint: "[prompt] [quick|deep] [<commit|branch|folder>]"
 allowed-tools: Read, Bash, Agent, AskUserQuestion
 doc_type: llm
 version: "{{PLUGIN_VERSION}}"
@@ -49,7 +49,7 @@ A `—` step is skipped, and its fields in the report read `not run (QUICK)`. A 
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Give every `Agent` call `run_in_background: false`: it waits in `-p` and the SDK and is ignored elsewhere.
 
-Notifications come one by one, in any order, and also for the gates. For each one keep its rows, print one line `<name> done, waiting for <names>`, and end the turn again while anything of this step is out. Do not poll, do not review in the meantime, and do not merge a part. The next step starts when the gates and every agent of this step have reported.
+Notifications come one by one, in any order, and also for the gates. For each one keep its rows, print one line `<name> done, waiting for <names>`, for `intent-guard` also its verdict line, and end the turn again while anything of this step is out. Do not poll, do not review in the meantime, and do not merge a part. The next step starts when the gates and every agent of this step have reported.
 
 An agent that failed, or whose result is marked partial, is started once more while the others run. After a second failure its part counts as not reviewed: name it, and the verdict gets `INCOMPLETE (<n> of <N> agents returned)`.
 
@@ -112,7 +112,7 @@ Runs:   <gates; intent pass, or why it cannot run; experts as group -> agent, DE
 Result: <one validated report in {REPORT_DIR}; at QUICK: "say 'deep review' for the expert pass">
 ```
 
-**Gates:** one Bash call with `run_in_background: true`, so that they run beside the agents. Its last line is `GATES done`; the output is also in `{REPORT_DIR}/gates.txt`.
+**Gates:** one Bash call with `run_in_background: true`, so that they run beside the agents. If this session has no `AskUserQuestion` tool (`-p`, SDK), run it in the foreground with `timeout: 600000`: the notification of a background command ends this skill's tool approval, and nobody is there to approve the validators' searches and the report. Its last line is `GATES done`; the output is also in `{REPORT_DIR}/gates.txt`.
 
 ```bash
 bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" gates "{REPORT_DIR}"
@@ -120,7 +120,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" gates "{REPORT_DIR}"
 
 - Only `GATE <name> OK` is a pass. `not run (<what> missing)` is neither pass nor failure. Never infer a result.
 - A failed gate on a hard rule or module border is P0, any other failed build, lint, type or test is P1. Each failure is a finding with `source: gate`, verdict `CONFIRMED-BY-EXECUTION`, its command and output line.
-- A failure in a file outside `{REPORT_DIR}/files.txt` goes under "Pre-existing gate failures" and is still reported.
+- A failure is pre-existing only if the commit before the change fails the same way: `HEAD` for `UNCOMMITTED`, else the start of `{RANGE}`; for `A...B` a plain `git merge-base A B` prints it. Proof is the CI run of that commit, or the failed test there in one Bash call without variables: `git worktree add --detach <folder outside the project> <commit>`, the test, `git worktree remove --force <folder>`. A proven one goes under "Pre-existing gate failures" without a priority. Any other counts, also in a file outside `{REPORT_DIR}/files.txt`, with the note "not compared with the commit before".
 
 **Intent pass**, at both depths, unless a `WARN` called the agent unusable:
 
@@ -160,7 +160,7 @@ DONE: only the JSON object of section 6.
 ")
 ```
 
-Fill every `{...}` and `<...>` before you send a brief. Tag every finding with its agent as `source`.
+Fill every `{...}` and `<...>` before you send a brief, and add this line to the CONTEXT of every brief in steps 3 and 4: "Read with the Read tool, never with `cat`. Bash only as one plain command from the project root with literal paths, such as `rg -n 'words' src`: a variable, loop, script or `git -C` waits for an approval that nobody gives." Tag every finding with its agent as `source`.
 
 ## Step 4: validation and scope gate
 
@@ -185,19 +185,21 @@ The validator is the first of these that owns no finding in the batch: `subagent
 
 ## Step 5: merge, verdict, report
 
-1. Put together validated findings, gate rows and intent rows. An intent row without quote, tier or evidence is dropped as `not-actionable`. Merge duplicates across batches and sources as in step 4. An intent row and a scope row that say the same become one row with the text and verdict of the intent row and the higher priority of the two.
+1. Put together validated findings, gate rows and intent rows. An intent row without quote, tier or evidence is dropped as `not-actionable`. Merge duplicates across batches and sources as in step 4. An intent row and a scope or expert row that say the same become one row: the verdict of the intent row, the more exact text, the higher priority, all sources.
 2. Rank: gate rows as in step 3; intent rows blocker P0, critical P1, major P2, minor P3, without the cap of an unknown baseline; all others as the validator ranked them. Sort P0 to P3.
-3. The numbers must add up: `candidates = confirmed + confirmedByExecution + confirmedByEvidence + unvalidated + dropped`.
+3. The numbers must add up: `candidates = confirmed + confirmedByExecution + confirmedByEvidence + unvalidated + dropped`; a row merged into another counts as dropped.
 4. Verdict: `REWORK` with any P0; `CONDITIONAL` with any P1 or P2; `APPROVED` with only P3 or nothing. Add ` - INCOMPLETE (<reason>)` when a row is `UNVALIDATED`, the intent pass did not run or had no baseline, or an agent failed. An incomplete run is never a plain `APPROVED`. Without findings, `APPROVED` also needs at least one agent that returned and an intent verdict against a readable baseline; if every agent failed, write "INCOMPLETE — review did not run".
 5. Write the report in the layout of `${CLAUDE_SKILL_DIR}/references/report-template.md`; at `QUICK` its compact form. Copy the intent verdict, and the question and answer of the scope gate, verbatim.
 
 ```bash
 bash "${CLAUDE_SKILL_DIR}/scripts/review.sh" report "{REPORT_DIR}" <<'SUPERREVIEW_REPORT'
-<the report>
+<the report, or its first part>
 SUPERREVIEW_REPORT
 ```
 
-6. Collect setup drift. The review never edits its own files; it lists what the installed review gets wrong as `SETUP DRIFT: <fact> -> /brewcode:superreview-setup upgrade "<fact>"`: an agent that is new, renamed or gone; a `DEGRADED` group; a gate whose program is not installed or whose folder is gone (missing dependencies such as `node_modules` are no drift); a missing rule file; a task board or tracker elsewhere than the baseline command looks; a shared surface that `scope.md` does not list.
+   Claude Code cannot check a command of 10,000 characters or more. Cut a longer report between two lines into parts below that, and send the others one after the other with `append` in place of `report`.
+
+6. Collect setup drift. The review never edits its own files; it lists what `upgrade` can correct in the installed review as `SETUP DRIFT: <fact> -> /brewcode:superreview-setup upgrade "<fact>"`: an agent that is new, renamed or gone; a `DEGRADED` group; a gate whose program is not installed or whose folder is gone (missing dependencies such as `node_modules` are no drift); a missing rule file; a task board or tracker elsewhere than the baseline command looks; a shared surface that `scope.md` does not list. Files the setup does not write, such as adapters for other tools, are no drift.
 
 ## Summary in the chat
 

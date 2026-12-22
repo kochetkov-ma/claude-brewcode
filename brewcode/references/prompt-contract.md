@@ -36,6 +36,7 @@ Start the final report with one line in the user's language: `<mode> (<named in 
 - `<default>` may carry a condition: `status` if installed, else `install`.
 - A mode name inside the description of a target is not a command: "write tests for the order status page" is `create`.
 - No plan before the first write: text before a tool call reaches the user as one sentence or not at all (2.1.354, terminal and `-p`). What he must see before he decides goes into the question or its options, the rest into the final report.
+- An option has only `label` and `description`: a `preview`, or a text above about 2,000 characters, fails with `InputValidationError`, and the user sees `Invalid tool parameters` (2.1.354, probe). Put a longer diff into a file outside the repository and its path into the question.
 - The one question covers mode and scope. A later confirmation (delete, per-file review) is the skill's own. Put a question last in the reply: calls planned beside it do not run (2.1.345).
 
 ## Mode table
