@@ -21,7 +21,7 @@ const vec = (id) => VECTORS.find((v) => v.id === id)?.expected ?? `MISSING ${id}
 let fails = 0;
 let passes = 0;
 // Jobs per group (name lead); the summary prints them, so the parts always add up to the total.
-const GROUP = /^(sent\.ts golden|fail open|plan parts|golden|layer|differential|escape|cap)\b/;
+const GROUP = /^(sent\.ts golden|fail open|plan parts|golden|layer|differential|combination|escape|cap)\b/;
 const groups = new Map();
 const report = (name, err) => {
   const g = GROUP.exec(name)?.[1] ?? 'other';
@@ -220,6 +220,10 @@ register(`data:text/javascript,${encodeURIComponent("export async function resol
 const inject = await import(pathToFileURL(INJECT).href);
 const ts = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'defs.ts')).href);
 const tsMatch = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'match.ts')).href);
+const sent = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'sent.ts')).href);
+const compiled = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'compiled.ts')).href);
+const editorState = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'editor-state.ts')).href);
+const bridge = await import(pathToFileURL(path.join(MOD, 'codex', 'bridge.mjs')).href);
 const diskIo = {
   exists: async (p) => fs.existsSync(p),
   list: async (p) => fs.readdirSync(p, { withFileTypes: true }).map((e) => ({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file', size: 0, mtimeMs: 0, isLink: false })),
@@ -264,9 +268,93 @@ job('differential: prefix validation and name kinds', async () => {
   assert.deepEqual(strip(inject.loadDefs(roots)), strip([...reg.defs]), 'loadDefs vs loadRegistry on disk');
 });
 
+// ---- 4b. Several names in one word: band and picker (match.ts), command hook (inject.mjs) and Codex (bridge.mjs) pick the same names
+
+const COMBO_TREE = {
+  [`proj/${P}/db.md`]: 'DB',
+  [`proj/${P}/dbg.md`]: 'DBG',
+  [`proj/${P}/cram.md`]: 'CRAM',
+  [`proj/${P}/lnk.md`]: fm('insert: inline', 'LINK'),
+};
+// [prompt, names in draft order]; `?x` = unknown, nothing of it is sent
+const COMBOS = [
+  ['++arm', ['a', 'r', 'm']],
+  ['++mar', ['m', 'a', 'r']],
+  ['+++arm', ['+', 'a', 'r', 'm']],
+  ['++armc', ['a', 'r', 'm', 'c']],
+  ['++ARM', ['a', 'r', 'm']],
+  ['+++ARMgo', ['+', 'a', 'r', 'm', 'go']],
+  ['fix it (++arm), now ++c', ['a', 'r', 'm', 'c']],
+  ['+++a', ['+', 'a']],
+  ['++dbm', ['db', 'm']],
+  ['++rrr', ['rr', 'r']],
+  ['++mm', ['m', 'm']],
+  ['++mac ++cargo', ['m', 'a', 'c', 'c', 'a', 'r', 'go']],
+  // the longest name first, a shorter one when that leaves a rest
+  ['++dbgm ++dbgo', ['dbg', 'm', 'db', 'go']],
+  // a defined name wins
+  ['++go ++take ++rr ++cram', ['go', 'take', 'rr', 'cram']],
+  ['+++cram', ['+', 'cram']],
+  // a rest: unknown as a whole
+  ['++come ++armx ++arm_ ++arm1', ['?come', '?armx', '?arm_', '?arm1']],
+  ['+++armx', []],
+  // an inline name never combines
+  ['++lnk', ['lnk']],
+  ['++alnk +++lnk', ['?alnk']],
+  // boundaries: those of the single forms
+  ['c++arm i+++arm x_++arm 1++arm', []],
+  ['\u00e9++arm', ['a', 'r', 'm']],
+  ['\u00e9+++arm', []],
+  ['++arm\u00e9', ['a', 'r', 'm']],
+  ['++++arm +++++arm ++ arm', []],
+  ['++r++m ++a+++m', ['r', 'a']],
+];
+const comboRoots = async () => {
+  const d = sandbox();
+  put(d, COMBO_TREE);
+  const env = { CLAUDE_PROJECT_DIR: path.join(d, 'proj'), CLAUDE_CONFIG_DIR: path.join(d, 'cfg') };
+  const reg = await ts.loadRegistry(diskIo, { pluginRoot: MOD, root: env.CLAUDE_PROJECT_DIR, configDir: env.CLAUDE_CONFIG_DIR }, ts.newRegistryCache());
+  return { d, env, defs: [...reg.defs] };
+};
+
+job('combination: the band, the editor, the hook and Codex pick the same names from every prompt', async () => {
+  const { defs } = await comboRoots();
+  const band = compiled.compileDefs(defs).matchers;
+  editorState.setEditorEntries(ts.toEditorEntries(defs));
+  const editor = editorState.editorMatchers('++');
+  const hook = inject.compileMatchers('++', defs);
+  const registry = { prefix: '++', defs };
+  const names = (tokens) => tokens.map((t) => (t.isKnown ? t.name : `?${t.name}`));
+  const got = COMBOS.map(([prompt]) => {
+    const all = [tsMatch.scanDraft(band, prompt).tokens, tsMatch.scanDraft(editor, prompt).tokens, inject.scanTokens(hook, prompt), bridge.scanDraft(registry, prompt).tokens];
+    assert.deepEqual(all, all.map(() => all[0]), `${prompt}: tokens and spans of the four scanners`);
+    return [prompt, names(all[0])];
+  });
+  assert.deepEqual(got, COMBOS, 'names per prompt');
+});
+
+// A combination sends what its names send one by one; order of the letters and case change nothing. null = nothing is sent.
+for (const [combo, singles] of [
+  ['++arm', '++a ++r ++m'],
+  ['++MRA', '++a ++r ++m'],
+  ['+++ARMgo', '+++ ++a ++r ++m ++go'],
+  ['++dbm', '++db ++m'],
+  ['++rrr', '++rr'],
+  ['++armx c++arm i+++arm ++alnk', null],
+]) {
+  job(`combination: ${combo} sends the texts of ${singles ?? 'nothing'}`, async () => {
+    const { d, env, defs } = await comboRoots();
+    for (const mode of ['default', 'plan']) {
+      const [one, many] = await Promise.all([combo, singles ?? 'plain'].map((prompt) => run({ input: { hook_event_name: 'UserPromptSubmit', cwd: path.join(d, 'proj'), prompt, permission_mode: mode }, env })));
+      assert.deepEqual([one.rc, one.stdout], [0, singles === null ? '{}' : many.stdout], `${mode}: rc and stdout`);
+      const text = JSON.parse(one.stdout).hookSpecificOutput?.additionalContext ?? '';
+      assert.deepEqual([text === '', sent.injectedContext(defs, '++', combo, mode), sent.assembleDraft(combo, defs, '++', mode === 'plan').context], [singles === null, text, text], `${mode}: the band shows the same text`);
+    }
+  });
+}
+
 // ---- 5. hooks/lib/sent.ts (band, show) against every golden vector: same defs as the hook would load, same prompt, prefix and mode
 
-const sent = await import(pathToFileURL(path.join(MOD, 'hooks', 'lib', 'sent.ts')).href);
 for (const v of VECTORS) {
   job(`sent.ts golden ${v.id}`, async () => {
     const d = sandbox();

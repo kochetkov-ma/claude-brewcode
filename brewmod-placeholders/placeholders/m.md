@@ -18,14 +18,14 @@ that.
 3. Set the owner with TaskUpdate, then launch the best-matching expert for each
    task, else general-purpose.
 4. Check every report and integrate it. Completed means truly done; a failure
-   becomes a follow-up task for an agent.
+   becomes a follow-up task.
 5. When all code is written, the last task simplifies it and strips
    over-engineering.
-Without Task tools (CLAUDE_CODE_ENABLE_TODO_TOOLS=1 unset) keep the same
-numbered graph in the plan or in .claude/features/<task>.md.
+Without Task tools keep the same numbered graph in the plan or in
+.claude/features/<task>.md.
 
-One subagent = one deliverable, at most about 5 files, 10 steps, 20 minutes;
-split anything larger, because nobody sees an hour-long agent drift.
+One subagent = one deliverable, at most about 5 files,
+10 steps, 20 minutes.
 
 An agent starts with an empty context. Brief it with six labeled fields:
 GOAL: the task and why it exists.

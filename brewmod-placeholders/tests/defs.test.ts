@@ -269,4 +269,6 @@ test('GIVEN a plan part in the global layer, its normal text in the project and 
     { name: 'db', body: 'DB', description: 'Db' },
     { name: 'po', body: 'PO' },
   ])
+  const both = resolveDefs([layer('project', 'native', { du: '---\nname: du\ninsert: inline\n---\nINLINE', 'du.x': '---\nname: du\n---\nCONTEXT' })]).defs
+  expect(toEditorEntries(both), 'a name with both kinds is the context one, as it is sent').toEqual([{ name: 'du', body: 'CONTEXT' }])
 })

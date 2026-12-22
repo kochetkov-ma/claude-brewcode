@@ -30,21 +30,84 @@ export function nameKind(name) {
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const escClass = (s) => s.replace(/[\\\][^-]/g, '\\$&')
+// Class of what glues to a symbol token or a marker: letters, digits, marks, `_` and `chars`.
+const glue = (chars) => `[\\p{L}\\p{N}\\p{M}_${escClass([...new Set(chars)].join(''))}]`
 
-export function matcher(prefix, name, kind) {
+function matcher(prefix, name, kind) {
   const token = escRe(prefix + name)
   if (kind === 'word') return new RegExp(`(?<![\\w${escClass(prefix)}])${token}(?![\\w])`, 'i')
-  const cls = `[\\p{L}\\p{N}\\p{M}_${escClass([...new Set(prefix + name)].join(''))}]`
+  const cls = glue(prefix + name)
   return new RegExp(`(?<!${cls})${token}(?!${cls})`, 'u')
+}
+
+// Scanner of hooks/lib/match.ts for resolved defs; only names with a normal context def stand in a combination (`++ar` = `++a ++r`).
+export function compileMatchers(prefix, defs) {
+  const context = new Set(defs.filter((d) => d.insert === 'context' && !d.isPlan).map((d) => d.name.toLowerCase()))
+  const byName = new Map()
+  for (const d of defs) {
+    const name = d.name.toLowerCase()
+    const kind = nameKind(name)
+    if (kind === null || byName.has(name)) continue
+    const m = matcher(prefix, name, kind)
+    byName.set(name, { name, kind, scan: new RegExp(m.source, `${m.flags}g`) })
+  }
+  const joint = [...byName.values()].filter((m) => context.has(m.name)).sort((a, b) => b.name.length - a.name.length)
+  const heads = joint.filter((m) => m.kind === 'symbol').map((m) => `(?<!${glue(prefix + m.name)})${escRe(prefix + m.name)}`)
+  const run = new RegExp(`(?:${[`(?<![\\w${escClass(prefix)}])${escRe(prefix)}`, ...heads].join('|')})(\\w+)`, 'gu')
+  return { prefix, byName, words: joint.filter((m) => m.kind === 'word').map((m) => m.name), run }
+}
+
+// A word run cut into names without a rest, the longest first; null = it does not come out even. From the right, so linear in the run.
+function splitRun(words, run) {
+  const at = Array(run.length)
+  for (let i = run.length - 1; i >= 0; i--) at[i] = words.find((w) => (i + w.length === run.length || at[i + w.length] !== undefined) && run.startsWith(w, i))
+  const out = []
+  for (let i = 0; i < run.length; ) {
+    if (at[i] === undefined) return null
+    out.push(at[i])
+    i += at[i].length
+  }
+  return out
+}
+
+// Tokens of a text sorted by start, one per name; a defined name wins, then a combination of names, else `P\w+` is unknown.
+export function scanTokens(ms, text) {
+  if (!text.includes(ms.prefix)) return []
+  const tokens = []
+  for (const { name, scan } of ms.byName.values()) {
+    for (const hit of text.matchAll(scan)) tokens.push({ text: hit[0], name, isKnown: true, start: hit.index, end: hit.index + hit[0].length })
+  }
+  for (const hit of text.matchAll(ms.run)) {
+    const start = hit.index
+    const end = start + hit[0].length
+    const name = hit[1].toLowerCase()
+    const symbol = hit[0].slice(ms.prefix.length, hit[0].length - name.length)
+    if (symbol === '' && ms.byName.has(name)) continue
+    const words = ms.byName.has(name) && !ms.words.includes(name) ? null : splitRun(ms.words, name)
+    if (words === null) {
+      if (symbol === '') tokens.push({ text: hit[0], name, isKnown: false, start, end })
+      continue
+    }
+    let at = start
+    for (const part of symbol === '' ? words : [symbol, ...words]) {
+      const to = (at === start ? start + ms.prefix.length : at) + part.length
+      tokens.push({ text: at === start ? text.slice(at, to) : ms.prefix + text.slice(at, to), name: part, isKnown: true, start: at, end: to })
+      at = to
+    }
+  }
+  return tokens.sort((a, b) => a.start - b.start)
 }
 
 // `P/` or `P\` anywhere sends the prompt as typed: nothing injected. A marker glued on its left to a letter, digit, mark, `_` or a prefix char is none.
 export const escapeMarkers = (prefix) => [`${prefix}/`, `${prefix}\\`]
 
-export function isEscaped(prefix, text) {
-  const cls = `[\\p{L}\\p{N}\\p{M}_${escClass([...new Set(prefix)].join(''))}]`
-  return text.includes(prefix) && new RegExp(`(?<!${cls})(?:${escapeMarkers(prefix).map(escRe).join('|')})`, 'u').test(text)
+// First escape marker in a text, null = not escaped.
+export function markerOf(prefix, text) {
+  if (!text.includes(prefix)) return null
+  return text.match(new RegExp(`(?<!${glue(prefix)})(?:${escapeMarkers(prefix).map(escRe).join('|')})`, 'u'))?.[0] ?? null
 }
+
+export const isEscaped = (prefix, text) => markerOf(prefix, text) !== null
 
 // ---- Definitions (ported from hooks/lib/defs.ts)
 
@@ -292,7 +355,8 @@ function winners(defs, plan) {
 
 // '' = nothing to inject. Mode is exact: only the string `plan` is plan mode.
 export function assemble(defs, prefix, prompt, mode) {
-  const hit = [...winners(defs, mode === 'plan').values()].filter((d) => matcher(prefix, d.name.toLowerCase(), nameKind(d.name.toLowerCase())).test(prompt))
+  const names = new Set(scanTokens(compileMatchers(prefix, defs), prompt).filter((t) => t.isKnown).map((t) => t.name))
+  const hit = [...winners(defs, mode === 'plan')].filter(([name]) => names.has(name)).map(([, d]) => d)
   const best = new Map()
   for (const d of hit) {
     if (d.group === undefined) continue

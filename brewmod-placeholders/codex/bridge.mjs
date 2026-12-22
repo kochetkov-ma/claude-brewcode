@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { assemble, configDirOf, escapeMarkers, fillRoot, isEscaped, layerSpecs, matcher, nameKind, parseDefinition, resolveDefs, validPrefix } from '../hooks/inject.mjs'
+import { assemble, compileMatchers, configDirOf, escapeMarkers, fillRoot, isEscaped, layerSpecs, markerOf, nameKind, parseDefinition, resolveDefs, scanTokens, validPrefix } from '../hooks/inject.mjs'
 
 export { escapeMarkers, isEscaped, nameKind, validPrefix }
 
@@ -81,37 +81,20 @@ export function resolveRegistry({ cwd = process.cwd(), env = process.env, config
   }
 }
 
-const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const escClass = (s) => s.replace(/[\\\][^-]/g, '\\$&')
-const glue = (chars) => `[\\p{L}\\p{N}\\p{M}_${escClass([...new Set(chars)].join(''))}]`
 const compiled = new WeakMap()
 
-// Mirror hooks/lib/match.ts's pure scanner; Node cannot import its TypeScript on supported older runtimes.
+// The scanner of the submit hook, compiled once per registry; at = each name's pattern, sticky.
 function matchers(registry) {
-  if (compiled.has(registry)) return compiled.get(registry)
-  const { prefix } = registry
-  const byName = new Map()
-  for (const def of registry.defs) {
-    const name = def.name.toLowerCase()
-    const kind = nameKind(name)
-    if (kind === null || byName.has(name)) continue
-    const pattern = matcher(prefix, name, kind)
-    byName.set(name, {
-      scan: new RegExp(pattern.source, pattern.flags + 'g'),
-      at: new RegExp(pattern.source, pattern.flags + 'y'),
-    })
+  if (!compiled.has(registry)) {
+    const ms = compileMatchers(registry.prefix, registry.defs)
+    const at = new Map([...ms.byName].map(([name, { scan }]) => [name, new RegExp(scan.source, scan.flags.replace('g', 'y'))]))
+    compiled.set(registry, { ...ms, at })
   }
-  const result = {
-    byName,
-    unknown: new RegExp(`(?<![\\w${escClass(prefix)}])${escRe(prefix)}(\\w+)`, 'g'),
-    escape: new RegExp(`(?<!${glue(prefix)})(?:${escapeMarkers(prefix).map(escRe).join('|')})`, 'gu'),
-  }
-  compiled.set(registry, result)
-  return result
+  return compiled.get(registry)
 }
 
 export function matchesDraftToken(registry, text, name, start, end) {
-  const pattern = matchers(registry).byName.get(name)?.at
+  const pattern = matchers(registry).at.get(name)
   if (!pattern) return false
   pattern.lastIndex = start
   return pattern.exec(text)?.index === start && pattern.lastIndex === end
@@ -119,17 +102,8 @@ export function matchesDraftToken(registry, text, name, start, end) {
 
 export function scanDraft(registry, text) {
   if (!text.includes(registry.prefix)) return { tokens: [] }
-  const ms = matchers(registry)
-  const tokens = []
-  for (const [name, { scan }] of ms.byName) {
-    for (const hit of text.matchAll(scan)) tokens.push({ text: hit[0], name, isKnown: true, start: hit.index, end: hit.index + hit[0].length })
-  }
-  for (const hit of text.matchAll(ms.unknown)) {
-    const name = hit[1].toLowerCase()
-    if (!ms.byName.has(name)) tokens.push({ text: hit[0], name, isKnown: false, start: hit.index, end: hit.index + hit[0].length })
-  }
-  const escapedBy = text.match(ms.escape)?.[0]
-  return { tokens: tokens.sort((a, b) => a.start - b.start), ...(escapedBy === undefined ? {} : { isEscaped: true, escapedBy }) }
+  const escapedBy = markerOf(registry.prefix, text)
+  return { tokens: scanTokens(matchers(registry), text), ...(escapedBy === null ? {} : { isEscaped: true, escapedBy }) }
 }
 
 // Same exclusion and first-winner rules as hooks/lib/inline.ts.

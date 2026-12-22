@@ -28,7 +28,7 @@ export function getEditorEntries(): readonly EditorEntry[] {
 // Matchers for the current entries; rebuilt only when the entries array or the prefix changes.
 export function editorMatchers(prefix: string): Matchers {
   if (compiled === null || compiled.entries !== entries || compiled.prefix !== prefix) {
-    compiled = { entries, prefix, ms: compileMatchers(prefix, entries.map((e) => e.name)) }
+    compiled = { entries, prefix, ms: compileMatchers(prefix, entries.map((e) => e.name), new Set(entries.filter((e) => e.isInline === true).map((e) => e.name.toLowerCase()))) }
   }
   return compiled.ms
 }

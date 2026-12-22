@@ -1,6 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { EMPTY_VIEW, MAX_DECORATED_CHARS, highlight, sameView, suggest } from '../hooks/lib/editor'
+import { EMPTY_VIEW, MAX_DECORATED_CHARS, caretFocus, highlight, isInside, sameView, suggest } from '../hooks/lib/editor'
 import { DEFAULT_ENTRIES, editorMatchers, getEditorEntries, setEditorEntries } from '../hooks/lib/editor-state'
 import { compileMatchers } from '../hooks/lib/match'
 import { defaultDefs } from './fixtures'
@@ -23,6 +23,16 @@ test('GIVEN known and unknown tokens WHEN highlighted THEN decorations carry exa
       { start: 12, end: 17, color: 'warning' },
       { start: 24, end: 28, color: 'suggestion', underline: true },
     ],
+  })
+})
+
+test('GIVEN +++arm WHEN highlighted and the caret walks through it THEN each name has its run, the caret picks one name and no list opens inside', async () => {
+  const { view, decorations } = highlight(ms(), '+++arm')
+  const at = [2, 3, 4, 5, 6].map((c) => [c, caretFocus(view, '+++arm', c).name, isInside(view, c)])
+
+  expect({ runs: decorations.map((d) => [d.start, d.end, d.color]), at }, 'runs and caret').toEqual({
+    runs: [[0, 3, 'suggestion'], [3, 4, 'suggestion'], [4, 5, 'suggestion'], [5, 6, 'suggestion']],
+    at: [[2, '+', true], [3, '+', true], [4, 'a', true], [5, 'r', true], [6, 'm', false]],
   })
 })
 

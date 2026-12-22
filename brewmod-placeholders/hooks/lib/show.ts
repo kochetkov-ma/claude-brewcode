@@ -40,15 +40,17 @@ const CUES: readonly [Cue, readonly string[], readonly string[]][] = [
 
 const cueOf = (word: string): Cue | null => CUES.find(([, words, stems]) => words.includes(word) || stems.some((st) => word.startsWith(st)))?.[0] ?? null
 
-// Prefix tokens (known or not) cut out, a `?` right after one taken with it; isQueries = every token had one, none overlapped.
+// Prefix tokens (known or not) cut out, a `?` right after one taken with it; isQueries = every codeword had one, none overlapped.
 function walk(ms: Matchers, text: string): { names: string[]; isQueries: boolean; rest: string } {
   const names: string[] = []
   let isQueries = true
   let rest = ''
   let at = 0
-  for (const t of scanDraft(ms, text).tokens) {
+  const tokens = scanDraft(ms, text).tokens
+  for (const [i, t] of tokens.entries()) {
     const isQuery = text.charAt(t.end) === '?'
-    isQueries = isQueries && t.start >= at && isQuery
+    // `++ar?` asks for both names: the `?` stands after the last one.
+    isQueries = isQueries && t.start >= at && (isQuery || tokens[i + 1]?.start === t.end)
     if (t.start < at) continue
     rest += `${text.slice(at, t.start)} `
     names.push(t.name)
@@ -59,11 +61,11 @@ function walk(ms: Matchers, text: string): { names: string[]; isQueries: boolean
 
 // First match wins: scope word, a change word, names to show, help, list, status; any other word goes to Claude.
 // Lowercase, `ё` -> `е`; words split on spaces and `,;:!.`, a trailing `?` dropped.
-export function parseArgs(args: string, prefix: string, names: readonly string[]): Action {
+export function parseArgs(args: string, prefix: string, names: readonly string[], single?: ReadonlySet<string>): Action {
   const request = args.trim()
   const toClaude = (scope: Scope | null = null): Action => ({ kind: 'claude', request, scope })
   const known = new Set(names.map((n) => n.toLowerCase()))
-  const { names: tokens, rest } = walk(compileMatchers(prefix, known), request.toLowerCase().replace(/ё/g, 'е'))
+  const { names: tokens, rest } = walk(compileMatchers(prefix, known, single), request.toLowerCase().replace(/ё/g, 'е'))
   const words = rest
     .replace(/['’]/g, '')
     .split(/[\s,;:!.]+/)
@@ -138,7 +140,7 @@ export function helpText(prefix: string = DEFAULT_PREFIX, dirs: Dirs = DEFAULT_D
   const p = prefix
   return [
     `placeholders help · a placeholder is a short token (${p}name) that adds saved text to your prompt`,
-    `Use: type \`${p}m\` anywhere in a prompt; Tab completes; the band above the prompt shows what each token sends.`,
+    `Use: type \`${p}m\` anywhere in a prompt; Tab completes; the band above the prompt shows what each token sends. Several in one word: \`${p}arm\` = \`${p}a ${p}r ${p}m\`.`,
     `Caret on a token (arrows, Home, End): the band shows up to ${FOCUS_MAX} rows of what it sends; \`?\` right after the token only makes room for those rows while the name menu is open.`,
     `Whole text, printed in the chat, not sent to Claude: \`${showCommand(p, ['r'])}\` (several: \`${showCommand(p, ['r', 'm'])}\`)${hasQuery ? ` · or \`${p}r?\` alone in a message: Enter fills that command, Enter again prints it` : ''} · all: \`/placeholders list\`.`,
     `Send as typed: \`${p}/\` (or \`${p}\\\`) anywhere in a message turns every placeholder in it off; the marker stays in the text.`,

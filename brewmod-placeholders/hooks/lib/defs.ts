@@ -416,7 +416,8 @@ export function toEditorEntries(defs: readonly Def[]): EditorEntry[] {
   for (const d of defs) {
     const key = d.name.toLowerCase()
     const cur = pick.get(key)
-    if (cur === undefined || (cur.isPlan && !d.isPlan)) pick.set(key, d)
+    // A name with an inline and a context file sends the context one (sent.ts, inject.mjs).
+    if (cur === undefined || (!d.isPlan && (cur.isPlan || (cur.insert === 'inline' && d.insert === 'context')))) pick.set(key, d)
   }
   return [...pick.values()].map((d) => {
     const base = { name: d.name, body: d.body, ...(d.insert === 'inline' ? { isInline: true } : {}) }
