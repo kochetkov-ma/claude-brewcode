@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Retention of closed tasks for the board in this folder; written by brewtools:task-board-setup. Rules: TRACKER.md 6.
-// Prints what the same command with --apply deletes. Kept: files not committed, named by path in a document, or by id in an open task.
+// Prints what the same command with --apply deletes. Kept: files not committed, named by path in a document or by id in an open task, specs of a kept record.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, realpathSync, rmdirSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
@@ -115,11 +115,13 @@ export function plan(dir, { keep: wanted = keepClosed(dir) } = {}) {
     return openTexts.find(([, text]) => re.test(text))?.[0];
   };
   const namedBy = references(dir, new Set(mine.map((e) => e.name)), candidates);
-  const by = new Map(candidates.map((f) => [f, namedBy(f) ?? (f.list === 'old' ? openNaming(f.id) : null)]));
+  const by = new Map(candidates.map((f) => [f, namedBy(f) ?? (f.path.startsWith('closed/') ? openNaming(f.id) : null)]));
   // Last, right before a deletion: nothing slow may stand between this answer and the unlink.
-  const safe = committed(dir);
+  const safe = committed(dir), stays = new Set();
+  // Records come first: one that stays keeps its Markdown specs, else it would point to files that are gone.
   for (const f of candidates) {
-    const why = f.link ? 'symlink' : !safe.has(f.path) ? 'not committed' : by.get(f) ? `named by ${by.get(f)}` : null;
+    const why = f.link ? 'symlink' : !safe.has(f.path) ? 'not committed' : by.get(f) ? `named by ${by.get(f)}` : f.list === 'old' && stays.has(f.id) ? `closed/${f.id}.md stays` : null;
+    if (why && f.path.startsWith('closed/')) stays.add(f.id);
     if (why) out.kept.push({ path: f.path, list: f.list, why });
     else out[f.list].push({ path: f.path, id: f.id, size: size(f) });
   }

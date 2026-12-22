@@ -227,7 +227,7 @@ const ROWS = [
   { id: 'T-UNTRACKED', late: true, want: ['KEEP closed/T-UNTRACKED.md not committed'] },
   { id: 'T-IGNORED', want: ['KEEP closed/T-IGNORED.md not committed'] },
   { id: 'T-STAGED', dirty: (dir, file) => git(dir, 'add', file), want: ['KEEP closed/T-STAGED.md not committed'] },
-  { id: 'T-CHANGED', dirty: () => {}, want: ['KEEP closed/T-CHANGED.md not committed'] },
+  { id: 'T-CHANGED', specs: { '-spec.md': 'x' }, dirty: () => {}, want: ['KEEP closed/T-CHANGED.md not committed', 'KEEP specs/T-CHANGED-spec.md closed/T-CHANGED.md stays'] },
   { id: 'T-HIDDEN', dirty: (dir, file) => git(dir, 'update-index', '--skip-worktree', file), want: ['KEEP closed/T-HIDDEN.md not committed'] },
   { id: 'T-LINK', link: '../../../docs/linked.md', want: ['KEEP closed/T-LINK.md symlink'] },
   { id: 'T-DOC', doc: 'see `.claude/features/closed/T-DOC.md`.', want: ['KEEP closed/T-DOC.md named by docs/T-DOC.txt'] },
@@ -238,7 +238,8 @@ const ROWS = [
   { id: 'T-SPACE', specs: { '/Screen Shot.md': 'x' }, doc: 'specs/T-SPACE/Screen%20Shot.md', want: ['DELETE closed/T-SPACE.md', 'KEEP specs/T-SPACE/Screen Shot.md named by docs/T-SPACE.txt'] },
   { id: 'T-ENCODED', specs: { '-схема.md': 'x' }, doc: `(specs/${encodeURI('T-ENCODED-схема.md')})`, want: ['DELETE closed/T-ENCODED.md', 'KEEP specs/T-ENCODED-схема.md named by docs/T-ENCODED.txt'] },
   { id: 'T-SIBLING', specs: { '-spec.md': 'x' }, want: ['DELETE closed/T-SIBLING.md', 'KEEP specs/T-SIBLING-spec.md named by .claude/features/specs/T-OPEN-spec.md'] },
-  { id: 'T-NAMED', specs: { '-spec.md': 'x' }, want: ['KEEP closed/T-NAMED.md named by progress/T-OPEN.md', 'KEEP specs/T-NAMED-spec.md named by progress/T-OPEN.md'] },
+  { id: 'T-NAMED', specs: { '-spec.md': 'x' }, want: ['KEEP closed/T-NAMED.md named by progress/T-OPEN.md', 'KEEP specs/T-NAMED-spec.md closed/T-NAMED.md stays'] },
+  { id: 'T-WHOLE', specs: { '-spec.md': 'x', '-design.md': 'x', '-shot.png': 'x' }, doc: 'closed/T-WHOLE.md', want: ['KEEP closed/T-WHOLE.md named by docs/T-WHOLE.txt', 'KEEP specs/T-WHOLE-design.md closed/T-WHOLE.md stays', 'KEEP specs/T-WHOLE-spec.md closed/T-WHOLE.md stays'] },
   { id: 'T-WIKI', doc: '[[closed/T-WIKI]]', want: ['KEEP closed/T-WIKI.md named by docs/T-WIKI.txt'] },
   { id: 'T-WIKIOLD', doc: '[[progress/T-WIKIOLD]]', want: ['KEEP closed/T-WIKIOLD.md named by docs/T-WIKIOLD.txt'] },
   { id: 'T-BARE', specs: { '-spec.md': 'x' }, doc: 'why: T-BARE, see specs/T-BARE-spec', want: ['DELETE closed/T-BARE.md', 'KEEP specs/T-BARE-spec.md named by docs/T-BARE.txt'] },
@@ -287,7 +288,7 @@ test('GIVEN one closed task per never-delete rule WHEN prune runs dry THEN each 
   assert.deepEqual([r.rc, listed(r.out), changed(before, tree(dir)), readFileSync(join(dir, '.git/index')).equals(index)], [0, ROWS.flatMap((t) => t.want).sort(), [], true], r.err);
 });
 
-const ASSETS = ['specs/T-CLEAN-shot.png', 'specs/T-NEW/', 'specs/T-NEW/shot.png'];
+const ASSETS = ['specs/T-CLEAN-shot.png', 'specs/T-WHOLE-shot.png', 'specs/T-NEW/', 'specs/T-NEW/shot.png'];
 for (const [name, args, more] of [['--apply', ['--apply'], []], ['--apply --assets', ['--apply', '--assets'], ASSETS]]) test(`GIVEN the same board WHEN prune ${name} THEN exactly the listed files and emptied folders go`, async () => {
   const dir = copy(), before = tree(dir), r = await prune(dir, args), gone = [...ROWS.flatMap((t) => t.want).filter((l) => l.startsWith('DELETE ')).map((l) => l.slice(7)), ...more];
   assert.deepEqual([r.rc, changed(before, tree(dir))], [0, gone.map((p) => `-.claude/features/${p}`).sort()], r.err);
