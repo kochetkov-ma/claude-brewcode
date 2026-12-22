@@ -11,10 +11,10 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-placeholders" />
 
 <Callout type="note" title="Looking for ++m, ++r or +++?">
-  The codewords `++go`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
+  The codewords `++go`, `++end`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
 </Callout>
 
-A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Eight are built in, and you add your own in one sentence.
+A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Nine are built in, and you add your own in one sentence.
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
@@ -94,14 +94,14 @@ This is `+++ ++a ++r ++m`. Without the timer it is `++arm`. The order of the let
 | `+++armgo` | `+++ ++a ++r ++m ++go` |
 | `++dbm`, with a `++db` of your own | `++db ++m` |
 | `++rrm` | `++rr ++m`: the longest name is taken first |
-| `++go`, `++take` | One placeholder: a name that exists always wins |
+| `++go`, `++end`, `++take` | One placeholder: a name that exists always wins |
 | `++armx`, `++mm` | Nothing: no name fits the `x`, and a name counts only once, so the whole word is unknown |
 
 Only placeholders that send their text next to the prompt combine, those with `insert: inline` do not. After the word comes a space, the end or closing punctuation, so pasted code such as `++arr[i]` or `+++c;` starts none.
 
 ## Built-in placeholders
 
-Print the exact text of any of them with `/placeholders show`. While you plan, `++go`, `++m`, `++a` and `+++` send an extra part; `++take`, `++r`, `++rr` and `++c` always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+Print the exact text of any of them with `/placeholders show`. While you plan, `++go`, `++m`, `++a` and `+++` send an extra part; `++end`, `++take`, `++r`, `++rr` and `++c` always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
 
 ### Autonomous work
 
@@ -140,6 +140,41 @@ The word gives Claude no new permissions, your [permission mode](https://code.cl
 In a mode that asks before it runs a command, Claude Code still asks.
 
 When you plan with `++go`, your approval is the only stop, and it covers the delivery. The plan opens with the rules of the mode, so that they still hold after you approve it. It lists the decisions Claude took and, after the implementation, every delivery step up to production with its command and the smoke test.
+
+### End a session
+
+[`++end`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/end.md) closes a session that is about to run out of tokens, so that the next one goes on without loss. Type it before the limit hits, in any message:
+
+```text
+++end
+```
+
+1. Claude starts no new agents and no new tasks. Agents that are at work are never stopped; slow ones are asked to finish their step and report.
+2. At once a script writes the hand-over, and you get the prompt for the next session as a draft. If the session stops now, you can already use it.
+3. When an agent returns, Claude updates the hand-over. After the last one you get the prompt again as the final version.
+
+Copy the prompt into a new session. It is in English and looks like this:
+
+```text
+Read /work/shop/.claude/reports/20261222-205825_handover/HANDOVER.md first: the hand-over of another session.
+It was session be10c05a-e4de-46b1-82f3-e1e7347964fa in /work/shop.
+Must read: /work/shop/docs/implementation-plan.md, /work/shop/docs/discount-spec.md
+Notes: pushing is allowed, deploying is not. Next is task 13, wire the discount into total.
+These are claims: check files and Git before you continue.
+```
+
+| In the hand-over | |
+|---|---|
+| Must read | Goal, state and next step; your messages word for word; open tasks and the last 10 finished ones; agents, background commands and timers still at work; branches, worktrees and uncommitted files; the plan and the specs |
+| Read if needed | Decisions and failed attempts, documents the session wrote, where to look in its transcripts and those of its agents, what finished agents reported |
+
+| Good to know | |
+|---|---|
+| Where the file is | `.claude/reports/<time>_handover/HANDOVER.md` in the project. It quotes your messages: look at it before you commit it |
+| With other placeholders | `++end` wins over those that start agents or work. With `++c` the hand-over, unfinished worktrees and everything running agents use stay |
+| In plan mode | Nothing is written but the plan file: the hand-over goes there |
+| In front of the prompt | `++take` works too: it finds the session by its id and brings back its tasks |
+| The limit was faster | Use [`++take`](#take-over-a-session) with the last screen |
 
 ### Take over a session
 
@@ -276,7 +311,7 @@ also list the release steps
 | `group`, `priority` | none, `0` | Of several placeholders in one group only the highest `priority` is sent |
 | `plan` | none | `add`, only in `<name>.plan.md` |
 
-If a file contains fenced code blocks, only the text inside them is sent. All texts of one prompt together are cut at 9,000 characters. Prompt files of the brewtools plugin are read too: see [Codewords](/brewtools/prompt-injection/).
+If a file contains fenced code blocks, only the text inside them is sent. All texts of one prompt together are cut at 9,000 characters. The nine built-in ones fit together in normal mode. In plan mode they are longer: the eight without `++end` just fit; with all nine the last texts are cut, never the one of `++end`. Prompt files of the brewtools plugin are read too: see [Codewords](/brewtools/prompt-injection/).
 
 ## Commands and settings
 

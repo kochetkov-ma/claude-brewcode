@@ -10,6 +10,7 @@ export const DEFAULT_ENTRIES: readonly EditorEntry[] = [
   { name: 'go', description: "Autonomous work: no questions, own decisions, delivered to production by the project's flow" },
   { name: '+', description: 'Anti-drift cron for the current task; plan mode plans it as a step' },
   { name: 'c', description: 'Clean up: remove what this work left behind and prove that it is merged and closed' },
+  { name: 'end', description: 'End the session: start nothing new, write a hand-over and the prompt for the next session' },
   { name: 'take', description: 'Take over: find another Claude Code session, restore its task graph and finish its work' },
 ]
 

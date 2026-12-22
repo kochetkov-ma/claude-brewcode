@@ -575,7 +575,7 @@ test('GIVEN ++r with its ++rr row WHEN the caret moves inside the name and no an
   })
 })
 
-const ALL = ['+++', '++a', '++c', '++go', '++m', '++r', '++rr', '++take', '++long', '++yy']
+const ALL = ['+++', '++a', '++c', '++end', '++go', '++m', '++r', '++rr', '++take', '++long', '++yy']
 // `|` = the caret; list = the names the box offers there, isMenuOpen = what the band is told.
 const carets: { box: string; list: string[] }[] = [
   { box: '++|', list: ALL },

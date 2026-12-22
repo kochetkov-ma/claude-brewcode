@@ -69,7 +69,7 @@ test('GIVEN a warm registry WHEN the plugin placeholders folder is gone and the 
   expect({ outcome, kept: cache.registry === warm, warmNames: warm.defs.map((d) => d.name) }, 'reload outcome and cache').toEqual({
     outcome: { rejected: GONE, names: null },
     kept: true,
-    warmNames: ['+', '+', 'a', 'a', 'c', 'go', 'go', 'm', 'm', 'r', 'rr', 'take'],
+    warmNames: ['+', '+', 'a', 'a', 'c', 'end', 'go', 'go', 'm', 'm', 'r', 'rr', 'take'],
   })
 })
 

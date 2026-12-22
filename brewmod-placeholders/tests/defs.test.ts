@@ -237,7 +237,7 @@ test('GIVEN every shipped definition WHEN parsed THEN there are no front-matter 
     return [k, p.hasFrontMatter, p.issues.length, p.text.length > 0]
   })
 
-  expect(rows, 'rows').toEqual([['+', true, 0, true], ['+.plan', true, 0, true], ['a', true, 0, true], ['a.plan', true, 0, true], ['c', true, 0, true], ['go', true, 0, true], ['go.plan', true, 0, true], ['m', true, 0, true], ['m.plan', true, 0, true], ['r', true, 0, true], ['rr', true, 0, true], ['take', true, 0, true]])
+  expect(rows, 'rows').toEqual([['+', true, 0, true], ['+.plan', true, 0, true], ['a', true, 0, true], ['a.plan', true, 0, true], ['c', true, 0, true], ['end', true, 0, true], ['go', true, 0, true], ['go.plan', true, 0, true], ['m', true, 0, true], ['m.plan', true, 0, true], ['r', true, 0, true], ['rr', true, 0, true], ['take', true, 0, true]])
 })
 
 test('GIVEN a meta that sets every field and a base with other values WHEN completed THEN the meta wins field by field', async () => {
