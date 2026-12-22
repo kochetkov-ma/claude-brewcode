@@ -16,7 +16,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 - **Setups cost a fraction of what they did.** `/brewcode:convention-setup` uses 2-4 agents instead of 12-15 and checks every file reference it writes. `/brewtools:task-board-setup` reads about 10 KB of instructions instead of 157 KB.
 - **Code search travels with the repository.** `/brewcode:semble-setup` writes the search server into the project's `.mcp.json`. Commit it, and every clone and worktree can search. When search is set up but cannot run, brewcode says so at the start of a session.
 - **Faster text skills.** On the same files `/brewtools:text-optimize` used 91% fewer output tokens and 83% less time than 6.16, and it stops at once when there is nothing to gain. It also cuts less: a file whose safe cuts come to under 3% stays as it is. `/brewtools:text-human` needs about half the tokens and time and adds no facts of its own.
-- **Livelier mods.** Plan-mode effort and the `++` band follow Shift+Tab at once. Reminders can repeat: `/remind every weekday 9:00 check prod`.
+- **Livelier mods.** Plan-mode effort and the `++` band follow Shift+Tab at once. Where `/plan` opens a sidebar instead of plan mode (Sonnet 5.6 and Opus 5.6 in a wide terminal), `/plan <your request>` raises the effort and sends the plan part of `++m` too. Reminders can repeat: `/remind every weekday 9:00 check prod`.
 
 **Removed**
 

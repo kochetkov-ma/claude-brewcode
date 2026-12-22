@@ -165,7 +165,7 @@ check prod
 
 - Closed reminders are deleted after 30 days. With `git` switched on, project files stay until Claude deletes them in a commit.
 - The mod itself never runs git and does not touch `.gitignore`: commit the folder to share reminders, or ignore it.
-- With two sessions open, only one can run a reminder. The other one says `is already running in another session since ...`. If a session crashes, the reminder is free again after 6 hours.
+- With two sessions open, only one can run a reminder. The other one says `is already running in another session since ...`. A number always means the reminder you see beside it: if another session has closed or moved that one, nothing runs and a notice says so. If a session crashes, the reminder is free again after 6 hours.
 - `claude -p`, the SDK and subagents are never interrupted by a reminder.
 
 ## Troubleshooting

@@ -58,6 +58,8 @@ function wire(on: On, tree: Tree) {
 }
 
 const start = ($: any, isInteractive = true) => $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive })
+// What Claude reads of a hand-off: the line sent as the prompt, then the command's hidden context.
+const reads = (submits: string[], out: { context?: readonly string[] }): string[] => submits.map((t) => [t, ...(out.context ?? [])].join('\n'))
 const remind = ($: any, args: string) => $.command.run({ command: 'remind', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as never)
 const tool = ($: any, name: string, input: object) => $.tool.call({ tool: `${TOOL}${name}`, ...input } as never)
 
@@ -95,7 +97,7 @@ test('GIVEN an interactive start WHEN add_reminder registers THEN when is option
 })
 
 const gclaim = (session: string, at: number): string => JSON.stringify({ session, at })
-type Run = ($: any, ops?: any) => Promise<{ text?: string; isError?: boolean }>
+type Run = ($: any, ops?: any) => Promise<{ text?: string; isError?: boolean; context?: readonly string[] }>
 const NOW_LINE = 'Now: Wed 21 Oct 15:00 Lisbon (14:00 UTC)'
 const WHERE = `project ${P_DIR} | global ${G_DIR}`
 const SOMEDAY = `${P_DIR}/someday_semble.md`
@@ -377,8 +379,8 @@ const acts: { name: string; tree: Tree; run: Run; text: string; isError?: true; 
     name: 'a repeating item that is not due, /remind run and the done it asks for (that occurrence is skipped)',
     tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
     run: async ($) => {
-      await remind($, 'run prod')
-      return tool($, 'update_reminder', { id: 'prod', action: 'done' })
+      const { context } = await remind($, 'run prod')
+      return { ...(await tool($, 'update_reminder', { id: 'prod', action: 'done' })), context }
     },
     text: `done: Check prod (${D_ID}); next Fri 23 Oct 09:00 Lisbon (08:00 UTC), in 42 h`,
     writes: [[DAILY, daily('2026-10-23T08:00:00Z', 'last_done: 2026-10-21T14:00:00Z\n')]],
@@ -679,7 +681,7 @@ for (const { name, tree, run, text, isError, writes, submits = [] } of acts) {
     const out = await run($, ops)
     await clock.advance(1000)
 
-    expect({ text: out.text, isError: out.isError, writes: ops.writes.slice(before), submits: ops.submits }, name).toEqual({ text, isError, writes, submits })
+    expect({ text: out.text, isError: out.isError, writes: ops.writes.slice(before), submits: reads(ops.submits, out) }, name).toEqual({ text, isError, writes, submits })
   })
 }
 
@@ -741,9 +743,10 @@ test('GIVEN a free-text /remind WHEN it runs THEN the ack returns at once and th
   const before = ops.submits.length
   await clock.advance(250)
 
-  expect({ text: out.text, before, submits: ops.submits }, 'hand-off').toEqual({
+  expect({ text: out.text, before, inChat: ops.submits, submits: reads(ops.submits, out) }, 'hand-off: one line in the chat, all of it for Claude').toEqual({
     text: 'Handing this to Claude: check prod tomorrow 9:00',
     before: 0,
+    inChat: ['Reminder helper. My request: <request>check prod tomorrow 9:00</request>'],
     submits: [
       [
         'Reminder helper. My request: <request>check prod tomorrow 9:00</request>',
@@ -1112,22 +1115,63 @@ test('GIVEN a draft with fired numbers, a slug prefix, a bold word, a bold phras
   ])
 })
 
-test('GIVEN the band numbered at start WHEN fired #1 is closed on disk by another session and **1 is submitted THEN the fresh #1 runs and the band redraws', async ($, on) => {
-  mock.clock(on, { now: NOW })
-  const tree = PICK_TREE()
-  const ops = wire(on, tree)
-  await start($)
-  const before = await band($)
-  tree[HOTFIX] = item('2026-10-21T08:03:00Z', 'Post-hotfix prod check', 'done', 'done: 2026-10-21T13:00:00Z\n')
+// Another session changed the files since this band was drawn: a number still means the row on screen here.
+const pressRow = async ($: any, key: string) => {
+  const ui = await $.ui.mount({ plugin: 'brewmod-reminders', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} } })
+  await ui.press({ key })
+  await ui.unmount()
+}
+const DONE_HOT = item('2026-10-21T08:03:00Z', 'Post-hotfix prod check', 'done', 'done: 2026-10-21T13:00:00Z\n')
+const GONE = '1 was "Post-hotfix prod check": closed or moved meanwhile, nothing done; /remind shows the list now'
+const TAKEN = `${ID} is already running in another session since Wed 21 Oct 14:59 Lisbon (13:59 UTC), 1 min ago`
+const taken = { [CLAIM]: gclaim('other', NOW - 60000) }
+const NO_RUN = { drop: 'no reminder was run' }
+const oneLeft = (age: string): string[] => ['reminders · 1 fired', `1: ✎ Fresh  ${age}`, FOOT(1)]
+const stale: { name: string; change: Tree; text: string; isPressed?: true; waits?: number; age?: string; want: { r: unknown; submits: string[]; toasts: string[]; fills: string[] } }[] = [
+  { name: 'closed #1, typed', change: { [HOTFIX]: DONE_HOT }, text: '**1', want: { r: NO_RUN, submits: [], toasts: [GONE], fills: [''] } },
+  { name: 'took #1, typed', change: taken, text: '**1', want: { r: NO_RUN, submits: [], toasts: [TAKEN], fills: [''] } },
+  { name: 'took #1, pressed, band redrawn before Enter', change: taken, text: '**1', isPressed: true, waits: 60000, age: '2 min ago', want: { r: NO_RUN, submits: [], toasts: [TAKEN.replace('1 min', '2 min')], fills: ['**1', ''] } },
+  { name: 'snoozed #1, words beside it stay in the box', change: { [HOTFIX]: item('2026-10-22T08:03:00Z', 'Post-hotfix prod check') }, text: '**1 only now', want: { r: NO_RUN, submits: [], toasts: [GONE], fills: [] } },
+  { name: 'closed #1, #2 keeps its number', change: { [HOTFIX]: DONE_HOT }, text: '**1 **2', want: { r: { text: RUN_FRESH }, submits: [RUN_FRESH], toasts: [GONE], fills: [] } },
+]
+for (const { name, change, text, isPressed, waits = 0, age = 'now', want } of stale) {
+  test(`GIVEN 2 fired in the band WHEN another session ${name} and ${text} is submitted THEN only the row on screen counts`, async ($: any, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const tree = PICK_TREE()
+    const ops = wire(on, tree)
+    await start($)
+    const presses = isPressed === true ? ['r1'] : []
+    Object.assign(tree, change)
+    for (const key of presses) await pressRow($, key)
+    await clock.advance(waits)
+    ops.box.text = text
 
-  await $.prompt.submit({ text: '**1', origin: { kind: 'composer' }, wait: false } as never)
+    const r = await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
+    await clock.advance(50)
 
-  expect({ before, submits: ops.submits, after: await band($) }, 'fresh numbering').toEqual({
-    before: ['reminders · 2 fired', '1: ▶ Post-hotfix prod check  6 h ago', '2: ✎ Fresh  now', FOOT(2)],
-    submits: [RUN_FRESH],
-    after: ['reminders · 1 fired', '1: ✎ Fresh  now', FOOT(1)],
+    expect({ r, submits: ops.submits, toasts: ops.toasts, fills: ops.fills, after: await band($) }, name).toEqual({ ...want, after: oneLeft(age) })
   })
-})
+}
+
+for (const [args, change, text] of [
+  ['run 1', taken, TAKEN],
+  ['done 1', taken, TAKEN],
+  ['cancel 1', { [HOTFIX]: DONE_HOT }, GONE],
+  ['snooze 1 +1h', { [HOTFIX]: DONE_HOT }, GONE],
+] as const) {
+  test(`GIVEN 2 fired in the band WHEN another session changed #1 and /remind ${args} runs THEN it says so and writes nothing`, async ($, on) => {
+    mock.clock(on, { now: NOW })
+    const tree = PICK_TREE()
+    const ops = wire(on, tree)
+    await start($)
+    Object.assign(tree, change)
+    ops.writes.length = 0
+
+    const out = await remind($, args)
+
+    expect({ text: out.text, writes: ops.writes, submits: ops.submits }, args).toEqual({ text, writes: [], submits: [] })
+  })
+}
 
 test('GIVEN 2 fired in the band WHEN row 2 is pressed THEN the prompt is filled with **2', async ($, on) => {
   mock.clock(on, { now: NOW })

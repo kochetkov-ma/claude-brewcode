@@ -213,11 +213,15 @@ function pick(items: Entry[], id: string, scope: string | undefined, wantClosed 
   return bad.length > 0 ? `"${id}" is ambiguous: ${bad.join(', ')}` : `no reminder matches "${id}"; /remind all lists the ids`
 }
 
-// A number = position in the fired list (same as the band); anything else = pick by id.
-function resolve(items: Entry[], token: string, scope: string | undefined): Entry | string {
+// A number = the row `rows` had when this session last showed the numbers, found again in the fresh items; anything else = pick by id.
+function resolve(items: Entry[], token: string, scope: string | undefined, rows: readonly Entry[] = firedList(items)): Entry | string {
   if (!isNum(token)) return pick(items, token, scope)
-  return firedList(items)[Number(token) - 1] ?? `no fired reminder ${token}; /remind shows the numbered list`
+  const row = rows[Number(token) - 1]
+  if (row === undefined) return `no fired reminder ${token}; /remind shows the numbered list`
+  const now = items.find((i) => i.path === row.path && i.dueRaw === row.dueRaw)
+  return now?.state === 'due' || now?.state === 'running' ? now : `${token} was "${nameOf(row)}": closed or moved meanwhile, nothing done; /remind shows the list now`
 }
+const runningLine = (e: Entry, c: Claim, tz: string, now: number): string => `${e.id} is already running in another session since ${formatWhen(c.at, tz, now)}`
 const RUNNABLE: ReadonlySet<string> = new Set(['due', 'pending', 'running', 'someday'])
 // A `<prefix>[project:|global:]<name>` token's reminder via the /remind run resolver; closed, unreadable, ambiguous or unknown -> null (left as text).
 // A scoped number (`global:1`) stays text: N counts the fired list of both folders, the picker never writes one.
@@ -505,6 +509,8 @@ export const register: Register = (on, options) => {
   let lastNotify = '' // the last $.ui.notify result, one line for /remind help
   let hintTail = ''
   let known: Entry[] = [] // items of the last load: the highlight resolves against them (prompt.edit does no I/O)
+  let drawn: Entry[] | null = null // fired rows as this session last showed them: what a number means; null = never shown
+  let pressed: { n: string; row: Entry } | null = null // band row pressed, while its `<prefix>N` is in the box: a redraw must not change what Enter runs
   const asked = new Set<string>() // itemKeys the person ran by hand in this session
   let hasTools = false
   // Settles with hasTools once session.start's registration ends: a /remind typed right after launch waits for it.
@@ -512,6 +518,7 @@ export const register: Register = (on, options) => {
   const toolsReady = new Promise<boolean>((resolve) => (toolsSettled = resolve))
   // The band/toast refresh of this session, set at session.start; `loaded` = items a hook just read (one numbering source).
   let refresh: ((loaded?: { items: Entry[]; t: number }) => Promise<void>) | null = null
+  let showNumbers: (items: Entry[], t: number) => Promise<void> = async () => undefined
   let shownKey = ''
   let seenDue: Set<string> | null = null
   let io: Io // set at session.start; `$` is never passed on, so the hooks share these closures
@@ -542,6 +549,12 @@ export const register: Register = (on, options) => {
       // older build: /remind still lists and edits, only the hand-off needs the tools
     }
     toolsSettled(hasTools)
+    // Every place that prints numbers goes through here, so the band, the picker and the lists count alike.
+    showNumbers = async (items, t) => {
+      drawn = firedList(items)
+      known = items
+      await refresh?.({ items, t }).catch(() => undefined)
+    }
     if (e.isInteractive) {
       refresh = async (loaded) => {
         const t = loaded?.t ?? (await $.clock.now())
@@ -553,6 +566,7 @@ export const register: Register = (on, options) => {
           shownKey = key
           await update($, viewAtom, () => view)
         }
+        drawn = firedList(items)
         const due = items.filter((i) => i.state === 'due')
         if (seenDue === null) seenDue = new Set(due.map(itemKey))
         else {
@@ -596,8 +610,7 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
     const all = await loadAll(io, dirs, now)
-    known = all
-    await refresh?.({ items: all, t: now }).catch(() => undefined)
+    await showNumbers(all, now)
     const hit = (i: Entry, n?: number): boolean => (isNum(want) ? n !== undefined && String(n).startsWith(want) : want === '' || every || `${i.id} ${i.title}`.toLowerCase().includes(want.toLowerCase()))
     const s = sections(all.map((item) => ({ item, state: item.state })))
     const where = (i: Entry): string => (i.global ? 'global' : 'project')
@@ -640,7 +653,9 @@ export const register: Register = (on, options) => {
   // Highlight tokens that would expand: the submit resolver over the last loaded items; no I/O. `**bold**`, `**2**` never match.
   on('prompt.edit', async ($, e, next) => {
     const r = await next(e)
-    const deco = tokensOf(r.text, prefix).flatMap(({ start, end, name }) => (runnable(known, name) === null ? [] : [{ start, end, bold: true, color: 'warning' as const }]))
+    const toks = tokensOf(r.text, prefix)
+    if (!toks.some((t) => t.name === pressed?.n)) pressed = null
+    const deco = toks.flatMap(({ start, end, name }) => (runnable(known, name) === null ? [] : [{ start, end, bold: true, color: 'warning' as const }]))
     hintTail = deco.length > 0 ? `${prefix}N expands on Enter to "Run reminder ..."` : ''
     return deco.length === 0 ? r : { ...r, decorations: [...(r.decorations ?? []), ...deco] }
   })
@@ -650,14 +665,8 @@ export const register: Register = (on, options) => {
   // `<prefix>N` / `<prefix><id|slug|prefix>` tokens -> runPrompt blocks (the /remind run text, one per reminder), other words follow as extra words.
   on('prompt.submit', async ($, e, next) => {
     if (!TYPED_ORIGINS.has(e.origin.kind) || e.command !== undefined || e.isMeta !== undefined || !e.text.includes(prefix)) return next(e)
-    // Terminal only: a bare `<prefix>` prints /remind all, `<prefix>?` also the newest closed (the picker's content); no turn.
-    const bare = e.text.trim()
-    if (e.origin.kind === 'composer' && (bare === prefix || bare === `${prefix}?`)) {
-      const t = await $.clock.now()
-      const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
-      // One log call per line: the terminal draws a newline inside one as a box glyph.
-      for (const line of listText(await loadAll(io, dirs, t), t, tzOf(await $.env.get('TZ')), dirs, query(bare === prefix ? 'all' : 'every')).split('\n')) $.ui.log(line)
-      // The engine puts a dropped prompt back in the box, before keys typed since or (live, 2.1.306) on a new line after them: strip only it.
+    // The engine puts a dropped prompt back in the box, before keys typed since or (live, 2.1.306) on a new line after them: strip only it.
+    const clearBox = () =>
       $.clock.after(50, () => {
         void (async () => {
           const box = (await $.prompt.read()).text
@@ -665,6 +674,16 @@ export const register: Register = (on, options) => {
           if (rest !== null) await $.prompt.fill({ text: rest, mode: 'replace' })
         })().catch(() => undefined)
       })
+    // Terminal only: a bare `<prefix>` prints /remind all, `<prefix>?` also the newest closed (the picker's content); no turn.
+    const bare = e.text.trim()
+    if (e.origin.kind === 'composer' && (bare === prefix || bare === `${prefix}?`)) {
+      const t = await $.clock.now()
+      const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
+      const all = await loadAll(io, dirs, t)
+      await showNumbers(all, t)
+      // One log call per line: the terminal draws a newline inside one as a box glyph.
+      for (const line of listText(all, t, tzOf(await $.env.get('TZ')), dirs, query(bare === prefix ? 'all' : 'every')).split('\n')) $.ui.log(line)
+      clearBox()
       return { drop: 'reminders listed above · no Claude turn' }
     }
     const tokens = tokensOf(e.text, prefix)
@@ -673,31 +692,41 @@ export const register: Register = (on, options) => {
     const sid = await $.session.id()
     const tz = tzOf(await $.env.get('TZ'))
     const all = await loadAll(io, dirsOf(await $.session.root().catch(() => undefined), env), now)
-    known = all
-    await refresh?.({ items: all, t: now }).catch(() => undefined)
+    const rows = [...(drawn ?? firedList(all))]
+    if (pressed !== null) rows[Number(pressed.n) - 1] = pressed.row
+    pressed = null
+    await showNumbers(all, now)
     const blocks: string[] = []
+    const refused = new Set<string>()
     const seen = new Set<string>()
     const cut: Tok[] = []
     for (const t of tokens) {
-      const hit = runnable(all, t.name)
+      const hit = isNum(t.name) ? (rows[Number(t.name) - 1] === undefined ? null : resolve(all, t.name, undefined, rows)) : runnable(all, t.name)
       if (hit === null) continue
-      const foreign = foreignClaim(hit, sid, now)
-      if (foreign !== null) {
-        $.ui.toast(`${hit.id} is already running in another session since ${formatWhen(foreign.at, tz, now)}`, { timeoutMs: 8000 })
+      cut.push(t)
+      const foreign = typeof hit === 'string' ? null : foreignClaim(hit, sid, now)
+      if (typeof hit === 'string' || foreign !== null) {
+        refused.add(typeof hit === 'string' ? hit : runningLine(hit, foreign as Claim, tz, now))
         continue
       }
-      cut.push(t)
       const key = `${hit.global ? 'global' : 'project'}:${hit.id}`
       if (seen.has(key)) continue
       seen.add(key)
       asked.add(itemKey(hit))
       blocks.push(runPrompt(hit, bodyOf(await io.read(hit.path)), ''))
     }
-    if (blocks.length === 0) return next(e)
     const extra = cut
       .reduceRight((s, t) => `${s.slice(0, t.start)}${s.slice(t.end)}`, e.text)
       .replace(/\s+/g, ' ')
       .trim()
+    const why = [...refused].join(' · ')
+    if (why !== '') $.ui.toast(why, { timeoutMs: 8000 })
+    if (blocks.length === 0) {
+      if (why === '') return next(e)
+      // Words typed beside the number stay in the box; a number alone goes, as it means another row by now.
+      if (extra === '') clearBox()
+      return { drop: e.origin.kind === 'composer' ? 'no reminder was run' : why }
+    }
     return next({ ...e, text: `${blocks.join('\n\n')}${extra === '' ? '' : `\nMy extra words: ${extra}`}` })
   })
 
@@ -706,6 +735,7 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey || view.due === 0 || e.props.maxRows < 3) return next(e)
     const below = await next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
+    const behind = drawn ?? []
     const rows = view.rows.slice(0, Math.max(1, e.props.maxRows - 2))
     const more = view.due - rows.length
     const band = Box({
@@ -719,6 +749,8 @@ export const register: Register = (on, options) => {
             hotkey: String(k + 1),
             plain: true,
             onPress: () => {
+              const row = behind[k]
+              pressed = row === undefined ? null : { n: String(k + 1), row }
               void $.prompt.fill({ text: `${prefix}${k + 1}`, mode: 'replace' }).catch(() => undefined)
             },
             label: r,
@@ -749,7 +781,11 @@ export const register: Register = (on, options) => {
             : verb === 'all' || verb === 'history' || verb === 'someday'
               ? parseShow(words, now, tz)
               : null
-    if (shown !== null) return { text: listText(await loadAll(io, dirs, now), now, tz, dirs, shown) }
+    if (shown !== null) {
+      const all = await loadAll(io, dirs, now)
+      await showNumbers(all, now)
+      return { text: listText(all, now, tz, dirs, shown) }
+    }
     let refused = ''
     let outbound: { text: string; ack: string } | null = null
     if (['run', 'done', 'cancel', 'snooze', 'reopen', 'edit'].includes(verb)) {
@@ -763,7 +799,8 @@ export const register: Register = (on, options) => {
       if (verb === 'reopen' && isNum(id)) return { text: 'reopen takes a name: /remind history lists the closed ones' }
       // free text that merely starts with a verb ("cancel the ...") goes to the model unless the id resolves
       const all = await loadAll(io, dirs, now)
-      const found = (verb === 'done' || verb === 'cancel') && tail.length > 0 ? null : resolve(all, id, scope)
+      const found = (verb === 'done' || verb === 'cancel') && tail.length > 0 ? null : resolve(all, id, scope, drawn ?? undefined)
+      if (isNum(id)) await showNumbers(all, now)
       if (typeof found === 'string') {
         if (!found.startsWith('no reminder matches')) return { text: found }
         refused = found
@@ -771,12 +808,13 @@ export const register: Register = (on, options) => {
         if (need === 1 && tail.length === 0) return usage
         const sid = await $.session.id()
         const where = found.global ? 'global' : 'project'
+        // By number the person means the row on screen, which cannot say yet that another session took it; by id any verb but run goes through.
+        const foreign = verb === 'run' || isNum(id) ? foreignClaim(found, sid, now) : null
+        if (foreign !== null) return { text: runningLine(found, foreign, tz, now) }
         if (verb === 'run' || verb === 'edit') {
           if (!tools) return { text: NEEDS_TOOLS }
           if (found.state === 'done' || found.state === 'cancelled') return { text: `${found.id} is already ${found.state}; /remind reopen ${found.id} brings it back` }
           if (verb === 'run' && (found.state === 'unparseable' || found.state === 'ignored')) return { text: `${found.id} has an unreadable header; fix the file first` }
-          const foreign = verb === 'run' ? foreignClaim(found, sid, now) : null
-          if (foreign !== null) return { text: `${found.id} is already running in another session since ${formatWhen(foreign.at, tz, now)}` }
           if (verb === 'run') asked.add(itemKey(found))
           outbound =
             verb === 'edit'
@@ -797,7 +835,8 @@ export const register: Register = (on, options) => {
       if (!tools) return { text: refused === '' ? NEEDS_TOOLS : refused }
       outbound = { text: handoff(request, fixed, now, tz), ack: `Handing this to Claude: ${request}` }
     }
-    const send = outbound.text
+    // The chat shows the request line; the rest goes to Claude as the command's hidden context, recorded before that line.
+    const [send = '', ...hidden] = outbound.text.split('\n')
     // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     $.clock.after(250, () => {
       void (async () => {
@@ -808,7 +847,7 @@ export const register: Register = (on, options) => {
         }
       })()
     })
-    return { text: outbound.ack }
+    return { text: outbound.ack, context: [hidden.join('\n')] }
   }).catch((_$, _e, next) => ({ text: `failed: ${next.error.message ?? next.error.kind}` }))
 
   // The model's tools: answered here, so no permission prompt for the file writes.
@@ -818,6 +857,11 @@ export const register: Register = (on, options) => {
     const tz = tzOf(await $.env.get('TZ'))
     const git = parseConfig(await io.read(dirs.config).catch(() => '')).git
     const input = e as unknown as Record<string, unknown>
+    const loadShown = async (): Promise<Entry[]> => {
+      const all = await loadAll(io, dirs, now)
+      await showNumbers(all, now)
+      return all
+    }
     let out: Out
     if (e.tool === `${TOOL}list_reminders`) {
       const scope = str(input.scope)
@@ -828,7 +872,7 @@ export const register: Register = (on, options) => {
           ? fail('state is active, all, someday or done')
           : !range.ok
             ? fail(range.error)
-            : { text: listText(await loadAll(io, dirs, now), now, tz, dirs, query(state, { scope: scope === 'project' || scope === 'global' ? scope : undefined, from: range.from, to: range.to })) }
+            : { text: listText(await loadShown(), now, tz, dirs, query(state, { scope: scope === 'project' || scope === 'global' ? scope : undefined, from: range.from, to: range.to })) }
     } else if (e.tool === `${TOOL}add_reminder`) {
       out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind), every: str(input.every) }, now, tz, git)
     } else if (e.tool === `${TOOL}update_reminder`) {

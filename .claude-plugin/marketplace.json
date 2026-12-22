@@ -128,7 +128,7 @@
     },
     {
       "name": "brewmod-plan-effort",
-      "description": "Raises the main loop to the configured effort (default xhigh) while in plan mode, by rewriting each request; the session effort setting is never touched (Claude Code 2.1.333+ mod)",
+      "description": "Raises the main loop to the configured effort (default xhigh) while planning, by rewriting each request; the session effort setting is never touched (Claude Code 2.1.333+ mod)",
       "version": "6.16.1",
       "category": "productivity",
       "keywords": [

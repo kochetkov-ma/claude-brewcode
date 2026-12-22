@@ -1,8 +1,8 @@
 import { test, expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, Register } from 'claude-code'
 
-type Seen = { efforts: unknown[]; toasts: string[]; kv: Record<string, unknown>; sets: unknown[] }
+type Seen = { efforts: unknown[]; toasts: string[]; kv: Record<string, unknown>; sets: unknown[]; plugins: unknown[] }
 // What the engine answers for the permission mode; undefined = a build before 2.1.333, deny = a refused read
 type Mode = string | undefined | { deny: string }
 
@@ -16,10 +16,11 @@ const result = (e: { turnId: string; index: number }) =>
 
 // bottoms: the engine's mode is read per call and its version grows with each change; own $.state is an in-memory map; ui.toast and turn.step record
 const bottoms = (on: On, mode: () => Mode, onToast?: (text: string) => void): Seen => {
-  const seen: Seen = { efforts: [], toasts: [], kv: {}, sets: [] }
+  const seen: Seen = { efforts: [], toasts: [], kv: {}, sets: [], plugins: [] }
   const engine = { value: undefined as string | undefined, version: 0 }
   on('state.get', (_$, e) => {
     if ((e.plugin as string) !== 'engine') return { value: { value: seen.kv[e.key], version: 1 } } as never
+    if ((e.key as string) === 'plugins') return { value: { value: seen.plugins, version: 1 } } as never
     const now = mode()
     if (typeof now === 'object') return now as never
     if (now !== engine.value) Object.assign(engine, { value: now, version: engine.version + 1 })
@@ -121,7 +122,7 @@ test('GIVEN a plan visit WHEN several main steps run THEN one toast fires on the
 
 test('GIVEN a toast already shown in state WHEN the module is reloaded and a plan step runs THEN no second toast', async ($, on) => {
   const seen = bottoms(on, () => 'plan')
-  seen.kv.toastedAt = 1
+  seen.kv.toastedAt = '1'
   await step($, 'high')
   expect(seen.toasts, 'reload-safe: the visit that toasted lives in $.state').toEqual([])
 })
@@ -145,7 +146,7 @@ test('GIVEN a toasted plan visit WHEN numeric, absent and xhigh main steps run m
   await step($, undefined)
   await step($, 'xhigh')
   await step($, 'high')
-  expect({ toasts: seen.toasts, toastedAt: seen.kv.toastedAt }, 'one toast, still the same visit').toEqual({ toasts: [TOAST], toastedAt: 1 })
+  expect({ toasts: seen.toasts, toastedAt: seen.kv.toastedAt }, 'one toast, still the same visit').toEqual({ toasts: [TOAST], toastedAt: '1' })
 })
 
 test('GIVEN a throwing ui.toast handler WHEN a plan step at high runs THEN the engine still gets xhigh', async ($, on) => {
@@ -197,7 +198,7 @@ test('GIVEN help in plan mode with session high WHEN the command runs THEN the h
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call('help'))
   expect(out.text, 'help head, status and usage').toBe(
-    ['help · in plan mode, a message below the plan effort is sent at it, and newer models keep it to the end of that turn; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
+    ['help · in plan mode, a message below the plan effort is sent at it, and newer models keep it to the end of that turn; with the plan sidebar, the turn that /plan <request> starts; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
   )
 })
 
@@ -435,5 +436,80 @@ for (const [label, answer] of [
     beneath(on)
     await step($, 'high')
     expect({ efforts: seen.efforts, toasts: seen.toasts, band: await bandTexts($) }, 'unknown mode = not plan').toEqual({ efforts: ['high'], toasts: [], band: ['BELOW'] })
+  })
+}
+
+// ---- plan sidebar (built-in cc-plugin-plan, 2.1.346+): `/plan <request>` keeps the permission mode
+
+// Stands for the built-in: opens its pane as recorded on 2.1.354, inside the submit of a /plan request, inside the command, or on its own
+const sidebar: Register = (on) => {
+  const pane = { id: 'plan', title: 'Plan' }
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === 'request' && e.origin.kind === 'composer') await $.ui.open(pane)
+    return next(e)
+  })
+  on('command.run', async ($, _e) => {
+    await $.ui.open(pane)
+    return {}
+  })
+}
+// Any other mod that opens a pane of its own while a prompt is taken
+const otherMod: Register = (on) => {
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === 'show files') await $.ui.open({ id: 'files', title: 'Files' })
+    return next(e)
+  })
+}
+const typed = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
+const fromPane = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'plugin', name: 'cc-plugin-plan', asUser: true } } as never)
+const command = ($: Engine, name: string, args: string) => $.command.run({ command: name, args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 130 } } as never)
+const SIDE_ROW = 'plan · effort xhigh for this turn · change: /plan-effort <level>'
+const SIDE_TOAST = 'plan · effort raised to xhigh'
+
+const RAISED = { effort: 'xhigh', band: [SIDE_ROW, 'BELOW'], toasts: [SIDE_TOAST] }
+const KEPT = { effort: 'high', band: ['BELOW'], toasts: [] }
+for (const [what, before, want] of [
+  ['a /plan request', async ($: Engine) => typed($, 'request'), RAISED],
+  ['a /plan request that waited for a running turn', async ($: Engine) => (await command($, 'plan', 'a search'), fromPane($, 'Plan: a search')), RAISED],
+  ['a prompt that opens no pane', async ($: Engine) => typed($, 'Plan: by hand'), KEPT],
+  ['a prompt at which another mod opens a pane', async ($: Engine) => typed($, 'show files'), KEPT],
+  ['/plan open and a click on Start', async ($: Engine) => (await command($, 'plan', ' open '), fromPane($, 'Start the plan')), KEPT],
+  ['a comment in the pane', async ($: Engine) => (await command($, 'focus-pane', ''), fromPane($, 'On the plan: shorter')), KEPT],
+] as const) {
+  test(`GIVEN the plan sidebar WHEN ${what} starts a turn at high THEN effort, row and toast are ${want.effort}, ${want.band.length - 1}, ${want.toasts.length}`, { plugins: [{ name: 'cc-plugin-plan', tier: 'builtin', register: sidebar }, { name: 'other-mod', tier: 'user', register: otherMod }] }, async ($, on) => {
+    const seen = bottoms(on, () => 'auto')
+    beneath(on)
+    on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+    on('prompt.submit', (_$, e) => ({ text: e.text }))
+    on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+    on('turn.complete', (_$, e) => ({ text: e.answer }) as never)
+    await before($)
+    await $.turn.start({ text: '', turnId: 't1' })
+    await step($, 'high')
+    const during = { effort: seen.efforts[0], band: await bandTexts($), toasts: [...seen.toasts] }
+    await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+    const ended = await bandTexts($)
+    await typed($, 'go on')
+    await $.turn.start({ text: '', turnId: 't2' })
+    await step($, 'high', { turnId: 't2' })
+    expect({ during, ended, next: { effort: seen.efforts[1], band: await bandTexts($), toasts: seen.toasts.length } }, 'only the planning turn is raised, the row ends with it').toEqual({
+      during: want,
+      ended: ['BELOW'],
+      next: { effort: 'high', band: ['BELOW'], toasts: want.toasts.length },
+    })
+  })
+}
+
+for (const [state, mode, line] of [
+  ['enabled', 'auto', 'mode now     auto (plan sidebar: only the turn that /plan <request> starts is raised)'],
+  ['disabled', 'auto', 'mode now     auto'],
+  ['enabled', 'plan', 'mode now     plan'],
+] as const) {
+  test(`GIVEN the sidebar mod ${state} in mode ${mode} WHEN status runs THEN it says ${line}`, async ($, on) => {
+    const seen = bottoms(on, () => mode)
+    seen.plugins = [{ name: 'cc-plugin-plan', scope: 'builtin', state }]
+    configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
+    const out = await $.command.run(call(''))
+    expect(out.text?.split('\n')[3], 'the status names the sidebar only where it changes what is raised').toBe(line)
   })
 }

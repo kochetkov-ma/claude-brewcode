@@ -2,7 +2,7 @@ import { test, expect, mock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import { BAND, PLUG, ROOT, bandProps, bandTexts, bootBand, onBandRender, box, defaultsTree, engineMode, mountBand, spansOf, textsOf, typed, type Tree } from './layer-io'
 import { defaultDefs } from './fixtures'
-import { bandState, budgets, receivesLabel, treeRows, wrapRows, type BandRow } from '../hooks/lib/band'
+import { bandState, budgets, neighbourRows, receivesLabel, treeRows, wrapRows, type BandRow } from '../hooks/lib/band'
 import { caretFocus, heldFocus, isMenuOpen, tokenAt, type CaretFocus } from '../hooks/lib/editor'
 import { DEFAULT_ENTRIES } from '../hooks/lib/editor-state'
 import { compileMatchers, markerOf, scanDraft } from '../hooks/lib/match'
@@ -927,6 +927,14 @@ test('GIVEN fullscreen plan mode and an inner mod row beneath WHEN focus and com
   }
 
   expect(drawn, 'rows drawn per slot, the inner row included').toEqual({ focus: [6, 14], compact: [6, 14] })
+})
+
+// Each mod draws a row of its own and all rows share the slot. The kit mounts one mod's row, so the stacked band is proven live only.
+test('GIVEN settled bands WHEN the neighbours are counted THEN only the rows of other mods count', () => {
+  const line = { type: 'Text', props: {}, children: ['x'] }
+  const two = { type: 'Box', props: { flexDirection: 'column' }, children: [line, line] }
+  const own = { plugin: 'brewmod-placeholders', tree: two }
+  expect([[], [own], [{ plugin: 'a', tree: line }, own, { plugin: 'b', tree: two }]].map((rows) => neighbourRows(rows, own.plugin)), 'alone 0, own row never').toEqual([0, 0, 3])
 })
 
 // ---- colour rule: every row sent now is bold (theme text; a plan addition plan colour), plan-mode labels plan colour, explanations dim

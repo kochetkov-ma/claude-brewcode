@@ -7,7 +7,7 @@
 
 Add-ons for [Claude Code](https://code.claude.com), all from one marketplace:
 
-- **Three mods** change Claude Code itself: type `++r` and Claude gets a whole review instruction, plan mode thinks harder, reminders live in your repository.
+- **Three mods** change Claude Code itself: type `++r` and Claude gets a whole review instruction, planning gets more effort, reminders live in your repository.
 - **Three plugins** prepare a repository for work with Claude: code search by meaning, written conventions, project agents, a review command, a task board. They also shorten prompts and publish pages.
 
 [Documentation](https://doc-claude.brewcode.app/getting-started/) | [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/) | [Update](UPDATE.md) | [Release notes](RELEASE-NOTES.md)
@@ -47,7 +47,7 @@ Each part works alone: leave out the lines you do not want.
 | Mod | What it does |
 |-----|--------------|
 | [brewmod-placeholders](brewmod-placeholders/README.md) | `++r` in a prompt adds a ready review instruction. You see the exact text before you press Enter |
-| [brewmod-plan-effort](brewmod-plan-effort/README.md) | plan mode runs at effort `xhigh`; `/plan-effort max` sets another level. The rest of your session keeps its own |
+| [brewmod-plan-effort](brewmod-plan-effort/README.md) | planning runs at effort `xhigh`; `/plan-effort max` sets another level. The rest of your session keeps its own |
 | [brewmod-reminders](brewmod-reminders/README.md) | `/remind every weekday 9:00 check prod` writes a file; a later session shows it when it is due, and `**1` runs it |
 
 <p align="center">
@@ -124,7 +124,7 @@ For other hosts there are standalone packages of the publishing skill: [`skills/
 ## Recommended flow
 
 1. **Once per project:** `/brewcode:setup-status` prints the setups in order. Start with `semble-setup`, `convention-setup`, `teams-setup` and `superreview-setup`, one per session, and commit what they write.
-2. **Every bigger task:** `++m` and the task; switch to plan mode first if you want to see the design.
+2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first.
 3. **Review:** `++r` after a change, `/superreview` before the merge.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.
 

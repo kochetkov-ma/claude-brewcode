@@ -13,6 +13,8 @@ export const t = (text) => ({ text })
 export const k = (key, n = 1) => ({ key, n })
 export const c = (expect, forbid = [], extra = {}) => ({ check: { expect, forbid, ...extra } })
 export const enter = () => ({ submit: true })
+// Tabs of a dialog with several questions (2.1.354); one question shows `Ask · <header>`.
+const TABS = /Ask\s+Placeholder\s/
 export const turn = (prompt, token) => ({ turn: prompt, token })
 
 // band.tsx: focusFoot, compactFoot, queryHint, showHint (prefixed name), alsoRow, ESCAPED_HEAD, escapedFoot, PLAN_*, planNote.
@@ -247,7 +249,7 @@ export const CASES = [
   {
     id: 'scope-global-add', cp: 3, session: 'scope', title: '/placeholders global add ++lpdb: hand-off scope + ask-first lines, one Placeholder question (no layer), then the save',
     steps: [
-      t('/placeholders global add ++lpdb: always use the staging DB'), enter(), c(['☐ Placeholder', 'Save ++lpdb as drafted?', 'Save as drafted (Recommended)', H(HANDOFF_SCOPE('global')), H(ASK_FIRST)], ['☐ Where', '☐ Plan mode', '(global) as drafted?', H('saved ++lpdb')], { timeout: TURN_MS }),
+      t('/placeholders global add ++lpdb: always use the staging DB'), enter(), c(['Ask · Placeholder', 'Save ++lpdb as drafted?', 'Save as drafted (Recommended)', H(HANDOFF_SCOPE('global')), H(ASK_FIRST)], [TABS, '(global) as drafted?', H('saved ++lpdb')], { timeout: TURN_MS }),
       k('Enter'), c([H('saved ++lpdb (global): {GDIR}/lpdb.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpdb as drafted?'), H('saved ++lpdb (global): {GDIR}/lpdb.md')] }),
     ],
   },
@@ -256,7 +258,7 @@ export const CASES = [
   {
     id: 'scope-remove', cp: 3, session: 'scope', title: '/placeholders remove ++lpdb: one Remove question with the layer, then the removal',
     steps: [
-      t('/placeholders remove ++lpdb'), enter(), c(['☐ Remove', 'Remove ++lpdb (global)?', 'Remove it (Recommended)'], [H('removed ++lpdb')], { timeout: TURN_MS }),
+      t('/placeholders remove ++lpdb'), enter(), c(['Ask · Remove', 'Remove ++lpdb (global)?', 'Remove it (Recommended)'], [H('removed ++lpdb')], { timeout: TURN_MS }),
       k('Enter'), c([H('removed ++lpdb (global): {GDIR}/lpdb.md · ++lpdb is no longer defined')], [BUSY], { timeout: TURN_MS, order: [H('Remove ++lpdb (global)?'), H('removed ++lpdb (global)')] }),
     ],
   },
@@ -265,10 +267,10 @@ export const CASES = [
   {
     id: 'scope-plan-part-add', cp: 3, session: 'scope', title: 'add with a plan part: Placeholder (no layer), Plan mode, Where in order, then both files in global',
     steps: [
-      t('/placeholders add ++lpship: run the tests; in plan mode also list the release steps'), enter(), c([/☐ Placeholder\s+☐ Plan mode\s+☐ Where/, 'Save ++lpship as drafted?', 'Save as drafted (Recommended)'], ['(global) as drafted?', H('saved ++lpship')], { timeout: TURN_MS }),
-      k('Enter'), c(['Add this plan-mode part to ++lpship?', 'Add it (Recommended)', /☒ Placeholder\s+☐ Plan mode/]),
-      k('Enter'), c(['Where to save ++lpship?', 'Global (Recommended)', /☒ Plan mode\s+☐ Where/]),
-      k('Enter'), c(['Ready to submit your answers?']),
+      t('/placeholders add ++lpship: run the tests; in plan mode also list the release steps'), enter(), c([/Ask\s+Placeholder\s+Plan mode\s+Where\s+Submit/, 'Save ++lpship as drafted?', 'Save as drafted (Recommended)'], ['(global) as drafted?', H('saved ++lpship')], { timeout: TURN_MS }),
+      k('Enter'), c(['Add this plan-mode part to ++lpship?', 'Add it (Recommended)', /Placeholder ✔\s+Plan mode\s/]),
+      k('Enter'), c(['Where to save ++lpship?', 'Global (Recommended)', /Plan mode ✔\s+Where\s/]),
+      k('Enter'), c(['Submit answers']),
       k('Enter'), c([H('saved ++lpship (global): {GDIR}/lpship.md, {GDIR}/lpship.plan.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpship as drafted?'), H('Add this plan-mode part to ++lpship?'), H('Where to save ++lpship?'), H('saved ++lpship (global)')] }),
     ],
   },
@@ -276,14 +278,14 @@ export const CASES = [
   {
     id: 'scope-project-add', cp: 4, session: 'scopeProj', title: '/placeholders project add ++lpproj: one Placeholder question (no layer), project-relative saved path',
     steps: [
-      t('/placeholders project add ++lpproj: run npm run lint first'), enter(), c(['☐ Placeholder', 'Save ++lpproj as drafted?', H(HANDOFF_SCOPE('project'))], ['☐ Where', '(project) as drafted?', H('saved ++lpproj')], { timeout: TURN_MS }),
+      t('/placeholders project add ++lpproj: run npm run lint first'), enter(), c(['Ask · Placeholder', 'Save ++lpproj as drafted?', H(HANDOFF_SCOPE('project'))], [TABS, '(project) as drafted?', H('saved ++lpproj')], { timeout: TURN_MS }),
       k('Enter'), c([H('saved ++lpproj (project): .claude/placeholders/lpproj.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpproj as drafted?'), H('saved ++lpproj (project)')] }),
     ],
   },
   {
     id: 'scope-project-remove', cp: 4, session: 'scopeProj', title: '/placeholders remove ++lpproj: one Remove question with the layer, project-relative removed path',
     steps: [
-      t('/placeholders remove ++lpproj'), enter(), c(['☐ Remove', 'Remove ++lpproj (project)?'], [H('removed ++lpproj')], { timeout: TURN_MS }),
+      t('/placeholders remove ++lpproj'), enter(), c(['Ask · Remove', 'Remove ++lpproj (project)?'], [H('removed ++lpproj')], { timeout: TURN_MS }),
       k('Enter'), c([H('removed ++lpproj (project): .claude/placeholders/lpproj.md · ++lpproj is no longer defined')], [BUSY], { timeout: TURN_MS, order: [H('Remove ++lpproj (project)?'), H('removed ++lpproj (project)')] }),
     ],
   },

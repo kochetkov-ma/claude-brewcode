@@ -383,10 +383,10 @@ const hintProps = (isDraft: boolean) => ({ isDraft, isWorking: false, hint: '? f
 const drawCounts = (on: On) => {
   const counts = { band: 0, hint: 0 }
   on('prompt.read', () => ({ value: { text: '', cursor: 0 } }) as never)
-  on('ui.render', ($$, e) => {
+  on('ui.render', (_$, e, next) => {
     if (e.component === 'AbovePrompt') counts.band += 1
     if (e.component === 'PromptHint') counts.hint += 1
-    return $$.ui.resolve(e).Text({ children: 'ENGINE' })
+    return next(e)
   })
   return counts
 }

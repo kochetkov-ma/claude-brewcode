@@ -80,7 +80,7 @@ The text counts for this message only and is not shown in the transcript, not ev
 
 ## Built-in placeholders
 
-Print the exact text of any of them with `/placeholders show`. In plan mode `++m` and `+++` send an extra part; the other three send the same text in every mode.
+Print the exact text of any of them with `/placeholders show`. While you plan, `++m` and `+++` send an extra part; the other three always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it).
 
 ### Manager mode
 
@@ -125,7 +125,7 @@ close: move the caret off ++m · send as typed: ++/
 
 A `?` after the name, alone in the message, is the quick way to the whole text. The first Enter answers `Prompt dropped by a hook: ++r? = /placeholders show ++r · not sent to Claude · press Enter to print it`: that is expected. The second Enter prints the text. Inside a longer message `++r?` is an ordinary `++r`.
 
-The rows follow the mode at once: press `Shift+Tab` into plan mode and `plan mode adds:` appears with the extra part. They also tell you when something is not sent, for example `(not sent: ++rr wins)` or `unknown placeholder`. An unknown name goes out as you typed it.
+The rows follow the mode at once: switch to plan mode and `plan mode adds:` appears with the extra part. For a plan in the sidebar they still say `not sent now`, as no mode is on while you type; `/plan` in front of the prompt sends the part all the same. They also tell you when something is not sent, for example `(not sent: ++rr wins)` or `unknown placeholder`. An unknown name goes out as you typed it.
 
 ## Make your own
 
@@ -194,6 +194,7 @@ If a file contains fenced code blocks, only the text inside them is sent. All te
 | `plugin files removed (updated?) · run /reload-plugins` | The mod was updated while the session was open. Run `/reload-plugins` |
 | Code in the prompt sets one off: `for (;;++a)` sends the `++a` text | Put `++/` in the message, or change the prefix. `a++` and `c++` are never matched |
 | Nothing above the prompt on a very long draft | Over 20,000 characters the rows and the underline are off; the texts are still sent |
+| Team or Enterprise account: no extra part with a plan in the sidebar | Claude Code skips that step of an installed mod there. Plan with `claude --permission-mode plan` |
 | The rows never show plan mode | Claude Code is older than 2.1.333. The text Claude gets is still right |
 
 ## Related

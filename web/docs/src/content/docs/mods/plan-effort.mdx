@@ -9,7 +9,7 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-plan-effort" />
 
-A plan is worth more thinking than the typing that follows. This mod sends your plan-mode messages at effort `xhigh` and leaves everything else at the effort of your session. You switch nothing by hand and undo nothing.
+A plan is worth more thinking than the typing that follows. This mod sends the messages you plan with at effort `xhigh` and leaves everything else at the effort of your session. You switch nothing by hand and undo nothing.
 
 {/* Stable deep link, shared outside the docs: /mods/plan-effort/#demo. Keep the id. */}
 <p align="center" id="demo">
@@ -41,13 +41,22 @@ Try it from a clone of the repository: `claude --plugin-dir ./brewmod-plan-effor
 
 ## Use it
 
-Go into plan mode as usual, with `/plan` or with `Shift+Tab` until the footer says `plan mode on`, and send your prompt. A short notice says `plan mode · effort raised to xhigh`, and a row stays above the prompt while you are in plan mode:
+Start a plan with `/plan` and your request:
 
 ```text
-plan mode · effort xhigh for this mode · change: /plan-effort <level>
+/plan add CSV export to the invoice list
 ```
 
-Leave plan mode and the row disappears.
+A short notice says that the effort is raised, and a row above the prompt stays as long as the raise. What `/plan` opens depends on your session:
+
+| `/plan` opens | What is raised | The row |
+|---|---|---|
+| Plan mode: the footer says `plan mode on` | Every message until you leave plan mode | `plan mode · effort xhigh for this mode · change: /plan-effort <level>` |
+| A sidebar with the plan and a **Start** button | The turn that writes the plan | `plan · effort xhigh for this turn · change: /plan-effort <level>` |
+
+Plan mode also works with `Shift+Tab`. The [sidebar](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar) comes with Claude Code 2.1.346 or newer in fullscreen terminals at least 110 columns wide, for example with Sonnet 5.6 and Opus 5.6. Plan mode stays off there and `Shift+Tab` skips it, so the mod knows that you are planning only from `/plan <your request>`. A plan you ask for in other words, your comments on the plan and the work after **Start** run at the effort of your session.
+
+To get plan mode instead of the sidebar, start with `claude --permission-mode plan`, or switch off `cc-plugin-plan` in `/plugin`, tab **Built-in**.
 
 To plan at another level, type `/plan-effort max`. The choice is `medium`, `high`, `xhigh` or `max`, and it is kept for later sessions; `Plan effort` in `/config` is the same setting.
 
@@ -59,8 +68,10 @@ Claude Code sends the effort with your message, and models of the 5.x family kee
 |---|---|
 | You are in plan mode and send a prompt | `xhigh` for the whole turn |
 | Plan mode starts while Claude is already working | Unchanged for this turn, `xhigh` from your next message. The row says `effort xhigh from your next message` |
-| You approve the plan and Claude goes on to build it | Still `xhigh` until this turn ends. Your next message is back at the session effort |
+| You approve the plan with "Yes, and use auto mode" | Back at the session effort at once |
+| You approve it with "Yes, manually approve edits" | Still `xhigh` until this turn ends. Your next message is back at the session effort |
 | You reject the plan | `xhigh`: you are still in plan mode |
+| You send `/plan <your request>` and the sidebar opens | `xhigh` until this turn ends |
 
 An older model such as Opus 4.8 takes the effort with every request, so there it changes together with the mode.
 
@@ -82,10 +93,13 @@ mode now     plan
 /plan-effort           show this status
 ```
 
+In a session with the sidebar, `mode now` adds `(plan sidebar: only the turn that /plan <request> starts is raised)`.
+
 ## Troubleshooting
 
 | Symptom | What it means |
 |---------|------------|
+| No row while Claude writes a plan in the sidebar | You asked for it in your own words. Use `/plan <your request>` |
 | No row in plan mode in a new session | It appears with your first prompt, when the session effort is known. That prompt is already raised |
 | `effort not raised: model takes no effort level` | The current model has no effort setting |
 | `plan effort: cannot set it here` | `claude -p` cannot change the setting. Set it once in an interactive session |

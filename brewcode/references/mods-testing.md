@@ -50,6 +50,8 @@ A call on a noun is an event: the stub answers `{ value }` or `{ deny }`.
 `const ui = await $.ui.mount({ plugin, surface, component, props })`, then `find({ key, type, text })`, `findAll`, `drawn()`, `press({ key })`, `input({ key, text })`, `unmount()`. Loop the body over `['terminal', 'desktop'] as const`.
 
 - `AbovePrompt` props: `{ hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} }`, optional `isFocused`. Without `isCollapsed` the test runs, but `validate --strict` fails: TS2741.
+- A mount draws your mod's row only, never `AbovePromptList`: test the count of the neighbours' rows as a function, prove the stack in tmux with a second mod.
+- A neighbour (`plugins: { ... }` of the test) runs in a scope of its own: constants it needs go inside its `register`.
 - A tree the surface refuses fails the mount and names the reason.
 - `press` resolves after the handler and its unawaited work. `$.state` lives through the mounts of one test: reset it before the next surface.
 - The kit never paints: assert `props.hover` and `decorations`, prove the look in tmux. Drawn roots carry `part: { plugin }`: drop it before comparing whole trees.

@@ -144,6 +144,7 @@
 | field | Box.hover | `hover?: BoxHoverProps;` |
 | field | BoxHoverProps.display | `display?: 'flex';` |
 | field | AbovePrompt.hasSurvey | `hasSurvey: boolean;` |
+| field | AbovePromptList.rows | `rows: readonly AbovePromptRow[];` |
 | field | AbovePrompt.bodyColumns | `bodyColumns: number;` |
 | field | HookBudget.ms | `readonly ms: 10_000 \| 40_000;` |
 | field | HookBudget.catchMs | `readonly catchMs: 1_000 \| 15_000;` |

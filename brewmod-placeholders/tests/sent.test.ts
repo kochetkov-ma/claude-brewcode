@@ -1,10 +1,10 @@
 import { test, expect } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, Register } from 'claude-code'
 import { ROOT, bandTexts, bootBand, defaultsTree, mountBand, textsOf, typed, type Tree } from './layer-io'
 import { def, defaultDefs, golden } from './fixtures'
 import type { Def } from '../hooks/lib/defs'
 import { compileDefs } from '../hooks/lib/compiled'
-import { PLAN_LABEL, assembleDraft, injectedContext, planParts, sentText } from '../hooks/lib/sent'
+import { PLAN_LABEL, assembleDraft, injectedContext, planContext, planParts, sentText } from '../hooks/lib/sent'
 
 // Sent texts come from the golden vectors, never from the parser under test.
 const vec = (id: string): string => golden(id) ?? `NULL ${id}`
@@ -381,3 +381,52 @@ test('GIVEN ++r ++rr in a 75-cell band WHEN the band mounts THEN the description
     foot('++r'),
   ])
 })
+
+// ---- plan sidebar (built-in cc-plugin-plan, 2.1.346+): `/plan <request>` keeps the permission mode, so inject.mjs sends no plan part
+
+test('GIVEN prompts with and without a plan part WHEN the sidebar parts are built THEN each part stands alone under its plan header', () => {
+  const quiet = [def({ name: 'q', body: '' }), def({ name: 'q', body: 'PART', isPlan: true })]
+  expect(['++m do it', '++r do it', '++/ ++m', 'do it'].map((p) => planContext(D, '++', p)).concat(planContext(quiet, '++', '++q')), 'only ++m has a part; escaped, absent or silenced = none').toEqual([`${MP_HEAD}\n\n${ADDITION}`, '', '', '', ''])
+})
+
+const sidebar: Register = (on) => {
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === '++m request' && e.origin.kind === 'composer') await $.ui.open({ id: 'plan', title: 'Plan' })
+    return next(e)
+  })
+  on('command.run', { command: 'plan' }, async ($, _e) => {
+    await $.ui.open({ id: 'plan', title: 'Plan' })
+    return {}
+  })
+}
+// Any other mod that opens a pane of its own while a prompt is taken
+const otherMod: Register = (on) => {
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === '++m show files') await $.ui.open({ id: 'files', title: 'Files' })
+    return next(e)
+  })
+}
+const PART = [`${MP_HEAD}\n\n${ADDITION}`]
+const byPerson = { kind: 'composer' }
+const byPane = { kind: 'plugin', name: 'cc-plugin-plan', asUser: true }
+for (const [what, args, text, origin, want] of [
+  ['a /plan request', null, '++m request', byPerson, PART],
+  ['a /plan request that waited for a running turn', 'a search', '++m a search', byPane, PART],
+  ['a prompt that opens no pane', null, '++m by hand', byPerson, undefined],
+  ['a prompt at which another mod opens a pane', null, '++m show files', byPerson, undefined],
+  ['a comment after /plan open', 'open', '++m shorter', byPane, undefined],
+] as const) {
+  test(`GIVEN the plan sidebar WHEN ${what} with ++m is submitted THEN the plan part is ${want === undefined ? 'not added' : 'added once'}`, { plugins: [{ name: 'cc-plugin-plan', tier: 'builtin', register: sidebar }, { name: 'other-mod', tier: 'user', register: otherMod }] }, async ($: any, on) => {
+    await bootBand($, on, { tree: defaultsTree() }, (o) => {
+      o('ui.open', () => ({ value: { isPlaced: true } }) as never)
+      o('prompt.submit', (_$, e) => ({ text: e.text }))
+      o('classic.UserPromptSubmit', () => ({}))
+    })
+    const commands = args === null ? [] : [args]
+    for (const a of commands) await $.command.run({ command: 'plan', args: a, origin: byPerson, presentation: { isFullscreen: true, columns: 130 } })
+    await $.prompt.submit({ text, wait: false, origin })
+    const first = await $.classic.UserPromptSubmit({ prompt: text, permission_mode: 'auto' })
+    const second = await $.classic.UserPromptSubmit({ prompt: text, permission_mode: 'auto' })
+    expect([first.additionalContext, second.additionalContext], 'the part goes with the asking prompt only').toEqual([want, undefined])
+  })
+}

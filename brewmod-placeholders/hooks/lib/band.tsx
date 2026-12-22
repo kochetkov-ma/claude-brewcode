@@ -64,6 +64,9 @@ export function treeRows(node: unknown): number {
   return String(el.props?.flexDirection ?? '').startsWith('column') ? rows.reduce((a, b) => a + b, 0) : Math.max(0, ...rows)
 }
 
+// Rows the other mods take in the settled band.
+export const neighbourRows = (rows: readonly { plugin: string; tree: unknown }[], own: string): number => rows.reduce((n, r) => n + (r.plugin === own ? 0 : treeRows(r.tree)), 0)
+
 // Precedence: hidden > escaped > focus > compact.
 export function bandState(p: { hasSurvey: boolean; draft: string | null; view: PlaceholderView; focus: string | null }): BandMode {
   if (p.hasSurvey || p.draft === '') return 'hidden'
