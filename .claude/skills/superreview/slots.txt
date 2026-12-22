@@ -1,0 +1,104 @@
+# Values of this review. An edit here changes no file: /brewcode:superreview-setup upgrade "<what changed>" does.
+@@ PROJECT_NAME
+claude-brewcode
+@@ ARBITER_AGENT
+general-purpose
+@@ SCOPE_AGENT
+task-tracker
+@@ TRACKER_LABEL
+.claude/features board (read-only), GitHub pull requests
+@@ SPEC_LOCATION
+.claude/features/tasks/*/spec*.md, .claude/features/tasks/*/design.md
+@@ PLAN_LOCATION
+.claude/features/**
+@@ POLICY_LOCATION
+AGENTS.md, .claude/rules/**, .claude/convention/**
+@@ TEAM_NOTE
+users get the plugins from main at the merge, before any tag
+@@ PATHSPEC
+'*.mjs' '*.js' '*.ts' '*.mts' '*.tsx' '*.astro' '*.css' '*.sh' '*.py' '*.template' '*.toml' 'brew*/*.json' '.claude-plugin/*.json' 'web/docs/package.json' 'web/docs/tsconfig.json' '*Dockerfile*' 'web/docs/deploy/*' '.github/workflows/*.yml' 'brewcode/*.md' 'brewdoc/*.md' 'brewtools/*.md' 'brewmod-*/*.md' 'skills/*.md' 'openclaw/*.md' 'mcp/*.md' '*.mdx' ':(exclude)assets/brewmods/src/*.data.js'
+@@ BOARD_DIRS
+'.claude/features'
+@@ TASK_ID_RE
+(T|BUG|M)-[A-Z0-9]+(-[A-Z0-9]+)*
+@@ FILE_GROUP_MAP
+| Group | Paths | Agent |
+|---|---|---|
+| mods | `brewmod-placeholders/**`, `brewmod-plan-effort/**`, `brewmod-reminders/**`, `brewcode/hooks/run-node.sh`, `.claude/scripts/live-placeholders/**`, `.codex/scripts/mod-default.mjs`, `.codex/tests/mod-default.test.mjs`, `.github/scripts/tests/brewmod-launchers.test.mjs` | `mod-engineer` |
+| setups | `brewcode/skills/setup-status/**`, `brewcode/skills/*-setup/**`, `brewdoc/skills/memory-sync-setup/**`, `brewtools/skills/task-board-setup/**`, `brewtools/skills/agent-deadline-setup/**` | `setup-engineer` |
+| publishing | `brewdoc/skills/publish/**`, `brewdoc/README.md`, `brewdoc/.claude-plugin/**`, `skills/**`, `openclaw/**`, `mcp/**`, `.codex/scripts/sync-brewpage-publish.mjs`, `.codex/tests/brewpage-publish-safe.test.mjs` | `brewpage-publisher` |
+| text and tools | the rest of `brewtools/**`, the tables `RULES` and `PATCHES` in `.codex/scripts/generate-compat.mjs` | `text-tools` |
+| authoring core | the rest of `brewcode/**` | `authoring-core` |
+| docs site | `web/docs/**` without `deploy/`, `Dockerfile` and `.dockerignore`, `assets/**`, `.claude/skills/docs/scripts/check-links.sh`, `README.md`, `APPROACHES.md`, `UPDATE.md`, `RELEASE-NOTES.md`, `.github/release-footer.md` | `docs-site` |
+| tooling, CI, deployment | the rest of `.claude/scripts/**`, `.claude/skills/docs/**`, `.github/**`, `.codex/**` and `.agents/**`, `.claude-plugin/**`, `AGENTS.md`, `.claude/rules/**`, `web/docs/deploy/**`, `web/docs/Dockerfile`, `web/docs/.dockerignore` | `release-ci` |
+| everything else | paths no row above claims | `DEGRADED -> Explore` |
+@@ RULE_POINTER_TABLE
+| File | What it decides |
+|---|---|
+| `AGENTS.md` | which check a change needs, CI limits, release order, Codex setup |
+| `.claude/rules/lessons.md` | mistakes this repository already paid for, for any change |
+| `.claude/rules/authoring.md` | contracts of shipped skills, agents, hooks, mods and scripts; setup modes, stamps |
+| `.claude/rules/docs.md` | levels and shape of public documentation, release notes |
+| `.claude/rules/astro-avoid.md` | traps of the docs site and the owner's rulings on style |
+| `.claude/rules/brewpage-skill-distribution.md` | host folders, permissions and User-Agent of the BrewPage packages |
+| `.claude/rules/tasks.md` | how board files may change |
+| `.claude/rules/semble-first.md` | which search tool answers which question |
+| `.claude/rules/convention.md` | when to open the convention documents |
+| `.claude/convention/reference-patterns.md` | which file to copy from, per kind of work |
+| `.claude/convention/testing-conventions.md` | form of tests, helpers, what not to copy |
+| `.claude/convention/project-architecture.md` | where things live, generated files, deliberate deviations |
+@@ FOCUS_TABLE
+| Rank | Focus |
+|---|---|
+| 1 | correctness |
+| 2 | architecture and borders |
+| 3 | reuse |
+| 4 | pinned versions |
+| 5 | business requirements |
+@@ SHARED_SURFACES_TABLE
+| Surface | Paths | Who depends on it |
+|---|---|---|
+| Plugin manifests and versions | `.claude-plugin/marketplace.json`, `*/.claude-plugin/plugin.json` | every installed plugin, the docs site, the release |
+| What a setup writes | `ROSTER` in `brewcode/skills/setup-status/scripts/setup-status.mjs`, `EMITTED_SETS` in `.claude/scripts/bump-version.sh`, templates of the setups | projects that installed a setup and their `upgrade` |
+| Authoring references and validator | `brewcode/references/**`, `brewcode/scripts/validate-skill.sh` | the creator agents, skills of all plugins, the release gate |
+| Hook registration and launcher | `brew*/hooks/hooks.json`, `brew*/hooks/run-node.sh` | sessions of every user, the launcher test |
+| Generated copies | `brewtools/.codex/**`, `skills/brewpage-publish/**`, `openclaw/brewpage-publish/**` | Codex, OpenClaw and other hosts |
+| Release notes labels | `RELEASE-NOTES.md` | `plugin-update`, the GitHub release |
+| CI workflows | `.github/workflows/**`, `.github/scripts/**` | release and docs deployment |
+| Server files of the docs | `web/docs/deploy/**` | the running docs site, redirects, Content Security Policy |
+| Dependencies of the docs site | `web/docs/package.json`, `web/docs/package-lock.json` | docs build and image |
+@@ GATES
+gate release-smoke . - bash .github/scripts/validate-release.sh
+gate skill-fences . - bash .claude/scripts/check-skill-fences.sh
+gate publish-copies . - node .codex/scripts/sync-brewpage-publish.mjs --check
+gate repo-tests . - bash .claude/scripts/tests/run.sh
+gate codex-setup-tests . - node .codex/tests/setup.test.mjs
+gate python-isolation . - node .codex/tests/python-isolation.test.mjs
+gate docs-types web/docs node_modules npm run check
+gate docs-build web/docs node_modules npm run build
+@@ PROJECT_INVARIANTS_TABLE
+| Invariant | This project | Drift signal |
+|---|---|---|
+| Planned scale | not stated in this project | `intent#scale`: locks, caches, queues or options added for a load nobody named |
+| Testing policy | Full tests run only locally through `test-full.sh`, CI is smoke on tags only (`AGENTS.md`, Checks) | `intent#tests`: a test suite, matrix or `full` input in `.github/workflows/`; a suite whose name `test-full.sh` does not find |
+| Dependency policy | not stated as a rule; exact versions in `web/docs/package.json` and pinned Actions (`.github/scripts/validate-release.sh`); lock files ignored except `web/docs/` (`.gitignore`) | `intent#deps`: a new package or an unpinned `uses:` that nobody asked for |
+| File layout policy | Generated copies are written only by their script (`AGENTS.md`, Checks); a rule has a row in the rules table of `AGENTS.md` | `intent#files`: a hand edit in `brewtools/.codex/`, `skills/brewpage-publish/` or `openclaw/brewpage-publish/`; a rule file without its row |
+| Architecture stance | One owner per fact: setups are described in `ROSTER` of `setup-status.mjs` and `EMITTED_SETS` of `bump-version.sh` (`.claude/rules/authoring.md`) | `intent#arch`: a second list, layer or copy beside the owner; a setup change without its row |
+@@ DRIFT_EXAMPLES_TABLE
+| Rule | Looks like here |
+|---|---|
+| `intent#scope` | A fix in one skill also rewords neighbouring skills or changes a version by hand instead of `bump-version.sh` |
+| `intent#skip` | "Suite green" without the line `FULL SUITE GREEN sha=<sha> dirty=no`, or reported before the run had ended (`.claude/rules/lessons.md`) |
+| `intent#policy` | A mode or flag disappears without a `**Migration:**` line in `RELEASE-NOTES.md`, or an `upgrade` restores text the user cut |
+| `intent#tests` | A mod checked only with a mock or on one model tier, or an absence check never proven on a positive case |
+| `intent#files` | A new file under `.claude/` that Git ignores, so clones and worktrees never get it |
+| `intent#conflict` | A changed behavior while the README or the page in `web/docs/` still tells the old one |
+@@ EVIDENCE_COMMANDS_BASH
+```bash
+git diff --stat 'origin/main...HEAD'
+git log --oneline 'origin/main..HEAD'
+git status --short
+git diff --name-status --diff-filter=A 'origin/main...HEAD'
+git diff 'origin/main...HEAD' -- 'web/docs/package.json'
+git ls-files -- '*.test.mjs' '*.test.ts' '*.test.py' '*suite-*.mjs' | wc -l
+```
