@@ -1,3 +1,4 @@
+// text = the name as typed alone (`++ar` = `++a` and `++r`); start and end = its place in the draft.
 export type PlaceholderToken = {
   text: string
   name: string

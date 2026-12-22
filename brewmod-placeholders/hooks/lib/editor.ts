@@ -73,9 +73,9 @@ export function tokenAt(text: string, cursor: number): string {
   return text.slice(i, cursor)
 }
 
-// The caret stands inside a complete known name (`++r|r`): nothing to complete, so no list opens.
+// The caret stands inside a complete known name (`++r|r`) or combination (`++a|r`): nothing to complete, so no list opens.
 // A list that opens there races the band the caret has just grown, whose top rows then scroll away.
-export const isInside = (view: PlaceholderView, cursor: number): boolean => view.tokens.some((t) => t.isKnown && cursor > t.start && cursor < t.end)
+export const isInside = (view: PlaceholderView, cursor: number): boolean => view.tokens.some((t, i) => t.isKnown && cursor > t.start && (cursor < t.end || (cursor === t.end && view.tokens[i + 1]?.start === cursor)))
 
 // Our typeahead has rows for the word before the caret; computed in prompt.edit, as prompt.autocomplete lands too late.
 export function isMenuOpen(prefix: string, text: string, cursor: number, entries: readonly EditorEntry[]): boolean {

@@ -95,6 +95,9 @@ const CASES: [string, Action][] = [
   ['show all ++r', { kind: 'show', names: ['r'] }],
   ['+++', { kind: 'show', names: ['+'] }],
   ['show ++zz', { kind: 'show', names: ['zz'] }],
+  ['show ++arm', { kind: 'show', names: ['a', 'r', 'm'] }],
+  ['покажи +++Rrgo и ++m', { kind: 'show', names: ['+', 'rr', 'go', 'm'] }],
+  ['make ++arm shorter', { kind: 'claude', request: 'make ++arm shorter', scope: null }],
   ['сделай ++r короче', { kind: 'claude', request: 'сделай ++r короче', scope: null }],
   ['покажи и измени ++r', { kind: 'claude', request: 'покажи и измени ++r', scope: null }],
   ['rm a', { kind: 'claude', request: 'rm a', scope: null }],
@@ -134,7 +137,7 @@ test('GIVEN user names that are cue words WHEN show takes them bare or prefixed 
 
 test('GIVEN prompts WHEN checked for query-only items THEN only ++name? items, spaces and commas count', async () => {
   const ms = compileMatchers('++', NAMES)
-  const texts = ['++r?', '++r? ++m?', '++r?, ++m?', '  ++r?  ', '++r? ++r?', '++zz?', '+++?', 'check ++r?', '++r', '++r? please', '++r ++m?', '++r??', '', '?', 'should I use ++rr?']
+  const texts = ['++r?', '++r? ++m?', '++r?, ++m?', '  ++r?  ', '++r? ++r?', '++zz?', '+++?', 'check ++r?', '++r', '++r? please', '++r ++m?', '++r??', '++ar?', '++ar? ++m', '', '?', 'should I use ++rr?']
 
   expect(texts.map((t) => [t, queryNames(ms, t)]), 'names').toEqual([
     ['++r?', ['r']],
@@ -149,6 +152,8 @@ test('GIVEN prompts WHEN checked for query-only items THEN only ++name? items, s
     ['++r? please', null],
     ['++r ++m?', null],
     ['++r??', null],
+    ['++ar?', ['a', 'r']],
+    ['++ar? ++m', null],
     ['', null],
     ['?', null],
     ['should I use ++rr?', null],
@@ -248,7 +253,7 @@ test('GIVEN old when:, plan: and orphan plan files WHEN the status is built THEN
 test('GIVEN the default prefix WHEN the help is built THEN every topic line and both doc links come back', async () => {
   expect(helpText('++', DIRS).split('\n'), 'help').toEqual([
     'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt',
-    'Use: type `++m` anywhere in a prompt; Tab completes; the band above the prompt shows what each token sends.',
+    'Use: type `++m` anywhere in a prompt; Tab completes; the band above the prompt shows what each token sends. Several in one word: `++arm` = `++a ++r ++m`.',
     'Caret on a token (arrows, Home, End): the band shows up to 15 rows of what it sends; `?` right after the token only makes room for those rows while the name menu is open.',
     'Whole text, printed in the chat, not sent to Claude: `/placeholders show ++r` (several: `/placeholders show ++r ++m`) · or `++r?` alone in a message: Enter fills that command, Enter again prints it · all: `/placeholders list`.',
     'Send as typed: `++/` (or `++\\`) anywhere in a message turns every placeholder in it off; the marker stays in the text.',

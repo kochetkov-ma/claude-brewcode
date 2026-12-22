@@ -100,6 +100,15 @@ const band = (children: unknown[], token = '++yy') => ({
   children: [...children, hint(token)],
 })
 
+test('GIVEN ++yyzz in the box WHEN the band mounts THEN every recognised placeholder has its row before Enter', async ($, on) => {
+  await boot($, on, '++yyzz', undefined, TREE)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: bandProps() })
+  const texts = await textsOf(ui)
+  await ui.unmount()
+
+  expect(texts.filter((t: string) => /^(placeholders|\+\+)/.test(t)), 'head and rows').toEqual(['placeholders 2', '++yy', '++zz'])
+})
+
 for (const surface of SURFACES) {
   test(`GIVEN two known and one unknown token WHEN the band mounts on ${surface} THEN one keyed row per token and a hidden un-keyed hover Box per body`, async ($, on) => {
     await boot($, on, '++yy ++zz ++q')

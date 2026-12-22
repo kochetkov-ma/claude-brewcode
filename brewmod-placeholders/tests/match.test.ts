@@ -38,13 +38,24 @@ test('GIVEN glued r and rr WHEN scanned THEN only the first token is known and t
   expect(out, 'tokens').toEqual([{ text: '++r', name: 'r', isKnown: true, start: 0, end: 3 }])
 })
 
+test('GIVEN several names in one word WHEN scanned THEN each is a token typed as its single form, and the spans touch', async () => {
+  const out = tokens('fix +++ARrr.')
+
+  expect(out, 'tokens').toEqual([
+    { text: '+++', name: '+', isKnown: true, start: 4, end: 7 },
+    { text: '++A', name: 'a', isKnown: true, start: 7, end: 8 },
+    { text: '++Rr', name: 'rr', isKnown: true, start: 8, end: 10 },
+    { text: '++r', name: 'r', isKnown: true, start: 10, end: 11 },
+  ])
+})
+
 test('GIVEN r then rr WHEN scanned THEN both spans exist (exclusivity is an assemble concern)', async () => {
   const out = tokens('++r ++rr')
 
   expect(out.map((t) => t.name), 'names').toEqual(['r', 'rr'])
 })
 
-for (const text of ['i++', 'C++ code', '--flag', 'x++y', 'for (i=0;i<n;i++) {}', 'a ++ b', '++ m', 'x++m', 'write it in C++ code', 'c++', 'C++c', 'C+++', 'é+++', '+++5', '++++', '+++m']) {
+for (const text of ['i++', 'C++ code', '--flag', 'x++y', 'for (i=0;i<n;i++) {}', 'a ++ b', '++ m', 'x++m', 'write it in C++ code', 'c++', 'C++c', 'C+++', 'é+++', '+++5', '++++', 'i+++arm', 'c++arm', 'x_++arm', '+++arx']) {
   test(`GIVEN the collision draft ${JSON.stringify(text)} WHEN scanned THEN no token is found`, async () => {
     expect(tokens(text), 'tokens').toEqual([])
   })
@@ -60,7 +71,7 @@ test('GIVEN ++c beside longer words WHEN scanned THEN only the whole ++c is the 
   ])
 })
 
-test('GIVEN a doubled word name WHEN scanned THEN it is one unknown token', async () => {
+test('GIVEN a doubled word name and a word with a rest WHEN scanned THEN each is one unknown token', async () => {
   const out = tokens('++mm ++mx_1')
 
   expect(out, 'tokens').toEqual([
@@ -141,7 +152,10 @@ test('GIVEN the 8-char boundary prefix WHEN validated THEN it is accepted', asyn
   expect(validatePrefix('!"#$%&\'(').prefix, 'prefix').toBe('!"#$%&\'(')
 })
 
-// Oracle: the original O(n*m) scan, kept verbatim to pin the pointer-walk to byte-identical output.
+// Every cut of a word into names, those with the longest name first in front.
+const cuts = (words: string[], run: string): string[][] => (run === '' ? [[]] : words.filter((w) => run.startsWith(w)).flatMap((w) => cuts(words, run.slice(w.length)).map((rest) => [w, ...rest])))
+
+// Oracle: single names by their own pattern, then each `P+word` or `P+symbol+word`: the first of all its cuts that repeats no name.
 function scanDraftOracle(ms: Matchers, text: string): PlaceholderToken[] {
   if (!text.includes(ms.prefix)) return []
   const out: PlaceholderToken[] = []
@@ -151,13 +165,24 @@ function scanDraftOracle(ms: Matchers, text: string): PlaceholderToken[] {
       out.push({ text: hit[0], name: m.name, isKnown: true, start, end: start + hit[0].length })
     }
   }
-  const known = out.slice()
-  for (const hit of text.matchAll(ms.unknown)) {
-    const start = hit.index ?? 0
-    const end = start + hit[0].length
-    const name = (hit[1] ?? '').toLowerCase()
-    if (ms.byName.has(name) || known.some((k) => start < k.end && end > k.start)) continue
-    out.push({ text: hit[0], name, isKnown: false, start, end })
+  const words = [...ms.byName.values()].filter((m) => m.kind === 'word').map((m) => m.name).sort((a, b) => b.length - a.length)
+  const glued = (at: number): boolean => at > 0 && (/\w/.test(text.charAt(at - 1)) || ms.prefix.includes(text.charAt(at - 1)))
+  for (let start = text.indexOf(ms.prefix); start !== -1; start = text.indexOf(ms.prefix, start + 1)) {
+    if (glued(start)) continue
+    const at = start + ms.prefix.length
+    // `+` is the only symbol name here; a letter such as é before it blocks the symbol, not a word.
+    const symbol = text.charAt(at) === '+' && !/[\p{L}+]/u.test(text.charAt(start - 1)) ? '+' : ''
+    const word = /^\w+/.exec(text.slice(at + symbol.length))?.[0] ?? ''
+    if (word === '' || (symbol === '' && ms.byName.has(word.toLowerCase()))) continue
+    const isOpen = /^(?:$|\s|[.,!?:)]+(?:$|\s))/.test(text.slice(at + symbol.length + word.length))
+    const names = isOpen ? cuts(words, word.toLowerCase()).find((c) => new Set(c).size === c.length) : undefined
+    if (names === undefined && symbol === '') out.push({ text: ms.prefix + word, name: word.toLowerCase(), isKnown: false, start, end: at + word.length })
+    let from = start
+    for (const name of names === undefined ? [] : [...(symbol === '' ? [] : [symbol]), ...names]) {
+      const end = (from === start ? at : from) + name.length
+      out.push({ text: ms.prefix + text.slice(end - name.length, end), name, isKnown: true, start: from, end })
+      from = end
+    }
   }
   return out.sort((a, b) => a.start - b.start)
 }
@@ -191,7 +216,7 @@ test('GIVEN 600 seeded random drafts over three prefixes WHEN scanned THEN every
   }
   const flat = expected.flat()
 
-  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([258, 394])
+  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([317, 381])
   expect(actual, 'scanDraft vs oracle, seed 20261014').toEqual(expected)
 })
 

@@ -12,7 +12,7 @@ import { bandRows, bandState, budgets, neighbourRows, renderBand, treeRows } fro
 import { assembleDraft, planContext, planParts } from './lib/sent'
 import { HEADLESS, NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
 import { fillText, fullText, helpText, parseArgs, queryDrop, queryNames, shownDirs, statusText } from './lib/show'
-import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type SubmitLike } from './lib/inline'
+import { expandInline, isInlineSubmit, singleNames, unknownMessage, unknownTokens, type SubmitLike } from './lib/inline'
 
 // Atoms are declared in this file only (the scan reads this file); the band reads the same view atom.
 const viewAtom = atom({ plugin: 'brewmod-placeholders', key: 'view' } as const, { tokens: [] })
@@ -359,7 +359,7 @@ export const register: Register = (on, options) => {
     // A command run before the tools registered waits for them, at most 3 s.
     const withTools = hasTools || (await Promise.race([toolsReady, new Promise<boolean>((resolve) => $.clock.after(3000, () => resolve(false)))]))
     // status, help, show and list answer here; the rest goes to Claude.
-    const act = parseArgs(e.args, prefix, reg.defs.map((d) => d.name))
+    const act = parseArgs(e.args, prefix, reg.defs.map((d) => d.name), singleNames(reg.defs))
     const dirs = shownDirs(roots, home)
     const one = oneLayer(reg, roots)
     if (act.kind === 'help') return { text: helpText(prefix, dirs, withTools) }

@@ -765,10 +765,10 @@ const M_BODY = [
 const M_ADDITION = [
   '[ADDON: PLAN MODE]',
   ' ',
-  'Stay read-only: no code, no board or task writes, no installation or',
-  'configuration. Read-only expert agents may explore.',
+  'Stay read-only: no code, board or task writes, installation or',
+  'configuration; expert agents only explore.',
   ' ',
-  'This text is gone after approval, so the plan carries the role. It contains,',
+  'This text is gone after approval, so the plan contains, short, in English and',
 ]
 // Compact head: the description gives way to plan + and the receives label.
 const M_DESC = '  Manager mode: orchestrate and delegate, never code i…'
@@ -1002,8 +1002,8 @@ const PLUS_ROWS = [
   ' ',
   'Each tick: reread the goal and the rules; collect updates from active agents; reconcile task',
   'statuses, dependencies and remaining work in the task graph (every unfinished task, only the',
-  'latest 10 completed ones, older evidence kept outside it); check the delivered work against the',
-  'goal and correct drift.',
+  'latest 10 completed, older evidence outside it); check the delivered work against the goal and',
+  'correct drift.',
 ]
 
 test('GIVEN default mode WHEN ++m (plan part not sent), +++ and ++/ ++m (escaped) bands mount THEN only the ++m and +++ normal rows are bold text colour', async ($, on) => {

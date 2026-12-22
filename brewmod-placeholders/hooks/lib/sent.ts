@@ -75,10 +75,8 @@ const compiledOf = (src: DefsLike, prefix: string): Compiled => (isCompiled(src)
 
 // inject.mjs order: mode winners that hit the prompt, then the top priority per group, then `order`. lost = group loser name -> its winner.
 function pick(c: Compiled, prompt: string, plan: boolean): { picked: Def[]; lost: Map<string, Def> } {
-  const hit = [...winners(c.defs, plan).values()].filter((d) => {
-    const m = c.matchers.byName.get(d.name.toLowerCase())
-    return m !== undefined && prompt.search(m.scan) >= 0
-  })
+  const names = new Set(knownNames(c, prompt))
+  const hit = [...winners(c.defs, plan)].filter(([name]) => names.has(name)).map(([, d]) => d)
   const best = new Map<string, Def>()
   for (const d of hit) {
     if (d.group === undefined) continue

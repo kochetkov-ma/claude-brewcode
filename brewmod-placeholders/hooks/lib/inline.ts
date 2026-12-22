@@ -14,6 +14,12 @@ export function isInlineSubmit(e: SubmitLike): boolean {
   return INLINE_ORIGINS.has(e.origin.kind) && e.command === undefined && e.isMeta === undefined
 }
 
+// Names without a normal context def never stand in a combination: expanding `++x` out of `++ax` would tear the codeword.
+export function singleNames(defs: readonly Def[]): Set<string> {
+  const context = new Set(defs.filter((d) => d.insert === 'context' && !d.isPlan).map((d) => d.name.toLowerCase()))
+  return new Set(defs.map((d) => d.name.toLowerCase()).filter((name) => !context.has(name)))
+}
+
 // Lowercase name -> body. Only normal (non-plan) `insert: inline` defs with a non-empty body; first wins per name.
 // A name that also has a normal context def is excluded entirely, so one token can never be inserted twice (inline + context).
 export function inlineBodies(defs: readonly Def[]): Map<string, string> {

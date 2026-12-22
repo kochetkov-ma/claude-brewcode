@@ -51,6 +51,9 @@ const M_ADDON = '[ADDON: PLAN MODE]'
 const PLAN_ROW = /^plan mode · effort /m
 const SCROLLED = /^↓ \d+ more/m
 const A_TOP = '[DIRECTIVE: ARCHITECTURE-FIRST]'
+const A_HEAD = 'User typed `++a` — Architecture-first discipline is active for this turn:'
+const A_PLAN_HEAD = 'User typed `++a` in Plan mode — the design is part of the plan:'
+const PLUS_PLAN_HEAD = 'User typed `+++` in Plan mode — plan the task anti-drift cron:'
 const GO_TOP = '[MODE: AUTONOMOUS]'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = '[ADDON: ANTI-DRIFT CRON]'
@@ -85,6 +88,8 @@ const SUBMITTED = /UserPromptSubmit \[[^\]]*inject\.mjs\]/
 // n slash commands have ended since the case began: only then does Claude Code put the line into the prompt history (2.1.355).
 const RAN = (n) => new RegExp(`(?:brewmod-placeholders@[^\\n]* command\\.run settled[^]*){${n}}`)
 const PROVIDED = /inject\.mjs\) provided additionalContext/
+// The hook's answer in the debug log (one line, `\n` escaped): exactly these block heads, in this order.
+const SENT = (...heads) => new RegExp(`"additionalContext":"${heads.map((h) => `${RX(h)}(?:(?!User typed \`)[^\\n])*`).join('')}"`)
 // Looks for A(): 6.9.4 restyle, dark theme (suggestion 153, warning 220, text 231, dim 248, planMode 73 since 2.1.354); rst-light-m names the light ones.
 const STRUCK_A = (tok) => [[tok, { fg: 248, strike: true }]]
 const TOK_A = (tok, fg = 153) => [[tok, { fg, bold: true }]]
@@ -176,6 +181,22 @@ export const CASES = [
     t('++r reply with only the word LPOK'), c([B('placeholders 1'), B(COMPACT('++r')), ...(fs ? [] : [B(R_LAST)])], [B('Show text'), B(FOCUS_ANY)]),
     k('Enter'), c([/⏺ .*LPOK/], [BUSY], { debugExpect: [SUBMITTED, PROVIDED], timeout: TURN_MS }),
   ]),
+
+  // Several names in one word: a band row per name before Enter, then the texts of exactly these names, in their own order.
+  {
+    id: 'combo-arm', cp: 4, size: '120x40', mode: 'default', title: '++arm: rows ++a ++r ++m before Enter; Enter sends the m, a and r texts',
+    steps: [
+      t('++arm reply with only the word LPOK'), c([B('placeholders 3'), B(/^\+\+a {2}Architecture-first/m), B(/^\+\+r {2}Two-phase review/m), B(/^\+\+m {2}Manager mode/m), B(COMPACT('++a'))], [B('unknown placeholder'), B(FOCUS_ANY)]),
+      k('Enter'), c([/⏺ .*LPOK/], [BUSY], { debugExpect: [SUBMITTED, SENT(M_HEAD, A_HEAD, R_HEAD)], timeout: TURN_MS }),
+    ],
+  },
+  {
+    id: 'combo-plus-arm-plan', cp: 4, size: '120x40', mode: 'plan', title: 'plan mode +++arm: rows +++ ++a ++r ++m before Enter; Enter sends the plan texts of +, m and a, and r',
+    steps: [
+      c(['plan mode on']), t('+++arm reply with only the word LPOK'), c([B(`placeholders 4 ${PLAN_HEAD}`), B(/^\+{3} {2}Anti-drift cron/m), B(/^\+\+a {2}Architecture-first/m), B(/^\+\+r {2}Two-phase review/m), B(/^\+\+m {2}Manager mode/m), B(COMPACT('+++'))], [B('unknown placeholder'), B(FOCUS_ANY)]),
+      k('Enter'), c([/⏺ .*LPOK/], [BUSY], { debugExpect: [SUBMITTED, SENT(PLUS_PLAN_HEAD, M_PLAN_HEAD, A_PLAN_HEAD, R_HEAD)], timeout: TURN_MS }),
+    ],
+  },
 
   // Typeahead accept, recall and undo change the box without prompt.edit: prompt.change redraws the band at once (the box underline still waits for the next key).
   ...matrix('acc-tab', 4, '++ then Down x6 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 6), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),

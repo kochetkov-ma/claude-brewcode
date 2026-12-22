@@ -36,8 +36,10 @@ test('shared engine parity covers eight shortcuts, modes, escaping, priority and
   assert.deepEqual(registry.defs, defs, 'bridge loads the exact shared effective definitions')
   assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'go', 'm', 'r', 'rr', 'take'], 'all eight default shortcuts exist')
 
+  const ALL = '+++ ++go ++m ++a ++r ++rr ++c ++take'
+
   // WHEN each shortcut and the review conflict are submitted in each permission mode.
-  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++go', '++r', '++rr', '++c', '++take', '++r ++rr', '+++ ++go ++m ++a ++r ++rr ++c ++take'].map((prompt) => ({ mode, prompt })))
+  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++go', '++r', '++rr', '++c', '++take', '++r ++rr', ALL, '+++armgo'].map((prompt) => ({ mode, prompt })))
   const actual = rows.map(({ mode, prompt }) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: mode }, options))
   const expected = rows.map(({ mode, prompt }) => context(assemble(defs, '++', prompt, mode)))
   const escapes = ['++/ ++m', '++\\ ++rr'].map((prompt) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: 'plan' }, options))
@@ -49,6 +51,10 @@ test('shared engine parity covers eight shortcuts, modes, escaping, priority and
   assert.deepEqual({ actual, escapes, preflight, priority: previewContext(registry, '++r ++rr', 'default'), cap: previewContext(capped, '++m', 'default') }, {
     actual: expected, escapes: [{}, {}], preflight: [{}, {}, {}], priority: assemble(defs, '++', '++rr', 'default'), cap: 'x'.repeat(9000) + '\n...[truncated]',
   }, 'hook output preserves shared default/plan assembly, review winner, escapes and cap')
+  // As installed: `++take` names two scripts in the plugin folder, here with a user name of ten letters.
+  const installed = '/Users/tenletters/.claude/plugins/cache/claude-brewcode/brewmod-placeholders/10.10.10'
+  const whole = previewContext({ ...registry, defs: defs.map((def) => ({ ...def, body: def.body.replaceAll(pluginRoot, installed) })) }, ALL, 'plan')
+  assert.deepEqual([whole.length < 9000, whole.endsWith('Report briefly: removed, closed, kept and why.')], [true, true], `all codewords in plan mode fit whole: ${whole.length} characters`)
   assert.deepEqual([script, fs.existsSync(script)], [path.join(pluginRoot, 'scripts', 'takeover.mjs'), true], '++take names the real script')
 })
 
@@ -130,6 +136,11 @@ test('completion uses shared language boundaries and preserves surrounding punct
     [`${astral}++`, 4, '+', `${astral}++`, 4, ['r', 'rr']],
     [`+++${astral}`, 3, '+', `+++${astral}`, 3, []],
     ['++r!', 3, '+', '++r!', 3, ['r', 'rr']],
+    // Inside a combination nothing is offered; before code the word is none.
+    ['++rrr!', 3, 'r', '++rrr!', 3, []],
+    ['++rrr!', 4, 'rr', '++rrr!', 4, []],
+    ['+++rr', 4, 'r', '+++rr', 4, []],
+    ['++rrr;', 4, 'rr', '++rr;', 4, ['rr']],
   ]
   const attempts = rows.map(([text, caret, name]) => ({
     candidates: completionAt(registry, text, caret)?.candidates ?? [], result: insertCompletion(registry, text, caret, name),

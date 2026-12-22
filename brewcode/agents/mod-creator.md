@@ -6,7 +6,7 @@ maxTurns: 80
 color: orange
 tools: Read, Write, Edit, Bash, Skill, WebFetch, WebSearch
 doc_type: llm
-version: "8.1.1"
+version: "8.1.2"
 content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"

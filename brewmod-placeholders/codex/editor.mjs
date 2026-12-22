@@ -13,6 +13,9 @@ const width = (text) => /[\p{Extended_Pictographic}\u1100-\u115f\u2329\u232a\u2e
 
 export function completionAt(registry, text, caret) {
   const { prefix, defs } = registry;
+  // Inside a combination (`++a|rm`) nothing is to complete: taking a row would replace the whole word.
+  const { tokens } = scanDraft(registry, text);
+  if (tokens.some((token, i) => caret > token.start && ((caret <= token.end && tokens[i + 1]?.start === token.end) || (caret < token.end && tokens[i - 1]?.end === token.start)))) return null;
   const before = text.slice(0, caret);
   const names = [...new Set(defs.map((def) => def.name.toLowerCase()))].sort();
   const longest = names.reduce((length, name) => Math.max(length, name.length), 0);
