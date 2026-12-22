@@ -332,6 +332,7 @@ const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:';
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:';
 const M_BODY = vec('spec-1').slice(M_HEAD.length + 2);
 const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
+const C_SENT = `User typed \`++c\` — Clean-up is due for this work:\n\n${GOLDEN_FILES.c.split('\n---\n')[1].trim()}`;
 const LEG = '.claude/brewtools/manager/prompts';
 
 job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
@@ -340,6 +341,7 @@ job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the ad
 
 // [name, tree, prompt, plan-mode text, default-mode text, planParts(name).kind] (null = nothing injected)
 const PLAN_CASES = [
+  ['shipped c: the same text in both modes', {}, '++c', C_SENT, C_SENT, 'none'],
   ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],
   ['global m.md with its own header: plan mode keeps the plan header', { 'cfg/placeholders/m.md': fm('header: "G {token}"', 'GM') }, '++m', `${MP_HEAD}\n\nGM\n\n${ADDITION}`, 'G ++m\n\nGM', 'add'],

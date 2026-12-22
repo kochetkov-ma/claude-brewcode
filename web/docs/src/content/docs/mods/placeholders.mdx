@@ -11,10 +11,10 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-placeholders" />
 
 <Callout type="note" title="Looking for ++m, ++r or +++?">
-  The codewords `++m`, `++a`, `++r`, `++rr` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
+  The codewords `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
 </Callout>
 
-A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Five are built in, and you add your own in one sentence.
+A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Six are built in, and you add your own in one sentence.
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
@@ -80,7 +80,7 @@ The text counts for this message only and is not shown in the transcript, not ev
 
 ## Built-in placeholders
 
-Print the exact text of any of them with `/placeholders show`. While you plan, `++m` and `+++` send an extra part; the other three always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+Print the exact text of any of them with `/placeholders show`. While you plan, `++m` and `+++` send an extra part; the other four always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
 
 ### Manager mode
 
@@ -97,6 +97,14 @@ Print the exact text of any of them with `/placeholders show`. While you plan, `
 ### Anti-regression review
 
 [`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter review: first that nothing that worked is broken, then project conventions, then the new behavior. Fixes are reviewed again, and the task ends with one review across all phases. With both `++r` and `++rr` in a message, only `++rr` is sent.
+
+### Clean-up
+
+[`++c`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/c.md) tells Claude to clean up after the work, at once if it is done. It removes only what this work created (temp files, processes, containers, extra builds), deletes the branch and worktree once the merge is visible on the remote, closes the task, pull request and issue, checks each of these and reports what it removed, closed and kept. In plan mode it changes nothing and puts the clean-up into the plan as its last step.
+
+```text
+++c the feature is merged, wrap up
+```
 
 ### Anti-drift cron
 

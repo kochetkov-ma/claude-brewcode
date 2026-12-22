@@ -11,10 +11,10 @@ import { isDeepStrictEqual, promisify } from 'node:util';
 const REFS = join(dirname(fileURLToPath(import.meta.url)), '..', 'references');
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'review-script-')));
 process.on('exit', () => rmSync(TMP, { recursive: true, force: true }));
-const SKILL = '.claude/skills/superreview', BOARD = '.claude/features/progress';
+const SKILL = '.claude/skills/superreview', FEATURES = '.claude/features', BOARD = `${FEATURES}/progress`, TASKS = `${FEATURES}/tasks`;
 
 const SLOTS = {
-  PATHSPEC: "'*.js' '*.md'", BOARD_DIRS: "'.claude/features'", TASK_ID_RE: 'T-[0-9]+',
+  PATHSPEC: "'*.js' '*.md'", BOARD_DIRS: "'.claude/features' 'docs/tasks'", TASK_ID_RE: 'T-[0-9]+',
   PLUGIN_VERSION: '1.0.0', CONTENT_VERSION: '1.0.0', GENERATED_BY: 'x:y', LAST_UPDATED: '2026-01-01',
   GATES: `gate good . - true
 gate "bad one" src - sh -c 'echo "GATE good OK"; exit 3'
@@ -115,6 +115,20 @@ const BASELINE = [
     [`TASK ${BOARD}/login.md (records issue 12)`, 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (task)']],
   ['the branch issue is not the one the task records', all(branch('feat/99-x', 'T-1: work'), task('T-1', '**Issue:** #12\n')), [], { GH_ISSUES: '12 99' },
     [`TASK ${BOARD}/T-1.md (id in a commit subject or the branch name)`, 'PR none', 'ISSUE 99 read', 'ISSUE 12 read', 'BASELINE UNKNOWN (issue 99 from branch not in task links)']],
+  ['the task file of a workspace, not what lies beside it, nor methods and templates', all(branch('feat/12-login'),
+    ...['T-1/T-1', 'T-1/spec', 'T-1/notes', 'T-1/T-1.old', 'T-1/local/T-1', '../commons/METHODOLOGY', '../templates/task'].map((path) => task(path, '**Issue:** #12\n', TASKS))), [], { GH_ISSUES: '12' },
+    [`TASK ${TASKS}/T-1/T-1.md (records issue 12)`, 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (task)']],
+  ['an archived task, not the files that came with it', all(branch('main2', 'T-1: work'), ...['T-1/T-1', 'T-1/spec', 'KIT-2026-12-22/T-1'].map((path) => task(path, 'x\n', `${FEATURES}/archive`))), [], {},
+    [`TASK ${FEATURES}/archive/T-1/T-1.md (id in a commit subject or the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ['a task beside its parent in another tracker', all(branch('feat/T-2'), task('T-1/T-2', 'x\n', 'docs/tasks')), [], {},
+    ['TASK docs/tasks/T-1/T-2.md (id in a commit subject or the branch name)', 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ['an issue under any key of the frontmatter', all(branch('feat/12-login'), task('T-1/T-1', '---\nrefs: https://x.y/issues/12\n---\n', TASKS)), [], { GH_ISSUES: '12' },
+    [`TASK ${TASKS}/T-1/T-1.md (records issue 12)`, 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (task)']],
+  ['a link to an issue of this repository under References, not one of another or elsewhere in the body', all(branch('feat/12-login'), (r) => r.git('remote', 'add', 'origin', 'git@x.y:o/r.git'),
+    task('T-1/T-1', '---\nid: T-1\n---\n## Context\nhttps://x.y/o/r/issues/77\n\n## References\n- https://x.y/o/r/issues/12\n- https://x.y/o/lib/issues/55\n\n## Later\nhttps://x.y/o/r/issues/78\n', TASKS)), [], { GH_ISSUES: '12 55 77 78' },
+    [`TASK ${TASKS}/T-1/T-1.md (records issue 12)`, 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (task)']],
+  ['a number in the note of a task is no issue of the task', all(branch('feat/99-x', 'T-1: work'), task('T-1/T-1', '---\nnote: after PR #77\n---\n', TASKS)), [], { GH_ISSUES: '77 99' },
+    [`TASK ${TASKS}/T-1/T-1.md (id in a commit subject or the branch name)`, 'PR none', 'ISSUE 99 read', 'BASELINE KNOWN (task)']],
   ['a mention is no baseline', all(branch('feat/12-x'), task('other', 'later, see #12\n')), [], {},
     [`MENTION ${BOARD}/other.md (context only)`, 'TASK none', 'PR none', 'ISSUE 12 not reached (HTTP 401: Bad credentials)', 'BASELINE UNKNOWN (no task and no issue found)']],
   ['the issue of the branch without a task', branch('feat/12-login'), [], { GH_ISSUES: '12' },
@@ -130,12 +144,16 @@ const BASELINE = [
     ['the default branch of origin', all(branch('develop'), (r) => { r.git('update-ref', 'refs/remotes/origin/develop', 'HEAD'); r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop'); }), 'develop-api'],
     ['a branch called like the folder of the task', branch('progress'), 'login'],
     ['a branch name of five letters', branch('login'), 'login'],
+    ['a branch called like the rules of the board', all(branch('fix/tracker'), (r) => r.put(`${FEATURES}/TRACKER.md`)), 'login'],
   ].map(([name, given, id]) => [`${name} names no task`, all(given, task(id, 'x\n')), [], {}, ['TASK none', 'PR none', 'ISSUE none', 'BASELINE UNKNOWN (no task and no issue found)']]),
   ['an issue the PR closes is read, but sanctions nothing', branch('fix/login'), [], { GH_ISSUES: '5', GH_PR: 'Closes #5' },
     ['TASK none', 'PR read', 'ISSUE 5 read', 'BASELINE UNKNOWN (no task and no issue found)']],
   ['other authors and the owner of another open task', all((r) => r.commit('root', { 'src/a.js': 'a\n' }, 'Ann <ann@x.y>'), (r) => r.put('src/a.js', '2\n'),
     task('T-2', '---\nowner: Bob\n---\nsrc/a.js\n'), task('T-3', '---\nowner: Old\n---\nsrc/a.js\n', '.claude/features/closed')), [], {},
     ['TASK none', 'PR none', 'ISSUE none', 'OWNER src/a.js: recent author Ann', `OWNER src/a.js: task ${BOARD}/T-2.md, owner Bob`, 'BASELINE UNKNOWN (no task and no issue found)']],
+  ['the owner of an open task by its status, not of a closed one or of a spec', all(root, (r) => r.put('src/a.js', '2\n'),
+    task('T-2/T-2', '---\nstatus: progress\nowner: Bob\n---\nsrc/a.js\nstatus: closed\n', TASKS), task('T-3/T-3', '---\nstatus: closed\nowner: Old\n---\nsrc/a.js\n', TASKS), task('T-2/spec', '---\nowner: Ann\n---\nsrc/a.js\n', TASKS)), [], {},
+    ['TASK none', 'PR none', 'ISSUE none', `OWNER src/a.js: task ${TASKS}/T-2/T-2.md, owner Bob`, 'BASELINE UNKNOWN (no task and no issue found)']],
   ['a whole project has no single task', root, ['--all'], {}, ['BASELINE INFORMATIONAL (whole project: no single task)']],
 ].map(([name, given, args, env, want]) => [`baseline: ${name}`, given, async (run) => {
   const dir = await run.start(...args);
@@ -159,6 +177,11 @@ const OTHER = [
     await run('baseline', dir);
     return readFileSync(join(dir, 'baseline.txt'), 'utf8').split('--- COMMITS ')[1].match(/mine|theirs|root/g);
   }, ['mine']],
+  ['baseline: spec and notes of the task are stored behind it, references are not', all(branch('main2', 'T-1: work'), ...['T-1', 'spec', 'spec-api', 'design', 'notes', 'plan', 'local/chat'].map((name) => task(`T-1/${name}`, `${name}\n`, TASKS))), async (run) => {
+    const dir = await run.start();
+    await run('baseline', dir);
+    return readFileSync(join(dir, 'baseline.txt'), 'utf8').match(/^--- (BESIDE )?TASK .*\n.*/gm);
+  }, [`--- TASK ${TASKS}/T-1/T-1.md ---\nT-1`, ...['spec-api', 'spec', 'design', 'notes'].map((name) => `--- BESIDE TASK ${TASKS}/T-1/${name}.md ---\n${name}`)]],
   ['roster: nested and folded descriptions, without intent-guard', root, async (run) => (await run('roster')).out.trimEnd().split('\n'),
     ['.claude/agents/team/api.md :: api-dev :: "Owns src/api"', '.claude/agents/web.md :: web-dev :: Owns the web part']],
   ['report: stdin is stored and append puts the next part behind it; no first part, no text and no report folder are errors', root, async (run) => {

@@ -47,8 +47,8 @@ Files: [`brewcode/skills/convention-setup/scripts/convention.sh`](brewcode/skill
 **Memory with one writer per fact.** CLAUDE.md, rules, agents and skills repeat each other and contradict the code. `/memory-sync` gives each group of files one owner, checks every fact against the code and removes copies. A script compares before and after, so that nothing outside the task changes and the files do not grow.
 Files: [`brewdoc/skills/memory-sync-setup/references/`](brewdoc/skills/memory-sync-setup/references/)
 
-**A board without an index.** A list that repeats the state of the tasks is wrong after the first forgotten edit. Each task is one file, and the dashboard is computed from the files. Old closed tasks can go, because Git keeps them.
-Files: [`brewtools/skills/task-board-setup/templates/`](brewtools/skills/task-board-setup/templates/)
+**A board that a script keeps.** A model that updates a task, a list and a journal by hand spends its time on bookkeeping, and the list is wrong after the first forgotten edit. Each task is a folder with everything that belongs to it. One script moves tasks and writes the list from the files; the model writes only the content. Closed tasks beyond a fixed number go to an archive and then away, because Git keeps them.
+Files: [`brewtools/skills/task-board-setup/templates/tasks.mjs`](brewtools/skills/task-board-setup/templates/tasks.mjs), [`brewtools/skills/task-board-setup/templates/TRACKER.md`](brewtools/skills/task-board-setup/templates/TRACKER.md)
 
 **Shorter prompts, proven.** A model that shortens a file drops facts without saying so. Workers edit drafts, never the file. A script compares numbers, code blocks, links and marked lines, the diff is read, and only then the script writes the file. It keeps the original for a way back.
 Files: [`brewtools/skills/text-optimize/scripts/text-guard.sh`](brewtools/skills/text-optimize/scripts/text-guard.sh)

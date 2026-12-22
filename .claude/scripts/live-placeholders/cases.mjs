@@ -64,9 +64,9 @@ const HANDOFF = 'asking Claude to help'
 const HANDOFF_SCOPE = (scope) => `Scope: ${scope} (I said it; skip only the Where question).`
 const ASK_FIRST = 'Ask first: no save_placeholder or remove_placeholder call before I answered your one AskUserQuestion'
 // show.ts: statusText, helpText, fullText heads (names in the order asked); queryDrop for P1.
-const STATUS_HEAD = '6 placeholders · type ++name anywhere in a prompt'
+const STATUS_HEAD = '7 placeholders · type ++name anywhere in a prompt'
 const HELP_HEAD = 'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt'
-const LIST_HEAD = '6 placeholders · full text as sent · plan mode off'
+const LIST_HEAD = '7 placeholders · full text as sent · plan mode off'
 const SHOW_HEAD = (names, plan = 'off') => `${names} · full text as sent · plan mode ${plan}`
 const DROPPED = 'Prompt dropped by a hook: '
 const NOT_SENT = 'not sent to Claude · press Enter to print it'
@@ -177,8 +177,8 @@ export const CASES = [
   ]),
 
   // Typeahead accept, recall and undo change the box without prompt.edit: prompt.change redraws the band at once (the box underline still waits for the next key).
-  ...matrix('acc-tab', 4, '++ then Down x4 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 4), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
-  ...matrix('acc-enter', 4, '++ then Down x4 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 4), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
+  ...matrix('acc-tab', 4, '++ then Down x5 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 5), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
+  ...matrix('acc-enter', 4, '++ then Down x5 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 5), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
   // Undo granularity varies live (empty box, hello, ++r seen): the box loses ++rr and the band must not name it any more.
   ...matrix('acc-undo', 4, 'hello ++r, Tab takes ++rr: band names ++rr at once; undo drops ++rr: band no longer names it', () => [t('hello '), c([P('hello')]), t('++r'), c([M('++rr')]), k('Tab'), c([P('hello ++rr'), B('placeholders 1'), B(COMPACT('++rr'))], [B(R_HEAD)]), k('C-_'), c([P(/^❯(?!.*\+\+rr)/m)], [B(COMPACT('++rr')), B(FOCUS('++rr')), B(RR_TOP)])]),
   // The recalled entry names ++r while the last edit saw ++m (then an empty box): a band of ++r can only come from the recall.
@@ -206,7 +206,7 @@ export const CASES = [
   { id: 'cmd-status-smoke', cp: 1, size: '120x40', mode: 'default', title: '/placeholders prints the status rows', steps: [t('/placeholders'), enter(), c([H('Two-phase review: review every significant change'), H('Anti-regression review: regression')], [H(HANDOFF)])] },
 
   // CP2: /placeholders status, help, list, show and P1 on Enter. Output renders markdown: inline backticks vanish, fenced text stays raw.
-  // 6 names = 5 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
+  // 7 names = 6 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
   { id: 'cmd-status', cp: 2, size: '200x60', mode: 'default', title: '/placeholders: one row per name with plan +/inline tags, full-text line, no ++m.plan', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H(/\+\+\+\s+plugin\s+plan \+\s+Anti-drift cron for the current task/), H(/\+\+m\s+plugin\s+plan \+\s+Manager mode/), H(/\+\+lpinl\s+project\s+inline\s+LP inline fixture/), H(W(STATUS_FULL))], [H('++m.plan'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-status-escape-row', cp: 2, size: '200x60', mode: 'default', title: '/placeholders status: the ++/ escape row', steps: [t('/placeholders status'), enter(), c([H(STATUS_HEAD), H('Send one message as typed: put ++/ anywhere in it')], [H(HANDOFF)])] },
   { id: 'cmd-help', cp: 2, size: '200x60', mode: 'default', title: '/placeholders help: full help, caret and whole-text lines, escape alias, layers, doc links', steps: [t('/placeholders help'), enter(), c([H(HELP_HEAD), H(W(HELP_CARET)), H(W(HELP_WHOLE)), H('Send as typed: ++/ (or ++\\) anywhere in a message'), H(/global = all projects, ~\/\.claude[\w-]*\/placeholders\/<name>\.md/), H('Docs: https://doc-claude.brewcode.app/mods/placeholders/')], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
@@ -276,7 +276,7 @@ export const CASES = [
       k('Enter'), c([H('saved ++lpship (global): {GDIR}/lpship.md, {GDIR}/lpship.plan.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpship as drafted?'), H('Add this plan-mode part to ++lpship?'), H('Where to save ++lpship?'), H('saved ++lpship (global)')] }),
     ],
   },
-  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 6 names.
+  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 7 names.
   {
     id: 'scope-project-add', cp: 4, session: 'scopeProj', title: '/placeholders project add ++lpproj: one Placeholder question (no layer), project-relative saved path',
     steps: [

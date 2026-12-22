@@ -32,12 +32,12 @@ test('GIVEN skipped and unreadable files WHEN the session starts THEN one toast 
   expect(w.toasts, 'toasts').toEqual(['2 definition issue(s), first: project/broken.md: front matter is not closed; skipped project/broken.md, project/my-thing.md · all: /placeholders status'])
 })
 
-test('GIVEN a valid setup WHEN the session starts THEN there is no toast and only the 7 shipped definitions are read', async ($, on) => {
+test('GIVEN a valid setup WHEN the session starts THEN there is no toast and only the 8 shipped definitions are read', async ($, on) => {
   const w = wire(on, { tree: defaultsTree() })
 
   await start($, on)
 
-  expect([w.toasts, w.calls.read.length, [...w.calls.read].sort()], 'toasts, read count, files read').toEqual([[], 7, Object.keys(defaultsTree()).sort()])
+  expect([w.toasts, w.calls.read.length, [...w.calls.read].sort()], 'toasts, read count, files read').toEqual([[], 8, Object.keys(defaultsTree()).sort()])
 })
 
 test('GIVEN a user-defined placeholder in the project layer WHEN typeahead runs THEN it is offered with its description', async ($, on) => {

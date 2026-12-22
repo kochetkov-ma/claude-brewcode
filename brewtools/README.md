@@ -2,7 +2,7 @@
 
 Everyday tools for Claude Code: shorter and more natural texts, a task board in plain files, a time limit for subagents, plugin updates, and an agent for releases and servers.
 
-| Version | 7.0.1 |
+| Version | 8.0.0 |
 |---|---|
 
 ## Install
@@ -22,7 +22,7 @@ Write the prompt in any language. `text-optimize` and `text-human` Claude may al
 |---|---|---|
 | [`text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) | shorter instructions and documents, no fact lost | `/brewtools:text-optimize CLAUDE.md` |
 | [`text-human`](https://doc-claude.brewcode.app/brewtools/skills/text-human/) | text that no longer sounds like a machine or an advertisement | `/brewtools:text-human README.md` |
-| [`task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) | a task board inside your repository | `/brewtools:task-board-setup install` |
+| [`task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) | a task board inside your repository, a folder for every task | `/brewtools:task-board-setup install` |
 | [`agent-deadline-setup`](https://doc-claude.brewcode.app/brewtools/skills/agent-deadline-setup/) | a time limit for subagents | `/brewtools:agent-deadline-setup install 20` |
 | [`plugin-update`](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) | all plugins of this marketplace up to date, with a report | `/brewtools:plugin-update` |
 

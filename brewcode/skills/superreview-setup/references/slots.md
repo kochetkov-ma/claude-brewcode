@@ -19,12 +19,12 @@ Every value comes from the scan and from files you read. Name only agents, rule 
 - `ARBITER_AGENT`: the project agent for architecture or review; it settles borders between groups and validates findings. No such agent: `general-purpose`.
 - `SCOPE_AGENT`: the agent that reads the task board or tracker, such as `task-tracker`. No such agent: `Explore`.
 - `TRACKER_LABEL`: where requests are recorded, tier 1 of the intent check. Example: `.claude/features board and GitHub issues (read-only)`. No tracker: `none, requests arrive in chat`.
-- `SPEC_LOCATION`: folders with specs, design documents or decision records, tier 2. Example: `.claude/specs/**`, `docs/adr/*.md`, `none`.
+- `SPEC_LOCATION`: folders with specs, design documents or decision records, tier 2. Example: `.claude/specs/**`, `docs/adr/*.md`, `none`. For the task board: `.claude/features/tasks/*/spec*.md, .claude/features/tasks/*/design.md`; while it still has status folders such as `todo/`: `.claude/features/specs/**`.
 - `PLAN_LOCATION`: plans, task board or task graph, tier 3. Example: `.claude/features/**`, `TASKS.md`, `none`.
 - `POLICY_LOCATION`: project policy, tier 4: root and nested `CLAUDE.md`, rules, conventions. Example: `CLAUDE.md, .claude/rules/**, .claude/convention/**`.
 - `TEAM_NOTE`: one clause, without a final period, on why a small blast radius matters here, from `git shortlog -sn --since=3.months` and the owners on the board. Example: `four people change this repository in parallel`; for a single developer: `other services consume the surfaces below`.
 - `PATHSPEC`: git pathspecs of everything worth a review: sources, dependency manifests, Docker and CI files. Each in single quotes, separated by spaces. Git anchors a pathspec at the root, so a nested pattern starts with `*`. Example: `'*.py' '*requirements*.txt' '*pyproject.toml' '*Dockerfile*' '.github/workflows/*.yml'`.
-- `BOARD_DIRS`: folders that hold one file per task, each in single quotes, separated by spaces. Example: `'.claude/features'`. No board: `none`.
+- `BOARD_DIRS`: folders that hold one file per task, at any depth, each in single quotes, separated by spaces. Name the root of a board, never the folders in it. Example: `'.claude/features'`; there the script skips the files that are no tasks. No board: `none`.
 - `TASK_ID_RE`: extended regular expression of a task id as it stands in commit subjects and task file names, without quotes. Example: `T-[0-9]+`, `[A-Z]+-[0-9]+`. No ids: `none`.
 
 ## Blocks

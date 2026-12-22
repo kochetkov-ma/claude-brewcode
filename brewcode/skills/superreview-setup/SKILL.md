@@ -7,7 +7,7 @@ allowed-tools: [Read, Edit, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=7.0.1 content_version=7.0.0 generated_by=brewcode:superreview-setup -->
+<!-- brewcode-meta: version=8.0.0 content_version=8.0.0 generated_by=brewcode:superreview-setup -->
 
 # Superreview setup
 

@@ -1,4 +1,4 @@
-<!-- brewcode-meta: version=7.0.1 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
 # Agent and Skill Audit
 
 For every agent and skill file in your batch, also when its facts are right. Checks that only this project has stand in the House invariants of `SKILL.md`.

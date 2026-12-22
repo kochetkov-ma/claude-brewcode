@@ -39,16 +39,24 @@ Everything is a file in your project. Commit it, and your team has the same setu
 | teams-setup | `.claude/agents/`, `.claude/teams/<name>/` | describe a task, or name an agent |
 | agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |
 | superreview-setup | `.claude/skills/superreview/`, `.claude/agents/intent-guard.md` | [`/superreview`](/brewcode/skills/review/) |
-| task-board-setup | `.claude/features/`, an agent, a rule and skills | `/task-board`, and `/task-spec` if you chose it |
+| task-board-setup | `.claude/features/`, an agent, a rule and skills | `/task-board` and `/task-spec` |
 | memory-sync-setup | `.claude/skills/memory-sync/` | `/memory-sync` |
 
-If your Git ignores `.claude/` or `.mcp.json`, add the files with `git add -f`.
+If your Git ignores `.claude/` or `.mcp.json`, add the files with `git add -f`. The task board also needs these lines at the end of `.gitignore`, else Git misses every new task:
+
+```text
+!/.claude/
+/.claude/*
+!/.claude/features/
+```
+
+A board installed while Git ignored it has `"archive": "all"` in `.claude/features/.kit.json`: after adding the lines, set `"archive": 30` to have old tasks cleaned up.
 
 ## Change, update, remove
 
 All seven understand the same words: `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`. Your own words work too, in any language: "pause the deadline for now". What each mode does: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
-A plugin update does not touch these files. After one, run `/brewcode:setup-status` in each project and then the command it prints in each row. `upgrade` keeps what you edited.
+A plugin update does not touch these files. After one, run `/brewcode:setup-status` in each project and then the command it prints in each row. `upgrade` keeps what you edited; the task board replaces its rule files as one set and saves your versions first.
 
 ## Related
 

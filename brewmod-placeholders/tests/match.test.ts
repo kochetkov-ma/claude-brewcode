@@ -1,7 +1,7 @@
 import { test, expect } from 'claude-code/testing'
 import { compileMatchers, nameKind, scanDraft, validatePrefix, type Matchers, type PlaceholderToken } from '../hooks/lib/match'
 
-const NAMES = ['m', 'a', 'r', 'rr', '+']
+const NAMES = ['m', 'a', 'r', 'rr', '+', 'c']
 const tokens = (text: string, prefix = '++') => scanDraft(compileMatchers(prefix, NAMES), text).tokens
 
 test('GIVEN a draft with known and unknown tokens WHEN scanned THEN spans carry exact offsets in order', async () => {
@@ -44,11 +44,21 @@ test('GIVEN r then rr WHEN scanned THEN both spans exist (exclusivity is an asse
   expect(out.map((t) => t.name), 'names').toEqual(['r', 'rr'])
 })
 
-for (const text of ['i++', 'C++ code', '--flag', 'x++y', 'for (i=0;i<n;i++) {}', 'a ++ b', '++ m', 'x++m', 'C+++', 'é+++', '+++5', '++++', '+++m']) {
+for (const text of ['i++', 'C++ code', '--flag', 'x++y', 'for (i=0;i<n;i++) {}', 'a ++ b', '++ m', 'x++m', 'write it in C++ code', 'c++', 'C++c', 'C+++', 'é+++', '+++5', '++++', '+++m']) {
   test(`GIVEN the collision draft ${JSON.stringify(text)} WHEN scanned THEN no token is found`, async () => {
     expect(tokens(text), 'tokens').toEqual([])
   })
 }
+
+test('GIVEN ++c beside longer words WHEN scanned THEN only the whole ++c is the clean-up token', async () => {
+  const out = tokens('++count ++cc ++c.')
+
+  expect(out, 'tokens').toEqual([
+    { text: '++count', name: 'count', isKnown: false, start: 0, end: 7 },
+    { text: '++cc', name: 'cc', isKnown: false, start: 8, end: 12 },
+    { text: '++c', name: 'c', isKnown: true, start: 13, end: 16 },
+  ])
+})
 
 test('GIVEN a doubled word name WHEN scanned THEN it is one unknown token', async () => {
   const out = tokens('++mm ++mx_1')

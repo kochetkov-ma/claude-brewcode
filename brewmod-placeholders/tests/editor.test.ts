@@ -278,7 +278,7 @@ test('GIVEN an invalid prefix WHEN prompt.edit runs THEN the default prefix is u
 const complete = ($: { prompt: unknown }, token: string) =>
   ($.prompt as any).autocomplete({ text: token, cursor: token.length, token, start: 0 })
 
-test('GIVEN the bare prefix WHEN prompt.autocomplete runs THEN the engine rows come first and the five defaults follow', async ($, on) => {
+test('GIVEN the bare prefix WHEN prompt.autocomplete runs THEN the engine rows come first and the six defaults follow', async ($, on) => {
   on('prompt.autocomplete', () => ({ suggestions: [{ text: 'engine' }] }))
 
   const out = await complete($, '++')

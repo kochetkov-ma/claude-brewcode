@@ -22,6 +22,7 @@ const R_SENT = spec('spec-4')
 const RR_SENT = spec('spec-5')
 const PLUS_SENT = spec('x07-cron-default')
 const PLUS_ADD = bodyOf('+.plan')
+const C_SENT = `User typed \`++c\` — Clean-up is due for this work:\n\n${bodyOf('c')}`
 const load = (tree: Tree): Promise<Registry> => loadRegistry(memIo(tree).io, ROOTS, newRegistryCache())
 const heads = (text: string): string[] => text.split('\n').filter((l) => /^`[^`]/.test(l))
 
@@ -35,12 +36,14 @@ const STATUS_FOOT = [
 ]
 
 const LIST_DEFAULTS = [
-  '5 placeholders · full text as sent · plan mode off',
+  '6 placeholders · full text as sent · plan mode off',
   '`+++` · plugin · plan +',
   block('normal:', PLUS_SENT.split('\n')),
   block('plan mode adds:', PLUS_ADD.split('\n')),
   '`++a` · plugin',
   block('normal:', A_SENT.split('\n')),
+  '`++c` · plugin',
+  block('normal:', C_SENT.split('\n')),
   '`++m` · plugin · plan +',
   block('normal:', M_SENT.split('\n')),
   block('plan mode adds:', bodyOf('m.plan').split('\n')),
@@ -168,10 +171,11 @@ test('GIVEN the plugin defaults WHEN the status is built THEN one row per name c
   const out = statusText(await load(defaultsTree()), '++', DIRS)
 
   expect(out.split('\n'), 'status').toEqual([
-    '5 placeholders · type ++name anywhere in a prompt',
+    '6 placeholders · type ++name anywhere in a prompt',
     '```',
     '+++   plugin  plan +  Anti-drift cron for the current task; plan mode plans it as a step',
     '++a   plugin          Architecture-first: delegate the design to expert agents before implementing',
+    '++c   plugin          Clean up: remove what this work left behind and prove that it is merged and closed',
     '++m   plugin  plan +  Manager mode: orchestrate and delegate, never code in the main context',
     '++r   plugin          Two-phase review: review every significant change, then double-check each finding',
     '++rr  plugin          Anti-regression review: regression, project standard and functional correctness axes',
@@ -191,12 +195,13 @@ test('GIVEN user layers, a plan part from another layer and a bad key WHEN the s
 
   const out = statusText(await load(tree), '++', DIRS)
 
-  expect(out.split('\n').slice(0, 13), 'rows and issues').toEqual([
-    '7 placeholders · type ++name anywhere in a prompt',
+  expect(out.split('\n').slice(0, 14), 'rows and issues').toEqual([
+    '8 placeholders · type ++name anywhere in a prompt',
     '```',
     '+++    plugin   plan +           Anti-drift cron for the current task; plan mode plans it as a step',
     '++a    global                    My architect',
     '++bad  project                   -',
+    '++c    plugin                    Clean up: remove what this work left behind and prove that it is merged and closed',
     '++m    plugin   plan + (global)  Manager mode: orchestrate and delegate, never code in the main context',
     '++r    plugin                    Two-phase review: review every significant change, then double-check each finding',
     '++rel  project                   Release checklist',
@@ -382,8 +387,8 @@ test('GIVEN the engine in plan mode, then in default mode WHEN /placeholders sho
   mode = 'default'
 
   expect({ plan, normal: await first() }, 'first lines').toEqual({
-    plan: ['++m · full text as sent · plan mode on', '5 placeholders · full text as sent · plan mode on'],
-    normal: ['++m · full text as sent · plan mode off', '5 placeholders · full text as sent · plan mode off'],
+    plan: ['++m · full text as sent · plan mode on', '6 placeholders · full text as sent · plan mode on'],
+    normal: ['++m · full text as sent · plan mode off', '6 placeholders · full text as sent · plan mode off'],
   })
 })
 

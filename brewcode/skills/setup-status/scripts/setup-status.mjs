@@ -32,11 +32,12 @@ export const ROSTER = [
   // `cited`: only a file that the live SKILL.md names is required; the others were removed on purpose or came with a later release.
   { plugin: 'brewcode', skill: 'superreview-setup', anchor: `${SR}/SKILL.md`, park: [`${SR}/SKILL.md`], cited: true,
     files: [...md(`${SR}/references`, 'agent-prompt', 'report-template', 'scope', 'validator'), `${SR}/scripts/review.sh`], fix: 'upgrade', lost: { [`${SR}/SKILL.md`]: 'upgrade' } },
-  // `record` replaces the stamps of the single files. `upgrade` brings a deleted kit file back only by name, `board.md` not at all.
+  // `record` replaces the stamps of the single files. No `board.md` = an install that never ended, `install` finishes it; `upgrade` repairs the rest.
+  // `files` holds only what every board ever had: `tasks.mjs` in it would make each board from before that script read as broken.
   { plugin: 'brewtools', skill: 'task-board-setup', anchor: BOARD, record: 'features/.kit.json',
     park: ['agents/task-tracker.md', BOARD, 'skills/task-spec/SKILL.md', 'rules/tasks.md'],
-    files: ['features/board.md', 'features/TRACKER.md'], keeps: ['features/board.md', 'features/TRACKER.md'], fix: 'status',
-    lost: Object.fromEntries([BOARD, 'features/TRACKER.md'].map((p) => [p, `upgrade --take ${p}`])) },
+    files: ['features/board.md', 'features/TRACKER.md', 'agents/task-tracker.md', 'rules/tasks.md'], keeps: ['features/board.md', 'features/TRACKER.md'], fix: 'upgrade',
+    lost: { [BOARD]: 'upgrade', 'features/board.md': 'install' } },
   { plugin: 'brewdoc', skill: 'memory-sync-setup', anchor: `${MS}/SKILL.md`, park: [`${MS}/SKILL.md`], cited: true, fix: 'upgrade',
     copies: { ...Object.fromEntries(['memory-guide', 'agent-audit', 'prompting-guide', 'hard-sync'].map((n) => [`${MS}/references/${n}.md`, `references/${n}.md`])),
       [`${MS}/scripts/verify.sh`]: 'references/verify.sh' } },

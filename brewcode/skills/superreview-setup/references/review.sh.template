@@ -136,11 +136,24 @@ cmd_gates() {
 }
 
 field() { sed -n "s/^$1 //p" "$DIR/scope.txt"; }
-tasks() { find -L ${BOARD[@]+"${BOARD[@]}"} -type f -name '*.md' 2>/dev/null; }
-# Issue numbers a task file records: anywhere in its frontmatter, or in an "Issue:" or "Links:" line.
+# In .claude/features, tasks/<ID>/ and archive/<ID>/ hold one task, <ID>.md; what lies beside it, templates, methods and rules are no tasks.
+tasks() {
+  find -L ${BOARD[@]+"${BOARD[@]}"} -type f -name '*.md' 2>/dev/null | awk '
+    { path = "/" $0; at = index(path, "/.claude/features/") }
+    at { n = split(substr(path, at + 18), part, "/")
+      if (part[1] ~ /^(templates|commons|(TRACKER|PROGRESS|METHODOLOGY)[.]md)$/) next
+      if (n > 2 && part[1] ~ /^(tasks|archive)$/ && (n > 3 || part[3] != part[2] ".md")) next }
+    { print }'
+}
+# Issue numbers a task file records: in an "Issue:" or "Links:" line, in its frontmatter without `note:`, or as links to issues of this
+# repository ($OWN) under "## References". awk stands last: under pipefail a grep without a match would fail the whole function.
 links_of() {
-  { awk 'NR == 1 && !/^---/ { exit } NR > 1 && /^---/ { exit } { print }' "$1"
-    grep -iE '^[^A-Za-z]*(issue|ticket|link)s?[^A-Za-z0-9]*[:|]' "$1"
+  { grep -iE '^[^A-Za-z]*(issue|ticket|link)s?[^A-Za-z0-9]*[:|]' "$1"
+    OWN=$OWN awk '
+      NR == 1 && /^---/ { head = 1; next }
+      head { if (/^---/) head = 0; else if (!/^note:/) print; next }
+      /^##?[ \t]/ { refs = /^## References[ \t\r]*$/ }
+      refs && /\/issues\/[0-9]/ && index(tolower($0), tolower("/" ENVIRON["OWN"] "/"))' "$1"
   } | grep -oiE '(#|/issues/|issues?"?[:|][] ["*]*)[0-9]+' | grep -oE '[0-9]+$' | sort -u
 }
 # JSON of an issue or PR, else rc 1 and one line with the reason.
@@ -157,6 +170,8 @@ cmd_baseline() {
   # git log A...B would also list the commits of the base branch.
   log() { [ "$RANGE" = none ] || git log --format="$1" "${RANGE/.../..}" --; }
   board=$(tasks); body="$DIR/baseline.tmp"; : > "$body"
+  # Repository name, the same in a fork; without a remote it is empty and the "//" of every URL matches.
+  OWN=$(git remote get-url origin 2>/dev/null); OWN=${OWN##*/} OWN=${OWN%.git}
   N=$(printf '%s\n' "$REF" | sed -nE 's|^[a-z]+/([0-9]+)(-.*)?$|\1|p')
 
   if [ "$ID_RE" != none ]; then
@@ -191,6 +206,10 @@ cmd_baseline() {
     issues=$(printf '%s\n' "$N" "$links" | grep . | awk '!seen[$0]++')
     while IFS= read -r f; do
       echo "TASK $f ($how)"; section "TASK $f" < "$f" >> "$body"
+      # Our board keeps the decisions and notes of a task in files beside it.
+      case /$f in */.claude/features/tasks/* | */.claude/features/archive/*)
+        for n in "${f%/*}"/spec*.md "${f%/*}/design.md" "${f%/*}/notes.md"; do [ ! -f "$n" ] || section "BESIDE TASK $n" < "$n" >> "$body"; done ;;
+      esac
     done <<< "$cited"
   else echo "TASK none"; fi
 
@@ -223,6 +242,7 @@ cmd_baseline() {
     [ -z "$who" ] || echo "OWNER $f: recent author $who"
     [ -n "$open" ] || continue
     printf '%s\n' "$open" | tr '\n' '\0' | xargs -0 grep -lF -e "$f" 2>/dev/null | while IFS= read -r t; do
+      case $(sed -n "s/^status:[[:space:]]*[\"']*//p" "$t" | head -n 1) in closed*) continue ;; esac
       owner=$(sed -n 's/^owner:[[:space:]]*//p' "$t" | head -n 1)
       [ -z "$owner" ] || echo "OWNER $f: task $t, owner $owner"
     done

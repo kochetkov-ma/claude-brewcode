@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// brewcode-meta: version=7.0.1 content_version=7.0.0 generated_by=brewtools:agent-deadline-setup
+// brewcode-meta: version=8.0.0 content_version=7.0.0 generated_by=brewtools:agent-deadline-setup
 
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Maksim Kochetkov
