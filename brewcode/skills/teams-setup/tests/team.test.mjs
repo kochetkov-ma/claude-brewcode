@@ -234,6 +234,7 @@ test('verify', async (t) => {
     ['another name and an empty description', one(agent('other', { description: '""' })), fail('api-dev: frontmatter name is "other"', 'api-dev: empty description')],
     ['unfilled tokens', one(agent('api-dev', { body: 'Read .claude/teams/<team>/team.md' }), { [T1]: `${simple('legacy-absent', 'api-dev')}{REPORT_ROOT}\n` }),
       fail(`${T1}: {REPORT_ROOT} was never filled in`, 'api-dev: .claude/teams/<team> was never filled in')],
+    ...['<what it owns, in one line>. Triggers: api, "роут"', 'Owns a=b. Triggers: <3-6 words a user would say>.'].map((d) => [`the template text ${d}`, one(agent('api-dev', { description: `'${d}'` })), fail(`api-dev: ${/<.*>/.exec(d)[0]} was never filled in`)]),
     ['foreign and removed rows', one(agent('api-dev'), { [T1]: simple('legacy-absent', 'api-dev', 'task-tracker', 'e2e', '| old | x | X | removed |'), [`${AG}e2e.md`]: agent('e2e', { by: 'brewcode:e2e' }) }),
       warn('task-tracker: belongs to brewtools:task-board-setup, not a team member', 'e2e: belongs to brewcode:e2e, not a team member', 'old: row with Status removed, counted as absent')],
     ['size and shape', { [T1]: contract + 'x'.repeat(3000), [LIVE]: agent('api-dev', { description: 'd'.repeat(401), body: 'y'.repeat(5000) }) }, warn(`${T1}: ${contract.length + 3000} bytes, over 3000; every agent reads it on every task`,

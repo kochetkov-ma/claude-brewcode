@@ -4,6 +4,21 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.1.1 (2026-12-22)
+
+> Docs: [Teams Setup](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) · [Memory Sync Setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/)
+
+**What changed for you**
+
+- **A half-written team agent no longer passes.** `/brewcode:teams-setup` now reports an agent whose description still holds the text of the template.
+- **File names are read right.** `/superreview` no longer calls a rule file missing because its name has a space. On macOS, `/memory-sync` no longer reports its own edit as a foreign one when the file name has a letter such as `й` or `é` stored as two characters.
+
+**Migration:**
+
+- **Projects with `/superreview` or `/memory-sync`:** type `/brewcode:setup-status apply` once and commit the changes. It also installs setups that are missing: for updates alone write `apply only what is stale or broken`.
+
+---
+
 ## v8.1.0 (2026-12-22)
 
 > Docs: [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Memory Sync Setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) · [Skills: auto, fast, max](https://doc-claude.brewcode.app/brewcode/skills/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Update guide](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md)

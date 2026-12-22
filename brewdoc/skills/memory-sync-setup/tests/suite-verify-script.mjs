@@ -375,6 +375,17 @@ for (const [name, files, old, want] of [
   const r = await v(root, ['final', run, ...old]);
   return [r.code, r.lines.sort()];
 });
+// й as two characters, as unzip writes it: Git on macOS joins them if precomposeunicode is true, on Linux never.
+for (const joins of ['true', 'false']) test(`GIVEN file names with a decomposed letter and precomposeunicode ${joins} WHEN edited, final, mark, start THEN they are the run's own files`,
+  [[0, [total(11, 7), 'FINAL\tfacts=0\tlost=0']], ['POLICY context', DONE]], async id => {
+    const root = await repo(id, own()), names = ['.claude/rules/a="b" й.md', '.claude/rules/🚀/й.md', '.claude/rules/й/🚀 й.md', 'docs/й.md'].map(n => n.normalize('NFD')), all = body => Object.fromEntries(names.map(n => [n, body]));
+    await git(root, 'config', 'core.precomposeunicode', joins); edit(root, { ...all('x\ny\n'), 'CLAUDE.md': `@${names[3]}\n` }); await commit(root);
+    const { run } = await v(root, ['start', 'all']);
+    edit(root, all('x\n'));
+    const last = await v(root, ['final', run]);
+    await v(root, ['mark', run]);
+    return [rc(last), (await v(root, ['start'])).lines];
+  });
 test('GIVEN a Russian document that lost what CLAUDE.md still says WHEN final THEN LOST all the same and no language row',
   [1, [total(3, 3), 'TOTAL\tdocuments\t1 -> 1', 'LOST\ta.sh\tdocs/план.md:1', 'LOST\t4000\tdocs/план.md:1', 'LOST\tlimits (not, only, unless ...) 1 -> 0\tdocs/план.md', 'FINAL\tfacts=4\tlost=3']], async id => {
     const root = await repo(id, { ...own('included'), 'CLAUDE.md': 'port 4000 `a.sh`\n', 'docs/план.md': 'Порт 4000, не трогать `a.sh`\n' }), { run } = await v(root, ['start', 'full']);
