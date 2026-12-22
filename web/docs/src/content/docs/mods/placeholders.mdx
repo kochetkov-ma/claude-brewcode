@@ -163,12 +163,13 @@ These are claims: check files and Git before you continue.
 
 | In the hand-over | |
 |---|---|
-| Must read | Goal, state and next step; your messages, long ones shortened and in a long session some early ones left out; open tasks and the last 10 finished ones; agents, background commands and timers still at work; branches, worktrees and uncommitted files; the plan and the specs |
+| Must read | Goal, state and next step; your messages, long ones shortened and in a long session some early ones left out; open tasks and the last 10 finished ones; agents and background commands still at work, timers with their text; branches, worktrees and uncommitted files; the plan and the specs |
 | Read if needed | Decisions and failed attempts, documents the session wrote, where to look in its transcripts and those of its agents, what finished agents reported |
 
 | Good to know | |
 |---|---|
 | Where the file is | `.claude/reports/<time>_handover/HANDOVER.md` in the project, the final one next to it as `HANDOVER-FINAL.md`. Both quote your messages: look at them before you commit them |
+| Timers of the session | They would wake it and start work again, so Claude deletes them. The hand-over keeps the text and interval of each: the next session can create them again |
 | With other placeholders | `++end` wins over those that start agents or work. With `++c` the hand-over, unfinished worktrees and everything running agents use stay |
 | In plan mode | Nothing is written but the plan file: the hand-over goes there, and the prompt names that file |
 | In the new session | The prompt alone is enough, `++take` in front of it is not needed. Claude reads the hand-over and goes on with the next step; it does not recreate the task list by itself. Say so if you want it |

@@ -302,15 +302,21 @@ function lastWord(a) {
 }
 
 function git(dir, ...args) {
-  return read(() => execFileSync('git', ['--no-optional-locks', '-C', dir, ...args], QUIET).trimEnd(), null)
+  return read(() => execFileSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', '-C', dir, ...args], QUIET).trimEnd(), null)
 }
 
-// Worktrees of the repositories it stood in, only those the transcript names.
+// Worktrees of the repositories it stood in, only those the transcript names; where it stood last comes first.
 function worktrees(d, agents, buf) {
-  const stood = [...new Set([...d.cwds, ...agents.map((a) => a.tree)])].filter((dir) => dir !== '' && has(dir))
+  const stood = [...new Set([...d.cwds.slice().reverse(), ...agents.map((a) => a.tree)])].filter((dir) => dir !== '' && has(dir))
   const lists = stood.map((dir) => git(dir, 'worktree', 'list', '--porcelain') || '')
   const tops = lists.flatMap((l) => [...l.matchAll(/^worktree (.+)$/gm)].map((m) => m[1]))
-  return [...new Set(tops)].filter((t) => has(t) && buf.includes(t)).slice(0, 12)
+  const named = [...new Set(tops)].filter((t) => has(t) && buf.includes(t))
+  const topOf = (dir) => named.filter((t) => inside(dir, t)).sort((a, b) => b.length - a.length)[0]
+  return [...new Set([...stood.map(topOf).filter(Boolean), ...named])]
+}
+
+function aboutTrees(tops, about) {
+  return [...tops.slice(0, 12).flatMap(about), ...(tops.length > 12 ? [`(${tops.length - 12} more worktrees left out)`] : [])]
 }
 
 function stateOf(top) {
@@ -397,7 +403,7 @@ function brief(s, all) {
   if (d.typed.length + d.texts.length === 0) {
     out.push('No readable messages: empty, or a format this script does not know. Search the transcript with grep, never read it whole.')
   }
-  add('Git folders it used', tops.map(stateOf))
+  add('Git folders it used', aboutTrees(tops, stateOf))
   add('Other sessions in these folders', others(s, d, tops, all))
   add(...aboutTasks(s))
   const [first, ...later] = d.typed
@@ -452,22 +458,51 @@ function ownSession() {
   return sessionAt(file)
 }
 
-// The latest message of each agent that came back: when, and whether it still waits for a command of its own.
-function returns(buf) {
+// The latest word on each agent by its time: it came back, waits for a command of its own, or was stopped.
+function returns(list) {
   const notes = new Map()
-  for (const { o } of rows(buf).list) {
+  const set = (id, at, state) => { if (!notes.has(id) || notes.get(id).at <= at) notes.set(id, { at, ...state }) }
+  for (const { o } of list) {
+    const at = Date.parse(o.timestamp)
     const note = textOf((o.attachment && o.attachment.prompt) || (o.message && o.message.content))
     const id = /^<task-notification>[\s\S]*?<task-id>([^<]+)</.exec(note)
-    if (id !== null && note.includes('<status>')) notes.set(id[1], { at: Date.parse(o.timestamp), isWaiting: /<summary>[^<]* is waiting on its own background work/.test(note) })
+    if (id !== null && note.includes('<status>')) set(id[1], at, { isStopped: note.includes('<status>killed<'), isWaiting: /<summary>[^<]* is waiting on its own background work/.test(note) })
+    for (const b of blocks(o)) {
+      const stop = b.type === 'tool_result' && /^\{"message":"Successfully stopped task: (\S+)/.exec(textOf(b.content))
+      if (stop) set(stop[1], at, { isStopped: true, isWaiting: false })
+    }
   }
   return notes
 }
 
-// Background commands, monitors and timers without a word that they ended.
-function openJobs(d, buf) {
+// Session timers that still run, and those deleted to end the session: in the turn of a hand-over, before or after its call.
+function timersOf(list) {
+  const asked = new Map()
+  const timers = new Map()
+  const handOvers = new Set()
+  let turn = 0
+  for (const { n, o } of list) {
+    if (typed(o) !== '') turn++
+    for (const b of blocks(o)) {
+      const i = b.input || {}
+      if (b.type === 'tool_use' && b.name === 'CronCreate') asked.set(b.id, i)
+      if (b.type === 'tool_use' && b.name === 'Bash' && /takeover\.mjs["']? --own/.test(i.command || '')) handOvers.add(turn)
+      if (b.type === 'tool_use' && b.name === 'CronDelete' && timers.has(i.id)) timers.get(i.id).deletedIn = turn
+      const id = b.type === 'tool_result' && asked.has(b.tool_use_id) && /^Scheduled [^(]*?(\S+) \(/.exec(textOf(b.content))
+      // One that fires once is gone after its time.
+      const next = (o.toolUseResult || {}).nextFireAt
+      const { cron, prompt, recurring } = asked.get(b.tool_use_id) || {}
+      if (id && !(recurring === false && next < Date.now())) timers.set(id[1], { id: id[1], text: `- ${cron}${recurring === false ? ', once' : ''}: ${cut(one(prompt), 3000, 0, n)}` })
+    }
+  }
+  return [...timers.values()].filter((t) => t.deletedIn === undefined || t.deletedIn === turn || handOvers.has(t.deletedIn))
+}
+
+// Background commands and monitors without a word that they ended.
+function openJobs(d, list) {
   const ended = new Set()
   const started = new Map()
-  for (const { o } of rows(buf).list) {
+  for (const { o } of list) {
     const note = textOf((o.attachment && o.attachment.prompt) || (o.message && o.message.content))
     if (/^<task-notification>/.test(note) && /<status>|Monitor expired/.test(note)) for (const m of note.matchAll(/<(?:task-id|tool-use-id)>([^<]+)</g)) ended.add(m[1])
     for (const b of blocks(o)) {
@@ -476,7 +511,7 @@ function openJobs(d, buf) {
     }
   }
   const isOver = (j) => ended.has(j.id) || [...ended].some((id) => (started.get(j.id) || '').includes(id))
-  const last = new Map(d.jobs.map((j) => [j.id, j]))
+  const last = new Map(d.jobs.filter((j) => j.name !== 'CronCreate').map((j) => [j.id, j]))
   return [...last.values()].filter((j) => !isOver(j)).map((j) => `- ${j.name} (line ${j.n}): ${short(j.what, 160)}`)
 }
 
@@ -487,7 +522,7 @@ function gitOf(top) {
   return [`- ${stateOf(top)}, ${pushed}, HEAD ${short(git(top, 'log', '-1', '--format=%h %s') || '(none)', 90)}`, ...changed.slice(0, 15).map((l) => `  - \`${l}\``), changed.length > 15 && `  - and ${changed.length - 15} more`].filter(Boolean)
 }
 
-function ownTasks(s) {
+function ownTasks(s, d) {
   const dir = path.join(s.config, 'tasks', s.id)
   const all = tasksOf(s)
   const open = all.filter((t) => t.status !== 'completed')
@@ -500,30 +535,54 @@ function ownTasks(s) {
     return `- #${t.id} ${t.status}${by.length > 0 ? ` after #${by.join(' #')}` : ''}: ${short(t.subject + about, max)}`
   }
   const room = Math.min(500, Math.floor(6000 / Math.max(1, open.length)))
-  if (all.length === 0) return []
+  if (all.length === 0) {
+    return d.calls.some((c) => c.text.startsWith('TaskCreate: ')) ? ['No open task on record. Finished ones are not kept: Claude Code empties its task folder once all are closed.'] : []
+  }
   return [`${open.length} open, ${done.length} completed${done.length > 10 ? ', here the last 10 of them' : ''}. In full: ${dir}/<number>.json`, ...open.map((t) => line(t, room)), ...done.slice(-10).map((t) => line({ ...t, description: '' }, 120))]
 }
 
 const PLANS = /(?:^|[^a-z])(?:plan|spec|design|architecture|adr|rfc)/i
-// Where the second part of the notes begins, also with its text on the same line; without it all of them must be read.
-const LATER = /^[#*>\s-]*read if needed\b[:*]*/im
+// The line where the second part of the notes begins; without it all of them must be read.
+const LATER = /^[#*>\t -]*read if needed[:*\t ]*$/im
+
+// The first message, the last three with more room, and the newest of the others that fit; limits are characters.
+function messages(typed) {
+  const line = (m, max) => {
+    const text = [...one(m.text)]
+    return `- [${time(m.at)}, line ${m.n}] ${text.slice(0, max).join('')}${text.length > max ? '…' : ''}`
+  }
+  const between = typed.slice(1, -3).map((m) => line(m, 800))
+  let from = between.length
+  for (let left = 6000; from > 0 && left >= between[from - 1].length; from--) left -= between[from - 1].length
+  const out = typed.slice(1, from + 1).map((m) => m.n)
+  return [
+    ...typed.slice(0, 1).map((m) => line(m, 3000)),
+    ...(out.length > 0 ? [`(${out.length} left out here: lines ${out.join(', ')})`] : []),
+    ...between.slice(from),
+    ...typed.slice(1).slice(-3).map((m) => line(m, 2500)),
+  ]
+}
 
 // The hand-over as Markdown, and what the prompt for the next session needs from it.
 function handOver(s, notes) {
   const buf = fs.readFileSync(s.file)
-  const d = digest(rows(buf).list)
+  const { list } = rows(buf)
+  const d = digest(list)
   const agents = agentsOf(s)
   const since = (processOf(s) || {}).startedAt || 0
   const states = agents.map((a) => ({ a, ...lastWord(a) }))
-  const back = returns(buf)
-  // `finished` is also set while an agent waits for its own command, and stays set when a message wakes it again.
+  const back = returns(list)
+  const timers = timersOf(list)
+  // `finished` is also set while an agent waits for its own command, stays set when a message wakes it, and is never set by a stop.
   const isAtWork = (a) => {
     const note = back.get(a.id)
-    return a.at >= since && (!a.isDone || (note !== undefined && (note.isWaiting || a.at > note.at + 5000)))
+    if (a.at < since) return false
+    if (note === undefined) return !a.isDone
+    return a.at > note.at + 5000 || (!note.isStopped && (note.isWaiting || !a.isDone))
   }
   const atWork = states.filter((x) => isAtWork(x.a))
   const cutOff = states.filter((x) => x.isCut && !atWork.includes(x)).slice(0, 10)
-  const over = states.filter((x) => !x.isCut && !atWork.includes(x)).slice(0, 20)
+  const over = states.filter((x) => !x.isCut && !atWork.includes(x)).slice(0, 10)
   const plan = has(d.planFile) ? d.planFile : ''
   const papers = [...new Set([...d.seen, ...d.docs])].filter((f) => has(f) && f !== plan)
   const specs = papers.filter((f) => PLANS.test(path.basename(f)) && !/\/\.claude[^/]*\/(?:plugins|skills)\//.test(f)).slice(-8)
@@ -536,12 +595,12 @@ function handOver(s, notes) {
 
   out.push(`# Hand-over of session ${s.id}\n\nProject ${d.home || s.project}. Facts below were read from its records at ${time(Date.now())} local time.\n\n## MUST READ`)
   if (must.trim() !== '') out.push(must.trim())
-  const [first, ...more] = d.typed.map((m, i) => `- [${time(m.at)}, line ${m.n}] ${short(m.text, i === 0 ? 3000 : 800)}`)
-  if (first) add('What the user said, word for word up to a "…" that marks a cut', [first, ...newest(more, 6000)])
-  add('Tasks', ownTasks(s))
+  add('What the user said, word for word up to a "…" that marks a cut', messages(d.typed))
+  add('Tasks', ownTasks(s, d))
   add(`Agents running or cut off at ${time(Date.now()).slice(11)}`, [...atWork.map((x) => agent(x, 'RUNNING')), ...cutOff.map((x) => agent(x, 'CUT OFF'))])
-  add('Commands and timers in the background, not known to have ended', openJobs(d, buf).slice(-10))
-  add('Git', [...worktrees(d, agents, buf).flatMap(gitOf), ...d.prs.slice(-5).map((p) => `- Pull request ${p}, check whether it is open`)])
+  add('Timers of this session, deleted at its end: create them again if the work still needs them', [...new Set(timers.map((t) => t.text))])
+  add('Commands and timers in the background, not known to have ended', openJobs(d, list).slice(-10))
+  add('Git', [...aboutTrees(worktrees(d, agents, buf), gitOf), ...d.prs.slice(-5).map((p) => `- Pull request ${p}, check whether it is open`)])
   if (plan !== '') add('Plan', [`- ${plan}`])
   else if (d.plan !== null) add(`Plan (line ${d.plan.n}, no file holds it)`, [cut(d.plan.text, 8000, 0, d.plan.n)])
   add('Specs and other plans', specs.map((f) => `- ${f}`))
@@ -555,18 +614,31 @@ function handOver(s, notes) {
     d.summary !== null && `  - Its own summary of everything before ${time(d.summary.at)}: line ${d.summary.n}`,
     d.plan !== null && `  - The plan: line ${d.plan.n}`,
     d.texts.length > 0 && `  - Its last answers: lines ${d.texts.slice(-5).map((x) => x.n).join(', ')}`,
+    d.from.length > 0 && `- The session before this one, up to /clear: ${path.join(path.dirname(s.file), `${d.from[d.from.length - 1]}.jsonl`)}`,
     agents.length > 0 && `- Agents: ${path.join(s.file.replace(/\.jsonl$/, ''), 'subagents')}/agent-<id>.jsonl`,
   ].filter(Boolean))
   add('What its finished agents reported', over.reverse().map((x) => agent(x, 'finished')))
-  return { text: `${out.join('\n\n')}\n`, atWork, must: [plan, ...specs].filter(Boolean), project: d.home || s.project }
+  return { text: `${out.join('\n\n')}\n`, atWork, timers: timers.filter((t) => t.deletedIn === undefined), isBare: must.trim() === '', must: [plan, ...specs].filter(Boolean), project: d.home || s.project }
 }
 
-function promptOf(s, file, { atWork, must, project }) {
+// A free name beside the hand-over.
+function finalOf(file) {
+  const name = (n) => path.join(path.dirname(file), `HANDOVER-FINAL${n > 1 ? `-${n}` : ''}.md`)
+  let n = 1
+  while (has(name(n))) n++
+  return name(n)
+}
+
+function promptOf(s, file, { atWork, timers, isBare, must, project }) {
+  const first = [
+    isBare && `MISSING: your notes. Goal and next step stand nowhere: write them ${file === '' ? 'into the hand-over yourself' : `below "## MUST READ" in ${file} with your edit tool`} before you send the prompt.`,
+    timers.length > 0 && `Timers would wake this session, and it would take the work up again. Delete each now with CronDelete: ${timers.map((t) => t.id).join(', ')}. The hand-over keeps their text.`,
+  ].filter(Boolean).map((l) => `${l}\n`).join('')
   const state = atWork.length > 0
     ? `Still running: ${atWork.map((x) => `${x.a.id} "${short(x.a.what, 60)}"`).join(', ')}. Send this now, marked DRAFT.
-When the last one is back, always ${file === '' ? 'complete the hand-over and send its prompt again' : `call again with ${path.join(path.dirname(file), 'HANDOVER-FINAL.md')} and send that prompt`}, marked FINAL.`
+When the last one is back, always ${file === '' ? 'complete the hand-over and send its prompt again' : `call again with ${finalOf(file)} and send that prompt`}, marked FINAL.`
     : 'No agent is running: send this once, marked FINAL.'
-  return `${state}
+  return `${first}${state}
 \`\`\`text
 Read ${file || '<path of the hand-over>'} first: the hand-over of another session.
 It was session ${s.id} in ${project}.
