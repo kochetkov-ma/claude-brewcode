@@ -1,147 +1,111 @@
 ---
-title: "Review (dynamic)"
-description: "The per-project deep-review skill emitted by /brewcode:superreview-setup — domain-expert routing, mechanical gates, scope discipline, adversarial validation."
+title: "/superreview, the review in your project"
+description: "How to run the review that superreview-setup wrote into your project: quick or deep, what it reviews, and how to read its report."
 order: 1115
 ---
-import { Badge, Callout, Card, CardGrid, Steps, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# Review (dynamic) <Badge variant="secondary" text="session model" />
+# /superreview
 
-Deep-review coordinator written into your repository by [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) and wired to that project's agents, rules, build commands and task tracker. One `/superreview` run covers correctness, architecture, reuse, version pins, business requirements and scope discipline, and writes a single report.
-
-<Callout type="caution">
-**Not shipped with the plugin.** The generator writes it to `.claude/skills/superreview/` in your repo; you invoke it there as `/superreview`.
-</Callout>
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/superreview "<prompt-or-file-path>" [scope]` |
-| Lives at | `.claude/skills/superreview/` in your repo |
-| Invocable by | user and model (auto-triggers on "deep review", "check scope", "blast radius") |
-| Model | the session model (no pin: a `model:` key would bind only a typed `/superreview`) |
-| Tools | Read, Agent, Bash, Write, AskUserQuestion |
-| Output | `.claude/reports/{TIMESTAMP}_superreview/REPORT.md`; read-only, never edits code |
-
-## What it does
-
-The skill resolves one review mode and depth from your argument and runs your project's real build and test commands as ground truth, in parallel with the agents. A plain prompt runs `QUICK` (intent pass + gates, one agent); "deep review" runs `EXTENDED`, which routes each group of changed files to the agent that owns that surface and checks the change against the task or issue that sanctioned it.
-
-Nothing reaches the report unvalidated. An agent that does not own the file reverse-checks every candidate finding; failures are dropped, and anything unvalidatable is reported as `UNVALIDATED` with the run marked `INCOMPLETE`. A degraded run never looks clean. The report recommends `/simplify` and a fix session in Manager mode; the skill never edits code.
-
-## When to use
-
-| Situation | Command |
-|-----------|---------|
-| Working tree right now | `/superreview "check the payment module"` |
-| A branch against main | `/superreview "auth rework" feat/42-token-rotation` |
-| One commit | `/superreview "why did this regress" a1b2c3d` |
-| One folder | `/superreview "boundary check" src/billing/` |
-| Whole repo | `/superreview "review the entire project"` |
-| Focus read from a file | `/superreview ./docs/review-focus.md` |
+`/superreview` reviews your changes and writes one report. It changes no project file and fixes nothing. It does not come with the plugin: [superreview-setup](/brewcode/skills/superreview-setup/) writes it into your project, as `.claude/skills/superreview/`, and fits it to your agents, rules and commands.
 
 ## Example
 
-```
-/superreview "focus on reuse and boundary violations" feat/42-payment-retry
-```
-
-The skill announces what it resolved before reviewing:
-
-```
-PLAN — payments superreview
-INPUT:  focus on reuse and boundary violations feat/42-payment-retry
-MODE:   EXPLICIT — explicit token
-        Depth: QUICK (default)
-        intent + gates only, 1 agent — say 'deep review' to run the full expert fan-out
-SCOPE:  Branch: feat/42-payment-retry; Scope: origin/main...feat/42-payment-retry
-        Files: 17 (src/billing/retry.ts, src/billing/policy.ts, ...); Focus: reuse, boundary violations
-DO:     Gates: run in background, parallel with the agents
-        Intent pass: intent-guard will run
-        Preflight: OK
-RESULT: one merged, validated report + chat summary
+```text
+/superreview src/billing
+/superreview deep review of src/billing
+/superreview deep review of feat/42-payment-retry, focus on reuse
 ```
 
-## Delegation
+The first line runs a quick review, the others a deep one.
 
-At `EXTENDED` the fan-out spawns one subagent per file group (up to about 20 files or 800 changed lines), all in one message, each with the six-field brief (`references/agent-prompt.md`); the contract is part of the emitted template. Full table: [Delegation](/brewcode/skills/#delegation).
+| Part | Quick | Deep |
+|---|---|---|
+| Your build, lint, type and test commands | yes | yes |
+| Intent: is this what was asked for? | yes | yes |
+| Your project's agents, each for the files it knows | no | yes |
+| Scope: work nobody asked for, work left undone | no | yes |
+| A second agent tries to refute what the agents and the scope check found | no | yes |
 
-<Spoiler id="technical-details" title="Technical details: modes, verdicts, gates, files">
+Write the prompt in any language. A wish for depth, such as "deep", "thorough" or "before the merge", starts the deep review; everything else is quick. A quick review looks at the checks and the request only; it does not say that the code is good.
 
-**Verdict output**
+## What it reviews
 
-The run closes with:
+| You name | It reviews | Shown as |
+|---|---|---|
+| nothing | your uncommitted work, new files included; if there is none, the last two commits | `UNCOMMITTED`, `LAST_COMMITS` |
+| a commit, branch, folder or file | exactly that; a branch is compared with the main branch | `EXPLICIT` |
+| the whole project | all files | `FULL_PROJECT` |
 
-```
-VERDICT: REWORK
-Validation: all 12 findings validated
-P0: 1  P1: 4  P2: 5  P3: 2
-Report: .claude/reports/20260802-141205_superreview/REPORT.md
-```
+All other words are the focus: they come first in every check. Files that Git ignores are never reviewed, nor are file types that the setup did not list. A deep review of more than 50 files asks whether to narrow it down, unless you asked for the whole project.
 
-**Flow**
+## How it runs
 
 <Steps>
-  <li><div><strong>Phase 0: mode, depth, baseline</strong><p>Mode and depth are computed, never asked. At `EXTENDED` the sanctioned scope baseline is read from the task, issue and recorded decisions.</p></div></li>
-  <li><div><strong>Phase 1: route files to owners</strong><p>`EXTENDED` only. Changed files are grouped by path. Owners come from the live `.claude/agents/` roster; a group with no owner falls back to `Explore` and is marked DEGRADED.</p></div></li>
-  <li><div><strong>Phase 2: one parallel message</strong><p>Gates run as a background Bash call beside `intent-guard`; failures become `CONFIRMED-BY-EXECUTION` rows. At `EXTENDED` the same message spawns the domain experts, one scope pass (creep, delivery, closeout) and up to two general agents.</p></div></li>
-  <li><div><strong>Phase 3: validation and merge</strong><p>`EXTENDED`: the coordinator de-duplicates, then non-owning validators check every candidate in parallel batches of up to 15 (4 max, `effort: high`); a scope gate asks one `AskUserQuestion` on unsanctioned expansion. Both depths: merge, rank P0 to P3, verdict.</p></div></li>
-  <li><div><strong>Phases 4-5: report and summary</strong><p>One merged report sorted P0 to P3 (compact at `QUICK`), plus a chat summary with verdict and next steps.</p></div></li>
+  <li><div><strong>Collect</strong><p>A script lists the files. For a deep review it also reads the task behind the change and, with the GitHub CLI `gh`, its issue and pull request.</p></div></li>
+  <li><div><strong>Check and read</strong><p>Your commands run beside the agents. A note, `Review started`, shows which files are reviewed and who reviews them. The review goes on when all are back.</p></div></li>
+  <li><div><strong>Refute</strong><p>In a deep review, agents that did not write a finding check it against the real code. What is wrong, already fixed or vague is dropped.</p></div></li>
+  <li><div><strong>Ask</strong><p>If a deep review finds work that nobody asked for, it may ask you once whether that was agreed.</p></div></li>
+  <li><div><strong>Report</strong><p>You get a summary in the chat and the full report in `.claude/reports/<time>_superreview/REPORT.md`.</p></div></li>
 </Steps>
 
-**Mode resolution**, checked in this order:
+## Read the result
 
-| # | Condition | Mode | Scope reviewed |
-|---|-----------|------|----------------|
-| 1 | Prompt asks for the whole project, in any language | `FULL_PROJECT` | whole corpus |
-| 2 | Explicit token: folder, file, commit SHA or branch | `EXPLICIT` | that folder / commit / branch-vs-main |
-| 3a | Default, `git status --porcelain` non-empty | `UNCOMMITTED` | working-tree diff vs `HEAD` |
-| 3b | Default, tree clean | `LAST_COMMITS` | `HEAD~2..HEAD`, else `HEAD~1..HEAD`, else root commit |
+The summary has these lines, among others; values in braces are filled in:
 
-Any other prompt is a focus directive; the mode still resolves via rule 3. Corpus: git-ignored is OUT, tracked and untracked-but-not-ignored are IN.
+```text
+{QUICK | EXTENDED} ({named in the prompt | by meaning | default}): {MODE}, branch {BRANCH}, {COUNT} files, focus {FOCUS}, {N} agents
 
-**Verdicts**
+DRIFT: {verdict of intent-guard, verbatim | not run — <reason>}
+VERDICT: {APPROVED | CONDITIONAL | REWORK}{ - INCOMPLETE (reason)}
+Gates: {name OK | FAIL | not run (what)} / ...
+```
 
 | Verdict | Meaning |
-|---------|---------|
-| `APPROVED` | Only P3 findings or none; at least one agent returned and intent assessed |
-| `CONDITIONAL` | P1 or P2 findings, no P0 |
-| `REWORK` | A P0 finding survived validation |
-| `- INCOMPLETE` suffix | Something went unvalidated, the intent pass did not run, or agents failed to return |
+|---|---|
+| `APPROVED` | nothing found, or only P3 |
+| `CONDITIONAL` | at least one P1 or P2 |
+| `REWORK` | at least one P0 |
+| `INCOMPLETE` added | a part did not run or a finding could not be checked; the reason stands beside it |
 
-**Gates.** Gate output is the only non-adversarial verdict, cited with the command and output line. A gate is OK only on an explicit `GATE <name> OK`. Missing toolchain records `Gates: not run (<reason>)`. Failures outside the review scope appear under "Pre-existing gate failures".
+Fix P0 and P1 first, in a new session, then review again. A line `SETUP DRIFT` names something the installed review has wrong, such as a new agent or a moved folder, with the command that corrects it.
 
-**Files written into your repo**
+## Finding ids
 
-```
-<project>/.claude/skills/superreview/
-  SKILL.md                    # the emitted skill, self-contained
-  references/
-    agent-prompt.md           # expert selection + domain-owner prompt contract
-    scope.md                  # baseline, ownership map, creep taxonomy, scope pass, gate
-    validator.md              # per-finding validation, priority map
-    report-template.md        # merged P0-P3 report layout
-    {stack}.md                # java-kotlin | typescript-react | python | go
-```
+Findings cite your own rules, such as `avoid#4`, or one of these ids.
 
-Commit the directory so the team shares one review standard; re-run `/brewcode:superreview-setup` when the roster, rules, stack or tracker change.
+`intent#...`: the difference between asked and delivered, at both depths.
 
-</Spoiler>
+| Id | Meaning |
+|---|---|
+| `intent#scope`, `intent#skip` | more or other than asked; something asked for is missing |
+| `intent#scale`, `intent#indirection` | built for a load or flexibility nobody needs |
+| `intent#files`, `intent#artifacts`, `intent#deps` | needless files, documents or dependencies |
+| `intent#tests` | far more or fewer tests than your policy wants |
+| `intent#arch`, `intent#policy`, `intent#naming` | against the agreed architecture, a written instruction or your naming |
+| `intent#conflict` | a plan or rule was followed against the request |
+
+`scope#...`: deep reviews only. Without a known task or issue they are P2 at most.
+
+| Id | Meaning | Priority |
+|---|---|---|
+| `scope#1` | a shared file, or a file of someone else's task, changed without need | P0 |
+| `scope#2` | a feature nobody asked for | P1 |
+| `scope#3`, `scope#4` | unrelated refactoring; a dependency or tool that is not needed | P2 |
+| `scope#5` | a document changed to match the code | P1 |
+| `scope#6` | needed, but the decision is recorded nowhere | P2 |
+| `scope#D1`, `scope#D4` | an acceptance criterion without code; scope reduced without a recorded reason | P0 |
+| `scope#D2` | a criterion met only in part | P1 |
+| `scope#D3`, `scope#D5` | met, but no test proves it; the task status is behind the code | P2, P3 |
+| `scope#C2` | the pull request closes an issue it does not fully own | P1 |
+| `scope#C1`, `scope#C3`, `scope#C4` | thin pull request text, no closing comment on the issue, AI attribution | P2 |
+
+## Related
 
 <CardGrid>
-  <Card title="/brewcode:superreview-setup" icon="star" href="/brewcode/skills/superreview-setup/">
-    The generator that writes this skill into your project, and how to re-run it.
-  </Card>
-  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">
-    Create the domain experts this skill routes to: ask Claude to use `brewcode:agent-creator`.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/superreview-setup/references/SKILL.md.template">
-    The emitted SKILL.md template; sibling templates in the same directory.
-  </Card>
-  <Card title="brewcode overview" icon="rocket" href="/brewcode/overview/">
-    All brewcode skills and agents in one place.
-  </Card>
+  <Card title="superreview-setup" icon="settings" href="/brewcode/skills/superreview-setup/">Install, upgrade or remove the review.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/superreview-setup/references">The templates the review is made from.</Card>
 </CardGrid>
 
 <UpdateNotice />

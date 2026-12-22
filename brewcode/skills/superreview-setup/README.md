@@ -1,70 +1,21 @@
-# brewcode:superreview-setup
+# Superreview setup
 
-<p align="center"><img src="../../../assets/demos/superreview.gif" width="800" alt="Terminal animation: a review skill is generated for a repo, wires domain experts and an intent guard, runs on a payments refund flow, and ends with a minor-drift verdict from a read-only report."><br><sub>Illustrative animation: generate a review skill → it wires domain experts and an intent guard → run it on a change → drift verdict and findings in a read-only report.</sub></p>
+Reads your project and writes a review skill into it. After that `/superreview` reviews your changes with your own agents, rules and build commands, also without this plugin.
 
-A **human-invoked generator**. It analyzes your project and writes a self-contained, project-local `.claude/skills/superreview/` plus `.claude/agents/intent-guard.md`: a deep code-review skill covering intent, domain experts and scope discipline. The emitted `/superreview` does the reviewing; this skill only generates it.
-
-## Install
-
-```bash
-claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-claude plugin install brewcode@claude-brewcode
+```text
+/brewcode:superreview-setup install, weight reuse highest
+/superreview src/billing                       # quick: build checks and "is this what was asked?"
+/superreview deep review of src/billing        # also your experts, scope check, validated findings
 ```
 
-Then run inside the repo you want to wire up:
+| Mode | What it does |
+|---|---|
+| `status` | shows whether the review is installed, enabled and complete |
+| `install` | asks once what the project does not tell, then writes `.claude/skills/superreview/` and `.claude/agents/intent-guard.md` |
+| `upgrade` | merges new templates into your files and keeps your edits |
+| `enable`, `disable` | shows or hides `/superreview` |
+| `uninstall`, `purge` | deletes the review folder; `purge` also deletes its reports |
 
-```
-/brewcode:superreview-setup [status|install|upgrade|enable|disable|uninstall|purge] "<fine-tune-prompt>" [scope]
-```
+Commit the folder with `slots.txt` and `.baseline` before the first review: `upgrade` needs both to keep your edits.
 
-## Usage
-
-| Verb | Effect |
-|------|--------|
-| `status` | read-only: is the skill emitted, enabled or parked, is `intent-guard.md` present, does `validate` pass |
-| `install` | full generation (Phase 0 -> 4). Also the default when a fine-tune prompt is given with no verb |
-| `upgrade` | refresh a live install from the template baseline without erasing tailoring |
-| `enable` | rename `SKILL.md.disabled` back to `SKILL.md` — `/superreview` is offered again |
-| `disable` | rename `SKILL.md` to `SKILL.md.disabled` — `/superreview` stops being discovered; nothing deleted |
-| `uninstall` | delete `.claude/skills/superreview/`. **Keeps** the review reports and `intent-guard.md` |
-| `purge` | uninstall + delete `.claude/reports/*_superreview/`. Still keeps `intent-guard.md` |
-
-No arguments: `status` when the skill is already emitted, `install` when it is not. `intent-guard.md` survives all seven verbs; it is shared with `/brewcode:teams-setup`.
-
-`<fine-tune-prompt>` sets the emphasis of the emitted Focus table (e.g. "weight reuse highest"); the scope pass runs on every `EXTENDED` run whatever the emphasis.
-
-## What it generates
-
-| Axis | QUICK (default) | EXTENDED |
-|------|-----------------|----------|
-| Intent pass (`intent-guard`: asked vs delivered, 12 drift classes) | yes | yes |
-| Mechanical gates (real build, lint, type, test commands) | yes | yes |
-| Domain experts, selected from the live agent roster | no | yes |
-| Scope discipline (one scope pass: creep, delivery, closeout) | no | yes |
-| Adversarial per-finding validation (parallel batches, `effort: high`) | no | yes |
-
-Output: one merged P0-P3 report at `.claude/reports/{TIMESTAMP}_superreview/REPORT.md`.
-
-## Files
-
-| File | Role |
-|------|------|
-| `scripts/generate.sh` | `scan` / `emit` / `emit-agent` / `upgrade` / `enable` / `disable` / `uninstall` / `purge` / `validate` |
-| `references/*.template`, `agent-prompt.md`, `validator.md`, `report-template.md` | Emitted skill, agent contract, scope reference, validator procedure, report layout |
-| `references/{python,java-kotlin,typescript-react,go}.md` | Per-stack reference, one emitted |
-| `references/generator/phase1-aspects.md` | Phase 1 aspects: how each is detected, the placeholder it drives (generator-only, never emitted) |
-
-## Run the emitted skill
-
-Depth comes from how you phrase the request: no flag.
-
-```
-/superreview "<focus>" [scope: commit|branch|folder]     # QUICK (default): intent + gates, 1 agent
-/superreview "deep review of <focus>" [scope]            # EXTENDED: expert fan-out + validation
-```
-
-The emitted review is **read-only**: it reports and recommends `/simplify`, never edits code. Use `upgrade`, never a re-emit, after agent, rule, stack or tracker changes.
-
-## Documentation
-
-Full docs, depth table, `intent-guard`, upgrade flow and emitted file tree: [superreview-setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/)
+Full text: [superreview-setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/), [/superreview](https://doc-claude.brewcode.app/brewcode/skills/review/). Installation: [brewcode](../../README.md).

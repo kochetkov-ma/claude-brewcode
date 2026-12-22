@@ -1,149 +1,96 @@
 ---
 title: "Text Human"
-description: "Clean surface artifacts across code and prose while preserving functional directives, useful contracts and verified references."
+description: "Rewrites text that sounds like a machine or an advertisement so that it reads naturally, in English and Russian, without adding a fact"
 order: 3102
 ---
-import { Badge, Callout, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# text-human -- universal AI artifact humanizer
+# Text Human
 
-<Badge text="sonnet" /> <Badge text="model-invocable" />
-
-Give it a commit hash, a file, a folder or pasted text, in English or Russian. The skill picks the matching flow, strips validated AI tells, then restyles only what it changed. It rephrases and never adds facts. An unaided "make it sound human" rewrite tends to invent sections, examples and backstory, and the skill prevents that.
-
-<Callout type="caution">
-The skill cleans surface artifacts such as self-attribution comments and repetitive prose. Ticket IDs, Unicode and comments can carry real meaning, so appearance alone never justifies a behavior change. URLs, numbers with units, inline code, paths, quoted strings, versions and ticket IDs stay byte-identical. It does not detect authorship.
-</Callout>
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewtools:text-human` |
-| Arguments | `[prompt] [path\|commit\|folder\|text] [--typos\|--no-typos] [custom instructions]` |
-| Model | sonnet when you type the command; when Claude starts it, the session model stays (haiku for config/data blocks in mixed flow; prose on sonnet) |
-| Invocation | Model-invocable (`disable-model-invocation: false`): ask in plain words ("this README sounds like ChatGPT", "make this reddit post sound natural", "less marketing-y", "очеловечь", "чтобы не звучало как нейросеть") or type the command, the sure path |
-| Output | In-place edits plus a 1-3 line report; inline text, commit-hash messages and `preview` runs print the rewritten text only |
-| Speed | Pasted text and one short prose file (under ~150 lines) take a fast path: rules built into the skill, no reference reads, no post-write grep |
-
-## When to use
-
-| Situation | Command |
-|-----------|---------|
-| After an AI-assisted commit: clean all touched files (current worktree content, not the historical blob) | `/brewtools:text-human 3be67487` |
-| Before review: strip AI markers from a folder | `/brewtools:text-human src/main/java/services/` |
-| JavaDoc / API docs: remove param restates, keep contracts | `/brewtools:text-human clean the javadoc in PaymentApi.java` |
-| README or guide: fix metronomic prose | `/brewtools:text-human docs/getting-started.md` |
-| Rewrite an existing commit's message (printed, history untouched) | `/brewtools:text-human humanize the commit message of 3be67487` |
-| Reddit or Slack reply: suggestions only | `/brewtools:text-human review this reddit reply: <text>` |
-| Russian docs or chat: канцелярит out, `—` and `«»` kept | `/brewtools:text-human очеловечь docs/ru/guide.md` |
-| Blog post or essay: burstiness and stance | `/brewtools:text-human humanize this blog post: <text>` |
-| Reddit post with no deliberate slips | `/brewtools:text-human --no-typos make this reddit post sound natural: <text>` |
-| Casual blog post with a few slips | `/brewtools:text-human --typos humanize this blog post: <text>` |
-| Strip only, no inject | `/brewtools:text-human src/ only strip AI artifacts, no inject` |
-| Custom rule on top of defaults | `/brewtools:text-human 3be67487 also drop all @author tags` |
+`/brewtools:text-human` rewrites text that sounds like a chatbot or an advertisement so that it reads as if a person wrote it. It works for English and Russian: documentation, commit messages, posts, mails, chat replies and code comments. It adds nothing, which a plain "make this sound human" often does: no invented example, no invented experience, no stronger claim.
 
 ## Example
 
 ```text
-/brewtools:text-human 3be67487
+/brewtools:text-human humanize this commit message: <text>
 ```
 
-Mixed flow routes each changed file to its domain, then prints a Humanization Report: flow, scope, files, strip/inject/unicode counts and items surfaced for review. No arguments in an interactive session asks once; a headless run, or no answer, stops with "nothing to humanize" and edits nothing.
+Before:
 
-## How it works
+```text
+✨ feat(cache): Implement comprehensive and robust cache invalidation strategy
 
-<Steps>
-  <li><div><strong>Parse the scope</strong><p>Any token that is an existing path is scope; a hex token counts as a commit only if `git rev-parse` verifies it. The rest is a custom prompt with top priority.</p></div></li>
-  <li><div><strong>Detect the flow and read its rules</strong><p>Intent keywords (RU+EN), then path/extension, then content sniff. Pasted text, commit messages and one short prose file use the rule card built into the skill. Code, folders, commits and longer files read the flow's rule files (plus the Russian rules for Cyrillic text) and AGENTS.md or the commitlint config. The PLAN block (mode, scope, steps) opens the final reply, in your language.</p></div></li>
-  <li><div><strong>Check the tree</strong><p>No backup exists, so `git status --porcelain` runs over the targets. Dirty paths trigger one question: proceed, clean only, or abort. Inline text skips this.</p></div></li>
-  <li><div><strong>Strip</strong><p>Chat scaffolding, self-attribution, prompt residue and unicode in prose act on single hits; density signals act on clusters.</p></div></li>
-  <li><div><strong>Inject (gated)</strong><p>Domain-tuned style on the passages Strip changed only: one name per thing instead of synonym cycling, plain verbs, varied sentence length. Off for code and API docs. Reddit and chat text also get a few plausible slips (see below); never new facts or invented references.</p></div></li>
-  <li><div><strong>Self-check and report</strong><p>Protected spans are compared old against new, and rewritten sentences are re-checked for tells, so a second run makes no edits. Nothing to fix prints "No humanization required" and writes nothing. The reply is the PLAN block, the rewritten text when printed, and 1-3 report lines: what changed, anything surfaced and the `git diff` to review. Files are edited in place.</p></div></li>
-</Steps>
+Key changes:
+- 🚀 **TTL Update**: Reduced the default TTL from 300s to 45s to ensure optimal freshness
+- 🛡️ **Error Handling**: Leveraged a retry mechanism with 3 attempts to robustly handle Redis timeouts
+- 🧹 **Cleanup**: Removed the unused `purgeAll()` helper — it was not called anywhere
 
-## Human signals and slips
+Fixes #482
+```
 
-AI text tends to rename one thing in every sentence ("the tool", "the solution", "the platform"). People repeat the word, so the skill keeps one name per thing. Casual human writing also has small slips, so reddit, forum and chat text gets a few plausible ones.
+After:
 
-| Technique | Registers | Default |
-|-----------|-----------|---------|
-| One name per thing (lexical repetition) | all prose | on |
-| Plain verbs (`is`/`has`/`used`, not `serves as`/`boasts`/`utilized`) | all prose | on |
-| Varied sentence length | reddit, chat, article high; docs medium; commits low | on |
-| Slips: `dont`, `its`/`it's`, `definately`, missed comma; RU: missed comma, `что то`, `е` for `ё` | reddit, forum, chat | on (`--no-typos` turns off) |
-| Slips | article, blog | off (`--typos` turns on) |
-| Slips | docs, commits, code, API docs | never, even with `--typos` |
+```text
+feat(cache): cut default TTL to 45s, retry on Redis timeouts
 
-Texts under 25 words get no slips, 25-150 words get one, up to 250 get two, and longer texts get three at most. They never land in URLs, code, paths, numbers, versions, names, quotes or ticket IDs, never on a negation, and never form a different real word. The report line lists each one (`+2 slips (...)`). A re-run counts the slips already there and adds none. Russian phrases work too: `с опечатками`, `без опечаток`.
+- Reduce the default TTL from 300s to 45s to keep the cache fresh
+- Retry on Redis timeouts, with 3 attempts
+- Remove the unused `purgeAll()` helper; nothing called it
 
-## Good to know
+Fixes #482
+```
 
-- Behavior-changing findings (hallucinated refs, fabricated tickets, try/except-everywhere, unicode inside a string literal or regex) are surfaced, never auto-edited.
-- Kept as is: WHY comments, public API docs (rewritten, never deleted; `@param` sets stay complete), real tickets of any pattern, conditional `@throws`, structural banners, BDD comments, lint/type/license directives.
-- Read-only git calls (`git status`, `git rev-parse`, `git log -1`, `git diff --name-only`) run without a prompt; edits follow your permission mode.
+This is a real run, with the input shortened here: its praise of "overall system reliability", a sentence about "future scalability" and the signature of a bot are gone too. The skill says what it dropped below the text.
 
-<Spoiler id="delegation" title="Delegation (mixed flow)">
+## What you can give it
 
-A commit or folder splits into blocks of about 5 files; each subagent gets the six-field brief with absolute rule-file paths and the invariants, and all blocks start in one message. Haiku takes config and data files, sonnet prose, logic, tests and complex SQL. Field table: [Delegation](/brewcode/skills/#delegation).
+| Input | What happens |
+|---|---|
+| text in the prompt | the rewritten text is printed, then one line about what changed |
+| a file | is edited in place; review it with `git diff` |
+| a folder, or a commit hash | its files are edited, as they are today |
+| a commit hash and the word "message" | the new message is printed; the history stays as it is |
 
-Functional preservation overrides cosmetic cleanup: GIVEN/WHEN/THEN and Arrange/Act/Assert comments and lint, type, security, build, license and coverage directives stay byte-for-byte, including unexplained `noqa` or ESLint suppressions. Real tickets stay unless proven invented against the tracker; uncertainty is reported, not guessed away.
+You can also just ask: "this README sounds like ChatGPT", "make this less salesy", "очеловечь этот текст". What you say about reader, tone or length counts:
 
-</Spoiler>
+```text
+/brewtools:text-human docs/getting-started.md for beginners, shorter
+/brewtools:text-human preview README.md
+```
 
-<Spoiler id="internals" title="Flows, strip catalog and injection weights">
+With `preview` nothing is written.
 
-| Flow | Domain | Inject stage |
-|------|--------|--------------|
-| code | source, comments, docstrings, JavaDoc/JSDoc/KDoc | OFF |
-| docs | README, guides, PR/commit, changelogs | ON, restrained (terse for PR/commit) |
-| social | reddit, forum, slack, discord, chat | ON, casual |
-| article | formal essay, published blog, long-form | ON, full |
-| mixed | commit / folder dispatcher | per-file routing |
+If nothing in the text sounds artificial, the answer is `No humanization required`, and nothing changes. A bumpy or casual text that a person typed is left alone.
 
-| Strip category | Example | Tier |
-|----------------|---------|------|
-| Chat scaffolding, sycophancy | "Certainly!", "I hope this helps", "Feel free to reach out" | HIGH |
-| Emoji bullets and headings | `- ✨ **Feature:**` in docs, commits, PRs | HIGH |
-| AI self-attribution | `// AI-generated`, bot/co-author trailers | HIGH |
-| Prompt residue | `// Replace with your...` | HIGH |
-| Invisible unicode, homoglyphs | zero-width space, bidi controls, Cyrillic `о` inside a Latin word | HIGH |
-| Unicode in code comments and commits | em-dash, smart quotes, arrows -> ASCII (prose keeps them; Russian keeps `—` and `«»`) | HIGH |
-| Promotional openers | "In today's fast-paced world" | HIGH/MED |
-| Trivial comment/docstring | `// Loop through users` | MED density |
-| Excess-vocab cluster | delve, leverage, seamless, game-changer, "Whether you're X or Y" | MED cluster only |
-| Russian канцелярит | является, данный, осуществляет, в рамках, важно отметить | MED cluster only |
+## What stays as it is
 
-| Signal | reddit | chat | docs | commit/PR | article | code/API |
-|--------|--------|------|------|-----------|---------|----------|
-| Burstiness | high | high | med | low | high | OFF |
-| Contractions | high | high | OK | low | high | FORBIDDEN |
-| Stance | high | med | none | grounded-why | high | FORBIDDEN |
-| Emoji | rare | incidental | no | no | no | no |
-| Slips | on | on | never | never | `--typos` | never |
+- Links, code, commands, paths, numbers with their units, versions, names, ticket ids, quotes and frontmatter, letter for letter.
+- Every fact, condition and reason. Sentences that only praise go.
+- Passages without a sign of machine writing.
+- In source files, everything but comments and docstrings. Notes that a tool reads, such as `noqa` or `eslint-disable`, stay too, and so do comments that give a reason.
 
-| Files | Lines | Blocks |
-|-------|-------|--------|
-| 1-2 | under 200 | 1 (direct) |
-| 3-5 | under 500 | 3 |
-| 6-10 | 500-1500 | 5 |
-| 11-20 | 1500-3000 | 7 |
-| 21+ | 3000+ | 10 |
+It does not tell you whether a machine wrote a text.
 
-Permissions: when Claude starts the skill, Claude Code asks once for the `Skill` call in default mode; headless and `dontAsk` runs need `Skill(brewtools:text-human *)` in settings. Pre-approved tools: `Read, Grep, Glob, Agent, AskUserQuestion` (no Bash rule).
+## Typos on purpose
 
-</Spoiler>
+People make small mistakes when they chat. So a rewritten personal message, comment or forum answer gets a few harmless typos: none under 25 words, then one, two from 151 words, three from 251. They never touch a name, a number, a link or a "not", and the report lists each one.
+
+| Text | Typos |
+|---|---|
+| personal chat message, comment, forum answer | yes; `--no-typos` switches them off |
+| post, article, announcement, advertisement, mail | no; `--typos` switches them on |
+| documentation, commit, pull request, issue, review comment, code | never |
+
+## Files and Git
+
+There is no backup: Git is the undo. If a file has uncommitted changes, or Git holds no copy of it, the skill asks first. More than five files are shared among subagents.
+
+## Related
 
 <CardGrid>
-  <Card title="Text Optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">
-    Trim token waste from prompts and docs. Complements text-human for pre-commit cleanup.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-human">
-    SKILL.md and reference/ flows, preservation rules and language-specific guidance.
-  </Card>
-  <Card title="Brewtools overview" icon="rocket" href="/brewtools/overview/">
-    All brewtools skills: text, deploy, SSH, subagent guards, task board.
-  </Card>
+  <Card title="Text Optimize" icon="magic" href="/brewtools/skills/text-optimize/">For text that is too long.</Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-human">The skill with all its rules.</Card>
 </CardGrid>
 
 <UpdateNotice />

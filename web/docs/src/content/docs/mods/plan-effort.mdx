@@ -1,20 +1,20 @@
 ---
 title: "Plan-mode effort"
-description: "xhigh while Claude plans, your session effort everywhere else. A plan-mode coloured row above the prompt shows when the raise is active."
+description: "xhigh while Claude plans, your session effort everywhere else. A row above the prompt in the plan-mode color shows when the raise is active."
 order: 42
 ---
 import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
 
 # Plan-mode effort
 
-<Badge variant="mod" text="Claude Code 2.1.301+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-plan-effort" />
+<Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-plan-effort" />
 
-By default `xhigh` while Claude plans. Your session effort everywhere else.
+A plan is worth more thinking than the typing that follows. This mod sends the messages you plan with at effort `xhigh` and leaves everything else at the effort of your session. You switch nothing by hand and undo nothing.
 
 {/* Stable deep link, shared outside the docs: /mods/plan-effort/#demo. Keep the id. */}
 <p align="center" id="demo">
-  <img src="/brewmods/plan-effort.gif" alt="Claude Code terminal, session effort high: Shift+Tab into plan mode shows no row, the first prompt shows a toast and a teal plan-mode row (Claude Code's plan-mode colour) above the prompt, and Shift+Tab out removes the row." width="800" height="546" loading="lazy" />
-  <br /><small>Recorded in a real Claude Code 2.1.301 session (session effort <code>high</code>), sped up where the title bar shows ⏩.</small>
+  <img src="/brewmods/plan-effort.gif" alt="Claude Code terminal, new session at effort high: Shift+Tab into plan mode, the first prompt shows a toast and a teal row above the prompt, plan mode, effort xhigh for this mode; Shift+Tab out removes the row." width="800" height="546" loading="lazy" />
+  <br /><small>Real session at effort <code>high</code>, sped up where the title bar shows ⏩.</small>
 </p>
 
 <SourceLink path="brewmod-plan-effort/README.md" anchor="plan-mode-effort" variant="mod" />
@@ -22,181 +22,96 @@ By default `xhigh` while Claude plans. Your session effort everywhere else.
 ## Install
 
 <Callout type="warning" title="Update Claude Code first">
-  The mods need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update`, then restart Claude Code (exit, run `claude`).
+  The mod needs Claude Code 2.1.333 or newer; an older one refuses to install it. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code.
 </Callout>
-
-Needs Node.js 14.13.1 or newer. The hook finds it automatically, including NVM installations when `node` is absent from Claude Code's `PATH`.
 
 <InstallPrompt plugin="brewmod-plan-effort" mode="install" />
 
-Run `/reload-plugins` afterwards.
+It needs no Node.js.
 
-<Spoiler title="Update, dev mode" id="update">
+<Spoiler title="Update, remove, try without installing" id="update">
 
 <InstallPrompt plugin="brewmod-plan-effort" mode="update" />
 
-Dev mode without installing: `claude --plugin-dir ./brewmod-plan-effort`
+Remove: `claude plugin uninstall brewmod-plan-effort@claude-brewcode`.
+
+Try it from a clone of the repository: `claude --plugin-dir ./brewmod-plan-effort`.
 
 </Spoiler>
 
 ## Use it
 
-| You do | You get |
-|--------|---------|
-| `Shift+Tab` twice from the default mode (`manual mode on` → `accept edits on` → `plan mode on`), or `/plan` | Nothing shows at the keypress itself: Claude Code gives mods no live mode signal, so the mod learns plan mode at the first prompt or tool batch. From that prompt on, requests run at `xhigh`, a row in Claude Code's plan-mode colour (teal) appears above the prompt, and a toast shows once per plan visit |
-| `Shift+Tab` out of plan mode | The row disappears at once (about 0.1 s), because the hint line Claude Code draws names the mode just left. The next request is already at your session effort. The status line keeps showing your session effort: the mod raises effort per request and never changes the session setting |
-| `Shift+Tab` back into plan mode, then a prompt | A second plan visit: the row and the toast show again |
-| Approve the plan | The next request is back at your session effort, nothing to undo |
-| `/plan-effort max` | Plan-mode level set to `max`, same as the `planEffort` option in `/config`; the row updates to the new level |
-
-## What you see
-
-| Where | Text | When |
-|-------|------|------|
-| Toast, 5 s | `brewmod-plan-effort: plan mode · effort raised to xhigh` | Once per plan visit (leaving and re-entering plan mode starts a new one), only when the mod raised the effort |
-| No row | | Default or any other mode; before the first prompt of a plan visit; after `Shift+Tab` out of plan mode |
-
-In plan mode the row above the prompt, drawn in Claude Code's plan-mode colour (the `planMode` theme colour: teal on a dark theme, a darker teal on a light one), and the `session` line of the `/plan-effort` status block follow the session effort:
-
-| Session effort | Row above the prompt | `session` line |
-|----------------|----------------------|----------------|
-| Below `planEffort` (here `high`) | `plan mode · effort xhigh for this mode · change: /plan-effort <level>` | `high   -> raised to xhigh in plan mode` |
-| At or above `planEffort` (here `max`) | `plan mode · effort max, already >= xhigh` | `max    not raised, session already >= plan effort` |
-| None: the model takes no effort level | `plan mode · effort not raised: model takes no effort level` | `none   not raised, model takes no effort level` |
-| A number (here `3`) | `plan mode · effort not raised: 3 is not an effort level` | `3      not raised, 3 is not an effort level` |
-| No request seen yet | no row | `n/a until the next request` |
-
-Claude Code adds the `brewmod-plan-effort:` prefix to the toast and to the first line of command output; the mod supplies the text after it.
-
-The row stays through turns and typing, sits above any other prompt-area UI and steps aside while a survey is open. With [brewmod-placeholders](/mods/placeholders/) loaded, it stays visible above the placeholders band in either load order. It uses one of the rows the band would otherwise get, so the band below keeps its full layout and does not overflow in fullscreen.
-
-`/plan-effort` prints a status block:
+Start a plan with `/plan` and your request:
 
 ```text
-status
-plan effort  xhigh  (medium | high | xhigh | max)
-session      high   -> raised to xhigh in plan mode
-mode now     plan
-/plan-effort <level>   set the plan-mode effort
-/plan-effort           show this status
+/plan add CSV export to the invoice list
 ```
 
-`plan effort` shows the configured level and the allowed levels; `mode now` is one of:
+A short notice says that the effort is raised, and a row above the prompt stays as long as the raise. What `/plan` opens depends on your session:
 
-| `mode now` | Meaning |
-|------------|---------|
-| `plan` (or the other mode name from the state file) | Mode recorded at the last prompt or tool batch |
-| `unknown until the next prompt` | No state file yet |
-| `plan mode left (Shift+Tab); known at the next prompt` | You left plan mode by `Shift+Tab`; the new mode is learned at the next prompt |
+| `/plan` opens | What is raised | The row |
+|---|---|---|
+| Plan mode: the footer says `plan mode on` | Every message until you leave plan mode | `plan mode · effort xhigh for this mode · change: /plan-effort <level>` |
+| A sidebar with the plan and a **Start** button | The turn that writes the plan | `plan · effort xhigh for this turn · change: /plan-effort <level>` |
+
+Plan mode also works with `Shift+Tab`. The [sidebar](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar) comes with Claude Code 2.1.346 or newer in fullscreen terminals at least 110 columns wide, for example with Sonnet 5.6 and Opus 5.6. Plan mode stays off there and `Shift+Tab` skips it, so the mod knows that you are planning only from `/plan <your request>`, sent while Claude is idle: one that waits for a running turn is not raised. A plan you ask for in other words, your comments on the plan and the work after **Start** run at the effort of your session.
+
+To get plan mode instead of the sidebar, start with `claude --permission-mode plan`, or switch off `cc-plugin-plan` in `/plugin`, tab **Built-in**.
+
+To plan at another level, type `/plan-effort max`. The choice is `medium`, `high`, `xhigh` or `max`, and it is kept for later sessions; `Plan effort` in `/config` is the same setting.
+
+## When the raise starts and ends
+
+Claude Code sends the effort with your message, and models of the 5.x family keep it until the end of that turn. So the raise follows your messages:
+
+| Situation | Effort |
+|---|---|
+| You are in plan mode and send a prompt | `xhigh` for the whole turn |
+| Plan mode starts while Claude is already working | Unchanged for this turn, `xhigh` from your next message. The row says `effort xhigh from your next message` |
+| You approve the plan with "Yes, and use auto mode" | Back at the session effort at once |
+| You approve it with "Yes, manually approve edits" | Still `xhigh` until this turn ends. Your next message is back at the session effort |
+| You reject the plan | `xhigh`: you are still in plan mode |
+| You send `/plan <your request>` and the sidebar opens | `xhigh` until this turn ends |
+
+An older model such as Opus 4.8 takes the effort with every request, so there it changes together with the mode.
+
+The mod only raises. If your session already runs at the plan level or above, nothing changes and the row says `plan mode · effort max, already >= xhigh`. Your `/effort` setting is never written, and subagents keep their own effort.
 
 ## Commands
 
 | Command | Result |
 |---------|--------|
-| `/plan-effort` (also `status`) | The status block above |
-| `/plan-effort help` | The status block under the head `help · in plan mode, main-session requests below the plan effort are sent at it; never lowered; subagents and the session effort setting are left alone` |
-| `/plan-effort <medium\|high\|xhigh\|max>` | Sets `planEffort` and prints `plan effort: <old> -> <new>` plus the status rows |
-| `/plan-effort <other word>` | Prints `unknown '<arg>'` plus the status rows |
+| `/plan-effort` | The status below |
+| `/plan-effort <level>` | Sets the plan level: `plan effort: xhigh -> max` |
+| `/plan-effort help` | The status with a short explanation |
 
-`/config` has one option, `planEffort` (default `xhigh`). In `claude -p` there is no `/config` row: the command prints `plan effort: cannot set it here (no /config row, e.g. under -p) · set: /config in an interactive session, or settings.json pluginConfigs`.
+```text
+plan effort  xhigh  (medium | high | xhigh | max)
+session      medium -> raised to xhigh in plan mode
+mode now     plan
+/plan-effort <level>   set the plan-mode effort
+/plan-effort           show this status
+```
 
-## Good to know
-
-- Your session `/effort` setting is never written, and subagents keep their own effort.
-- The mod only raises: a session already at or above `planEffort` stays as it is.
-- Rejecting a plan keeps the raise, because Claude is still in plan mode.
+In a session with the sidebar, `mode now` adds `(plan sidebar: only the turn that /plan <request> starts is raised)`.
 
 ## Troubleshooting
 
-| Symptom | What to do |
+| Symptom | What it means |
 |---------|------------|
-| `Executable not found in $PATH: node` | Update `brewmod-plan-effort` with the command under [Update, dev mode](#update), then run `/reload-plugins`. The current hook finds Node.js outside `PATH` too. If no compatible runtime is installed, install nvm if needed, then run `nvm install --lts && nvm alias default node`, then reload the plugin |
-| Plan-mode effort is not raised and no hook error appears | Check `<config dir>/logs/brewmod-node.log` (`<config dir>` is `CLAUDE_CONFIG_DIR`, default `~/.claude`) for a `brewmod-plan-effort` entry. If no usable Node.js 14.13.1+ runtime is found, the hook silently skips; its diagnostic is recorded at most once per UTC day for this plugin. Install a compatible runtime, then run `/reload-plugins` |
-
-<Spoiler title="Technical details" id="technical-details" meta="how it works, verification">
-
-**Node.js discovery.** The command hook runs through `/bin/sh` and `hooks/run-node.sh`, which takes the first usable Node.js 14.13.1 or newer, in this order: every absolute `PATH` entry; nvm (`$NVM_DIR`, then `~/.nvm`: default alias, then newest compatible install); Volta (`$VOLTA_HOME/bin/node`, then `~/.volta/bin/node`); fnm (roots `$FNM_DIR`, `~/Library/Application Support/fnm`, `${XDG_DATA_HOME:-~/.local/share}/fnm`, `~/.fnm`: `aliases/default`, then newest compatible install in `node-versions`); `/opt/homebrew/bin/node`; `/opt/homebrew/opt/node@*`; `/usr/local/bin/node`; `/usr/local/opt/node@*`; `~/.local/bin/node`. Each candidate gets a 1 s version probe, then it is killed and skipped; there is no overall limit. `X.Y.Z` and `X.Y.Z-suffix` versions count when the numeric part is 14.13.1 or newer. If none is usable, the launcher exits 0 with no output, the hook is skipped, and one line per plugin per UTC day goes to `<config dir>/logs/brewmod-node.log` (`<config dir>` is `CLAUDE_CONFIG_DIR`, default `~/.claude`).
-
-**How it works.** The bundled command hook `hooks/mode.mjs` runs on `UserPromptSubmit` and `PostToolBatch` and writes the main loop permission mode to `.state/mode-<session_id>.json` in the plugin root (subagent payloads are ignored, files older than 7 days are pruned). The `turn.step` event fires before every model request; in plan mode the module raises `effort` to `planEffort`, and records the mode and the session effort in `$.state` for the row. The row is drawn in the `AbovePrompt` component in the `planMode` theme colour, the one Claude Code uses for plan mode; a hook on the `PromptHint` component clears it when the hint line names `plan mode on` as the mode just left. Ranks run low, medium, high, xhigh, max; equal, higher, numeric and absent efforts pass through. The rewrite covers one request, so leaving plan mode needs no cleanup. The `AbovePrompt` hook passes one row less (`maxRows - 1`) to the hooks beneath it, so a placeholders band sized to its slot fits under the row, also in fullscreen.
-
-**Team organizations.** Claude Code's builtin security layer bypasses the `classic.*` hooks of a user-installed mod, while a bundled command hook still runs. That is why the mode comes from `mode.mjs`. Enterprise organizations were not run.
-
-**Failure mode.** A missing or unreadable state file counts as not in plan mode; no hook blocks a prompt or a tool batch.
-
-<Spoiler title="Verified" id="verified" meta="Claude Code 2.1.300 and 2.1.301">
-
-Effort rewrite on 2.1.300. Current path (command hook), `claude -p --model sonnet`. Source: count of `"effort":"xhigh"` in the session transcript, run on a `--plugin-dir` copy and on a copy installed from a git marketplace.
-
-| Profile | Mode | `xhigh` requests |
-|---------|------|------------------|
-| Team org | plan | 4 |
-| Team org | default | 0 (session level) |
-| Max | plan | 4 |
-| Max | default | 0 (session level) |
-
-Subagent, reject, approve and Team-org checks, same version, session effort `high`, effort read per request from the session transcript:
-
-| Check | Profile | Measured |
-|-------|---------|----------|
-| Explore subagent in plan mode | Max | subagent request at `high` while the main loop ran `xhigh` |
-| Reject the plan at ExitPlanMode | Max | next main request still `xhigh` |
-| Approve the plan | Max | next main requests back at `high` |
-| `/plan-effort max`, then plan mode | Team org | plan-mode main requests at `max`, toast shown |
-
-Plan-mode row, toast and `Shift+Tab` behaviour, checked live on Claude Code 2.1.301 with both mods loaded in both load orders, session effort `high`: 78 of 78 checks passed over 10 sessions, at 120x40 and 80x24, with no `hooks module did not load` in the 10 debug logs. Those 10 sessions ran before the row took the plan-mode colour; the text and behaviour rows below did not change.
-
-Row colour, checked on the 6.9.5 build (fingerprint `8d91c3c7`, Claude Code 2.1.301) in the 225-case live run of [brewmod-placeholders](/mods/placeholders/) with this mod loaded: the row `plan mode · effort xhigh for this mode · change: /plan-effort <level>` is drawn with the terminal colour `38;5;73` on a dark theme, the same colour as the placeholders band's plan-mode rows. The light theme was checked on the band's plan-mode rows (`38;5;30`), which use the same `planMode` key; the row itself was not captured on a light theme. Unit tests: 71 pass, 0 fail.
-
-| Session | Result |
-|---------|--------|
-| Default mode | no row, cold or after a turn |
-| `--permission-mode plan` | none at launch; with the first prompt the toast shows during the turn and the row appears above the prompt; the row stays through turns, typing, the placeholders band and `/plan-effort <level>` |
-| `Shift+Tab` out of plan mode | row gone 112-130 ms later (8 runs, 100 ms polls), footer no longer plan |
-| `Shift+Tab` back into plan mode, then a prompt | row and toast again (second plan visit) |
-| `defaultMode: bypassPermissions` | bypass: none; `Shift+Tab` into plan: none until a prompt; after the prompt: row and toast; `Shift+Tab` out: gone |
-| `/plan-effort` | status, help head, `max` and back to `xhigh` with the row following; after `Shift+Tab` out, `mode now` reads `plan mode left (Shift+Tab); known at the next prompt` |
-| Session effort `max` | the `already >= xhigh` variant |
-
-Plan approval through ExitPlanMode (row gone at the next main request) is covered by unit tests only. The desktop surface, an installed (non `--plugin-dir`) copy and a Team-organization profile were not checked for the row.
-
-Prompt cache, measured on Claude Code 2.1.301 with `claude -p --model sonnet --effort high` (`claude-sonnet-5-5`), one run with the mod and one control run without it. Each run is 15 requests from a context of about 62-64k tokens, with plan mode entered and left three times (headless `set_permission_mode`, the same mode change as `Shift+Tab`).
-
-| Measure | Control (no mod) | With the mod |
-|---------|------------------|--------------|
-| Context at the baseline request | 62,506 tokens | 64,633 tokens |
-| Requests | 15 | 15 |
-| Cache misses | 0 | 0 |
-| Effort on the 6 plan-mode requests | `high` | `xhigh` |
-| Effort on all other requests | `high` | `high` |
-| Cache writes after the baseline request | 13,882 tokens | 12,380 tokens |
-
-Each of the 6 effort flips (3 `high` to `xhigh`, 3 `xhigh` to `high`) read the whole previous prefix from cache, apart from 25, 25, 62, 0, 0 and 0 tokens. The 25-token gap also appears on plain default-mode turns in both runs. The lower write count with the mod comes from a roughly 2.4k-token `deferred_tools_delta` attachment that Claude Code sent at a different point in each run, not from the effort. The mod run also carries about 2.1k more context at the baseline, from the mods' own surface; the source was not itemized.
-
-Limits: one run per arm and one model; only `high` to `xhigh` flips (a `max` plan effort, a `medium` session and Opus were not re-run); requests were seconds apart, so cache expiry between slow turns is not covered; the mode flips were headless, not a real `Shift+Tab` in the terminal. The finding is that an effort change does not invalidate a hot cache.
-
-The `/plan-effort` command and the toast were checked live on 2.1.301; unit tests cover `planEffort` set to `high` or `max` and an unknown value that counts as unset.
-
-</Spoiler>
-
-<Spoiler title="Limitations" id="limitations">
-
-| Limitation | Detail |
-|------------|--------|
-| Short visit | A plan-mode visit that starts and ends between two prompt or tool-batch checkpoints is not seen |
-| Row text | One line, truncated at the end on a narrow terminal |
-
-</Spoiler>
-
-</Spoiler>
+| No row while Claude writes a plan in the sidebar | You asked for it in your own words. Use `/plan <your request>` |
+| No row in plan mode in a new session | It appears with your first prompt, when the session effort is known. That prompt is already raised |
+| `effort not raised: model takes no effort level` | The current model has no effort setting |
+| `plan effort: cannot set it here` | `claude -p` cannot change the setting. Set it once in an interactive session |
 
 ## Related
 
 <CardGrid>
-  <Card variant="mod" title="Mods overview" icon="package" href="/mods/overview/">All brewcode mods and how they load.</Card>
-  <Card variant="mod" title="Source on GitHub" icon="link" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewmod-plan-effort">Mod manifest, hooks module, and tests.</Card>
-  <Card variant="mod" title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">Another brewcode mod: expand short codes in your prompt.</Card>
+  <Card variant="mod" title="Mods overview" icon="package" href="/mods/overview/">All three mods and what they need.</Card>
+  <Card variant="mod" title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">Short words that add saved instructions to a prompt.</Card>
   <Card variant="mod" title="Reminders" icon="clock" href="/mods/reminders/">Reminders kept in the repo, shown again in a later session.</Card>
   <Card variant="mod" title="Project page" icon="globe" href="https://brewcode.app/mods/plan-effort/">The mod on brewcode.app.</Card>
+  <Card variant="mod" title="Source on GitHub" icon="link" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewmod-plan-effort">Mod manifest, hooks module, and tests.</Card>
 </CardGrid>
 
 <UpdateNotice />

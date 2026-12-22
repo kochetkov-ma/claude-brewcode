@@ -4,14 +4,14 @@ description: "Tiny add-ons that change how Claude Code behaves: ++ prompt placeh
 order: 40
 ---
 
-import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
+import { Badge, Callout, Card, CardGrid, InstallPrompt, UpdateNotice } from '../../../components/mdx';
 import { mods } from '../../../utils/mods';
 
 # brewcode mods
 
-<Badge variant="mod" text="early access" /> <Badge variant="mod" text="Claude Code 2.1.301+" />
+<Badge variant="mod" text="early access" /> <Badge variant="mod" text="Claude Code 2.1.333+" />
 
-Mods are small Claude Code add-ons: one feature each, no skills, no agents, no setup. Install any of them; they work without the brewcode plugins.
+A mod is a small plugin that changes Claude Code itself: a row above the prompt, a new command, a different effort. Each one adds one feature, works right after the install and does not need the brewcode plugins.
 
 <p align="center" id="demo">
   <img src="/brewmods/hub-mini-dark.gif" alt="A brewcode tap pours into a glass that slides in; the beer rises, a foam head forms, the glass is served" width="560" height="217" loading="lazy" />
@@ -27,71 +27,39 @@ Mods are small Claude Code add-ons: one feature each, no skills, no agents, no s
   ))}
 </CardGrid>
 
-<SourceLink path="brewmod-placeholders" label="brewmod-placeholders on GitHub" variant="mod" />
-
-<SourceLink path="brewmod-plan-effort" label="brewmod-plan-effort on GitHub" variant="mod" />
-
-<SourceLink path="brewmod-reminders" label="brewmod-reminders on GitHub" variant="mod" />
-
 ## Install all
 
 <Callout type="warning" title="Update Claude Code first">
-  The mods need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update`, then restart Claude Code (exit, run `claude`).
+  The mods need Claude Code 2.1.333 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code.
 </Callout>
-
-The command hooks need Node.js 14.13.1 or newer; they find installed runtimes automatically. See [Node runtime](#node-runtime) for supported locations and installation help.
 
 <InstallPrompt plugin="mods" mode="install" />
 
-Only one? Run `claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode`, then `claude plugin install brewmod-placeholders@claude-brewcode`, `claude plugin install brewmod-plan-effort@claude-brewcode` or `claude plugin install brewmod-reminders@claude-brewcode`, then `/reload-plugins`. To update later, run `/brewtools:plugin-update`.
+For a single mod, use the prompt on its page. To remove one, run `claude plugin uninstall <name>@claude-brewcode` in a terminal, for example with `brewmod-reminders`. The placeholders and reminders you made are plain files and stay.
+
+Mods run on Claude Code's hooks module API, which is early access and can change between releases. They also work on Team organizations; Enterprise was not tested.
 
 ## Node runtime
 
-The three mods and brewcode start their bundled command hooks through `/bin/sh` and `hooks/run-node.sh`; the launcher is byte-identical in all four. It selects the first usable Node.js runtime at version 14.13.1 or newer, in this order:
+[Prompt placeholders](/mods/placeholders/), [Reminders](/mods/reminders/) and the brewcode plugin each start a small Node.js script. They need Node.js 14.13.1 or newer and find it themselves, even when `node` is not in Claude Code's `PATH`. They look, in this order, in `PATH`, nvm, Volta, fnm, Homebrew, `/usr/local` and `~/.local/bin`. [Plan-mode effort](/mods/plan-effort/) needs no Node.js.
 
-| Order | Location |
-|---|---|
-| 1 | Every absolute `PATH` entry; relative entries are never run |
-| 2 | NVM under `$NVM_DIR`, then `~/.nvm`: the default alias first, then the newest compatible installed version |
-| 3 | `$VOLTA_HOME/bin/node`, then `~/.volta/bin/node` |
-| 4 | fnm under `$FNM_DIR`, `~/Library/Application Support/fnm`, `${XDG_DATA_HOME:-~/.local/share}/fnm`, then `~/.fnm`: `aliases/default`, then the newest compatible version in `node-versions` |
-| 5 | `/opt/homebrew/bin/node` |
-| 6 | `/opt/homebrew/opt/node@*` |
-| 7 | `/usr/local/bin/node` |
-| 8 | `/usr/local/opt/node@*` |
-| 9 | `~/.local/bin/node` |
+If none is found, nothing blocks your prompt. Once a day each plugin says:
 
-Each candidate gets a 1 s version probe, then it is killed and skipped; there is no overall limit. `X.Y.Z` and `X.Y.Z-suffix` versions count when the numeric part is 14.13.1 or newer.
-
-If none is usable, the launcher exits 0 with no output, the hook is skipped, and one line per plugin per UTC day goes to `<config dir>/logs/brewmod-node.log` (`<config dir>` is `CLAUDE_CONFIG_DIR`, default `~/.claude`). brewcode logs to the same file, when the log directory is writable. Nothing blocks your prompt.
-
-Without Node.js, brewcode's session banner and post-compaction re-anchor are skipped silently.
-
-With NVM installed, install a supported Node.js release and make it the default:
-
-```bash
-nvm install --lts && nvm alias default node
+```text
+brewmod-placeholders: hooks are off, no Node.js >=14.13.1 found. Install one, e.g. nvm install --lts && nvm alias default node
 ```
 
-Then run `/reload-plugins` in Claude Code.
+| Without Node.js | What stops | What still works |
+|---|---|---|
+| Prompt placeholders | Claude does not get the text of `++r` and the others, although the rows above the prompt still show it | `/placeholders` |
+| Reminders | Claude does not mention fired reminders; old closed files are not deleted | The rows above the prompt, `/remind`, `**1` |
+| brewcode | [The session-start check](/brewcode/hooks/) and the skills `setup-status`, `semble-setup` and `teams-setup` | The other three skills, the agents, the reminder after a compaction |
 
-## Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| `Executable not found in $PATH: node` | Update the affected mod and run `/reload-plugins` to use its runtime launcher. If no compatible Node.js is installed, follow [Node runtime](#node-runtime). Check `<config dir>/logs/brewmod-node.log` (`<config dir>` is `CLAUDE_CONFIG_DIR`, default `~/.claude`) for the daily installation hint |
-
-<Spoiler title="How mods differ from plugins" id="technical-details">
-  A mod ships no skills and no agents. Its `hooks.json` lists TypeScript hooks modules that the engine loads, plus a small bundled command hook for the parts that need one. Mods are on by default from Claude Code 2.1.287 and are in early access, so the module API can change between releases.
-
-  On a Team or Enterprise organization, Claude Code's builtin security layer bypasses the `classic.*` hooks of a mod a person installs, but a bundled command hook still runs. All three brewcode mods ship one. Verified live on Claude Code 2.1.300 on a Team-organization profile and on a Max profile, with `--plugin-dir` and installed copies; `brewmod-reminders` was also proven on a Team seat with Claude Code 2.1.306. An Enterprise organization was not run.
-
-  brewtools 6.7.x together with `brewmod-placeholders` injects each codeword twice. Update brewtools to 6.8.0 or later; from 6.8.0 the mod is the only source of the codewords.
-</Spoiler>
+Install Node.js and send the next prompt: the search runs again each time.
 
 ## Build your own
 
-The [Mod Creator](/brewcode/agents/mod-creator/) agent scaffolds a mod, writes its tests and runs the gates.
+The [Mod Creator](/brewcode/agents/mod-creator/) agent scaffolds a mod, writes its tests and runs the checks.
 
 ## Related
 

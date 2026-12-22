@@ -13,6 +13,8 @@ export const t = (text) => ({ text })
 export const k = (key, n = 1) => ({ key, n })
 export const c = (expect, forbid = [], extra = {}) => ({ check: { expect, forbid, ...extra } })
 export const enter = () => ({ submit: true })
+// Tabs of a dialog with several questions (2.1.354); one question shows `Ask · <header>`.
+const TABS = /Ask\s+Placeholder\s/
 export const turn = (prompt, token) => ({ turn: prompt, token })
 
 // band.tsx: focusFoot, compactFoot, queryHint, showHint (prefixed name), alsoRow, ESCAPED_HEAD, escapedFoot, PLAN_*, planNote.
@@ -29,7 +31,7 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 18 = lines of the m.plan.md addition (plan: add); shown until the first prompt confirms plan mode (task #92).
+// planNote(m): 18 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
 const PLAN_NOTE = 'not sent now · plan mode adds 18 lines'
 // planNote(+): 3 = lines of the +.plan.md addition.
 const PLUS_NOTE = 'not sent now · plan mode adds 3 lines'
@@ -75,16 +77,18 @@ const STATUS_FULL = 'Caret on a token: the band shows up to 15 rows of what it s
 const HELP_CARET = 'Caret on a token (arrows, Home, End): the band shows up to 15 rows of what it sends; ? right after the token only makes room for those rows while the name menu is open.'
 const HELP_WHOLE = 'Whole text, printed in the chat, not sent to Claude: /placeholders show ++r (several: /placeholders show ++r ++m) · or ++r? alone in a message: Enter fills that command, Enter again prints it · all: /placeholders list.'
 // A model turn in the session debug log: inject.mjs ran for a submitted prompt.
-const SUBMITTED = /UserPromptSubmit \[node "[^"]*inject\.mjs"\]/
-const PROVIDED = /inject\.mjs"\) provided additionalContext/
+const SUBMITTED = /UserPromptSubmit \[[^\]]*inject\.mjs\]/
+const PROVIDED = /inject\.mjs\) provided additionalContext/
 const STRIKE = /\x1b\[(?:\d+;)*9(?:;\d+)*m/
-// 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 246); the default TUI splits dim runs per word, actions stay whole.
+// 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 248 since 2.1.354); the default TUI splits dim runs per word, actions stay whole.
 const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const TOK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;153m${RX(tok)}\\x1b\\[0m`)
 const UNK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;220m${RX(tok)}\\x1b\\[0m`)
 const ACT_A = (s) => new RegExp(`\\x1b\\[4m\\x1b\\[38;5;231m${RX(s)}\\x1b\\[0m`)
-const LABEL_A = (word) => new RegExp(`\\x1b\\[38;5;246m${RX(word)}`)
-// 6.9.5 plan-mode colour (theme planMode, dark 73, light 30): labels, the plan + tag, the head suffix, the plan-effort row; sent addition bold.
+const LABEL_A = (word) => new RegExp(`\\x1b\\[38;5;248m${RX(word)}`)
+// tmux leaves the colour code out when the row above ends in the same colour (120 columns).
+const HEAD_A = /^(?:\x1b\[38;5;248m)?placeholders 2/m
+// 6.9.5 plan-mode colour (theme planMode, dark 73, light 23): labels, the plan + tag, the head suffix, the plan-effort row; sent addition bold.
 // The default TUI often repaints a coloured run word by word (`\x1b[38;5;73mplan\x1b[39m \x1b[38;5;73mmode`): words may be split by an SGR reset.
 const SGR_WORDS = (s, open) => s.trim().split(/ +/).map(RX).join(`(?:\\x1b\\[(?:39|0)m)? (?:${open})?`)
 const PLAN_A = (s, n = 73) => new RegExp(`\\x1b\\[38;5;${n}m ?${SGR_WORDS(s, `\\x1b\\[38;5;${n}m`)}`)
@@ -92,16 +96,16 @@ const PLAN_SENT_A = (s) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;73m${SGR_WORDS(s, 
 const PLAN_ROW_A = PLAN_A('plan mode · effort')
 const SENT_A = /\x1b\[1m\x1b\[38;5;231mUser/
 // Focus foot: the action underlined in the text colour, the dim label run right after it (the row's first label can inherit its SGR from the line above).
-const FOOT_A = /\x1b\[4m\x1b\[38;5;231mmove the caret off \+\+m\x1b\[0m\x1b\[38;5;246m ·/
+const FOOT_A = /\x1b\[4m\x1b\[38;5;231mmove the caret off \+\+m\x1b\[0m\x1b\[38;5;248m ·/
 // ` alone ` dim and not underlined, then [Enter] in the text colour, not underlined.
-const KEY_A = /\x1b\[38;5;246m alone(?:\x1b\[39m)? \x1b\[38;5;231m\[Enter\]\x1b\[39m/
+const KEY_A = /\x1b\[38;5;248m alone(?:\x1b\[39m)? \x1b\[38;5;231m\[Enter\]\x1b\[39m/
 const OR_Q = (n) => `/placeholders show ++${n} or ++${n}? alone [Enter]`
 // A turn in progress (spinner row `Concocting… (6s · ↓ 531 tokens)`); a model-driven check waits up to TURN_MS.
 const BUSY = /…\s*\(\d+s/
 const TURN_MS = 120000
 
 // Shared tmux sessions; a case without `session` gets a fresh one. tui = pinned via --settings (default when absent);
-// warm = one model turn first (inject.mjs records the mode); isolate = the copy's global root is a scratch dir ({PCFG}, shown as {GDIR}).
+// warm = one model turn first; isolate = the copy's global root is a scratch dir ({PCFG}, shown as {GDIR}).
 export const SESSIONS = {
   d80: { size: '80x24', mode: 'default' },
   d80x30: { size: '80x30', mode: 'default' },
@@ -192,13 +196,13 @@ export const CASES = [
   { id: 'r-query-200', cp: 1, session: 'd200', title: '++r? at 200x60: whole text', steps: [t('++r?'), focusR([B(R_LAST)])] },
   { id: 'm-default-80', cp: 1, session: 'd80', title: 'default mode ++m at 80x24: cut, plan-part note', steps: [t('++m'), c([B(M_TOP), B(PLAN_NOTE), B(SHOW('m'))], [B(PLAN_ADDS)])] },
   { id: 'm-default-200', cp: 1, session: 'd200', title: 'default mode ++m at 200x60: cut at 15 rows, plan-part note', steps: [t('++m'), c([B(M_HEAD), B(PLAN_NOTE), B(SHOW('m'))], [B(PLAN_ADDS)])] },
-  // Plan mode, both TUIs: pc = launched in plan mode (band only has the note), pw = after one turn (inject.mjs recorded plan).
-  ...matrix('plan-m-cold', 1, 'launched in plan mode, no prompt yet, ++m: honest plan-part note, no plan mode adds', () => [c(['plan mode on']), t('++m'), c([B(M_HEAD), B(RECV('++m')), B(PLAN_NOTE)], [B(PLAN_ADDS)])], { fam: 'pc' }),
-  ...matrix('plan-head-cold', 1, 'launched in plan mode, no prompt yet, ++m ++r + space: no plan mode head yet, plan-part note', () => [t('++m ++r '), c([B('placeholders 2'), B(PLAN_NOTE)], [B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_ADDS)])], { fam: 'pc' }),
+  // Plan mode, both TUIs: pc = launched in plan mode, pw = after one turn; the band follows the engine's mode, no prompt needed.
+  ...matrix('plan-m-cold', 1, 'launched in plan mode, no prompt yet, ++m: plan mode adds', () => [c(['plan mode on']), t('++m'), c([B(PLAN_ADDS), B(M_ADDON), B(RECV('++m'))], [B(PLAN_NOTE), B(PLAN_PLUS)])], { fam: 'pc' }),
+  ...matrix('plan-head-cold', 1, 'launched in plan mode, no prompt yet, ++m ++r + space: head says plan mode', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`)], [B(PLAN_NOTE)])], { fam: 'pc' }),
   ...matrix('plan-m-warm', 1, 'plan mode after one turn, ++m: plan mode adds', () => [t('++m'), c([B(PLAN_ADDS), B(M_ADDON), B(RECV('++m'))], [B(PLAN_NOTE), B(PLAN_PLUS)])], { fam: 'pw' }),
   ...matrix('plan-head-warm', 1, 'plan mode after one turn, ++m ++r + space: head says plan mode', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`)])], { fam: 'pw' }),
   ...matrix('plan-plus-warm', 1, 'plan mode after one turn, +++: cron text, plan mode adds: and the plan addon', () => [t('+++ '), c([B(PLUS_NOW), B(PLAN_ADDS), B(PLUS_TOP), B(PLAN_HEAD)], [B('(plan only)'), B(PLUS_NOTE)])], { fam: 'pw' }),
-  ...matrix('plan-shifttab-m', 1, 'Shift+Tab x2 into plan mode, no prompt yet, ++m: honest plan-part note', () => [k('BTab', 2), c(['plan mode on']), t('++m'), c([B(PLAN_NOTE)], [B(PLAN_ADDS)])], { fam: null }),
+  ...matrix('plan-shifttab-m', 1, 'Shift+Tab x2 into plan mode, no prompt yet, ++m: plan mode adds', () => [k('BTab', 2), c(['plan mode on']), t('++m'), c([B(PLAN_ADDS)], [B(PLAN_NOTE)])], { fam: null }),
   { id: 'cmd-status-smoke', cp: 1, size: '120x40', mode: 'default', title: '/placeholders prints the status rows', steps: [t('/placeholders'), enter(), c([H('Two-phase review: review every significant change'), H('Anti-regression review: regression')], [H(HANDOFF)])] },
 
   // CP2: /placeholders status, help, list, show and P1 on Enter. Output renders markdown: inline backticks vanish, fenced text stays raw.
@@ -247,7 +251,7 @@ export const CASES = [
   {
     id: 'scope-global-add', cp: 3, session: 'scope', title: '/placeholders global add ++lpdb: hand-off scope + ask-first lines, one Placeholder question (no layer), then the save',
     steps: [
-      t('/placeholders global add ++lpdb: always use the staging DB'), enter(), c(['☐ Placeholder', 'Save ++lpdb as drafted?', 'Save as drafted (Recommended)', H(HANDOFF_SCOPE('global')), H(ASK_FIRST)], ['☐ Where', '☐ Plan mode', '(global) as drafted?', H('saved ++lpdb')], { timeout: TURN_MS }),
+      t('/placeholders global add ++lpdb: always use the staging DB'), enter(), c(['Ask · Placeholder', 'Save ++lpdb as drafted?', 'Save as drafted (Recommended)', H(HANDOFF_SCOPE('global')), H(ASK_FIRST)], [TABS, '(global) as drafted?', H('saved ++lpdb')], { timeout: TURN_MS }),
       k('Enter'), c([H('saved ++lpdb (global): {GDIR}/lpdb.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpdb as drafted?'), H('saved ++lpdb (global): {GDIR}/lpdb.md')] }),
     ],
   },
@@ -256,7 +260,7 @@ export const CASES = [
   {
     id: 'scope-remove', cp: 3, session: 'scope', title: '/placeholders remove ++lpdb: one Remove question with the layer, then the removal',
     steps: [
-      t('/placeholders remove ++lpdb'), enter(), c(['☐ Remove', 'Remove ++lpdb (global)?', 'Remove it (Recommended)'], [H('removed ++lpdb')], { timeout: TURN_MS }),
+      t('/placeholders remove ++lpdb'), enter(), c(['Ask · Remove', 'Remove ++lpdb (global)?', 'Remove it (Recommended)'], [H('removed ++lpdb')], { timeout: TURN_MS }),
       k('Enter'), c([H('removed ++lpdb (global): {GDIR}/lpdb.md · ++lpdb is no longer defined')], [BUSY], { timeout: TURN_MS, order: [H('Remove ++lpdb (global)?'), H('removed ++lpdb (global)')] }),
     ],
   },
@@ -265,10 +269,10 @@ export const CASES = [
   {
     id: 'scope-plan-part-add', cp: 3, session: 'scope', title: 'add with a plan part: Placeholder (no layer), Plan mode, Where in order, then both files in global',
     steps: [
-      t('/placeholders add ++lpship: run the tests; in plan mode also list the release steps'), enter(), c([/☐ Placeholder\s+☐ Plan mode\s+☐ Where/, 'Save ++lpship as drafted?', 'Save as drafted (Recommended)'], ['(global) as drafted?', H('saved ++lpship')], { timeout: TURN_MS }),
-      k('Enter'), c(['Add this plan-mode part to ++lpship?', 'Add it (Recommended)', /☒ Placeholder\s+☐ Plan mode/]),
-      k('Enter'), c(['Where to save ++lpship?', 'Global (Recommended)', /☒ Plan mode\s+☐ Where/]),
-      k('Enter'), c(['Ready to submit your answers?']),
+      t('/placeholders add ++lpship: run the tests; in plan mode also list the release steps'), enter(), c([/Ask\s+Placeholder\s+Plan mode\s+Where\s+Submit/, 'Save ++lpship as drafted?', 'Save as drafted (Recommended)'], ['(global) as drafted?', H('saved ++lpship')], { timeout: TURN_MS }),
+      k('Enter'), c(['Add this plan-mode part to ++lpship?', 'Add it (Recommended)', /Placeholder ✔\s+Plan mode\s/]),
+      k('Enter'), c(['Where to save ++lpship?', 'Global (Recommended)', /Plan mode ✔\s+Where\s/]),
+      k('Enter'), c(['Submit answers']),
       k('Enter'), c([H('saved ++lpship (global): {GDIR}/lpship.md, {GDIR}/lpship.plan.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpship as drafted?'), H('Add this plan-mode part to ++lpship?'), H('Where to save ++lpship?'), H('saved ++lpship (global)')] }),
     ],
   },
@@ -276,14 +280,14 @@ export const CASES = [
   {
     id: 'scope-project-add', cp: 4, session: 'scopeProj', title: '/placeholders project add ++lpproj: one Placeholder question (no layer), project-relative saved path',
     steps: [
-      t('/placeholders project add ++lpproj: run npm run lint first'), enter(), c(['☐ Placeholder', 'Save ++lpproj as drafted?', H(HANDOFF_SCOPE('project'))], ['☐ Where', '(project) as drafted?', H('saved ++lpproj')], { timeout: TURN_MS }),
+      t('/placeholders project add ++lpproj: run npm run lint first'), enter(), c(['Ask · Placeholder', 'Save ++lpproj as drafted?', H(HANDOFF_SCOPE('project'))], [TABS, '(project) as drafted?', H('saved ++lpproj')], { timeout: TURN_MS }),
       k('Enter'), c([H('saved ++lpproj (project): .claude/placeholders/lpproj.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpproj as drafted?'), H('saved ++lpproj (project)')] }),
     ],
   },
   {
     id: 'scope-project-remove', cp: 4, session: 'scopeProj', title: '/placeholders remove ++lpproj: one Remove question with the layer, project-relative removed path',
     steps: [
-      t('/placeholders remove ++lpproj'), enter(), c(['☐ Remove', 'Remove ++lpproj (project)?'], [H('removed ++lpproj')], { timeout: TURN_MS }),
+      t('/placeholders remove ++lpproj'), enter(), c(['Ask · Remove', 'Remove ++lpproj (project)?'], [H('removed ++lpproj')], { timeout: TURN_MS }),
       k('Enter'), c([H('removed ++lpproj (project): .claude/placeholders/lpproj.md · ++lpproj is no longer defined')], [BUSY], { timeout: TURN_MS, order: [H('Remove ++lpproj (project)?'), H('removed ++lpproj (project)')] }),
     ],
   },
@@ -346,7 +350,7 @@ export const CASES = [
   ...hx('hx-status', '/placeholders status: the caret / whole-text line', (fs, small) => [t('/placeholders status'), enter(), c([fs ? (small ? W('/placeholders list for all') : W(STATUS_FULL)) : H(W(STATUS_FULL))], [H(HANDOFF)], { debugForbid: [SUBMITTED] })]),
   // Fullscreen 80x24: the plan-effort row leaves the band 5 slot rows, so the addition is cut to its count row; the foot always shows, never an engine scroll row.
   ...hx('hxp-m', 'plan mode after one turn, ++m: receives label, plan-colour plan mode adds: row, bold plan-colour addon (cut at fullscreen 80x24), whole band under the plan-colour plan row', (fs, small) => [t('++m'), c([B(PLAN_ROW), B(RECV('++m')), B(PLAN_ADDS), B(fs && small ? W(CUT('m')) : M_ADDON), B(FOCUS('++m')), A(PLAN_ROW_A), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [A(PLAN_SENT_A(M_ADDON))])], [B(PLAN_NOTE), B(PLAN_PLUS), B(SCROLLED)])], 'hxp'),
-  ...hx('hxp-compact', 'plan mode after one turn, ++m ++r + space: dim head count with plan-colour plan mode suffix, plan-colour plan + tag', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_PLUS), A(LABEL_A('placeholders')), A(PLAN_A(` ${PLAN_HEAD}`)), A(PLAN_A(` ${PLAN_PLUS}`))], [B(FOCUS_ANY)])], 'hxp'),
+  ...hx('hxp-compact', 'plan mode after one turn, ++m ++r + space: dim head count with plan-colour plan mode suffix, plan-colour plan + tag', () => [t('++m ++r '), c([B(`placeholders 2 ${PLAN_HEAD}`), B(PLAN_PLUS), A(HEAD_A), A(PLAN_A(` ${PLAN_HEAD}`)), A(PLAN_A(` ${PLAN_PLUS}`))], [B(FOCUS_ANY)])], 'hxp'),
   ...hx('hxp-plus', 'plan mode after one turn, caret on +++: cron text, plan-colour plan mode adds:, bold plan-colour plan addon', (fs, small) => [t('+++'), c([B(RECV('+++')), B(PLAN_ADDS), A(PLAN_A(PLAN_ADDS)), ...(fs && small ? [] : [B(PLUS_NOW), B(PLUS_TOP), A(PLAN_SENT_A(`# ${PLUS_TOP}`))])], [B(PLUS_NOTE), B('(plan only)'), B(SCROLLED)])], 'hxp'),
   ...hx('hx-plus', 'default mode, caret on +++: sent now cron text (cut at fullscreen 80x24), plan-colour plan-part note', (fs, small) => [t('+++'), c([B(RECV('+++')), ...(fs && small ? [] : [B(PLUS_NOW)]), B(PLUS_NOTE), A(PLAN_A(PLUS_NOTE))], [B(PLAN_ADDS), B(PLUS_TOP), B('(plan only)')])]),
   ...hx('hx-help', '/placeholders help: caret line and whole-text line', (fs, small) => [t('/placeholders help'), enter(), c(fs ? (small ? [W('README: https://github.com/kochetkov-ma/claude-brewcode')] : [W(HELP_CARET), W(HELP_WHOLE)]) : [H(W(HELP_CARET)), H(W(HELP_WHOLE))], [H(HANDOFF)], { debugForbid: [SUBMITTED] })]),
@@ -358,7 +362,7 @@ export const CASES = [
   ...hx('rst-escaped', 'state 4: ++/ in the message: marker and token bold placeholder colour, dim reasons, underlined delete ++/', () => [t('++/ what does ++r do?'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/'), A(TOK_A('++/')), A(TOK_A('++r')), A(LABEL_A('turn')), A(ACT_A('delete ++/'))], [B(FOCUS_ANY), B(COMPACT_ANY)])]),
   ...hx('rst-unknown', 'unknown ++zz: bold warning token, underlined /placeholders list', () => [t('++zz'), c([B('++zz  unknown placeholder'), A(UNK_A('++zz')), A(LABEL_A('names:')), A(ACT_A('/placeholders list'))])]),
   // Light theme (settings `theme`): the same roles under the light palette; the capture is the readability evidence.
-  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(/\x1b\[4m\x1b\[38;[25];[\d;]+mmove the caret off \+\+m\x1b\[0m/), A(/\x1b\[1m\x1b\[38;[25];[\d;]+m\+\+m\x1b\[0m/), A(PLAN_A(PLAN_NOTE, 30))])] },
+  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(/\x1b\[4m\x1b\[38;[25];[\d;]+mmove the caret off \+\+m\x1b\[0m/), A(/\x1b\[1m\x1b\[38;[25];[\d;]+m\+\+m\x1b\[0m/), A(PLAN_A(PLAN_NOTE, 23))])] },
   { id: 'rst-light-compact', cp: 4, session: 'light120', title: 'light theme, three tokens: compact band', steps: [t('++r ++a ++m check the auth module'), c([B('placeholders 3'), B(COMPACT('++r'))])] },
 
   // E2E: what Claude receives (claude -p, paid)

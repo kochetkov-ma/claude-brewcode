@@ -1,9 +1,9 @@
 export type Effort = string
-// Plan mode as last decided from the state file (ts); isLeft = a Shift+Tab hint ended it since
-export type PlanSeen = { isPlan: boolean; ts: number; isLeft: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    'brewmod-plan-effort': { session: Effort; toasted: boolean; plan: PlanSeen }
+    // toastedAt = plan visit that showed its toast (engine mode version, or turn id); raised = `<visit> <level>` of its last raised message
+    // planTurn = id of the running turn that writes a plan for the sidebar, '' = none
+    'brewmod-plan-effort': { session: Effort; toastedAt: string; raised: string; planTurn: string }
   }
 }

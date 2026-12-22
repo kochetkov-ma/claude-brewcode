@@ -1,0 +1,86 @@
+{
+  "model": "opus",
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "mcp__semble_code__search",
+      "mcp__semble_code__find_related"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo own"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "/old/clone/.claude/hooks/semble-session.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/semble-stats.mjs"
+            ],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "echo own observer"
+          }
+        ],
+        "matcher": "mcp__semble_code__search|mcp__semble_code__find_related|Bash|Grep|Glob|Read"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/semble-stats.mjs"
+            ],
+            "timeout": 5
+          }
+        ],
+        "matcher": "mcp__semble_code__search|mcp__semble_code__find_related|Bash|Grep|Glob|Read"
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/semble-subagent.mjs"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

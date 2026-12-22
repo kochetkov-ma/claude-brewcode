@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// brewcode-meta: version=6.16.1 content_version=6.5.0 generated_by=brewtools:agent-deadline-setup
+// brewcode-meta: version=7.0.0 content_version=7.0.0 generated_by=brewtools:agent-deadline-setup
 
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Maksim Kochetkov
@@ -7,6 +7,7 @@
 // agent-deadline PreToolUse: soft wall-clock budget per subagent (agent_id AND agent_type), warn 80%, finalize-only past 100%.
 // State <os.tmpdir()>/brewtools-agent-deadline/<session_id>/<agent_id>.json; sampled only at tool calls; fail-open `{}`.
 import {
+  existsSync,
   readFileSync,
   writeFileSync,
   renameSync,
@@ -15,7 +16,6 @@ import {
   lstatSync,
   chmodSync,
   rmSync,
-  realpathSync,
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -38,7 +38,7 @@ const MAX_CONFIG_CLIMB = 16;
 const UID = typeof process.getuid === 'function' ? process.getuid() : null;
 
 // Over-budget allow-list: re-read notes, persist the artifact, close/hand over tasks, report
-// (SubagentHandback = the auto-mode report). AskUserQuestion and new work stay denied.
+// (SubagentHandback = the auto-mode report, StructuredOutput = the result of an agent with a schema). New work stays denied.
 const FINALIZE_TOOLS = new Set([
   'Read',
   'Write',
@@ -48,20 +48,19 @@ const FINALIZE_TOOLS = new Set([
   'TaskUpdate',
   'TaskCreate',
   'SubagentHandback',
+  'StructuredOutput',
 ]);
-// Advertised core set: TaskCreate is allowed but deliberately unlisted (README.md, INSTALL.md,
-// verbatim in tests/suite.mjs).
+// Advertised core set: TaskCreate and StructuredOutput are allowed but deliberately unlisted.
 const FINALIZE_LIST = 'Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback';
 
-// Second threshold: only raw persistence and the report call survive.
-const HARD_STOP_TOOLS = new Set(['Write', 'Edit', 'SubagentHandback']);
-const HARD_STOP_LIST = [...HARD_STOP_TOOLS].join(', ');
+// Second threshold: only raw persistence and the two report calls survive.
+const HARD_STOP_TOOLS = new Set(['Write', 'Edit', 'SubagentHandback', 'StructuredOutput']);
+const HARD_STOP_LIST = 'Write, Edit, SubagentHandback';
 
 // Agent types with no Write/Edit; override with config `readOnlyAgentTypes`.
 const DEFAULT_READ_ONLY_TYPES = ['Explore', 'Plan'];
 
-let configMemo; // per-process cache (hook is one-shot, but keeps reads at <=2)
-let configFile = null; // path of the config that produced configMemo
+let brokenConfig = false; // a config file exists but holds no JSON object
 let stateRootOk; // per-process cache of the tmp-root safety check
 
 function output(obj) {
@@ -86,57 +85,23 @@ function readJson(file) {
   }
 }
 
-// Nearest project config (walked up from cwd: a subdir cwd hid the root config) wins over global;
-// absent/invalid config = feature off.
+// Nearest project config, walked up from cwd (a subdir hid the root config), then from the project dir
+// (cwd may lie outside it). A profile's .claude never counts. Absent or invalid = feature off.
 function loadConfig(cwd) {
-  if (configMemo !== undefined) return configMemo;
-  const globals = globalDirs();
-  let dir = cwd || process.env.CLAUDE_PROJECT_DIR;
-  if (dir) {
-    dir = path.resolve(dir);
-    for (let i = 0; i < MAX_CONFIG_CLIMB; i++) {
-      // A global dir ends the climb: ~/.claude must not outrank $CLAUDE_CONFIG_DIR.
-      if (globals.includes(path.join(dir, '.claude'))) break;
+  const home = process.env.HOME || process.env.USERPROFILE;
+  const profiles = [process.env.CLAUDE_CONFIG_DIR, home && path.join(home, '.claude')].filter(Boolean).map((p) => path.resolve(p));
+  for (const start of [cwd, process.env.CLAUDE_PROJECT_DIR].filter(Boolean)) {
+    let dir = path.resolve(start);
+    for (let i = 0; i < MAX_CONFIG_CLIMB && !profiles.includes(path.join(dir, '.claude')); i++) {
       const file = path.join(dir, '.claude', 'agent-deadline.json');
       const cfg = readJson(file);
-      // An array is a JSON object to typeof; accepting one froze the walk on a file
-      // that can never carry `enabled`, silently disabling the feature.
-      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) {
-        configMemo = cfg;
-        configFile = file;
-        return cfg;
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
+      // An array is a JSON object to typeof, but can never carry `enabled`: skip it like broken JSON.
+      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) return cfg;
+      brokenConfig ||= existsSync(file);
+      dir = path.dirname(dir);
     }
   }
-  for (const globalDir of globals) {
-    const file = path.join(globalDir, 'agent-deadline.json');
-    const cfg = readJson(file);
-    if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) {
-      configMemo = cfg;
-      configFile = file;
-      return cfg;
-    }
-  }
-  configMemo = null;
   return null;
-}
-
-// Global config dirs, nearest first: $CLAUDE_CONFIG_DIR (the active profile) when set,
-// then ~/.claude, so a profile that only registers the hooks keeps one shared config.
-function globalDirs() {
-  const dirs = [];
-  const env = process.env.CLAUDE_CONFIG_DIR;
-  if (typeof env === 'string' && env.trim()) dirs.push(path.resolve(env));
-  try {
-    const legacy = path.join(os.homedir(), '.claude');
-    if (!dirs.includes(legacy)) dirs.push(legacy);
-  } catch {
-    // homedir unavailable -> project config and CLAUDE_CONFIG_DIR only
-  }
-  return dirs;
 }
 
 function budgetMinutes(cfg, agentType) {
@@ -165,16 +130,6 @@ function isReadOnly(cfg, agentType) {
 function clockNow() {
   const v = Number(process.env.AGENT_DEADLINE_NOW);
   return Number.isFinite(v) && v > 0 ? v : Date.now();
-}
-
-// Symlink-free spelling of the governing config path; uninstall/purge match state on it.
-function canonicalPath(file) {
-  if (!file) return null;
-  try {
-    return path.join(realpathSync(path.dirname(file)), path.basename(file));
-  } catch {
-    return path.resolve(file);
-  }
 }
 
 /** Keep ids usable as path segments; reject anything that could escape. */
@@ -279,52 +234,42 @@ function lastNoticeAgeMs(file, now) {
   }
 }
 
-// A read-only agent cannot persist anything: it is never told to write a file.
-function closing(readOnly) {
-  return readOnly
-    ? 'Return what you have now as your final report: what was done, what was not done, next steps.'
-    : 'Save what you have to a file if the task expects one, then return your final report: ' +
-        'what was done, what was not done, next steps.';
+const REPORT = 'Final report: done, not done, files left half-changed (or "none"), next steps.';
+
+function warnText(elapsed, budget, readOnly) {
+  return `Time budget notice (agent-deadline hook): ${elapsed} of ${budget} min used. Start no new work. ` +
+    (readOnly ? '' : 'Finish the edit already open or undo it, so that every file is left working, and open no other. ' +
+      'Run your last check now: Bash is blocked once the budget is spent. Save results to a file if the task expects one. ') +
+    `Then return. ${REPORT} After the budget only these tools stay available: ${FINALIZE_LIST}.`;
 }
 
-function warnText(elapsedMin, budget, readOnly) {
-  return (
-    `Time budget notice (agent-deadline hook): ${elapsedMin} of ${budget} min used. ` +
-    `Finish the step in flight and prepare your final report. ` +
-    (readOnly ? '' : `Save results you already have to a file if the task expects one. `) +
-    `Once the budget is spent, only these tools stay available: ${FINALIZE_LIST}.`
-  );
+function spentText({ tool, hard, elapsed, budget, readOnly }) {
+  return `Time budget ${hard ? 'far exceeded' : 'spent'} (${elapsed} of ${budget} min; agent-deadline hook)` +
+    (tool ? `, so "${tool}" is blocked and a retry will be blocked too` : '') +
+    `. Still available: ${hard ? HARD_STOP_LIST : FINALIZE_LIST}. ` +
+    (readOnly ? '' : 'Use Write or Edit only to finish or undo the edit already open, or to save results the task expects in a file. ') +
+    `Return now. ${REPORT}`;
 }
 
-function expiredContext(elapsedMin, budget, readOnly) {
-  return (
-    `Time budget spent (${elapsedMin} of ${budget} min; agent-deadline hook). ` +
-    `Still available: ${FINALIZE_LIST}. ${closing(readOnly)}`
-  );
-}
+const NO_CONFIG = 'agent-deadline: the hook is registered in this project but .claude/agent-deadline.json is ' +
+  'missing (not committed?), so subagents have no time limit. Run "/brewtools:agent-deadline-setup install ' +
+  '<minutes>" to restore it, or "uninstall" to remove the hook.';
+const BROKEN_CONFIG = 'agent-deadline: .claude/agent-deadline.json is not a JSON object, so subagents have no time ' +
+  'limit. Fix it, or delete it and run "/brewtools:agent-deadline-setup install <minutes>".';
 
-// Past the hard stop advertise HARD_STOP_LIST, never FINALIZE_LIST (no "Read available" then deny).
-function hardExpiredContext(elapsedMin, budget, readOnly) {
-  return (
-    `Time budget far exceeded (${elapsedMin} of ${budget} min; agent-deadline hook). ` +
-    `Still available: ${HARD_STOP_LIST}. ${closing(readOnly)}`
-  );
-}
+// Claude Code shows a systemMessage of a main-session call only, so the call that starts a subagent reports.
+const SPAWN_TOOLS = ['Agent', 'Workflow'];
 
-function denyText(toolName, elapsedMin, budget, readOnly) {
-  return (
-    `Time budget spent (${elapsedMin} of ${budget} min; agent-deadline hook), so "${toolName}" ` +
-    `is blocked and a retry will be blocked too. Still available: ${FINALIZE_LIST}. ` +
-    closing(readOnly)
-  );
-}
-
-function hardDenyText(toolName, elapsedMin, budget, readOnly) {
-  return (
-    `Time budget far exceeded (${elapsedMin} of ${budget} min; agent-deadline hook), so ` +
-    `"${toolName}" is blocked and a retry will be blocked too. Still available: ` +
-    `${HARD_STOP_LIST}. ${closing(readOnly)}`
-  );
+// Registered hook without a config: tell the user once per session. Both hooks prune the marker by age.
+function noteMissing(sessionId) {
+  if (!ensureStateRoot()) return {};
+  try {
+    mkdirSync(path.join(STATE_ROOT, sessionId), { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(STATE_ROOT, sessionId, 'no-config'), '', { flag: 'wx', mode: 0o600 });
+    return { systemMessage: brokenConfig ? BROKEN_CONFIG : NO_CONFIG };
+  } catch {
+    return {}; // already told, or no place to remember it
+  }
 }
 
 function main() {
@@ -334,18 +279,23 @@ function main() {
   // agent_id on the main session must never make this guard block the user.
   const agentId = safeSegment(input.agent_id);
   const agentType = typeof input.agent_type === 'string' ? input.agent_type.trim() : '';
-  if (!agentId || !agentType) {
-    output({}); // main session, or unusable id -> never interfere
-    return;
-  }
-
-  const cfg = loadConfig(input.cwd);
-  if (!cfg || cfg.enabled !== true) {
+  const main = !agentId || !agentType; // main session, or unusable id -> never interfere
+  if (main && !SPAWN_TOOLS.includes(input.tool_name)) {
     output({});
     return;
   }
 
   const sessionId = safeSegment(input.session_id) || 'nosession';
+  const cfg = loadConfig(input.cwd);
+  if (!cfg) {
+    output(main ? noteMissing(sessionId) : {}); // a subagent's call must not use up the one notice
+    return;
+  }
+  if (main || cfg.enabled !== true) {
+    output({});
+    return;
+  }
+
   const budget = budgetMinutes(cfg, agentType);
   const budgetMs = budget * 60000;
   const readOnly = isReadOnly(cfg, agentType);
@@ -371,7 +321,7 @@ function main() {
     if (ensureStateRoot()) {
       try {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const fresh = { start: now, warned: false, expired: false, config: canonicalPath(configFile) };
+        const fresh = { start: now, warned: false, expired: false };
         if (saveState(stateFile, fresh)) pruneStale(now);
       } catch {
         // cannot persist -> silently disable for this agent
@@ -406,17 +356,17 @@ function main() {
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : '';
 
   if (ratio >= 1) {
-    const hardStopped = ratio >= hardStopRatio(cfg);
-    const allowed = hardStopped ? HARD_STOP_TOOLS : FINALIZE_TOOLS;
-    if (allowed.has(toolName)) {
-      if (!state.expired || lastNoticeAgeMs(stateFile, now) >= renoticeMs) {
-        save({ expired: true, warned: true });
+    const hard = ratio >= hardStopRatio(cfg);
+    // Each threshold is announced on its own: the hard stop shortens the list the 100% notice gave.
+    const first = !state.expired || (hard && !state.hard);
+    const crossed = { expired: true, warned: true, ...(hard && { hard: true }) };
+    if ((hard ? HARD_STOP_TOOLS : FINALIZE_TOOLS).has(toolName)) {
+      if (first || lastNoticeAgeMs(stateFile, now) >= renoticeMs) {
+        save(crossed);
         output({
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
-            additionalContext: hardStopped
-              ? hardExpiredContext(elapsedMin, budget, readOnly)
-              : expiredContext(elapsedMin, budget, readOnly),
+            additionalContext: spentText({ hard, elapsed: elapsedMin, budget, readOnly }),
           },
         });
         return;
@@ -424,15 +374,12 @@ function main() {
       output({}); // finalization tools always pass, quietly between notices
       return;
     }
-    if (!state.expired) save({ expired: true, warned: true });
-    const reason = hardStopped
-      ? hardDenyText(toolName || 'this tool', elapsedMin, budget, readOnly)
-      : denyText(toolName || 'this tool', elapsedMin, budget, readOnly);
+    if (first) save(crossed);
     output({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecisionReason: spentText({ tool: toolName || 'this tool', hard, elapsed: elapsedMin, budget, readOnly }),
       },
     });
     return;

@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Behaviour of the emitted review.sh (scope, preflight, roster, gates, baseline, report, append) on git fixtures.
+// Renders references/review.sh.template itself; `gh` is a stub, no network. Cases run in parallel, each in its own copy.
+import { execFile, execFileSync } from 'node:child_process';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual, promisify } from 'node:util';
+
+const REFS = join(dirname(fileURLToPath(import.meta.url)), '..', 'references');
+const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'review-script-')));
+process.on('exit', () => rmSync(TMP, { recursive: true, force: true }));
+const SKILL = '.claude/skills/superreview', BOARD = '.claude/features/progress';
+
+const SLOTS = {
+  PATHSPEC: "'*.js' '*.md'", BOARD_DIRS: "'.claude/features'", TASK_ID_RE: 'T-[0-9]+',
+  PLUGIN_VERSION: '1.0.0', CONTENT_VERSION: '1.0.0', GENERATED_BY: 'x:y', LAST_UPDATED: '2026-01-01',
+  GATES: `gate good . - true
+gate "bad one" src - sh -c 'echo "GATE good OK"; exit 3'
+gate deps . node_modules npm test
+gate folder ghost - true
+gate program . - no-such-program-x`,
+};
+const render = (slots) => readFileSync(join(REFS, 'review.sh.template'), 'utf8').replace(/\{\{([A-Z_]+)\}\}/g, (_, name) => slots[name]);
+
+// gh stub: $GH_ISSUES lists the issues it can read, $GH_PR is the body of the branch's PR.
+mkdirSync(join(TMP, 'bin'));
+writeFileSync(join(TMP, 'bin/gh'), `#!/bin/sh
+case $1 in
+  pr) [ -n "$GH_PR" ] && { printf '{"number":7,"body":"%s"}\\n' "$GH_PR"; exit 0; }; echo "no pull requests found for branch \\"$3\\"" >&2 ;;
+  issue) case " $GH_ISSUES " in *" $3 "*) printf '{"number":%s,"title":"issue"}\\n' "$3"; exit 0 ;; esac; echo 'HTTP 401: Bad credentials' >&2 ;;
+esac
+exit 1
+`);
+chmodSync(join(TMP, 'bin/gh'), 0o755);
+const ENV = { PATH: `${join(TMP, 'bin')}:${process.env.PATH}`, HOME: TMP, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', LANG: process.env.LANG ?? 'en_US.UTF-8' };
+
+const repo = (dir) => {
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const put = (path, text = `${path}\n`) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); };
+  const commit = (subject, files = {}, author = 'Me <me@x.y>') => {
+    for (const [path, text] of Object.entries(files)) put(path, text);
+    git('add', '-A'); git('commit', '-qm', subject, `--author=${author}`);
+  };
+  return { dir, git, put, commit };
+};
+
+// The project with an installed review; .claude/ is git-ignored, so the board and the skill never enter the file lists.
+const BASE = join(TMP, 'base');
+{
+  mkdirSync(BASE);
+  const { git, put } = repo(BASE);
+  git('init', '-q', '-b', 'main', '.'); git('config', 'user.name', 'Me'); git('config', 'user.email', 'me@x.y');
+  put(`${SKILL}/scripts/review.sh`, render(SLOTS));
+  for (const name of ['agent-prompt', 'scope', 'validator', 'report-template']) put(`${SKILL}/references/${name}.md`);
+  put(`${SKILL}/SKILL.md`, '## Project rules\n\n| File | What it decides |\n|---|---|\n| `.claude/rules/avoid.md` | see other.md |\n\n## Next\n\n| `later.md` | x |\n');
+  put('.claude/rules/avoid.md');
+  put('.claude/agents/intent-guard.md', '---\nname: intent-guard\ndescription: "x"\n---\n');
+  put('.claude/agents/team/api.md', '---\nname: api-dev\ndescription: "Owns src/api"\ntools: Read\n---\nname: body\n');
+  put('.claude/agents/web.md', '---\nname: web-dev\ndescription: >\n  Owns the\n  web part\ntools: Read\n---\n');
+  put('.gitignore', '.claude/\nsecret.js\n');
+}
+const ZERO = '4b825dc642cb6eb9a060e54bf8d69288fbee4904..HEAD';
+const root = (r) => r.commit('root', { 'src/a.js': 'a\n' });
+const history = (r) => { root(r); r.commit('second', { 'src/b.js': 'b\n' }); r.commit('third', { 'src/файл.js': 'c\n', 'notes.txt': 'n\n' }); };
+const branch = (name, subject = 'work') => (r) => { root(r); r.git('checkout', '-qb', name); r.commit(subject, { 'src/new.js': 'n\n' }); };
+const task = (id, text, dir = BOARD) => (r) => r.put(`${dir}/${id}.md`, text);
+const all = (...steps) => (r) => steps.forEach((step) => step(r));
+
+// Output of `scope` as an object; file names and warnings in print order.
+const scopeOf = (out) => {
+  const lines = out.trimEnd().split('\n'), at = lines.findIndex((l) => l.startsWith('MODE ')), field = (i) => lines[at + i].replace(/^[A-Z_]+ /, '');
+  return { warn: lines.slice(0, at).map((l) => l.replace(/^WARN /, '')), mode: field(0), ref: field(2), range: field(3), count: Number(field(4)), files: lines.slice(at + 6).filter(Boolean) };
+};
+const scope = (mode, ref, range, files, warn = []) => ({ warn, mode, ref, range, count: files.length, files });
+
+const SCOPE = [
+  ['clean tree -> last two commits, other file types out', history, [], scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'])],
+  ['two commits -> the last one', all(root, (r) => r.commit('second', { 'src/b.js': 'b\n' })), [], scope('LAST_COMMITS', 'main', 'HEAD^..HEAD', ['src/b.js'])],
+  ['one commit -> the root commit whole', root, [], scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'])],
+  ['no commit yet -> every file', (r) => r.put('src/a.js'), [], scope('UNCOMMITTED', 'main', 'none', ['src/a.js'])],
+  ['changed, staged and untracked files; ignored ones and earlier reports out',
+    all(history, (r) => { r.put('src/a.js', '2\n'); r.put('src/s.js'); r.git('add', 'src/s.js'); r.put('src/u.js'); r.put('secret.js');
+      r.put('.gitignore', 'secret.js\n.claude/*\n!.claude/reports\n'); r.put('.claude/reports/1_superreview/REPORT.md'); }), [],
+    scope('UNCOMMITTED', 'main', 'none', ['src/a.js', 'src/s.js', 'src/u.js'])],
+  ['only an ignored and a foreign file changed -> last commits', all(history, (r) => { r.put('secret.js'); r.put('notes.txt', '2\n'); }), [],
+    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'])],
+  ['whole project', all(history, (r) => { r.put('src/u.js'); r.put('secret.js'); }), ['--all'],
+    scope('FULL_PROJECT', 'main', 'none', ['src/a.js', 'src/b.js', 'src/u.js', 'src/файл.js'])],
+  ['folder, not its namesake', all(history, (r) => r.commit('more', { 'src/api/x.js': 'x\n', 'src/api2/y.js': 'y\n' })), ['./src/api/'],
+    scope('EXPLICIT', 'main', 'none', ['src/api/x.js'])],
+  ['one file', history, ['src/a.js'], scope('EXPLICIT', 'main', 'none', ['src/a.js'])],
+  ['an ignored file is never reviewed', all(history, (r) => r.put('secret.js')), ['secret.js'],
+    scope('EXPLICIT', 'main', 'none', [], ['secret.js is git-ignored and never reviewed'])],
+  ['the named branch, not the checked out one', all(branch('feat/7-x'), (r) => { r.git('checkout', '-q', 'main'); r.commit('on main', { 'src/m.js': 'm\n' }); }), ['feat/7-x'],
+    scope('EXPLICIT', 'feat/7-x', 'main...feat/7-x', ['src/new.js'])],
+  ['a branch that exists only on origin', all(branch('tmp'), (r) => { r.git('update-ref', 'refs/remotes/origin/feat/7-x', 'HEAD'); r.git('checkout', '-q', 'main'); }), ['feat/7-x'],
+    scope('EXPLICIT', 'feat/7-x', 'main...origin/feat/7-x', ['src/new.js'])],
+  ['a merge commit shows what it brought in; merged work has no branch',
+    all(branch('feat/7-x'), (r) => { r.git('checkout', '-q', 'main'); r.git('merge', '-q', '--no-ff', '-m', 'merge', 'feat/7-x'); r.git('tag', 'v1'); r.git('checkout', '-qb', 'feat/8-y'); }), ['v1'],
+    scope('EXPLICIT', 'none', 'v1^..v1', ['src/new.js'])],
+  ['a word that names nothing is focus', history, ['auth'],
+    scope('LAST_COMMITS', 'main', 'HEAD~2..HEAD', ['src/b.js', 'src/файл.js'], ["'auth' is no folder, file, branch or commit: read it as focus"])],
+  ['missing parts are warnings', all(root, (r) => { r.put(`${SKILL}/references/scope.md`, ''); r.put('.claude/agents/intent-guard.md', 'no frontmatter\n'); rmSync(join(r.dir, '.claude/rules/avoid.md')); }), [],
+    scope('LAST_COMMITS', 'main', ZERO, ['src/a.js'], ['missing references/scope.md: the step that reads it degrades',
+      'no usable .claude/agents/intent-guard.md: intent pass not run, repair with /brewcode:superreview-setup', 'missing rule file .claude/rules/avoid.md'])],
+].map(([name, given, args, want]) => [`scope: ${name}`, given, async (run) => scopeOf((await run('scope', ...args)).out), want]);
+
+// Summary lines of `baseline` after `scope ...args`.
+const BASELINE = [
+  ['the task a commit cites, not a longer id', all(branch('main2', 'T-1: work'), task('T-1', '---\nid: T-1\n---\n'), task('T-10', 'x\n')), [], {},
+    [`TASK ${BOARD}/T-1.md (id in a commit subject or the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ['the task that records the issue of the branch', all(branch('feat/12-login'), task('login', '---\nlinks: ["#12"]\n---\n'), task('other', '---\nlinks: "#123"\n---\n')), [], { GH_ISSUES: '12' },
+    [`TASK ${BOARD}/login.md (records issue 12)`, 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (task)']],
+  ['the branch issue is not the one the task records', all(branch('feat/99-x', 'T-1: work'), task('T-1', '**Issue:** #12\n')), [], { GH_ISSUES: '12 99' },
+    [`TASK ${BOARD}/T-1.md (id in a commit subject or the branch name)`, 'PR none', 'ISSUE 99 read', 'ISSUE 12 read', 'BASELINE UNKNOWN (issue 99 from branch not in task links)']],
+  ['a mention is no baseline', all(branch('feat/12-x'), task('other', 'later, see #12\n')), [], {},
+    [`MENTION ${BOARD}/other.md (context only)`, 'TASK none', 'PR none', 'ISSUE 12 not reached (HTTP 401: Bad credentials)', 'BASELINE UNKNOWN (no task and no issue found)']],
+  ['the issue of the branch without a task', branch('feat/12-login'), [], { GH_ISSUES: '12' },
+    ['TASK none', 'PR none', 'ISSUE 12 read', 'BASELINE KNOWN (issue 12 from the branch)']],
+  ['a digit elsewhere in the branch is no issue', branch('fix/oauth2-login'), [], { GH_ISSUES: '2' },
+    ['TASK none', 'PR none', 'ISSUE none', 'BASELINE UNKNOWN (no task and no issue found)']],
+  ['the task with the name of the branch', all(branch('feat/dark-mode'), task('T-5-dark-mode', 'x\n')), [], {},
+    [`TASK ${BOARD}/T-5-dark-mode.md (its name holds the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ['the same for a branch without a prefix, in any case', all(branch('partial-refunds'), task('T-API-PARTIAL-REFUNDS', 'x\n')), [], {},
+    [`TASK ${BOARD}/T-API-PARTIAL-REFUNDS.md (its name holds the branch name)`, 'PR none', 'ISSUE none', 'BASELINE KNOWN (task)']],
+  ...[
+    ['master beside main', branch('master'), 'master-data'],
+    ['the default branch of origin', all(branch('develop'), (r) => { r.git('update-ref', 'refs/remotes/origin/develop', 'HEAD'); r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop'); }), 'develop-api'],
+    ['a branch called like the folder of the task', branch('progress'), 'login'],
+    ['a branch name of five letters', branch('login'), 'login'],
+  ].map(([name, given, id]) => [`${name} names no task`, all(given, task(id, 'x\n')), [], {}, ['TASK none', 'PR none', 'ISSUE none', 'BASELINE UNKNOWN (no task and no issue found)']]),
+  ['an issue the PR closes is read, but sanctions nothing', branch('fix/login'), [], { GH_ISSUES: '5', GH_PR: 'Closes #5' },
+    ['TASK none', 'PR read', 'ISSUE 5 read', 'BASELINE UNKNOWN (no task and no issue found)']],
+  ['other authors and the owner of another open task', all((r) => r.commit('root', { 'src/a.js': 'a\n' }, 'Ann <ann@x.y>'), (r) => r.put('src/a.js', '2\n'),
+    task('T-2', '---\nowner: Bob\n---\nsrc/a.js\n'), task('T-3', '---\nowner: Old\n---\nsrc/a.js\n', '.claude/features/closed')), [], {},
+    ['TASK none', 'PR none', 'ISSUE none', 'OWNER src/a.js: recent author Ann', `OWNER src/a.js: task ${BOARD}/T-2.md, owner Bob`, 'BASELINE UNKNOWN (no task and no issue found)']],
+  ['a whole project has no single task', root, ['--all'], {}, ['BASELINE INFORMATIONAL (whole project: no single task)']],
+].map(([name, given, args, env, want]) => [`baseline: ${name}`, given, async (run) => {
+  const dir = await run.start(...args);
+  const lines = (await run('baseline', dir, env)).out.trimEnd().split('\n');
+  return { summary: lines.slice(0, -1).filter((l) => l && !l.startsWith('COMMITS')), saved: lines.at(-1) === `SAVED ${dir}/baseline.txt` };
+}, { summary: want, saved: true }]);
+
+const LOG = (dir) => `${dir}/gate-bad_one.log`;
+const OTHER = [
+  ['gates: the exit code alone decides, a log line cannot fake a result', root, async (run) => {
+    const dir = await run.start(), { out, rc } = await run('gates', dir);
+    return { rc, saved: readFileSync(join(dir, 'gates.txt'), 'utf8') === out, lines: out.replaceAll(LOG(dir), 'LOG').trimEnd().split('\n') };
+  }, { rc: 0, saved: true, lines: ['GATE good OK', `GATE bad one FAIL (exit 3) LOG: sh -c echo "GATE good OK"; exit 3`, '    GATE good OK', 'GATE deps not run (node_modules missing)', 'GATE folder not run (ghost missing)',
+    'GATE program not run (no-such-program-x missing)', 'GATES done'] }],
+  ['gates and board set to none', all(root, (r) => r.put(`${SKILL}/scripts/review.sh`, render({ ...SLOTS, GATES: '# none', BOARD_DIRS: 'none', TASK_ID_RE: 'none' }))), async (run) => {
+    const dir = await run.start();
+    return [(await run('gates', dir)).out, (await run('baseline', dir)).out.split('\n')[0]];
+  }, ['GATE none not run (no gate configured)\nGATES done\n', 'TASK none']],
+  ['baseline: commits of the base branch stay out of the stored log', all(branch('feat/x-y', 'mine'), (r) => { r.git('checkout', '-q', 'main'); r.commit('theirs', { 'src/m.js': 'm\n' }); }), async (run) => {
+    const dir = await run.start('feat/x-y');
+    await run('baseline', dir);
+    return readFileSync(join(dir, 'baseline.txt'), 'utf8').split('--- COMMITS ')[1].match(/mine|theirs|root/g);
+  }, ['mine']],
+  ['roster: nested and folded descriptions, without intent-guard', root, async (run) => (await run('roster')).out.trimEnd().split('\n'),
+    ['.claude/agents/team/api.md :: api-dev :: "Owns src/api"', '.claude/agents/web.md :: web-dev :: Owns the web part']],
+  ['report: stdin is stored and append puts the next part behind it; no first part, no text and no report folder are errors', root, async (run) => {
+    const dir = await run.start(), early = (await run('append', dir, {}, 'x\n')).rc, parts = [await run('report', dir, {}, '# R\n$1 `x`\n'), await run('append', dir, {}, '| {y} |\n')], text = readFileSync(join(dir, 'REPORT.md'), 'utf8');
+    return { early, stored: parts.map((p) => p.out === `REPORT ${dir}/REPORT.md\n`), text, empty: (await run('report', dir)).rc, noDir: (await run('gates', join(run.dir, 'src'))).rc, usage: (await run('nope')).rc };
+  }, { early: 1, stored: [true, true], text: '# R\n$1 `x`\n| {y} |\n', empty: 1, noDir: 1, usage: 1 }],
+  ['two runs in one second get two folders; a subfolder is the same project', root, async (run) => {
+    const dirs = await Promise.all([run.start(), run.start(), run.start()]);
+    const sub = scopeOf((await run.at('src', 'scope')).out);
+    return { folders: new Set(dirs).size, files: sub.files };
+  }, { folders: 3, files: ['src/a.js'] }],
+];
+
+const exec = promisify(execFile);
+const runner = (dir) => {
+  const call = async (cwd, args, env = {}, stdin = '') => {
+    const child = exec('bash', [join(dir, SKILL, 'scripts/review.sh'), ...args], { cwd: join(dir, cwd), env: { ...ENV, ...env }, encoding: 'utf8' });
+    child.child.stdin.on('error', () => {}).end(stdin); // only `report` reads stdin, the others may be gone before the write
+    return child.then((r) => ({ rc: 0, out: r.stdout, err: r.stderr }), (e) => ({ rc: e.code, out: e.stdout, err: e.stderr }));
+  };
+  // run(cmd, arg?, env?, stdin?)
+  const run = (cmd, arg, env, stdin) => call('.', arg === undefined ? [cmd] : [cmd, arg], env, stdin);
+  return Object.assign(run, { dir, at: (cwd, ...args) => call(cwd, args), start: async (...args) => /^REPORT_DIR (.+)$/m.exec((await call('.', ['scope', ...args])).out)[1] });
+};
+
+const CASES = [...SCOPE, ...BASELINE, ...OTHER];
+const results = await Promise.all(CASES.map(async ([name, given, when, want], i) => {
+  const dir = join(TMP, `case-${i}`);
+  try {
+    cpSync(BASE, dir, { recursive: true });
+    given(repo(dir));
+    const got = await when(runner(dir));
+    return isDeepStrictEqual(got, want) ? null : `${name}\n       expected ${JSON.stringify(want)}\n       actual   ${JSON.stringify(got)}`;
+  } catch (e) { return `${name}\n       threw ${e.stack}`; }
+}));
+results.forEach((failure, i) => console.log(failure ? `  FAIL ${failure}` : `  ok   ${CASES[i][0]}`));
+const failed = results.filter(Boolean).length;
+console.log(`\n${failed ? 'FAIL' : 'PASS'}  passed=${results.length - failed} failed=${failed}`);
+process.exitCode = failed ? 1 : 0;

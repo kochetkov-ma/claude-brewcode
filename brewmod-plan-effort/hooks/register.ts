@@ -2,48 +2,42 @@
 // Copyright (c) 2025-2026 Maksim Kochetkov
 
 import type { Register } from 'claude-code'
-import type { PlanSeen } from '../types'
 
 const RANK = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 const LEVELS = ['medium', 'high', 'xhigh', 'max'] as const
-const SESSION_ID = /^[A-Za-z0-9_-]+$/
-// Live CC 2.1.301: a Shift+Tab out of plan draws one hint 'plan mode on (shift+tab to cycle)', in plan it reads '(shift+tab to cycle)'
-const LEFT_PLAN = /^plan mode on\b/
 const NONE = 'none'
 const USAGE = '/plan-effort <level>   set the plan-mode effort\n/plan-effort           show this status'
 const HEADLESS = 'plan effort: cannot set it here (no /config row, e.g. under -p) · set: /config in an interactive session, or settings.json pluginConfigs'
-const HELP = 'help · in plan mode, main-session requests below the plan effort are sent at it; never lowered; subagents and the session effort setting are left alone'
+const HELP = 'help · in plan mode, a message below the plan effort is sent at it, and newer models keep it to the end of that turn; with the plan sidebar, the turn that /plan <request> starts; never lowered; subagents and the session effort setting are left alone'
 const session = { plugin: 'brewmod-plan-effort', key: 'session' } as const
-const toasted = { plugin: 'brewmod-plan-effort', key: 'toasted' } as const
-const plan = { plugin: 'brewmod-plan-effort', key: 'plan' } as const
+const toastedAt = { plugin: 'brewmod-plan-effort', key: 'toastedAt' } as const
+const raised = { plugin: 'brewmod-plan-effort', key: 'raised' } as const
+// Permission mode as the engine holds it (2.1.333+), Team seats included; `version` changes with every mode change
+const engineMode = { plugin: 'engine', key: 'mode' } as const
+// Turn that writes a plan for the sidebar; '' = none
+const planTurn = { plugin: 'brewmod-plan-effort', key: 'planTurn' } as const
+// Built-in mod of the plan sidebar (2.1.346+): with it `/plan <request>` keeps the permission mode, so the mode alone misses that turn
+const SIDEBAR = 'cc-plugin-plan'
+const SIDEBAR_NOTE = ' (plan sidebar: only the turn that /plan <request> starts is raised)'
+const NO_MODE = 'unknown (needs Claude Code 2.1.333+)'
 const rank = (v: unknown): number => RANK.findIndex((r) => r === v)
-
-type ModeFile = { mode: string; ts: number }
-
-// Pure: state-file text -> {mode, ts}; missing or corrupt input is undefined (fail open)
-const modeOf = (text: unknown): ModeFile | undefined => {
-  if (typeof text !== 'string') return undefined
-  try {
-    const j = JSON.parse(text) as { mode?: unknown; ts?: unknown } | null
-    return typeof j?.mode === 'string' ? { mode: j.mode, ts: typeof j.ts === 'number' ? j.ts : 0 } : undefined
-  } catch {
-    return undefined
-  }
-}
-
-// Pure: a left-plan hint holds until mode.mjs writes a newer file; a ts-less file (ts 0) never holds it
-const isLeftNow = (file: ModeFile | undefined, seen: PlanSeen | undefined): boolean => file !== undefined && file.ts > 0 && seen?.isLeft === true && seen.ts === file.ts
-const isPlanNow = (file: ModeFile | undefined, seen: PlanSeen | undefined): boolean => file?.mode === 'plan' && !isLeftNow(file, seen)
 
 // Pure: why a non-level session effort is never raised
 const noLevel = (s: string): string => (s === NONE ? 'model takes no effort level' : `${s} is not an effort level`)
 
+type Visit = { id: string; label: 'plan mode' | 'plan'; span: 'mode' | 'turn' }
+
+// Pure: the planning under way: a visit to plan mode, or one sidebar turn; undefined = none
+const visitOf = (mode: { value?: unknown; version: number } | undefined, turn: string | undefined): Visit | undefined =>
+  mode?.value === 'plan' ? { id: String(mode.version), label: 'plan mode', span: 'mode' } : turn ? { id: turn, label: 'plan', span: 'turn' } : undefined
+
 // Pure: the row above the prompt; undefined = no row
-const rowText = (isPlan: boolean, planEffort: string, sess: string | undefined): string | undefined => {
-  if (!isPlan || sess === undefined) return undefined
+const rowText = (visit: Visit | undefined, planEffort: string, sess: string | undefined, mark: string | undefined): string | undefined => {
+  if (visit === undefined || sess === undefined) return undefined
   const have = rank(sess)
-  if (have < 0) return `plan mode · effort not raised: ${noLevel(sess)}`
-  return have < rank(planEffort) ? `plan mode · effort ${planEffort} for this mode · change: /plan-effort <level>` : `plan mode · effort ${sess}, already >= ${planEffort}`
+  if (have < 0) return `${visit.label} · effort not raised: ${noLevel(sess)}`
+  if (have >= rank(planEffort)) return `${visit.label} · effort ${sess}, already >= ${planEffort}`
+  return `${visit.label} · effort ${planEffort} ${mark === `${visit.id} ${planEffort}` ? `for this ${visit.span}` : 'from your next message'} · change: /plan-effort <level>`
 }
 
 // Pure: head line (the engine glues the plugin name to it) + aligned status rows + usage
@@ -65,6 +59,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // The only `command.run` hook: a second one, or one on `/plan`, takes lines out of the prompt history (2.1.354).
   on('command.run', { command: 'plan-effort' }, async ($, e, next) => {
     const words = e.args.trim().split(/\s+/).filter((w) => w !== '')
     if (words[0] === 'set') words.shift()
@@ -73,11 +68,9 @@ export const register: Register = (on, options) => {
     const row = rows.find((r) => r.key.endsWith('.planEffort') && r.provider.plugin.startsWith($.plugin.name))
     const levels = row?.options ?? LEVELS
     let target = typeof row?.value === 'string' ? row.value : String(options.planEffort)
-    const sid = await $.session.id()
-    const file = typeof sid === 'string' && SESSION_ID.test(sid) ? modeOf(await $.fs.read(`${$.plugin.root}/.state/mode-${sid}.json`).catch(() => undefined)) : undefined
-    const seen = (await $.state.get(plan).catch(() => undefined))?.value
-    const left = isLeftNow(file, seen)
-    const mode = file === undefined ? 'unknown until the next prompt' : left ? 'plan mode left (Shift+Tab); known at the next prompt' : file.mode
+    const plugins = (await $.state.get({ plugin: 'engine', key: 'plugins' }).catch(() => undefined))?.value ?? []
+    const now = (await $.state.get(engineMode).catch(() => undefined))?.value ?? NO_MODE
+    const mode = now !== 'plan' && plugins.some((p) => p.name === SIDEBAR && p.state === 'enabled') ? now + SIDEBAR_NOTE : now
     const held = (await $.state.get(session).catch(() => undefined))?.value
     const status = (head = 'status'): string => block(head, target, levels, held, mode)
     if (arg === undefined || arg === 'status') return { text: status() }
@@ -91,54 +84,65 @@ export const register: Register = (on, options) => {
     return { text: status(`plan effort: ${old} -> ${arg}`) }
   })
 
-  // Raise only (lower/equal, numeric, absent efforts and subagent steps untouched); mode = hooks/mode.mjs state file (works on org-managed installs too)
-  // One-shot toast per plan visit; session/toasted/plan live in $.state, so a reload neither repeats nor loses them
-  on('turn.step', async function* ($, e, next) {
-    const main = e.agentId === undefined
-    const wanted = rank(options.planEffort)
-    const have = rank(e.effort)
-    let target: (typeof RANK)[number] | undefined
-    if (main) {
-      const sid = await $.session.id()
-      // no read unless the id is path-safe (same check as mode.mjs)
-      const file = typeof sid === 'string' && SESSION_ID.test(sid) ? modeOf(await $.fs.read(`${$.plugin.root}/.state/mode-${sid}.json`).catch(() => undefined)) : undefined
-      const seen = (await $.state.get(plan).catch(() => undefined))?.value
-      const isPlan = isPlanNow(file, seen)
-      if (have >= 0 && have < wanted && isPlan) target = RANK[wanted]
-      const sess = e.effort === undefined ? NONE : String(e.effort)
-      if ((await $.state.get(session).catch(() => undefined))?.value !== sess) await $.state.set(session, sess).catch(() => undefined)
-      const isLeft = isLeftNow(file, seen)
-      // no file = not plan (fail open), so a vanished file drops the row too
-      const now = { isPlan, ts: file?.ts ?? 0, isLeft }
-      if (seen === undefined ? file !== undefined : seen.ts !== now.ts || seen.isPlan !== now.isPlan || seen.isLeft !== now.isLeft) await $.state.set(plan, now).catch(() => undefined)
-      const shown = (await $.state.get(toasted).catch(() => undefined))?.value === true
-      if (target !== undefined && !shown) {
-        $.ui.toast(`plan mode · effort raised to ${target}`, { timeoutMs: 5000 })
-        await $.state.set(toasted, true).catch(() => undefined)
-      } else if (shown && !isPlan) await $.state.set(toasted, false).catch(() => undefined)
+  // The sidebar mod opens its pane while it takes `/plan <request>`; for one that waited behind a turn it opens earlier: not raised.
+  let isTaking = false
+  let isAsked = false
+  on('prompt.submit', async (_$, e, next) => {
+    isAsked = false
+    isTaking = true
+    try {
+      return await next(e)
+    } finally {
+      isTaking = false
     }
-    return yield* next(target === undefined ? e : { ...e, effort: target })
   })
-
-  // Shift+Tab out of plan mode: drop the row and end the toast's visit; a draw cannot write state, so a timer does, unless a step wrote since the draw
-  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
-    const r = LEFT_PLAN.test(e.props.hint) ? await $.state.get(plan).catch(() => undefined) : undefined
-    const ts = r?.value?.isPlan === true ? r.value.ts : undefined
-    if (r !== undefined && ts !== undefined) {
-      $.clock.after(0, () => void $.state.set(plan, { isPlan: false, ts, isLeft: true }, { ifVersion: r.version }).then((w) => (w.isSet ? $.state.set(toasted, false) : undefined)).catch(() => undefined))
-    }
+  on('ui.open', (_$, e, next) => {
+    if (isTaking && next.origin.plugin === SIDEBAR) isAsked = true
+    return next(e)
+  })
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    await $.state.set(planTurn, isAsked ? e.turnId : '').catch(() => undefined)
+    isAsked = false
+    return next(e)
+  })
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    isAsked = false // asked while this turn ran: that request had to wait
+    await $.state.set(planTurn, '').catch(() => undefined)
     return next(e)
   })
 
-  // Persistent plan-mode row above whatever the plugins beneath draw; yields to a survey
-  // The row takes one of maxRows: hooks beneath get one fewer (engines before 2.1.327; later ones keep maxRows read-only)
+  // Raise only: lower/equal, numeric, absent efforts and subagent steps go through untouched; one toast per plan visit
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId !== undefined) return yield* next(e)
+    const mode = await $.state.get(engineMode).catch(() => undefined)
+    const sess = e.effort === undefined ? NONE : String(e.effort)
+    if ((await $.state.get(session).catch(() => undefined))?.value !== sess) await $.state.set(session, sess).catch(() => undefined)
+    const have = rank(e.effort)
+    const target = have >= 0 && have < rank(options.planEffort) ? RANK[rank(options.planEffort)] : undefined
+    const turn = (await $.state.get(planTurn).catch(() => undefined))?.value
+    const visit = visitOf(mode, turn === e.turnId ? turn : undefined)
+    if (target === undefined || visit === undefined) return yield* next(e)
+    // Step 0 carries the message; 5.x models drop a level sent on tool results alone, so a later step only promises it
+    const isMessage = e.index === 0
+    if (isMessage) await $.state.set(raised, `${visit.id} ${target}`).catch(() => undefined)
+    if ((await $.state.get(toastedAt).catch(() => undefined))?.value !== visit.id) {
+      $.ui.toast(`${visit.label} · effort ${isMessage ? `raised to ${target}` : `${target} from your next message`}`, { timeoutMs: 5000 })
+      await $.state.set(toastedAt, visit.id).catch(() => undefined)
+    }
+    return yield* next({ ...e, effort: target })
+  })
+
+  // Plan row above whatever the plugins beneath draw; reading the mode here redraws it on every mode change; yields to a survey
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
-    const seen = (await $.state.get(plan).catch(() => undefined))?.value
+    const mode = await $.state.get(engineMode).catch(() => undefined)
     const sess = (await $.state.get(session).catch(() => undefined))?.value
-    const text = rowText(seen?.isPlan === true, String(options.planEffort), sess)
+    const mark = (await $.state.get(raised).catch(() => undefined))?.value
+    const text = rowText(visitOf(mode, (await $.state.get(planTurn).catch(() => undefined))?.value), String(options.planEffort), sess, mark)
     if (text === undefined) return next(e)
-    const below = await next({ ...e, props: { ...e.props, maxRows: Math.max(1, e.props.maxRows - 1) } })
+    const below = await next(e)
     const { Box, Text } = $.ui.resolve(e)
     return Box({ flexDirection: 'column', children: [Text({ color: 'planMode', wrap: 'truncate-end', children: text }), below] })
   })

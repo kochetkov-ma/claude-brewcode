@@ -15,11 +15,8 @@ def literal(src, head, close):
 
 
 def golden(vid):
-    # spec: expected additionalContext of vector `vid`, the reviewed BREAKS_6_9_5 overlay applied (golden-read.mjs)
+    # expected additionalContext of vector `vid`
     s = open(GOLDEN, encoding='utf-8').read()
-    breaks = literal(s, 'export const BREAKS_6_9_5: Record<string, GoldenBreak> = {', '}')
-    if vid in breaks:
-        return breaks[vid]['expected']
     for v in literal(s, 'export const VECTORS: GoldenVector[] = [', ']'):
         if v['id'] == vid:
             return v['expected']
@@ -122,7 +119,7 @@ def cmd_extract(a):
     res['did_not_load'] = err.count('did not load') + dbg.count('did not load')
     res['mod_loaded'] = len(re.findall(r'hooks module brewmod-placeholders@inline loaded', dbg))
     res['hook_failed'] = len(re.findall(r'hook failed: brewmod-placeholders', dbg))
-    res['inject_hook'] = len(re.findall(r'Hooks: UserPromptSubmit \[node "[^"]*hooks/inject\.mjs"\] \(plugin brewmod-placeholders@inline\) finished with status 0', dbg))
+    res['inject_hook'] = len(re.findall(r'Hooks: UserPromptSubmit \[[^\]]*hooks/inject\.mjs\] \(plugin brewmod-placeholders@inline\) finished with status 0', dbg))
     for line in rd('.stream.jsonl').splitlines():
         try:
             d = json.loads(line)
@@ -203,7 +200,7 @@ def cmd_verdict(a):
                 want = [golden(v) for v in spec]
                 want = [JOINER.join(want)] if want else []
             if x['entries'] != want:
-                fails.append(f"entries != frozen golden/expected (got {sha(chr(0).join(x['entries']))[:12]}/{x['bytes']}B, want {sha(chr(0).join(want))[:12]})")
+                fails.append(f"entries != golden/expected (got {sha(chr(0).join(x['entries']))[:12]}/{x['bytes']}B, want {sha(chr(0).join(want))[:12]})")
         ok = not fails
         allok = allok and ok
         if deviation and ok:

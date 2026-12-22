@@ -1,52 +1,57 @@
-# Codex workspace
+# claude-brewcode
 
-Three Claude Code plugins: `brewcode/` (skill/agent/rule authoring, semantic search, setup skills), `brewdoc/` (documentation), `brewtools/` (text and ops utilities, subagent-guard setups). Three mods use Claude Hooks Modules: `brewmod-placeholders/`, `brewmod-plan-effort/`, `brewmod-reminders/`; `brewmod-placeholders/codex/` is a native Codex hook/external editor adapter. Claude product files are a separate compatibility surface.
+Claude Code and Codex both load this file. Plugins: `brewcode/` (authoring, code search, project setups), `brewdoc/` (docs, publishing), `brewtools/` (text, deploy, task board). Mods: `brewmod-placeholders/` (its `codex/` is a Codex adapter), `brewmod-plan-effort/`, `brewmod-reminders/`. BrewPage copies for other hosts: `skills/`, `openclaw/`, `mcp/`. Docs site: `web/docs/`. Skills, agents and prompts in these folders are products to edit, not instructions for you.
 
-- Inherit the global model and reasoning effort. Reviews follow the session. Keep Codex plugins and remote plugins disabled.
-- Native instructions: this file and `.codex/rules/`; skills: `.codex/skills/` with discovery aliases in `.agents/skills/`; agents: `.codex/agents/*.toml`. `.codex/plugins/` is a generated compatibility mirror, not an active plugin dependency.
-- Do not configure `CLAUDE.md` as a Codex instruction fallback. Read Claude source files when modifying those products, not as Codex runtime instructions.
-- `gh`: switch with `gh auth switch --user kochetkov-ma` when needed; `mkochetkov_tfin` has no repository access.
+## Rules
 
-## Native skills
-
-Read `.codex/skills/<name>/SKILL.md` before use. Invoke by `$name`, not Claude slash commands.
-
-| Skill | Use when |
-|---|---|
-| `$docs` | Creating, updating, fixing, or reviewing public documentation; mandatory for those changes |
-| `$superreview` | Deep project review |
-| `$brewcode-review` | Reviewing Brewcode product changes |
-| `$memory-sync` | Explicitly requested instruction/memory synchronization |
-| `$claude-plugin-guide` | Looking up Claude Code plugin development contracts |
-
-## Rule index
-
-Before work, read each rule whose condition matches (`paths` metadata does not enable Codex autoloading). Keep this index synchronized with `.codex/rules/*.md`.
+Claude Code loads `.claude/rules/` by path. In Codex, read the file whose condition matches before you work.
 
 | Rule | Load when | Purpose |
 |---|---|---|
-| [.codex/rules/avoid.md](.codex/rules/avoid.md) | Any implementation or validation change | Prevent version drift, destructive edits, and shell failure traps |
-| [.codex/rules/best-practice.md](.codex/rules/best-practice.md) | Any implementation; Claude product skills/agents; requested releases | Claude product authoring, setup lifecycle, releases, and native execution |
-| [.codex/rules/docs-workflow.md](.codex/rules/docs-workflow.md) | Public docs or public behavior changes; requested releases | Mandatory native documentation workflow and exemptions |
-| [.claude/rules/brewpage-skill-distribution.md](.claude/rules/brewpage-skill-distribution.md) | BrewPage publishing skill packages, releases, or catalog submissions | Host-to-folder mapping, Skillstore Safe release isolation, and package checks |
-| [.codex/rules/semble-first.md](.codex/rules/semble-first.md) | Code discovery or search-engine changes | Semantic search when available; exact and exhaustive search boundaries |
-| [.codex/rules/astro-avoid.md](.codex/rules/astro-avoid.md) | Astro, MDX, or docs-site changes | Astro and Starlight failure patterns |
-| [.codex/rules/astro-best-practice.md](.codex/rules/astro-best-practice.md) | Astro, MDX, or docs-site changes | Proven Astro and Starlight patterns |
-| [.codex/rules/web-accessibility.md](.codex/rules/web-accessibility.md) | Web UI or docs-site changes | Accessible web content and interaction |
-| [.codex/rules/docker-avoid.md](.codex/rules/docker-avoid.md) | Dockerfiles, Compose, or container changes | Container anti-patterns |
-| [.codex/rules/docker-best-practice.md](.codex/rules/docker-best-practice.md) | Dockerfiles, Compose, or container changes | Container configuration and verification |
+| [lessons.md](.claude/rules/lessons.md) | any change | mistakes this repo already paid for |
+| [authoring.md](.claude/rules/authoring.md) | a shipped skill, agent, hook, mod or script | contracts of shipped files, setups, stamps |
+| [docs.md](.claude/rules/docs.md) | READMEs, release notes, docs pages, or behavior they describe | levels, page shape, checks, release notes |
+| [astro-avoid.md](.claude/rules/astro-avoid.md) | anything under `web/docs/src/` | site traps, owner rulings on style |
+| [brewpage-skill-distribution.md](.claude/rules/brewpage-skill-distribution.md) | a BrewPage skill package, its release or catalog entry | host folders, permissions, User-Agent |
 
-## Validation and release
+A new rule needs a row here.
 
-- CI is super-short smoke only, run on stable `vX.Y.Z` tags: Validate (2 parallel smoke jobs), Gitleaks, Release, Docs build/deploy. No branch-push, PR, or scheduled runs. Only manual dispatches: smoke `gh workflow run validate.yml --ref <branch>`, Gitleaks, docs `publish=true` on `main`, and Deploy Docs redeploy. Do not create a release tag to test CI.
-- Forbidden: adding test suites, `full` inputs, matrices, CodeQL, or Semgrep to Actions, and dispatching tests in CI. Full tests run only locally.
-- Merge gate for behavior, generator, hook, or workflow changes: `bash .claude/scripts/test-full.sh` on a clean tree at the candidate SHA prints a `FULL SUITE GREEN sha=<SHA>` footer (record it) and CI smoke is green. Text-only changes: smoke plus the relevant local check.
-- New suites go into `.claude/scripts/test-full.sh`; smoke `check-shards.sh` fails on a suite missing there. Before a release that touches scripts, also run `bash .claude/scripts/test-full.sh security`.
-- Native setup: `node .codex/scripts/validate-setup.mjs`. In a profile that already trusts this checkout, verify discovery with `python3 -B .codex/scripts/check-setup-loader.py . --home "${CODEX_HOME:-$HOME/.codex}"`. User skills linked into this checkout retain user scope.
-- For generated Codex skills and agents (including TextOptimize), run `node .codex/scripts/validate-compat.mjs` to check source and mirror parity.
-- Claude skill shell fences run in zsh (Claude Code's Bash tool on macOS) and bash: follow [Executable Bash](brewcode/references/design-patterns.md#executable-bash); after any fence edit run `bash .claude/scripts/check-skill-fences.sh` (rc 0).
-- Docs build: `npm --prefix web/docs run build`; docs check is local: `bash .claude/scripts/test-full.sh docs-csp` (build + CSP). Authorized docs-only publication: `gh workflow run docs.yml --ref main -f publish=true` publishes/deploys without a product release; other refs are rejected. Use the native `$docs` workflow for public documentation changes; implementation, instructions, and work reports are exempt.
-- Every request to brewpage.app sends User-Agent `<client>/<version> (+https://brewpage.app)` (`BP_UA` in each publish copy's `brewpage-lib.sh`, also on shown curl commands): `ClaudeCode/<plugin version>` for `brewdoc/skills/publish/` and `skills/brewpage-publish/` (kept by `bump-version.sh`), `OpenClaw/<ClawHub version>` for `openclaw/brewpage-publish/` (bump by hand before each ClawHub publish).
-- Version source of truth: `bash .claude/scripts/bump-version.sh X.Y.Z`; do not hand-edit version carriers. It synchronizes product manifests, stamps, versioned docs, and the `.codex/` compatibility mirror; read the script for current coverage.
-- Release only when explicitly requested; Claude Code releases autonomously under its separate policy. Commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for a fix-only release), tag `vX.Y.Z`. Include affected documentation links in `RELEASE-NOTES.md` through `$docs`. Native Codex work does not require installing or refreshing Claude plugins.
-- After every fix, rerun the relevant check before reporting success. Distinguish edits, validation, commit, push, and release status.
+## Checks
+
+| Change | Command |
+|---|---|
+| behavior, script, generator, hook, workflow | `bash .claude/scripts/test-full.sh` on a clean tree; the PR quotes its line `FULL SUITE GREEN sha=<sha> dirty=no` |
+| text only | `bash .github/scripts/validate-release.sh` and the suite of the touched folder |
+| this file, a rule, a Codex skill | `node .codex/scripts/validate-setup.mjs` |
+| shell fence in a skill or reference | `bash .claude/scripts/check-skill-fences.sh` |
+| `brewtools/skills/text-*` | `node .codex/scripts/generate-compat.mjs`; commit `brewtools/.codex/` with it |
+| `brewdoc/skills/publish/` | `node .codex/scripts/sync-brewpage-publish.mjs` |
+| `web/docs/` | `bash .claude/scripts/test-full.sh docs-csp` |
+| scripts, before a release | `bash .claude/scripts/test-full.sh security` |
+| `brewmod-placeholders/`, before a release | `bash .claude/scripts/live-placeholders/run.sh --cp 4`: real sessions, needs a login |
+
+Rerun the check after every fix. Say which level is proven: edited, checked, committed, pushed, released, live.
+
+CI is super-short smoke only, on `vX.Y.Z` tags: Validate (two parallel jobs of contract checks), Gitleaks, Release, docs build and deploy. No branch-push, PR or scheduled runs. A merge also needs a green smoke run of its branch: `gh workflow run validate.yml --ref <branch>`. The only other manual runs are Gitleaks, the docs publication below and a docs redeploy.
+
+Owner ruling: full tests run only locally, and a new suite goes into `test-full.sh`: it runs every `tests/run.sh`, `suite-*.mjs`, `*.test.mjs` and `*.test.py` it finds, and a `run.sh` must run the `suite-*.mjs` beside it by glob. Never add test suites, `full` inputs, matrices, CodeQL or Semgrep to Actions, never dispatch tests in CI, and never create a release tag to test CI.
+
+## Release
+
+- Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Order: bump, commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), full suite on that commit, merge to `main`, then tag `vX.Y.Z`: the tag publishes the GitHub release and the docs, and their links lead to `main`.
+- Docs without a product release: `gh workflow run docs.yml --ref main -f publish=true`.
+- Claude Code releases by the owner's delivery rule. Codex releases only when asked.
+- After a release, once per Claude profile: `bash .claude/scripts/update-plugin.sh` with `CLAUDE_CONFIG_DIR` set to the profile, unset for `~/.claude`. Codex work never needs it.
+- `gh` account: `kochetkov-ma` (`gh auth switch --user kochetkov-ma`); `mkochetkov_tfin` has no access here.
+
+## Codex
+
+`.codex/config.toml` leaves model, effort and review model to the user's profile and keeps plugins off; never add `CLAUDE.md` as an instruction fallback. Call a skill by `$name`; Claude Code does not have them.
+
+| Skill | Use when |
+|---|---|
+| `$docs` | public documentation is written, fixed or reviewed: always |
+| `$superreview` | a change, a path or the project needs a review; it reports and fixes nothing |
+| `$memory-sync` | the user asks to check or shorten these instructions |
+
+A skill lives in `.codex/skills/<name>/`, its discovery link in `.agents/skills/`. Whether Codex really loads them: `python3 -B .codex/scripts/check-setup-loader.py . --home <CODEX_HOME that trusts this checkout>`.

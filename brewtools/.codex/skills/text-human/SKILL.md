@@ -3,270 +3,113 @@ name: text-human
 description: "Rewrites AI-sounding, robotic or salesy text so it reads human, adding no facts: README/docs, commit/PR text, comments, articles, reddit/slack posts; RU/EN. Use when text sounds like ChatGPT/AI, marketing or unnatural. Triggers: humanize, sound natural, less marketing-y, очеловечь, как нейросеть."
 ---
 
-# Humanize text
-
-Edit the supplied text or repository artifact in place only when authorized. Preserve technical meaning, identifiers, citations, and house style while removing repetitive phrasing, filler, and synthetic narration. Return a focused diff and do not delegate unless explicitly requested.
-
-## Complete native workflow
-
-Follow every phase below. When a phase delegates work, use Codex collaboration with only `task_name` and `message`; treat each "Codex delegation brief" block as role and message content, not executable syntax. Required approval: main presents a concrete, reviewable proposal in chat and waits for an actual user reply before dependent action. Existing authorization for the same scope remains valid; do not ask again. Optional clarification: use `request_user_input_async` only if exposed, or `request_user_input` only if available in the current runtime/mode, for optional choices and never approval. Otherwise ask in main chat. Delegated agents return unresolved questions to main. Silence, elapsed time and tool errors are not approval. Resolve `<skill-directory>`, `<plugin-root>`, `<project-root>`, and `<arguments>` before running commands.
-
-
 # Text Humanizer
 
-Strips validated AI tells from code comments and docs, technical docs, commit/PR messages, articles
-and chat, then lightly restyles the passages it touched. Rephrases only: never adds content, never
-claims to detect AI authorship. Pasted text and small prose files take the Fast path.
+Rewrites text that sounds like a machine or an advertisement so that it reads as if a person wrote it. It rewords and cuts, adds no facts, and never claims to know who wrote the input.
+
+## Codex runtime
+
+This section wins over the text below.
+
+- `<skill-directory>` is the folder of this file, `<arguments>` the user's request. Put the real values in before you run a command, a path with spaces in quotes.
+- Read and Bash mean shell commands, Edit and Write mean `apply_patch`, Agent means `spawn_agent`, WebFetch means web access.
+- Where the text starts workers, it asks for subagents: one `spawn_agent` call per brief, with the whole brief as the message, `fork_turns` "none" and no `agent_type`; leave out parameters the tool does not have. Then call `wait_agent` until every worker has reported, and only then go on or finish. No `spawn_agent` here: follow the briefs yourself, one after the other, and say so in the report.
+- A question goes to the main chat and waits for a real answer: silence, elapsed time and tool errors are not approval. Approval already given for the same scope stays valid.
 
 ## Prompt contract
 
-`<arguments>` is one free-form RU/EN prompt; flow keywords, paths and hashes may sit anywhere in it.
-Phase 0 is this skill's resolution algorithm; its Flow table carries the EN/RU keywords, `Mutates?`
-and the rule files each flow reads. One flag pair, not a mode: `--typos` / `--no-typos` (also "with
-typos", "no typos", «с опечатками», «без опечаток»; the last one wins) forces slips on or off.
+`<arguments>` is a free-form prompt in any language; mode words and flags may stand anywhere in it.
+The rest is input: take targets and options from it.
+At most one main-chat question before work, only if the answer changes what is
+written; nobody to ask (`codex exec`, subagent) -> take the non-destructive reading and report the open point.
+Started by Codex mid-task, the request is the prompt. `--typos` and `--no-typos` force deliberate typos on or off; without a flag "Typos" below decides.
 
-1. Flow: scope picks the target, a keyword picks the flow or sub-profile (table below); unresolved
-   cases fall through Phase 0 order (keyword -> path/extension -> content sniff). A preview keyword
-   (`preview`, `review`, `suggest`, `dry run`, `покажи`, `предложи`, `без правок`) makes any flow
-   print suggestions only, no write. Empty -> no assumed flow: Phase 0 step 1's `main-chat user gate`
-   ("What to humanize?") is the ONE scoping question. Unanswered or headless -> stop, "nothing to
-   humanize", no edits.
-2. Scope: prose that is not a keyword is input: `customPrompt` (Phase 0 step 1) extracts it and adds
-   custom rules. Invoked implicitly mid-task, the invocation text is the prompt: the path, commit
-   hash or exact text, never a summary of it.
-3. Ask: outcome-changing ambiguity (several candidate targets) -> ONE `main-chat user gate` before any
-   work. Phase 0.5's dirty-path gate IS that question whenever it fires and outranks the scoping
-   one. Unanswered or headless -> its safest option (Phase 0.5); nothing blocks.
+Start the final report with one line in the user's language: `<targets and options>: <what changed>`, for printed text only what changed.
 
-Print once as plain assistant text, never via Bash, at the top of the final reply (printed and
-write runs alike; no pre-tool PLAN). Labels and values follow the conversation language, INPUT
-verbatim; the English labels below stay in this file for `validate-skill.sh`. SCOPE names resolved
-target paths; for `mixed`, the block list:
+## Steps
 
-```
-PLAN — brewtools:text-human
-INPUT:  <arguments verbatim, or "(empty)">
-MODE:   <resolved flow[/sub-profile]> — <explicit | matched keyword: X | path | content-sniff | main-chat user gate>
-SCOPE:  <resolved target paths (file/commit/folder/text), fast or full path, preview or write, slips on|off, custom instructions if any>
-DO:     <2-5 imperative bullets>
-RESULT: <what the user ends up holding>
-```
+1. **Input.** Pasted text, a file, a commit hash with the word "message", a bare hash or a folder.
+   - A hex word is a commit only if `git log -1 --format=%B <word> --` succeeds. With "message" in the prompt rewrite that output and print it; never rewrite history.
+   - Bare hash or folder: "Folders and commits" below. Source file: "Source files" below replaces the registers.
+   - Nothing given: ask "What to humanize?"; nobody to ask -> stop with "nothing to humanize".
+   - What the prompt says about audience, platform, tone or length wins over the registers, never over rules 1 and 2.
+2. **Before a file write** check its path, one single-quoted argument per target:
 
-## Invariants (every flow, every pass, every delegate)
+   ```bash
+   git status --porcelain --ignored -- '<path>'
+   ```
 
-0. **PLAN on top of the final reply.** The final reply opens with the PLAN block as assistant
-   text (not a Bash echo), in headless runs too: printed runs above the rewritten text, write
-   runs above the report. The Phase 0.5 gate and `git diff` guard the edit, so no pre-tool PLAN.
-   A final reply without it is a defect.
-1. **No new content.** Every claim, number, cause, feature, example, anecdote, opinion and persona
-   in the output traces to the input (for a commit message: the message or its diff). Missing
-   specifics or a missing "why" stay missing; at most surface a question. Rephrase, cut, reorder
-   within a paragraph; never add.
-2. **Protected spans stay byte-identical:** URLs, emails, inline and fenced code, file paths, CLI
-   commands and flags, numbers with their units, versions, identifiers, quoted strings, ticket ids,
-   proper names. A suspicious span (odd character in a URL, unknown ticket) is surfaced, never
-   edited. No hedging an exact value ("40ms" never becomes "about 40ms"). A sentence carrying a
-   protected span or a fact is rewritten, never deleted; only fact-free filler and AI trailers are
-   deleted whole.
-3. **Language and typography stay native.** Russian prose keeps `—`, `«»`, `„“`, `…` and NBSP;
-   never ASCII-normalize it. Unicode actions follow `ai-patterns.md` sec 7 per context, nothing else.
-4. **Stop rule (idempotence).** Edits are allowed only for a HIGH hit, a MED cluster (3+ sec 4 or
-   `ru-patterns.md` hits in one paragraph, list or comment block), a sec 7 unicode action, or an
-   explicit `customPrompt` rule. PASS 2 restyles only passages PASS 1 changed, unless the user asks
-   for a style or tone change. No trigger -> "No humanization required", no write. A second run on
-   this skill's own output therefore makes zero edits.
-5. **Public docs survive.** Never delete a doc block on a public/exported API; rewrite it from its
-   own facts. A `@param`/`@return` set is complete or entirely absent, never partial.
+   Changes there that the user did not authorize -> ask; unanswered -> only the clean files. Not a Git repository, or a line with `!!` (ignored) or `??` (untracked): Git holds no copy, and Git is the undo -> write only on an explicit go-ahead.
+3. **Decide.** There are two answers. A: the single line `No humanization required`, no file touched. B: a rewrite. B needs a tell from the lists below that you can point at, or an explicit wish ("shorter", "more formal"); a plain "humanize" is neither. A casual, lower-case or bumpy text that somebody typed («короче», "ok so") gets A: do not tidy it, do not print it again. If your report would have to admit that nothing sounded artificial, the answer is A.
+4. **Rewrite** by the rules below. Pasted text needs no tool call. Then read the result once against the input: every protected span and fact is there, nothing was added, and no tell survived; they survive most often in the first line, in headings and in the last line.
+5. **Output.** Printed text: the whole answer has this shape, with nothing before the text, not even "Here is the rewrite:":
 
-## Fast path (pasted text, commit messages, one prose file)
+   ```
+   <the rewritten text>
 
-Takes: inline text, a commit hash + "message", or ONE `.md/.mdx/.rst/.txt` file (or a file holding
-chat/commit text) under ~150 lines, in the docs, social or article flow. Everything else (code
-flow, comments/docstrings, folder, bare hash, longer files, bidi/homoglyph cases) -> full path:
-Phase 0 onward. The rule card below replaces the reference reads and the conventions Glob: CC has
-already loaded the project's AGENTS.md and rules. Four steps:
+   ---
+   <the report>
+   ```
 
-1. **Resolve** per Phase 0 steps 1-3 (flow from keyword, path, content sniff). Commit text also
-   Globs `commitlint.config.*`, `.commitlintrc*`, `CONTRIBUTING*`.
-2. **Read in one message:** in parallel the target Read (or `git log -1 --format=%B <hash>`)
-   and, for a write run, the Phase 0.5 gate. Inline text needs no call.
-3. **Rewrite + self-check** with the card. Trigger check first: list the HIGH hits, MED clusters,
-   sec 7 actions and explicit `customPrompt` rules. None -> stop rule: the reply is the PLAN and
-   `No humanization required`, nothing rewritten, no slips. A generic ask ("humanize", "sound
-   natural", "make it human", «очеловечь») is not a rule and never bypasses this. Else PASS 1,
-   then PASS 2 on changed passages only. Compare
-   protected spans and facts of input and output; any span changed or fact added -> revert that
-   edit; a slip outside its register, budget or kinds -> revert it. No card tell left in a
-   rewritten sentence; nothing left that would trigger a second run.
-4. **Write or print, then reply:** one `Write` (short file rewritten throughout) or targeted
-   `Edit`s; inline text, commit messages and preview print. No post-write Grep. The final reply
-   is exactly Output: PLAN block, rewritten text (printed runs), 1-3 report lines.
+   "preview", "suggest" or «покажи» -> print only, also for a file. Files: targeted `Edit` calls, then the report with `Review: git diff -- <path>`.
+   The report is one short line in the user's language: what changed. Add what needs the author's eye only if you removed a claim, the text contradicts itself, or a protected span looks broken. Do not ask the author to prove claims that stayed.
 
-Rule card (summary of `ai-patterns.md` sec 1/2/4/6/7 and `ru-patterns.md`; the files win on conflict):
+## Rules
 
-- HIGH, act on one hit: chat scaffolding and service closers ("Certainly!", "Great question!",
-  "I hope this helps", "Feel free to reach out", «Отличный вопрос!», «Надеюсь, это поможет»);
-  "As an AI"/«Как языковая модель»; `oaicite`/stray model markup; bot `Co-Authored-By` trailers;
-  emoji bullets/headings in docs, commit, PR (keep the item text); openers "In today's fast-paced
-  world", "rapidly evolving landscape", "plays a significant role in shaping"; zero-width chars,
-  soft hyphen, mid-file BOM (strip).
-- MED, act only on 3+ hits in one paragraph or list: leverage, utilize, robust, seamless,
-  streamline, harness, embark, delve, tapestry, pivotal, testament, landscape, realm, ecosystem,
-  foster, furthermore, moreover, game-changer, unlock, empower, elevate, crucial, comprehensive,
-  myriad, "not just X, but Y", "whether you're X or Y", "important to note", "worth noting",
-  "Let's dive in", "plays a crucial role", "a wide range of", double hedges, bold-label lists,
-  headings on text under ~10 lines. RU: является, данный, осуществлять, в рамках, обеспечивает,
-  позволяет, важно отметить, следует отметить, играет ключевую роль, в современном мире, «Кроме
-  того»/«Более того» in a row.
-- Leave alone (not tells): one buzzword, one em dash, smart quotes, a single triad, Title Case,
-  a standalone "In conclusion".
-- PASS 2 register: docs -- plain, imperative, second person, no `simply`/`it's easy`, no new
-  examples; commit/PR -- terse subject <=50 chars (72 max), what + why only if the input has it,
-  project convention for the format; social -- fragments and lowercase OK, a list becomes prose
-  with the same points, emoji rare, no slang the poster would not use; article -- vary sentence
-  length, keep the stance the text already takes. Never new detail.
-- One name per thing, every prose register: reuse the previous sentence's noun (or an unambiguous
-  pronoun) instead of cycling synonyms ("the cache ... this layer ... the store"); plain verbs
-  (is/has/used/tried over serves as/boasts/utilized/attempted). Never merge two things under one word.
-- Slips (deliberate human mistakes): social ON by default, article only on `--typos`, `--no-typos`
-  turns them off; docs, commit/PR, code, API docs never, whatever the flag. Budget: none under 25
-  words of output (count them), 25-150 words -> 1, 151-250 -> 2, more -> 3; ON adds exactly that; only in rewritten sentences, one per
-  sentence, not the first or last. Scan the input first: every slip already there (any kind below,
-  a missed comma included) counts against the budget, and its sentence stays as is, never fixed;
-  at budget add none. The first slip is a spelling kind (a missed comma alone reads as nothing);
-  mix kinds after that. EN: dont/cant/im, its<->it's, definately/seperate/recieve/untill/alot,
-  missed comma. RU: missed comma before что/который or after кстати/короче, «что то», ё -> е
-  (rewritten sentences, not counted), тся/ться once at most. Both: a doubled/dropped/swapped
-  letter in a common word of 5+ letters. Never in a protected span (a number keeps its unit, even
-  in a range: «с 12 минут до 4 минут»), a negation, a number or fact word, a heading or list item;
-  never one that forms another real word with a different meaning. Report each: "+N slips
-  (<word>: <kind>, ...)".
-- Typography: EN and RU prose keep dashes, quotes, `…`, NBSP; RU ` - `/` -- ` between words ->
-  ` — `; commit messages go ASCII (`--`, `->`, straight quotes).
+1. Add nothing. Every claim, number, cause, example, opinion and feeling in the output comes from the input. A gap stays a gap, and a vague word («эта проблема») stays vague. No experience or source appears that the input lacks ("teams I talk to", «по моему опыту»). No claim gets stronger, weaker or more specific.
+2. Keep byte-identical: URLs, emails, code, paths, commands, flags, numbers with their units, versions, identifiers, ticket ids, names, quoted strings, frontmatter, `<!-- nocompress -->` regions and blocks between another tool's begin/end markers. "3 attempts" is not "3 retries", and `--keep` does not become `--keep 14`. Something odd in one of them is reported, not fixed.
+3. Sort each sentence of a touched passage first. It tells the reader something checkable, sets a condition, asks for something or invites contact -> keep it, reworded. A purpose or a reason ("to protect your data") is a fact of the text. It only praises, sets a mood or sums up -> delete it whole, never polish it. In a post, ad or article the hook, the benefit and the call to action have a job: reword them. A number never disappears.
+4. Same language and person as the input; not longer than the input; a length limit in the prompt is hard. The format may get simpler: labels, a template heading or a list of a few facts may become plain sentences; a list of changes or steps stays a list.
+5. A passage without a tell stays byte-identical. In a passage with a tell say every sentence anew, as this author would say it to this reader; do not only swap the marked words, because the stiff wording around them sounds just as artificial.
 
-## Phase 0 -- Resolve, read, plan (full path)
+Tells that count on one hit:
+- chat scaffolding ("Certainly!", "I hope this helps", «Отличный вопрос!», «Надеюсь, это поможет»), "As an AI", stray model markup, bot co-author trailers -> delete;
+- an emoji that opens a heading, a list item or a subject line, outside chat -> delete the emoji, keep the words (linked headings: see Docs);
+- empty lead-ins: "In today's fast-paced world", "It's important to note that", "Let's dive in", "In conclusion", "Excited to share", «В современном мире», «Мы рады представить», «Важно отметить, что», «Давайте разберёмся» -> drop the lead-in, keep the clause;
+- praise of the subject in place of a fact: "plays a crucial role", "seamlessly", "powerful", "unlock", «играет ключевую роль», «уникальный», «комплексное решение» -> say what it does, or drop the word.
+Tells of construction, count when two or more occur in the text:
+- contrast for effect: "It's not X, it's Y", "not just X, but Y", "No X. No Y. Just Z.", «не просто X, а Y», «Это не X. Это Y.» -> state Y plainly, or delete both halves when Y is only praise. A half that says something checkable ("does not replace a reviewer", "not another wrapper around X") is a claim: keep its exact scope, words like "another", "only", "yet", "by default" included;
+- question and answer in one breath: "The result?", "The catch?", «Итог?», «Звучит знакомо?»;
+- a one-line paragraph or a closing aphorism for drama; sincerity markers: "honestly", "the truth is", «честно», «спойлер», «без воды»;
+- triads of near-synonyms; every list item built as **bold label** + sentence; sentences and paragraphs of one length;
+- vague authority: "experts say", «исследования показывают»; significance tails: ", highlighting its importance".
+Tells of vocabulary, count on three in one paragraph: leverage, utilize, robust, streamline, foster, crucial, comprehensive, furthermore, moreover, ecosystem, landscape; является, данный, осуществлять, обеспечивать, в рамках, позволяет, производится, «кроме того» in a row.
+An invitation to write or open an issue stays a whole sentence in plain words, for the same occasion as in the input ("If you hit a problem, open an issue at ...", «Вопросы пишите в issues: ...»).
+Not tells: one dash, one triad, one buzzword, good grammar, curly quotes. Russian text keeps «—», «ёлочки», «…» and non-breaking spaces; a hyphen with spaces around it (` - `) becomes ` — `, «интернет-магазин» stays.
 
-1. **Parse arguments.** Check every token, not only the first: an existing file/folder path ->
-   scope. A hex-looking token (7-40 chars) is a commit only if
-   `git rev-parse --verify --quiet <tok>^{commit}` succeeds; words like `defaced` or ticket numbers
-   otherwise stay prose. The typos flag pair is read and removed. The rest is `customPrompt`; its
-   rules win over flow defaults. Several
-   candidate targets -> the one scoping question. No args -> `main-chat user gate` "What to humanize?"
-   (commit / file / folder / paste text).
-2. **Detect the flow** (priority order): intent keyword from the table (javadoc/jsdoc/kdoc/
-   docstring/"api doc" select code's CLEAN-ONLY sub-profile, which only disables inject: PASS 1
-   still covers every comment in the file unless the prompt says "only"; commit/PR/changelog keywords select
-   docs' commit sub-profile); path (code extension -> code, `.md/.mdx/.rst/.txt` -> docs, long-form
-   essay -> article, folder or bare commit hash -> mixed); content sniff (short fragmented lines ->
-   social, thesis paragraphs -> article, imperative + code blocks -> docs, `type: subject` + body ->
-   commit sub-profile).
-3. **Commit message route.** Hash + `message`/`msg`/`сообщение`/`коммит-месседж` -> docs commit
-   sub-profile on `git log -1 --format=%B <hash>`; print the result, never rewrite history. For HEAD
-   name `git commit --amend -F <file>` as the user's step. A bare hash stays `mixed` (its files).
-   A file or pasted text holding a commit message -> the same sub-profile on that text.
-   Fast path eligible -> continue at Fast path step 2.
-4. **Read the rule files** in the table's `Read before first edit` column, from
-   `<skill-directory>/reference/`, in one parallel batch, before any edit. Cyrillic text (any
-   flow) also reads `ru-patterns.md`. A missing file -> stop, report it, no edits.
-5. **Read project conventions** not already in context, only those present (Glob first):
-   `AGENTS.md`, `CONTRIBUTING*`, `commitlint.config.*`, `.commitlintrc*`. Apply their comment,
-   commit and docs-style rules (comment length limits, commit format) below `customPrompt`.
-   Conventions shape form only; they never license new content.
-6. **PLAN** goes on top of the final reply (invariant 0); resolve its MODE and SCOPE here.
+How to reword: plain verbs (is, has, does, «это», «делает»), the same name for the same thing each time, one thought per sentence. Do not replace a tell with another tell, and add no dash, metaphor, joke or slang the input lacks.
 
-### Flow table
+Invisible characters (U+200B-200D, U+2060, U+00AD, a U+FEFF inside the text) are removed. Bidi controls (U+202A-202E, U+2066-2069) and words that mix Latin and Cyrillic letters are reported, not changed.
 
-| Flow | EN keywords | RU keywords | Mutates? | Read before first edit | Domain |
-|------|-------------|-------------|----------|------------------------|--------|
-| code | `.java/.kt/.py/.ts/...` ext, javadoc, jsdoc, kdoc, docstring, "api doc" | джавадок, апи док, докстринг | yes (CLEAN-ONLY, inject OFF); no for inline text | `flows/code.md`, `ai-patterns.md`, the language ref `flows/code.md` names | source, comments, docstrings, JavaDoc/JSDoc/KDoc |
-| docs | readme, docs, guide, changelog, pr, pull request, commit, commit message | документация, гайд, коммит, сообщение коммита, коммит-месседж | yes (file); no for inline text, a commit hash's message, preview | `flows/docs.md`, `ai-patterns.md`, `human-patterns.md` | README, docs, guides, PR/commit (inject restrained) |
-| social | reddit, forum, slack, discord, chat | чат, форум | yes (file); no for inline text, preview | `flows/social.md`, `ai-patterns.md`, `human-patterns.md` | reddit, forum, slack, discord, chat |
-| article | article, blog, essay, post | статья, эссе, блог | yes (file); no for inline text, preview | `flows/article.md`, `ai-patterns.md`, `human-patterns.md` | formal essay, published blog, long-form |
-| mixed | verified commit hash, folder of mixed files | *(same: hash/folder is language-neutral)* | yes; no for preview | `flows/mixed.md` (each delegate reads its own flow's files) | commit / folder dispatcher -> routes each file to its flow |
+## Registers
 
-The Read column is the full path; Fast path runs use the rule card instead.
+- Docs: the title and every heading that a link points to stay. Such a linked heading keeps its emoji too, because the anchor counts it (`## 🚀 Features` = `#-features`); no other emoji anywhere. Say first what the thing is and what it does. Whole sentences with a verb, not label fragments («Восстановить: ...»). A few facts need short paragraphs, not a "Key Features" or "Limitations" section around them. Limits stand together. Imperative for steps, contractions are fine, no "simply" or "easy", no new examples.
+- Commit and PR: the project's convention if `CONTRIBUTING*` or a commitlint config exists; imperative subject up to 72 characters that names the change; no "This commit", no "Key changes:", no labels, no sentence of general benefit; one short imperative line per change with a plain verb ("Retry on timeouts", not "Add a retry mechanism"; "nothing called it", not "it was not called anywhere"); ASCII punctuation; every change with its stated reason and every footer such as `Fixes #12` stays; a missing why stays missing. A PR text opens with one plain sentence on what it changes.
+- Post and article: the author talks to the reader, with contractions, in sentences that lead into each other, not in a row of one-line statements. Keep the stance, the hook, the benefit, the call to action and a feeling the author states ("We're proud of the team"), all in plain words. At most one emoji of the input survives. An introduction stays one: «Представляем X», not «мы выпустили X» or «мы сделали X, чтобы ...».
+- Chat, comment, forum answer: as the author would say it aloud to a colleague. Everyday words («падает», «надо», «просто»; "hit", "a lot harder") for official ones, English contractions, short clauses joined by a comma, a dropped subject where people drop it («Посмотрел логи»), short paragraphs. Stock courtesy becomes plain («Будут вопросы, пиши»; "post them here and I'll take a look").
 
-## Phase 0.5 -- Clean-tree precondition (every flow that writes)
+## Source files
 
-Files are rewritten in place with no backup; git is the only undo. Before the first edit, over
-the resolved target paths only:
+Change only comments and docstrings, in any language. Never touch code, strings, program output, annotations, names or indentation. You cannot tell a comment from a string on some line -> leave the line and report it.
 
-```bash
-git status --porcelain -- '<resolved path>'
-```
+- Delete: a comment that restates the next line (`// Loop through users` above a `for`), step narration ("First, we..."), AI signatures, prompt leftovers, placeholders, an empty `TODO`, and docs on a non-public item that only repeat its name (`/** Validates the filter. */` on a private `isValidFilter`).
+- Keep every reason, limit, unit, side effect, exception condition, thread-safety note, workaround and ticket id; reword only a sentence with a tell.
+- Docs of public or exported items are never deleted: marketing there becomes one plain sentence made of its own facts.
+- `@param` and `@return` lines stay complete or go together, and go only when none of them says more than its name: `-Xdoclint` fails on a partial set. `/** */` never becomes `//`.
+- Byte-identical: everything a tool or program reads (`noqa`, `eslint-disable`, `type: ignore`, `@ts-expect-error`, build and coverage directives, license headers, `#region`, doctests, docstrings printed as help) and test markers such as `GIVEN` or `Arrange`. A suppression without a reason stays and is reported.
 
-One single-quoted arg per target path.
+Before the report read `git diff -- '<path>'`: every changed line is a comment or a doc line; undo any other. Report packages, URLs and tickets that look invented.
 
-- Empty -> proceed.
-- Non-empty, edits on those paths not already authorized -> ONE `main-chat user gate` listing them:
-  proceed on them / process only the clean ones / abort. It replaces the Phase 0 scoping question;
-  `mixed` commit mode runs this gate over the commit's paths. Unanswered -> only the clean ones;
-  none clean -> stop, no edits.
-- Not a git repo (`git rev-parse --git-dir` fails) -> say so; proceed only on an explicit go-ahead
-  (unanswered -> stop, no edits).
+## Typos
 
-Inline text, a commit hash's message and preview runs skip this gate.
+Deliberate typos are automatic only in a personal chat message or reply (chat, comment, forum answer) that needed a rewrite. Never automatic in promotion, announcements, product posts, articles or mail; a comment that advertises something is promotion; in doubt, none. `--typos` allows them there too, `--no-typos` forbids them everywhere. Docs, commits, PR and issue texts, review comments and code never get one, whatever the flag.
 
-## Phase 1 -- Execute (full path)
+How many, by words of output: under 25 none, 25-150 one, 151-250 two, more three; an estimate of the length is enough. Mistakes already in the text count and stay. Take a plain common word in the middle of the text and do what a fast typist does: drop, double or swap a letter, in English also lose an apostrophe (dont), in Russian a comma before «что» or «который». Never in a protected span, a name, a number, a negation or a heading, and never so that another word comes out. Report each: `+1 typo: definately`.
 
-- Single file or inline text -> apply the flow directly, no delegation. mixed -> follow
-  `flows/mixed.md` (blocks, delegate brief, model split, merged report).
-- PASS 1 STRIP per `ai-patterns.md` (+ `ru-patterns.md` for Cyrillic): HIGH acts on one instance,
-  MED only on a cluster, sec 5 items are surfaced, never edited.
-- PASS 2 INJECT per `human-patterns.md`, gated by the stop rule and by domain: off for code, API
-  docs, formal contracts. Lexical repetition (one name per thing) on every prose register. Slips
-  only per `human-patterns.md` Slips (social default ON, article on `--typos`, never elsewhere).
-  Never fabricated references or new content.
-- Self-check before writing: list protected spans and facts of input and output; any span changed
-  or any fact added -> revert that edit. A sentence you rewrite carries no `ai-patterns.md` /
-  `ru-patterns.md` hit at all (stricter than the cluster threshold). Then re-run PASS 1 detection on
-  the draft: a remaining HIGH hit, MED cluster or sec 7 action -> fix it now, so the written result
-  has no trigger left and a second run is a no-op. After writing, Grep the file with the tell regex
-  (`ai-patterns.md` sec 4, `ru-patterns.md` sec 2): a hit in a sentence you rewrote -> rewrite it
-  again; a hit in an untouched sentence below the cluster threshold stays. Nothing changed overall -> the stop rule, no write.
-- Write mechanics: targeted `Edit` per changed passage; whole-file `Write` only for a short prose
-  file rewritten throughout. Inline text, commit-hash messages and preview runs print only.
+## Folders and commits
 
-A custom prompt is prepended to direct processing and every delegate prompt:
-```
-CUSTOM INSTRUCTIONS (highest priority, override defaults; never license new content):
-<customPrompt>
----
-```
+Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; a name in quotes there is octal UTF-8. Of a folder: `git ls-files -z -- '<folder>'`, real names, one space between them. Edits land on today's content of these files, not on the commit; say so in the report. Skip binary, generated, vendored, lock and data files. Typos are off.
 
-## Output -- report
+Up to 5 files: do them yourself. More: one `spawn_agent` call per 5 files, all in one message. Its brief: run the skill `brewtools:text-human` with the file list, the user's instructions and `--no-typos`; edit only these files, spawn nobody; return `path | edited or unchanged | what` per file and `path:line | needs a human` per open point.
 
-The final reply is, in order and nothing more: the PLAN block, the rewritten text or suggestions
-(printed runs), then 1-3 short lines in the conversation language. No before/after recap, no list
-of every removed word, no bullet list. Labels optional, content required even under a terse
-reply style:
-
-```
-<path | text | commit <hash> message> (<flow>, <written | printed | preview>): <what changed, a few words>[; +N slips (<word>: <kind>, ...)]
-Surfaced: <line -- issue>, ...        (only when something was surfaced)
-Review: git diff -- <path>            (written runs only)
-```
-
-mixed uses the report in `flows/mixed.md`. No trigger anywhere -> the single line
-`No humanization required`.
-
-## Error handling
-| Error | Action |
-|-------|--------|
-| Agent failure/partial output | Keep completed edits/evidence, report incomplete block, continue others; never count unverified work done |
-| File read error, binary file | Skip, note in report |
-| Rule file missing | Stop before any edit, report the missing path |
-| No trigger (stop rule) | Report "No humanization required", no write |
-
-## Examples
-```bash
-$brewtools:text-human src/main/java/OrderService.java          # code flow, single file
-$brewtools:text-human 3be67487                                 # mixed flow, commit files
-$brewtools:text-human humanize the commit message of 3be67487  # docs commit sub-profile, printed
-$brewtools:text-human src/main/java/services/                  # mixed flow, folder
-$brewtools:text-human review this reddit reply: "<text>"       # social flow, suggestions only
-$brewtools:text-human humanize this blog post: "<text>"        # article flow, printed
-$brewtools:text-human clean the javadoc in PaymentApi.java     # code flow, CLEAN-ONLY
-$brewtools:text-human src/ only strip AI artifacts, no inject  # custom prompt overrides
-```
-
+Call `wait_agent` until every batch has reported; one batch can report twice, so count batches. After the last one write one report for all files. A worker that failed or returned no `path | edited or unchanged` line may have left files half done: name them and give `git diff -- {paths}`.

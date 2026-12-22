@@ -8,9 +8,8 @@ import { caretFocus, heldFocus, highlight, isMenuOpen, sameFocus, sameView, sugg
 import { escapeMarkers, isEscaped, markerOf, validatePrefix, type PlaceholderView } from './lib/match'
 import { memoCompile, type Compiled } from './lib/compiled'
 import { FILES_GONE, PluginFilesGone, configDirOf, issuesMessage, loadRegistry, newRegistryCache, toEditorEntries, type Registry } from './lib/defs'
-import { modeStatePath, planFromState } from './lib/mode'
-import { bandRows, bandState, budgets, renderBand, treeRows } from './lib/band'
-import { assembleDraft, planParts } from './lib/sent'
+import { bandRows, bandState, budgets, neighbourRows, renderBand, treeRows } from './lib/band'
+import { assembleDraft, planContext, planParts } from './lib/sent'
 import { NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
 import { fillText, fullText, helpText, parseArgs, queryDrop, queryNames, shownDirs, statusText } from './lib/show'
 import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type SubmitLike } from './lib/inline'
@@ -18,6 +17,10 @@ import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type Submi
 // Atoms are declared in this file only (the scan reads this file); the band reads the same view atom.
 const viewAtom = atom({ plugin: 'brewmod-placeholders', key: 'view' } as const, { tokens: [] })
 const focusAtom = atom({ plugin: 'brewmod-placeholders', key: 'focus' } as const, { name: null, isQuery: false, isMenuOpen: false })
+// Permission mode as the engine holds it (2.1.333+)
+const engineMode = { plugin: 'engine', key: 'mode' } as const
+// Built-in mod of the plan sidebar (2.1.346+): with it `/plan <request>` keeps the permission mode, so inject.mjs sends no plan parts
+const SIDEBAR = 'cc-plugin-plan'
 
 const REFRESH_MS = 1000
 // The engine drops a token's unanswered rows 150 ms after it asks (2.1.301): a hold outlasts that, then ends.
@@ -35,7 +38,6 @@ export const register: Register = (on, options) => {
   // Settles with hasTools once session.start's registration ends: a command typed right after launch waits for it.
   let toolsSettled: (v: boolean) => void = () => undefined
   const toolsReady = new Promise<boolean>((resolve) => (toolsSettled = resolve))
-  let isPlan = false // permission_mode of the last state file hooks/inject.mjs wrote for this session
   let compiled: Compiled | null = null
   let published: Registry | null = null
   let shown: PlaceholderView | null = null // last view written to viewAtom
@@ -50,6 +52,8 @@ export const register: Register = (on, options) => {
   let wasDraft: boolean | null = null // isDraft of the last hint-line draw
   let isGone = false // the plugin's own placeholders/ folder vanished: the cached list stays, the band shows the reload line
   let goneToasted = false
+  const otherRows = new Map<string, number>() // per surface: band rows the other mods took when the band last settled
+  let isPlanAsked = false // the sidebar mod opened its pane since the last submit began: the prompt on its way asks for a plan
 
   // A load that finds the plugin files gone resolves null (cache kept); a flip of that state redraws the band, the first sighting toasts.
   const settle = async (load: Promise<Registry>, toast: (text: string) => void, redraw: () => void): Promise<Registry | null> => {
@@ -110,28 +114,6 @@ export const register: Register = (on, options) => {
       const issues = issuesMessage(reg)
       if (issues !== null) $.ui.toast(issues)
     }
-    const wasPlan = isPlan
-    try {
-      const file = modeStatePath($.plugin.root, await $.session.id())
-      if (file !== null) isPlan = planFromState(await $.fs.read(file)) ?? isPlan
-    } catch {
-      // no state file yet: not in plan mode
-    }
-    // The band reads a module variable, not an atom: a flipped mode redraws it now, not at the next key.
-    if (isPlan !== wasPlan) $.ui.invalidate('ui.render')
-    return next(e)
-  })
-
-  // The command hook records the mode at each prompt and tool batch; a finished turn has seen both. No I/O in prompt.edit, so the band reads the module variable.
-  on('turn.complete', async ($, e, next) => {
-    const wasPlan = isPlan
-    try {
-      const file = modeStatePath($.plugin.root, await $.session.id())
-      if (file !== null) isPlan = planFromState(await $.fs.read(file)) ?? isPlan
-    } catch {
-      // keep the last known mode
-    }
-    if (isPlan !== wasPlan) $.ui.invalidate('ui.render')
     return next(e)
   })
 
@@ -261,6 +243,7 @@ export const register: Register = (on, options) => {
   // Inline defs are expanded in the submitted text; context defs go through hooks/inject.mjs. No mode here: an inline plan part never expands.
   // The unknown-token toast fires here (a command hook has no UI): only for text the person typed, after the expansion.
   on('prompt.submit', async ($, e, next) => {
+    isPlanAsked = false
     const own: SubmitLike = e // isMeta is absent from the 2.1.296 types
     const isTyped = own.origin.kind === 'composer' && own.isMeta === undefined
     // The draft leaves the composer only on the person's own Enter: other origins keep the band.
@@ -305,6 +288,20 @@ export const register: Register = (on, options) => {
     return next(text === null ? e : { ...e, text })
   })
 
+  // The same signal as in brewmod-plan-effort: the pane opens at the submit; for a request that waited behind a turn it opens earlier.
+  on('ui.open', (_$, e, next) => {
+    if (next.origin.plugin === SIDEBAR) isPlanAsked = true
+    return next(e)
+  })
+  // Skipped on a Team seat, as every module `classic.*` hook: there a sidebar plan gets the normal texts only.
+  on('classic.UserPromptSubmit', async (_$, e, next) => {
+    const isPlan = isPlanAsked
+    isPlanAsked = false
+    const r = await next(e)
+    const added = isPlan && !isGone && compiled !== null ? planContext(compiled, prefix, e.prompt) : ''
+    return added === '' ? r : { ...r, additionalContext: [...(r.additionalContext ?? []), added] }
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // An emptied box (Esc Esc, submit) draws no band: the box is read, as the atoms may still hold the last draft. Other surfaces answer '', so only the terminal is asked.
     const draft = e.surface === 'terminal' ? (await $.prompt.read()).text : null
@@ -314,6 +311,8 @@ export const register: Register = (on, options) => {
     const [view, focus] = atoms
     const mode = bandState({ hasSurvey: e.props.hasSurvey, draft, view, focus: focus.name })
     if (mode === 'hidden') return next(e)
+    // Reading the mode here makes the engine redraw the band on every mode change (2.1.333+; older builds: the normal-mode band).
+    const isPlan = (await $.state.get(engineMode).catch(() => undefined))?.value === 'plan'
     // The exact text per token, from the draft (terminal) or the token texts; before the first registry load the entries' bodies stand.
     const sent = compiled === null ? undefined : assembleDraft(draft ?? view.tokens.map((t) => t.text).join(' '), compiled, prefix, isPlan).tokens
     const defs = compiled?.defs
@@ -329,13 +328,24 @@ export const register: Register = (on, options) => {
       marker: (draft === null ? null : markerOf(compiled?.matchers ?? prefix, draft)) ?? view.escapedBy ?? escapeMarkers(prefix)[0],
       isPlan,
       isGone,
-      ...budgets(e.props.maxRows - treeRows(below), e.viewport?.isFullscreen === true, focus.isMenuOpen),
+      ...budgets(e.props.maxRows - treeRows(below) - (otherRows.get(e.surface) ?? 0), e.viewport?.isFullscreen === true, focus.isMenuOpen),
       columns: e.props.bodyColumns,
       hasQuery: hasTools,
     })
     return below.type === 'engine' ? band : ui.Box({ flexDirection: 'column', children: [below, band] })
   })
 
+  // Each mod draws its own row and all rows share `maxRows` (fullscreen: 15 at 40 terminal rows): what the others take is known here only.
+  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) => {
+    const n = neighbourRows(e.props.rows, $.plugin.name)
+    if (n !== (otherRows.get(e.surface) ?? 0)) {
+      otherRows.set(e.surface, n)
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  })
+
+  // The only `command.run` hook: a second one, or one on `/plan`, takes lines out of the prompt history (2.1.354).
   on('command.run', { command: 'placeholders' }, async ($, e) => {
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     const roots = { pluginRoot: $.plugin.root, root: await $.session.root().catch(() => undefined), configDir: configDirOf(await $.env.get('CLAUDE_CONFIG_DIR'), home) }
@@ -349,11 +359,14 @@ export const register: Register = (on, options) => {
     const dirs = shownDirs(roots, home)
     const one = oneLayer(reg, roots)
     if (act.kind === 'help') return { text: helpText(prefix, dirs, withTools) }
-    if (act.kind === 'list' || act.kind === 'show') return { text: fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan) }
+    if (act.kind === 'list' || act.kind === 'show') {
+      const isPlan = (await $.state.get(engineMode).catch(() => undefined))?.value === 'plan'
+      return { text: fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan) }
+    }
     const status = statusText(one, prefix, dirs, withTools)
     if (act.kind === 'status') return { text: status }
     if (!withTools) return { text: `${status}\n${NEEDS_NEW_CC}` }
-    // submit is refused inside command.run: hand off from a timer; fill is the fallback when submit refuses.
+    // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     const text = handoffText(act.request, prefix, act.scope)
     $.clock.after(250, () => {
       void (async () => {

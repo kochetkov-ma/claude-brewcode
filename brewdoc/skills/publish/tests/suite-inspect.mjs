@@ -51,7 +51,7 @@ function makeZip(name, files) {
 }
 
 function inspect(args, extraEnv = {}) {
-  const r = spawnSync('node', [PUBLISH, 'inspect', ...args], { encoding: 'utf8', timeout: 30000, env: { ...process.env, ...extraEnv } });
+  const r = spawnSync('node', [PUBLISH, 'inspect', ...args], { encoding: 'utf8', env: { ...process.env, ...extraEnv } });
   const out = r.stdout || '';
   return {
     status: r.status,

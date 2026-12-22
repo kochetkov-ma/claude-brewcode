@@ -1,149 +1,101 @@
 ---
 title: "Agent Deadline Setup"
-description: "Install a soft wall-clock budget for subagents: a warning at 80%, finalization-only tools at 100%, so agents finish their report instead of losing it."
+description: "Give subagents a time limit in this project: a notice at 80% of the budget, and only tools to save and report once it is spent"
 order: 3128
 ---
-import { Badge, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
 # Agent Deadline Setup
 
-<Badge variant="primary" text="sonnet" /> <Badge variant="accent" text="opt-in" /> <Badge variant="secondary" text="project | global" />
-
-Claude Code has no wall-clock timeout for subagents. An agent that hits `maxTurns` returns a partial result and loses any analysis it hasn't written down. These hooks add a soft elapsed-time budget that nudges the agent to finalize. They kill nothing.
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewtools:agent-deadline-setup` |
-| Args | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [minutes] [--unattended]` |
-| Model | sonnet |
-| Defaults | no args = `status`; budget 20 min; ABSENT config = DISABLED (`enabled` must be exactly `true`) |
-| Output | 2 hook files, 2 `settings.json` entries, `agent-deadline.json` |
-
-## Modes
-
-| Mode | Does |
-|------|------|
-| `status` | Report installed scopes, wiring, governing config (default) |
-| `install` | Copy hooks, merge settings, write config |
-| `upgrade` | Re-emit hooks from the current plugin, budget kept |
-| `enable` | Set `enabled: true` |
-| `disable` | Set `enabled: false`, files stay |
-| `uninstall` | Unwire and delete hooks, keep config |
-| `purge` | Uninstall and delete config |
-
-Under `--unattended`, `upgrade` covers one scope and skips with nothing written unless the prompt names exactly one of `project` or `global`; it also skips when that scope has an orphan config, is not installed, uses a custom launcher or has an invalid `settings.json`. A config kept by `uninstall` is not an install: the note is `not installed (uninstalled, config kept)` and the hooks are not wired again. See [how the flag works](/brewcode/skills/setup-status/#the-unattended-flag).
+Claude Code has no time limit for subagents: one that loses its way goes on and on, and one that hits `maxTurns` returns only a part of its result. `/brewtools:agent-deadline-setup` adds a soft limit. At 80% of the time a subagent is told to finish; once the time is spent, only the tools it needs to save and report still work. Nothing is killed: the subagent writes its report itself.
 
 ## Example
 
+```text
+/brewtools:agent-deadline-setup install 20
 ```
-/brewtools:agent-deadline-setup install project 20
+
+Every subagent in this project now has 20 minutes. The next tool call of one that has worked for 16 minutes brings it this text:
+
+```text
+Time budget notice (agent-deadline hook): 16 of 20 min used. Start no new work.
+Finish the edit already open or undo it, so that every file is left working, and
+open no other. Run your last check now: Bash is blocked once the budget is spent.
+Save results to a file if the task expects one. Then return. Final report: done,
+not done, files left half-changed (or "none"), next steps. After the budget only
+these tools stay available: Read, Write, Edit, NotebookEdit, TodoWrite,
+TaskUpdate, SubagentHandback.
 ```
 
-The skill prints its plan (2 hook files into `.claude/hooks/`, config with `defaultMinutes: 20`, 2 settings entries), asks only for confirmation and re-prints status: `guard=yes cleanup=yes guard_refs=1 cleanup_refs=1 enabled=true`.
+## What happens when
 
-## How it works
+| Time used | What the subagent can do |
+|---|---|
+| 80% | everything; it gets the notice, and again after every further 10% |
+| 100% | only `Read`, `Write`, `Edit`, `NotebookEdit`, `TodoWrite`, `TaskUpdate` and `SubagentHandback`; `Bash`, `Agent`, `WebFetch` and the like are refused with the reason |
+| 200% | only `Write`, `Edit` and `SubagentHandback` |
 
-| Elapsed | Action |
-|---------|--------|
-| 80% of budget | Non-blocking notice: finish the step, prepare the final report |
-| 100% | Every tool outside the finalization set is denied |
-| `hardStopRatio` x budget (default 2x) | Only `Write`, `Edit`, `SubagentHandback` pass |
+An agent of a workflow can always return its result. The main session has no limit.
 
-The finalization set is `Read, Write, Edit, NotebookEdit, TodoWrite, TaskUpdate, SubagentHandback`.
+## Modes
 
-<Steps>
-  <li><div><strong>Status first</strong><p>Both scopes are checked before anything changes.</p></div></li>
-  <li><div><strong>Plan, then questions</strong><p>The plan is printed; scope and budget are asked only if missing.</p></div></li>
-  <li><div><strong>Delegated file work</strong><p>One <code>brewcode:hook-creator</code> spawn per scope copies hooks and merges settings. See <a href="/brewcode/skills/#delegation">Delegation</a>.</p></div></li>
-  <li><div><strong>Live status</strong><p>Wiring and config changes apply to the running session; no restart, <code>/hooks</code> confirms.</p></div></li>
-</Steps>
+```text
+/brewtools:agent-deadline-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [minutes]
+```
 
-## Technical details
+Write the prompt in any language. Without one you get `status`.
 
-<Spoiler id="hooks" title="The two hooks">
+| Mode | What it does |
+|---|---|
+| `status` | says what is installed and which command comes next |
+| `install` | sets the budget, 1 to 600 minutes, and asks for it if none is known; run it again to change the number |
+| `upgrade` | replaces outdated hook files and repairs their registration; your config and a hook you edited stay |
+| `enable`, `disable` | switches the limit on or off; all files stay |
+| `uninstall` | removes the hooks and their registration, keeps the config |
+| `purge` | removes the config too |
 
-| Hook | Event | Behavior |
-|------|-------|----------|
-| `agent-deadline-guard.mjs` | `PreToolUse` on `.*` | Tracks elapsed time per `agent_id`; warns at 80%; past 100% denies tools outside the finalization set; past `hardStopRatio` x budget allows only `Write, Edit, SubagentHandback` (deny reason starts `Time budget far exceeded`) |
-| `agent-deadline-cleanup.mjs` | `SubagentStop` | Stamps the stop on the agent's state file, never deletes it, prunes old state. A call under 5 minutes after the stop continues the original clock; later gets a fresh window |
+## What it writes
 
-`SubagentHandback` stays allowed at every stage: in auto mode it is how a subagent reports. `AskUserQuestion` is denied past the deadline: a subagent parked on a human answer is the unbounded wait this guard stops. Read-only agent types (`readOnlyAgentTypes`) are told to return what they have instead of saving a file.
+```text
+.claude/
+  agent-deadline.json                the config
+  settings.json                      two hook entries are added
+  hooks/agent-deadline-guard.mjs     checks the time before each tool call
+  hooks/agent-deadline-cleanup.mjs   notes when a subagent stops
+```
 
-</Spoiler>
+It works at once, without a restart, and needs Node.js on your `PATH`. Commit all four files: a clone that has the hook entries but no config runs without a limit, and you get a message about it once per session.
 
-<Spoiler id="installation-targets" title="Installation targets and config discovery">
+## Config
 
-| Scope | Hooks dir | settings.json | Config |
-|-------|-----------|---------------|--------|
-| Project | `<repo>/.claude/hooks/` | `<repo>/.claude/settings.json` | `<repo>/.claude/agent-deadline.json` |
-| Global | `<config dir>/hooks/` | `<config dir>/settings.json` | `<config dir>/agent-deadline.json` |
+Change `.claude/agent-deadline.json` by hand; the next tool call uses it. Example: 10 minutes for `Explore`, 20 for all others.
 
-`<config dir>` is `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`. State lives in the OS temp dir under `brewtools-agent-deadline/<session_id>/`, never under the config dir.
-
-The guard reads the nearest valid project config first (a JSON object in `.claude/agent-deadline.json`, walking up from the subagent's working directory, at most 16 levels), then the global one; a malformed project config is skipped. Every write goes through the runbook's Bash blocks, because both the project `.claude/` and the config dir are protected paths for `Write`/`Edit`.
-
-</Spoiler>
-
-<Spoiler id="config-shape" title="Config shape">
-
-Example: `{"enabled": true, "defaultMinutes": 20, "byAgentType": {}, "hardStopRatio": 2}` plus the provenance keys below.
+```json
+{ "enabled": true, "defaultMinutes": 20, "byAgentType": { "Explore": 10 } }
+```
 
 | Key | Meaning |
-|-----|---------|
-| `enabled` | Exactly `true`; anything else turns enforcement off |
-| `defaultMinutes` | Budget for every agent type; default `20` |
-| `byAgentType` | Per-type overrides, e.g. `{"Explore": 10}`; empty = one limit |
-| `hardStopRatio` | Optional, default `2`, must be `> 1` |
-| `readOnlyAgentTypes` | Optional, default `["Explore", "Plan"]`; a list replaces the default, add it by hand |
-| `version` / `content_version` / `generated_by` / `last_updated` | Provenance; freshness is judged by `content_version` (header of `agent-deadline-guard.mjs`) |
+|---|---|
+| `enabled` | only `true` turns the limit on |
+| `defaultMinutes` | minutes for every subagent; 20 if missing |
+| `byAgentType` | minutes for single agent types; a name that matches no agent has no effect |
+| `hardStopRatio` | the multiple of the budget where the shortest tool list starts; 2 if missing |
+| `readOnlyAgentTypes` | types that cannot write and are never told to save files; replaces the default `["Explore", "Plan"]` |
 
-Budget is `byAgentType[agent_type] ?? defaultMinutes`. `upgrade` keeps `defaultMinutes`, `byAgentType`, `hardStopRatio` and `enabled`; a disabled setup stays disabled. One scope per run.
+## Limits
 
-`enabled` is opt-in: absent or not `true` means OFF, unlike `agent-router-setup` and `brewdoc:docsync-setup`.
-
-</Spoiler>
-
-<Spoiler id="governing-config" title="Governing config after uninstall project">
-
-`uninstall project` keeps `.claude/agent-deadline.json`. While the global scope still registers the guard, that file keeps governing it: the project `enabled` and budget override global. The uninstall prints `WARNING: kept <cfg> still GOVERNS ...` and offers `purge project`.
-
-`status` prints `governing_config=<path> governing_scope=project|global|none orphan_config=yes|no`; `orphan_config=yes` means a project config governs while the project has no registrations and global has some. `upgrade` is never offered for it, because it would re-wire the project and undo the uninstall.
-
-| Goal | Run |
-|------|-----|
-| Hand control back to global | `/brewtools:agent-deadline-setup purge project` |
-| Keep the project config | Nothing; the warning is informational |
-
-`uninstall` and `purge` remove only the state recorded for this scope's config, plus files untouched for 24 h.
-
-</Spoiler>
-
-<Spoiler id="limits--read-before-trusting-it" title="Limits: read before trusting it">
-
-- Not a timeout. Time is sampled only at tool-call boundaries; cap long commands separately with `BASH_MAX_TIMEOUT_MS`.
-- The clock starts at the first tool call, not at spawn. A stop does not reset it (see the cleanup hook above), so an over-budget agent blocked once by another guard can only finalize.
-- `agent_type` for plugin agents is unverified (`brewcode:skill-creator` vs `skill-creator`). A non-matching `byAgentType` key silently falls back to `defaultMinutes`.
-- Fail-open: any hook error lets the call through.
-- Cost on every tool call, main session included. The matcher is `.*` because the guard must see `SubagentHandback`. Measured on one Apple M-series machine (Node v24.1.0, 30 runs): median 58.3 ms, p90 62.5 ms. A global install charges this in every session; re-measure before relying on it.
-
-</Spoiler>
-
-Provenance keys and version checks: see [Artifact metadata](/brewcode/overview/#artifact-metadata).
+- The time is checked only before a tool call. One long `Bash` command is not cut short; `BASH_MAX_TIMEOUT_MS` does that.
+- The clock starts at the first tool call, and the time a permission prompt waits for you counts. A subagent that is resumed within 5 minutes keeps its old clock, later it gets a new one.
+- Every tool call takes about 60 ms longer, in the main session too.
+- If the hook itself fails, or Claude Code finds no `node`, the call goes through.
+- A session started in a subfolder does not use the limit of the folder above; `status` names that folder.
 
 ## Related
 
 <CardGrid>
-  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
-    All brewtools skills and agents.
-  </Card>
-  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">
-    Dashboard across every `-setup` skill; `upgrade` brings the stale ones current.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/agent-deadline-setup">
-    SKILL.md, the install runbook and both hook scripts.
-  </Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
+  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">Shows every setup in a project and what to run next.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/agent-deadline-setup">The skill, its script and both hooks.</Card>
 </CardGrid>
 
 <UpdateNotice />

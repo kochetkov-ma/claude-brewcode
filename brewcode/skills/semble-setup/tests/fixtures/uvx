@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// Stand-in for uvx: speaks the three MCP messages. FAIL=1 dies at start, FAIL=offline has no packages yet,
+// FAIL=tool answers the search with an error.
+const { appendFileSync } = require('node:fs');
+const { createInterface } = require('node:readline');
+
+const { FAIL, UVX_LOG } = process.env;
+const log = (entry) => UVX_LOG && appendFileSync(UVX_LOG, `${JSON.stringify(entry)}\n`);
+log({ argv: process.argv.slice(2), cwd: process.cwd() });
+if (FAIL === '1' || (FAIL === 'offline' && process.argv.includes('--offline'))) { console.error('loading\nboom'); process.exit(3); }
+if (process.argv.includes('--version')) { console.log('semble stub'); process.exit(0); }
+console.log('{a log line}');
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  log({ method, tool: params?.name, repo: params?.arguments?.repo });
+  const result = method === 'initialize'
+    ? { protocolVersion: params.protocolVersion, capabilities: {}, serverInfo: { name: 'semble', version: 'stub' } }
+    : { content: [{ type: 'text', text: FAIL === 'tool' ? 'boom' : 'src/main.py:1' }], isError: FAIL === 'tool' };
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+});

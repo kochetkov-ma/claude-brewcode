@@ -1,175 +1,240 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 const script = fileURLToPath(new URL('../scripts/convention.sh', import.meta.url));
-const run = (cwd, ...args) => spawnSync('sh', [script, ...args], { cwd, encoding: 'utf8' });
-const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const git = (cwd, env, ...args) => spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8', env: { ...GIT_ENV, ...env } });
+const run = (cwd, args, input = '') => spawnSync('sh', [script, ...args], { cwd, encoding: 'utf8', input });
+const GIT = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const today = new Date().toLocaleDateString('sv');
 
-function project(t, files) {
-  const root = mkdtempSync(join(tmpdir(), 'convention-scripts-'));
+function project(t, files, git = false) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'convention-scripts-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, files);
+  if (git) commit(root, git, 'init');
+  return root;
+}
+function write(root, files) {
   for (const [path, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
   }
-  return root;
 }
+function commit(root, date, init) {
+  const env = { ...GIT, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: root, env }).status, 0, `git ${args[0]}`);
+  if (init) git('init', '-q');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'x');
+}
+const read = (root, path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : 'ABSENT');
+const pad = (body = '') => `${body}\n${'x'.repeat(400)}\n`;
+const many = (dir, n, ext) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/f${i}.${ext}`, '']));
 
-const DETECT = {
-  'js root + two js modules (yasna-bot shape)': [{ 'package.json': '{}', 'frontend/package.json': '{}', 'mobile/package.json': '{}' },
-    { stacks: ['javascript'], primary: 'javascript', build_file: 'package.json', modules: ['frontend', 'mobile'] }],
-  'java root + java module': [{ 'pom.xml': '<project/>', 'api/pom.xml': '<project/>' },
-    { stacks: ['java'], primary: 'java', build_file: 'pom.xml', modules: ['api'] }],
-  'no build file': [{ 'notes.txt': 'x' }, { stacks: [], primary: '', build_file: '', modules: [] }],
+// [files, args, expected lines; WORKER files without their numbers]
+const FACTS = {
+  'small, fan-in ranks; vendored, generated and tiny files and minified lines stay out': [
+    { 'package.json': '{}', '.prettierrc': '{}', 'src/orders.ts': pad(), 'src/a.ts': pad("import { b } from './orders'"), 'src/tiny.ts': '',
+      'test/a.test.ts': pad(`import '../src/orders'\nimport '../src/a' // ${'x'.repeat(1000)}`), 'vendor/v.ts': pad(), 'build/b.ts': pad(), 'src/api.min.js': pad(), 'src/x_pb2.py': pad() }, [],
+    ['SIZE small src=4 test=1', 'ENFORCED .prettierrc', 'WORKER 1 docs=reference-patterns,testing-conventions,project-architecture', 'src/orders.ts fanin=2', 'test/a.test.ts fanin=0', 'src/a.ts fanin=0']],
+  'the folder of the best file comes first, not the fullest one, and a folder gives more than three files': [
+    { 'many/a.ts': pad(), 'many/b.ts': pad(), 'many/c.ts': pad(), 'many/d.ts': pad(), 'one/core.ts': pad(), 'x/u.ts': pad("import './a'\nimport './b'\nimport './c'\nimport './d'\nimport './core'"),
+      'x/v.ts': pad("import './core'"), 'x/w.ts': pad("import './core'") }, [],
+    ['SIZE small src=8 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'one/core.ts fanin=3', 'many/a.ts fanin=1', 'x/u.ts fanin=0', 'many/b.ts fanin=1', 'x/v.ts fanin=0',
+      'many/c.ts fanin=1', 'x/w.ts fanin=0', 'many/d.ts fanin=1']],
+  'medium splits code and tests': [{ ...many('src', 150, 'py'), ...many('tests', 60, 'py'), 'src/core.py': pad(), 'tests/base.py': pad() }, [],
+    ['SIZE medium src=212 test=61', 'WORKER 1 docs=reference-patterns,project-architecture', 'WORKER 2 docs=testing-conventions']],
+  'large splits off the biggest module': [{ ...many('api/src', 1200, 'go'), ...many('web/src', 301, 'ts') }, [],
+    ['SIZE large src=1501 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'WORKER 2 docs=reference-patterns,project-architecture']],
+  '--paths limits the files': [{ 'a/x.go': pad(), 'lib/мой y.go': pad(), 'lib2/z.go': pad() }, ['--paths', 'lib/'],
+    ['SIZE small src=1 test=0', 'WORKER 1 docs=reference-patterns,project-architecture', 'lib/мой y.go fanin=0']],
+  'no source files': [{ 'notes.txt': 'x' }, [], ['SIZE small src=0 test=0']],
 };
 
-test('detect-stack exits 0 with JSON for duplicate stacks and empty repos', (t) => {
-  // GIVEN repos whose modules repeat the root stack, and one with no build file.
-  const actual = Object.fromEntries(Object.entries(DETECT).map(([name, [files]]) => {
-    // WHEN detect-stack runs under set -eu.
-    const r = run(project(t, files), 'detect-stack');
-    return [name, [r.status, r.status === 0 ? JSON.parse(r.stdout) : r.stderr]];
-  }));
-  // THEN a repeated add_stack never kills the script.
-  assert.deepEqual(actual, Object.fromEntries(Object.entries(DETECT).map(([name, [, want]]) => [name, [0, want]])), 'detect-stack rc 0 + exact stack JSON');
-});
-
-const summary = (r) => {
-  assert.equal(r.status, 0, `layers rc 0: ${r.stderr}`);
-  const out = JSON.parse(r.stdout);
-  return {
-    active: out.agents.map((a) => [a.agent, a.layers, a.files, a.changed]),
-    skipped: Object.fromEntries(out.skipped.map((s) => [s.agent, s.reason])),
-    lists: out.agents.map((a) => readFileSync(a.list, 'utf8').trim().split('\n').length),
-  };
-};
-
-const LAYERS = {
-  'unknown stack: only layers with files spawn': [{ 'src/service/user_service.rb': 'x', 'test/user_test.rb': 'x', 'README.md': 'x' }, [], {
-    active: [[4, ['L6'], 1, 0], [10, ['T5'], 1, 0]],
-    skipped: { 1: 'no-files', 2: 'no-files', 3: 'no-files', 5: 'no-files', 6: 'no-files', 7: 'no-files', 8: 'no-files', 9: 'no-files' },
-    lists: [1, 1],
-  }],
-  'javascript: file matches decide, clients and migrations included': [{ 'package.json': '{}', 'src/utils/a.js': 'x', 'src/routes/b.js': 'x', 'migrations/001.sql': 'x', 'src/client/api.js': 'x' }, [], {
-    active: [[1, ['L1', 'L2'], 1, 0], [2, ['L4'], 1, 0], [3, ['L5'], 1, 0], [5, ['L7'], 1, 0], [8, ['L12'], 1, 0]],
-    skipped: { 4: 'no-files', 6: 'no-files', 7: 'no-files', 9: 'no-files', 10: 'no-files' },
-    lists: [1, 1, 1, 1, 1],
-  }],
-  'python + js: python migrations reach agent 8': [{ 'package.json': '{}', 'pyproject.toml': 'x', 'app/migrations/0001.py': 'x' }, [], {
-    active: [[1, ['L1', 'L2'], 2, 0], [8, ['L12'], 1, 0]],
-    skipped: { 2: 'no-files', 3: 'no-files', 4: 'no-files', 5: 'no-files', 6: 'no-files', 7: 'no-files', 9: 'no-files', 10: 'no-files' },
-    lists: [2, 1],
-  }],
-  'paths mode scans only the given paths': [{ 'src/utils/a.js': 'x', 'lib/service/s.js': 'x' }, ['--paths', 'lib'], {
-    active: [[4, ['L6'], 1, 0]],
-    skipped: { 1: 'no-files', 2: 'no-files', 3: 'no-files', 5: 'no-files', 6: 'no-files', 7: 'no-files', 8: 'no-files', 9: 'no-files', 10: 'no-files' },
-    lists: [1],
-  }],
-};
-
-test('layers builds one manifest: file matches decide, empty layers skipped, paths scoped', (t) => {
-  // GIVEN repos with an unknown stack, known stacks and a paths-scoped run.
-  const actual = Object.fromEntries(Object.entries(LAYERS).map(([name, [files, args]]) => [name, summary(run(project(t, files), 'layers', ...args))]));
-  // THEN only agents whose active layers hold files are listed, each with its file list.
-  assert.deepEqual(actual, Object.fromEntries(Object.entries(LAYERS).map(([name, [, , want]]) => [name, want])), 'per-agent manifest');
-});
-
-test('layers --since keeps only agents whose files changed after the docs date', (t) => {
-  // GIVEN a git repo: a service committed in 2020, a util committed now.
-  const root = project(t, { 'src/service/s.rb': 'x' });
-  const old = { GIT_AUTHOR_DATE: '2020-01-01T00:00:00', GIT_COMMITTER_DATE: '2020-01-01T00:00:00' };
-  const steps = [git(root, {}, 'init', '-q'), git(root, {}, 'add', '-A'), git(root, old, 'commit', '-q', '-m', 'old')];
-  mkdirSync(join(root, 'src/utils'), { recursive: true });
-  writeFileSync(join(root, 'src/utils/u.rb'), 'x');
-  steps.push(git(root, {}, 'add', '-A'), git(root, {}, 'commit', '-q', '-m', 'new'));
-  assert.deepEqual(steps.map((s) => s.status), [0, 0, 0, 0, 0], 'fixture commits');
-  // WHEN layers runs with the docs' last_updated date.
-  const result = summary(run(root, 'layers', '--since', '2021-01-01'));
-  // THEN the unchanged service layer is skipped, the changed util layer stays.
-  assert.deepEqual([result.active, result.skipped[4]], [[[2, ['L4'], 1, 1]], 'unchanged'], 'incremental upgrade re-runs changed layers only');
-});
-
-const DOCS = ['reference-patterns', 'testing-conventions', 'project-architecture'];
-const stamped = (cv) => `---\ndoc_type: llm\nversion: "1.0.0"\ncontent_version: "${cv}"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2020-01-01"\n---\n# Doc\nversion: "body stays"\n`;
-
-test('restamp refreshes stamps only when installed content_version is within current..plugin', (t) => {
-  // GIVEN the shipped content_version and plugin version.
-  const meta = JSON.parse(run(project(t, {}), 'setup').stdout);
-  const cases = { 'equal content version': meta.content_version, 'newer than content version (6.5.6 case)': meta.version, 'older than content version': '0.0.1' };
-  const actual = Object.fromEntries(Object.entries(cases).map(([name, cv]) => {
-    const files = Object.fromEntries(DOCS.map((d) => [`.claude/convention/${d}.md`, stamped(cv)]));
-    files['.claude/rules/convention.md'] = stamped(cv);
+test('facts sizes the project, picks files per worker and writes nothing', (t) => {
+  for (const [name, [files, args, want]] of Object.entries(FACTS)) {
+    // GIVEN a project without git.
     const root = project(t, files);
-    // WHEN restamp runs.
-    const r = run(root, 'restamp');
-    const heads = Object.keys(files).map((f) => readFileSync(join(root, f), 'utf8'));
-    return [name, [r.status, [...new Set(heads)].length, heads[0].includes(`content_version: "${meta.content_version}"\n`), heads[0].includes('version: "body stays"')]];
-  }));
-  // THEN in-range stamps move to current, out-of-range ones exit 3 untouched; body never edited.
-  assert.deepEqual(actual, {
-    'equal content version': [0, 1, true, true],
-    'newer than content version (6.5.6 case)': [0, 1, true, true],
-    'older than content version': [3, 1, false, true],
-  }, 'restamp = stamp-only refresh, refuses a content upgrade');
+    const before = readdirSync(root, { recursive: true }).length;
+    // WHEN facts runs.
+    const r = run(root, ['facts', ...args]);
+    const lines = r.stdout.split('\n').map((l) => l.trim().replace(/ churn=0| commits12m=0| bytes=\d+/g, ''));
+    // THEN the groups and picks match; pick rows are compared for the small projects only.
+    const shown = lines.filter((l) => l && l !== 'ENFORCED' && (want[0].includes('small') || /^[A-Z]/.test(l)));
+    assert.deepEqual([r.status, shown, readdirSync(root, { recursive: true }).length], [0, want, before], `${name}: ${r.stderr}`);
+  }
+});
+
+test('facts counts commits per file, and --since keeps only what changed after the date', (t) => {
+  // GIVEN one file committed in 2020, one now, one not committed.
+  const root = project(t, { 'src/old.rb': pad() }, '2020-01-01T00:00:00');
+  write(root, { 'src/new.rb': pad() });
+  commit(root, new Date().toISOString());
+  write(root, { 'src/draft.rb': pad() });
+  // WHEN facts runs without and with a date.
+  const files = (args) => run(root, ['facts', ...args]).stdout.split('\n').filter((l) => /^ |^SIZE/.test(l)).map((l) => l.trim().replace(/ fanin.*/, ''));
+  // THEN a file without a commit gives way to one that has some, but not when the date already chose the files.
+  assert.deepEqual([files([]), files(['--since', '2021-01-01'])], [
+    ['SIZE small src=3 test=0 commits12m=1', 'src/new.rb churn=1'],
+    ['SIZE small src=2 test=0 commits12m=1', 'src/draft.rb churn=0', 'src/new.rb churn=1'],
+  ], 'churn and --since');
+});
+
+const CODE = {
+  'src/orders/service.py': 'from x import OrderService\ndef create(): pass\nclass OrderService:\n    def create(self):\n        pass\n',
+  'src/web/service.py': 'x = 1\n', 'src/orders/repo.py': 'def load(): pass\n', 'package.json': '{\n  "scripts": {\n    "build": "x"\n  }\n}\n',
+  '.gitignore': 'secret.env\ngen/\n', 'secret.env': 'A=1\n', 'src/app/[...slug]/page.tsx': 'export function Page() {}\n',
+};
+const HEAD = (doc, date = today) => {
+  const root = fileURLToPath(new URL('../../../', import.meta.url));
+  const version = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).version;
+  const content = /content_version=([\d.]+)/.exec(readFileSync(join(root, 'skills/convention-setup/SKILL.md'), 'utf8'))[1];
+  return `---\ndoc_type: llm\nversion: "${version}"\ncontent_version: "${content}"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "${date}"\n---\n# ${doc}\n`;
+};
+const TABLE = '| Work | Copy from | Trap |\n|---|---|---|\n';
+const DOCS = ['reference-patterns', 'testing-conventions', 'project-architecture'];
+const DOC = (name) => `.claude/convention/${name}.md`;
+const PART = (name, n) => `.claude/convention/.parts/${name}.${n}.md`;
+
+test('cite resolves paths and symbols and names every row that does not hold', (t) => {
+  // GIVEN a document with one row per kind of citation, and a tracked file deleted on disk.
+  const rows = ['`src/orders/service.py::OrderService`', '`orders/service.py::OrderService.create()`', '`repo.py:7`', '`package.json::scripts.build`', '`secret.env`', '`gen/`',
+    '`service.py`', '`src/gone.py`', '`old.py`', '`src/orders/repo.py::save`', '`*_test.py`, `std::vector`, `a.b`, `../x.py`', '`src/app/[...slug]/page.tsx::Page`'];
+  const root = project(t, { ...CODE, 'src/old.py': '', [DOC('reference-patterns')]: `${HEAD('R')}\n${TABLE}${rows.map((r) => `| w | ${r} | t |\n`).join('')}\n\`\`\`\n\`no/file.py\`\n\`\`\`\n` }, '2026-01-01T00:00:00');
+  rmSync(join(root, 'src/old.py'));
+  // WHEN cite reads it.
+  const r = run(root, ['cite', 'reference-patterns']);
+  // THEN each row has one line with the resolved place.
+  assert.deepEqual([r.status, r.stdout.trim().split('\n').map((l) => l.replace('reference-patterns:', ''))], [1, [
+    'OK 12 src/orders/service.py:3', 'OK 13 src/orders/service.py:4', 'OK 14 src/orders/repo.py:1', 'OK 15 package.json:3', 'OK 16 secret.env:1', 'OK 17 gen/',
+    'OK 18 service.py (2 files)', 'DEAD 19 src/gone.py', 'DEAD 20 old.py', 'NOSYM 21 src/orders/repo.py::save', 'NOCITE 22', 'OK 23 src/app/[...slug]/page.tsx:1', 'CITED ok=8 dead=2 nosym=1 nocite=1']], `cite lines: ${r.stderr}`);
+});
+
+test('build without a part creates the three documents, so that install can follow', (t) => {
+  // GIVEN workers that found no row. WHEN build and install run. THEN both succeed.
+  const root = project(t, CODE);
+  const [built, installed] = [run(root, ['build']), run(root, ['install'])];
+  assert.deepEqual([built.status, built.stdout.split('\n').filter((l) => !l.startsWith('PUT ')), installed.status, JSON.parse(installed.stdout).state],
+    [0, [...DOCS.map((d) => `EMPTY ${d}: no part written`), 'CITED ok=0 dead=0 nosym=0 nocite=0', ''], 0, 'installed'], `zero rows: ${built.stderr}${installed.stderr}`);
+});
+
+test('build joins parts, appends to an existing document, and never takes over a hand-written one', (t) => {
+  // GIVEN two parts of one document.
+  const root = project(t, { ...CODE,
+    [PART('reference-patterns', 1)]: `# Ignored title\n## Orders\n${TABLE}| service | \`src/orders/service.py::OrderService\` | - |\n`,
+    [PART('reference-patterns', 2)]: `## Orders\n${TABLE}| repo | \`src/orders/repo.py::load\` | - |\n## Web\n${TABLE}| x | \`service.py\` | - |\nno citation\n` });
+  const first = run(root, ['build']);
+  const built = read(root, DOC('reference-patterns'));
+  // WHEN a later run adds one part, and another meets a hand-written document.
+  write(root, { [DOC('reference-patterns')]: built.replace(/^last_updated.*$/m, 'last_updated: "2020-01-01"').replace('`service.py`', '`src/web/service.py`'),
+    [PART('reference-patterns', 1)]: `## Web\n${TABLE}| y | \`src/web/service.py\` | - |\n` });
+  const second = run(root, ['build']);
+  const grown = read(root, DOC('reference-patterns'));
+  write(root, { [DOC('testing-conventions')]: '# Mine\n', [PART('testing-conventions', 1)]: `## T\n${TABLE}| z | \`package.json\` | - |\n` });
+  const refused = ['facts', 'build', 'purge'].map((mode) => run(root, [mode]));
+  // THEN sections merge, bad new rows fail the build, old text stays byte for byte, the hand-written file stops every command.
+  const body = `${HEAD('Reference patterns')}\n## Orders\n\n${TABLE}| service | \`src/orders/service.py::OrderService\` | - |\n| repo | \`src/orders/repo.py::load\` | - |\n\n## Web\n\n${TABLE}| x | \`service.py\` | - |\nno citation\n`;
+  const empty = (d) => `EMPTY ${d}: no part written\nPUT ${DOC(d)} ${`${HEAD(d.replace('-', ' '))}\nNothing beyond CLAUDE.md and the rules.\n`.length} bytes\n`;
+  assert.deepEqual({
+    first: [first.status, first.stdout], built, second: second.status, grown, refused: refused.map((r) => [r.status, r.stdout, r.stderr]),
+    kept: [DOC('testing-conventions'), DOC('reference-patterns')].map((f) => read(root, f)), parts: readdirSync(join(root, '.claude/convention/.parts')),
+  }, {
+    first: [1, `PUT ${DOC('reference-patterns')} ${body.length} bytes\n${empty('testing-conventions')}${empty('project-architecture')}DEAD reference-patterns:21 service.py (2 files, write the full path)\nNOCITE reference-patterns:22\nCITED ok=2 dead=1 nosym=0 nocite=1\n`],
+    built: body, second: 0, grown: `${body.replace('`service.py`', '`src/web/service.py`')}\n## Added ${today}\n\n### Web\n\n${TABLE}| y | \`src/web/service.py\` | - |\n`,
+    refused: Array(3).fill([1, '', `${DOC('testing-conventions')} is hand-written, nothing changed: rename it first\n`]), kept: ['# Mine\n', grown], parts: ['testing-conventions.1.md'],
+  }, `build: ${first.stderr}${second.stderr}`);
+});
+
+test('a document that grows past 12 KB fails the build, one that was over it before does not', (t) => {
+  // GIVEN a part of 13 KB.
+  const part = (cell) => ({ [PART('reference-patterns', 1)]: `## A\n${TABLE}| ${cell} | \`package.json\` | - |\n` });
+  const root = project(t, { ...CODE, ...part('x'.repeat(13000)) });
+  const first = run(root, ['build']);
+  const size = read(root, DOC('reference-patterns')).length;
+  // WHEN a small part follows.
+  write(root, part('y'));
+  const second = run(root, ['build']);
+  // THEN only the first build fails.
+  assert.deepEqual([[first.status, first.stdout.split('\n').at(-2)], second.status], [[1, `BIG reference-patterns ${size} bytes, limit 12288`], 0], `size limit: ${second.stdout}`);
+});
+
+const LINES = `${HEAD('R', '2020-01-01')}| a |\n| b |\n| c |\n`;
+// [args after `row`, stdin, rc, resulting document]
+const ROW = {
+  'replaces one line, special characters literal': [['reference-patterns', '10'], '| & \\1 $1 `x|y` |\n', 0, LINES.replace('| b |', '| & \\1 $1 `x|y` |')],
+  'empty stdin deletes the line': [['reference-patterns.md', '10'], '', 0, LINES.replace('| b |\n', '')],
+  'two lines are refused': [['reference-patterns', '10'], 'x\ny\n', 2, LINES],
+  'frontmatter is refused': [['reference-patterns', '3'], 'x\n', 1, LINES],
+  'a line past the end is refused': [['reference-patterns', '12'], 'x\n', 1, LINES],
+  'an unknown document is refused': [['notes', '10'], 'x\n', 2, LINES],
+};
+
+test('row changes exactly one line of one document', (t) => {
+  for (const [name, [args, input, rc, want]] of Object.entries(ROW)) {
+    // GIVEN a document. WHEN row gets the line. THEN only that line differs.
+    const root = project(t, { [DOC('reference-patterns')]: LINES });
+    const r = run(root, ['row', ...args], input);
+    assert.deepEqual([r.status, read(root, DOC('reference-patterns'))], [rc, want], `${name}: ${r.stderr}`);
+  }
+});
+
+test('upgrade moves the stamps only, completes an old frontmatter and reports dead rows', (t) => {
+  // GIVEN documents of an old version, one without content_version, the rule, and a CLAUDE.md that names the folder too.
+  const old = (body) => `---\ndoc_type: llm\nversion: "1.0.0"\ncontent_version: "1.0.0"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2020-01-01"\n---\n${body}`;
+  const docs = { [DOC('reference-patterns')]: old('# Mine\nversion: "body"\n| a | `gone.py` |\n'), [DOC('testing-conventions')]: old('# T\n').replace(/^content_version.*\n/m, '').replace('-setup', ''),
+    [DOC('project-architecture')]: old('# A\n').replace('2020-01-01', '2019-06-30') };
+  const root = project(t, { ...docs, '.claude/rules/convention.md': old('Rule\n'), 'CLAUDE.md': 'See `.claude/convention/`.\n' });
+  // WHEN upgrade runs twice.
+  const [first, second] = [run(root, ['upgrade']), run(root, ['upgrade'])];
+  // THEN bodies and dates stay, and the second run has nothing to stamp.
+  const tail = `{"state":"installed","rule":".claude/rules/convention.md","docs":3,"owned_docs":3,"hand_written":false,"loader":"rule"}
+LOADER duplicate: CLAUDE.md already names .claude/convention/, 'uninstall' removes the rule
+SINCE 2019-06-30
+DEAD reference-patterns:10 gone.py
+CITED ok=0 dead=1 nosym=0 nocite=0\n`;
+  const stamps = ['.claude/rules/convention.md', ...DOCS.map(DOC)].map((f) => `STAMP ${f}\n`).join('');
+  assert.deepEqual([first.status, first.stdout, second.status, second.stdout, read(root, DOC('reference-patterns')), read(root, DOC('testing-conventions')).split('\n').slice(0, 8).sort().join('\n')],
+    [0, stamps + tail, 0, tail, HEAD('Mine', '2020-01-01') + 'version: "body"\n| a | `gone.py` |\n', HEAD('T', '2020-01-01').split('\n').slice(0, 8).sort().join('\n')], `upgrade: ${first.stderr}`);
 });
 
 // [seed files, symlinks {link: target}, dest (ROOT -> realpath of the project), stdin, expected]
 const PUT = {
+  'part of a worker': [{}, {}, '.claude/convention/.parts/reference-patterns.1.md', 'row\n', { status: 0, out: 'PUT .claude/convention/.parts/reference-patterns.1.md 4 bytes', body: 'row\n' }],
   'new rule file': [{}, {}, '.claude/rules/java-avoid.md', 'row\n', { status: 0, out: 'PUT .claude/rules/java-avoid.md 4 bytes', body: 'row\n' }],
   'overwrite convention doc': [{ '.claude/convention/reference-patterns.md': 'old\n' }, {}, '.claude/convention/reference-patterns.md', 'new doc\n',
     { status: 0, out: 'PUT .claude/convention/reference-patterns.md 8 bytes', body: 'new doc\n' }],
-  'absolute path under the root, nested report': [{}, {}, 'ROOT/.claude/reports/20261209-000000_rules-organizer/report.md', 'cp\n',
-    { status: 0, out: 'PUT .claude/reports/20261209-000000_rules-organizer/report.md 3 bytes', body: 'cp\n' }],
+  'absolute path under the root': [{}, {}, 'ROOT/.claude/rules/x.md', 'cp\n', { status: 0, out: 'PUT .claude/rules/x.md 3 bytes', body: 'cp\n' }],
   'unowned .claude path': [{}, {}, '.claude/settings.json', '{}\n', { status: 2, out: '', body: 'ABSENT' }],
   'dot-dot escape': [{}, {}, '.claude/rules/../../x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
   'empty input keeps the file': [{ '.claude/rules/avoid.md': 'keep\n' }, {}, '.claude/rules/avoid.md', '', { status: 2, out: '', body: 'keep\n' }],
   'symlinked rules dir': [{ 'elsewhere/.keep': '' }, { '.claude/rules': 'elsewhere' }, '.claude/rules/x.md', 'x\n', { status: 2, out: '', body: 'ABSENT' }],
 };
 
-test('put writes only owned .claude/ paths from stdin, refusing escapes, symlinks and empty input', (t) => {
-  for (const [name, [files, links, dest, input, want]] of Object.entries(PUT)) {
+const RULES = '.claude/rules/avoid.md';
+// The same columns, for `add`.
+const ADD = {
+  'rows go behind the text, also after a missing last newline': [{ [RULES]: '| 1 | a |' }, {}, RULES, '| 2 | {b} |\n', { status: 0, out: `PUT ${RULES} 22 bytes`, body: '| 1 | a |\n| 2 | {b} |\n' }],
+  'empty lines at the end go, those in the middle stay': [{ [RULES]: '# A\n\n| 1 | a |\n\n\n' }, {}, RULES, '| 2 | b |\n', { status: 0, out: `PUT ${RULES} 25 bytes`, body: '# A\n\n| 1 | a |\n| 2 | b |\n' }],
+  'no rows': [{ [RULES]: '| 1 | a |\n\n' }, {}, RULES, '', { status: 2, out: '', body: '| 1 | a |\n\n' }],
+  'a file that does not exist': [{}, {}, RULES, '| 2 |\n', { status: 2, out: '', body: 'ABSENT' }],
+  'a file outside our folders': [{ 'CLAUDE.md': 'x\n' }, {}, 'CLAUDE.md', 'y\n', { status: 2, out: '', body: 'x\n' }],
+};
+
+test('put and add write only owned .claude/ paths from stdin, refusing escapes, symlinks and empty input', (t) => {
+  for (const [command, name, [files, links, dest, input, want]] of [...Object.entries(PUT).map((row) => ['put', ...row]), ...Object.entries(ADD).map((row) => ['add', ...row])]) {
     // GIVEN a project with the row's files and links.
-    const root = realpathSync(project(t, { ...files, '.claude/.keep': '' }));
+    const root = project(t, { ...files, '.claude/.keep': '' });
     for (const [link, target] of Object.entries(links)) symlinkSync(join(root, target), join(root, link));
     const arg = dest.replace('ROOT', root);
-    // WHEN put receives the row's stdin.
-    const r = spawnSync('sh', [script, 'put', arg], { cwd: root, encoding: 'utf8', input });
+    // WHEN the command receives the row's stdin.
+    const r = run(root, [command, arg], input);
     const file = join(root, dest.replace('ROOT/', ''));
     // THEN status, output and the resulting bytes match exactly.
     assert.deepEqual({ status: r.status, out: r.stdout.trim(), body: existsSync(file) ? readFileSync(file, 'utf8') : 'ABSENT' },
       want, `${name}: ${r.stderr}`);
   }
-});
-
-test('since reads the oldest docs date that restamp then moves to today', (t) => {
-  // GIVEN current docs last updated 2020-01-01, one doc 2019-06-30.
-  const meta = JSON.parse(run(project(t, {}), 'setup').stdout);
-  const files = Object.fromEntries([...DOCS.map((d) => `.claude/convention/${d}.md`), '.claude/rules/convention.md'].map((f) => [f, stamped(meta.content_version)]));
-  files['.claude/convention/testing-conventions.md'] = files['.claude/convention/testing-conventions.md'].replace('2020-01-01', '2019-06-30');
-  const root = project(t, files);
-  // WHEN since runs before and after restamp.
-  const before = run(root, 'since');
-  const restamp = run(root, 'restamp');
-  const after = run(root, 'since');
-  // THEN since gives the pre-restamp date first, today after.
-  const today = new Date().toLocaleDateString('sv');
-  assert.deepEqual([before.status, before.stdout, restamp.status, after.stdout], [0, 'SINCE 2019-06-30\n', 0, `SINCE ${today}\n`], `since/restamp: ${before.stderr}${restamp.stderr}`);
-});
-
-test('restamp fails when a stamp cannot be written', (t) => {
-  // GIVEN current docs in a read-only .claude/convention directory.
-  const meta = JSON.parse(run(project(t, {}), 'setup').stdout);
-  const root = project(t, Object.fromEntries([...DOCS.map((d) => `.claude/convention/${d}.md`), '.claude/rules/convention.md'].map((f) => [f, stamped(meta.content_version)])));
-  chmodSync(join(root, '.claude/convention'), 0o555);
-  // WHEN restamp runs.
-  const r = run(root, 'restamp');
-  chmodSync(join(root, '.claude/convention'), 0o755);
-  // THEN it exits 1 and prints no status JSON.
-  assert.deepEqual([r.status, r.stdout], [1, ''], `restamp must surface a failed stamp: ${r.stderr}`);
 });

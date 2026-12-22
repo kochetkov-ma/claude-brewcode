@@ -1,5 +1,6 @@
 import { test, expect, mock } from 'claude-code/testing'
 import { block, definitionFile, handoffText, listTool, normalizeName, removeTool, saveTool, type CmdIo } from '../hooks/lib/command'
+import { register } from '../hooks/register'
 import { CFG, PLUG, ROOT, ROOTS, TOOL, boot, cmdRig, regOf, run, wireAll, type Rig, type RigOpts, type Tree } from './layer-io'
 
 const P_DIR = `${ROOT}/.claude/placeholders`
@@ -400,7 +401,7 @@ test('GIVEN no tools on this build WHEN command.run gets a request THEN the stat
   const out = await run($, 'I want one')
   await clock.advance(1000)
 
-  expect([lines(out.text).slice(-1), ops.submits], 'last line and submits').toEqual([['changing placeholders by words needs Claude Code 2.1.300+ · meanwhile: edit the <name>.md files by hand'], []])
+  expect([lines(out.text).slice(-1), ops.submits], 'last line and submits').toEqual([['changing placeholders by words needs Claude Code 2.1.333+ · meanwhile: edit the <name>.md files by hand'], []])
 })
 
 test('GIVEN the save tool called by the model WHEN the hook answers THEN the file is written, the text returns and the typeahead knows the name', async ($, on) => {
@@ -458,4 +459,11 @@ test('GIVEN the file system denies a call WHEN command.run runs THEN the catch h
   const out = await run($, '')
 
   expect(out.text, 'failure text').toBe('failed: brewmod-placeholders: $.fs.exists: EACCES')
+})
+
+test('GIVEN the module WHEN it registers its hooks THEN command.run has one registration and none for /plan', () => {
+  const seen: unknown[][] = []
+  const on = (event: string, matcher: unknown) => (seen.push([event, matcher]), { catch: () => undefined })
+  register(on as never, {} as never)
+  expect(seen.filter(([event]) => event === 'command.run'), 'a second one loses the own command from the prompt history, one on /plan loses that line (2.1.354)').toEqual([['command.run', { command: 'placeholders' }]])
 })

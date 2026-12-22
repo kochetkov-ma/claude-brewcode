@@ -4,7 +4,7 @@ Prepare a local draft, share HTML, Markdown, JSON, files or a built site, or edi
 
 ## Install
 
-Copy the entire `brewpage-publish` folder into a skills directory your agent host loads. Keep [SKILL.md](SKILL.md), `scripts/` and all four `references/` files together. Supported operations depend on the tools and permissions available in your session.
+Copy the entire `brewpage-publish` folder into a skills directory your agent host loads. Keep [SKILL.md](SKILL.md), `scripts/` and all `references/` files together. Supported operations depend on the tools and permissions available in your session.
 
 ## Use the skill
 
@@ -54,7 +54,7 @@ For other flagged site contents, review the manifest, then rerun with `--confirm
 For current site limits, run the helper's `limits` command or query the public API.
 
 ```bash
-curl -s -A "ClaudeCode/6.16.1 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -s -A "ClaudeCode/7.0.0 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Ownership and updates

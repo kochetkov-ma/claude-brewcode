@@ -50,19 +50,10 @@ jobs:
             exit 1
           fi
 
-          # Section = header `## [VER]`, `## vVER` or `## VER` up to the next version header or `---`.
-          # Stop regex keeps `\[`: legacy `## [x.y.z]` headers follow the oldest `## v` section.
-          BODY=$(awk -v ver="$VERSION" '
-            BEGIN { found=0 }
-            # Match header: ## [2.15.4], ## v2.15.4, or ## 2.15.4
-            $0 ~ "^## (\\[" ver "\\]|v?" ver ")([^0-9.]|$)" {
-              found=1
-              print
-              next
-            }
-            # Stop at next version header (any of the three formats) or --- separator
-            found && $0 ~ "^## (\\[|v?[0-9])" { exit }
-            found && /^---[[:space:]]*$/ { exit }
+          # Section = from the header `## vX.Y.Z` to the next `## v` header or `---`.
+          BODY=$(awk -v tag="$TAG" '
+            found && (/^## v/ || /^---[[:space:]]*$/) { exit }
+            $1 == "##" && $2 == tag { found = 1 }
             found { print }
           ' "$RELEASE_NOTES")
 

@@ -45,10 +45,10 @@ fi
 # Lint gate: not a dependency of the suites, so an absent binary is skipped, never a failure.
 SC_STATUS=skipped
 if command -v shellcheck >/dev/null 2>&1; then
-  printf '\n=== shellcheck -S error ===\n'
-  if shellcheck -S error "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/run.sh; then
+  printf '\n=== shellcheck ===\n'
+  if shellcheck "$SCRIPT_DIR"/../scripts/*.sh "$SCRIPT_DIR"/run.sh; then
     SC_STATUS=ok
-    printf '✅ shell scripts clean at -S error\n'
+    printf '✅ shell scripts clean\n'
   else
     SC_STATUS=failed
   fi
@@ -84,7 +84,7 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 if [ "$SC_STATUS" = "failed" ]; then
-  printf '❌ shellcheck -S error reported findings\n'
+  printf '❌ shellcheck reported findings\n'
   exit 1
 fi
 printf '✅ all suites passed\n'

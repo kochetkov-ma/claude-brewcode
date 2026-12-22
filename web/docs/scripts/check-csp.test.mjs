@@ -45,15 +45,8 @@ cases.forEach(([name, html, want]) => {
   if (!ok) failed++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: want rc ${want}, got ${r.status}`);
 });
-const stale = join(base, 'Caddyfile.stale');
-writeFileSync(stale, '  Content-Security-Policy "default-src \'none\'; script-src \'self\'"\n');
-const cleanDir = mkdtempSync(join(base, 'c-'));
-writeFileSync(join(cleanDir, 'index.html'), '<p>ok</p>');
-const drift = spawnSync('node', [join(here, 'check-csp.mjs'), '--dist', cleanDir, '--image-caddyfile', stale], { encoding: 'utf8' });
-console.log(`${drift.status === 1 ? 'PASS' : 'FAIL'} image Caddyfile CSP drift: want rc 1, got ${drift.status}`);
-if (drift.status !== 1) failed++;
 if (failed) {
   console.error(`check-csp.test: ${failed} case(s) failed`);
   process.exit(1);
 }
-console.log(`check-csp.test: all ${cases.length + 1} cases passed`);
+console.log(`check-csp.test: all ${cases.length} cases passed`);

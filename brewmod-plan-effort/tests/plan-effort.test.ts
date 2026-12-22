@@ -1,37 +1,35 @@
-import { test, expect, mock } from 'claude-code/testing'
+import { test, expect } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, Register } from 'claude-code'
+import { register } from '../hooks/register'
 
-type Seen = { efforts: unknown[]; toasts: string[]; reads: string[]; kv: Record<string, unknown>; sets: unknown[] }
-// text = state-file body; 'missing' = the read rejects like a missing file
-type State = string | 'missing'
+type Seen = { efforts: unknown[]; toasts: string[]; kv: Record<string, unknown>; sets: unknown[]; plugins: unknown[] }
+// What the engine answers for the permission mode; undefined = a build before 2.1.333, deny = a refused read
+type Mode = string | undefined | { deny: string }
 
-const MISSING: State = 'missing'
-const mode = (m: string): string => JSON.stringify({ mode: m, ts: 1 })
 const OWN = { plugin: 'brewmod-plan-effort@inline', tier: 'user' } as const
 const row = (value: string) => ({ key: 'brewmod-plan-effort.planEffort', label: 'Plan effort', kind: 'choice', value, options: ['medium', 'high', 'xhigh', 'max'], provider: OWN, isLocked: false }) as never
 const TOAST = 'plan mode · effort raised to xhigh'
+const TOAST_NEXT = 'plan mode · effort xhigh from your next message'
 
 const result = (e: { turnId: string; index: number }) =>
   ({ turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: null, usage: null }) as never
 
-// bottoms: session.id answers S1, fs.read answers the state (read per call), $.state is a versioned in-memory map honouring ifVersion, ui.toast and turn.step record
-const bottoms = (on: On, state: () => State, onToast?: (text: string) => void): Seen => {
-  const seen: Seen = { efforts: [], toasts: [], reads: [], kv: {}, sets: [] }
-  const versions: Record<string, number> = {}
-  on('session.id', () => ({ value: 'S1' }) as never)
-  on('fs.read', (_$, e) => {
-    seen.reads.push(e.path)
-    const s = state()
-    return (s === MISSING ? { deny: 'ENOENT' } : { value: s }) as never
+// bottoms: the engine's mode is read per call and its version grows with each change; own $.state is an in-memory map; ui.toast and turn.step record
+const bottoms = (on: On, mode: () => Mode, onToast?: (text: string) => void): Seen => {
+  const seen: Seen = { efforts: [], toasts: [], kv: {}, sets: [], plugins: [] }
+  const engine = { value: undefined as string | undefined, version: 0 }
+  on('state.get', (_$, e) => {
+    if ((e.plugin as string) !== 'engine') return { value: { value: seen.kv[e.key], version: 1 } } as never
+    if ((e.key as string) === 'plugins') return { value: { value: seen.plugins, version: 1 } } as never
+    const now = mode()
+    if (typeof now === 'object') return now as never
+    if (now !== engine.value) Object.assign(engine, { value: now, version: engine.version + 1 })
+    return { value: { ...engine } } as never
   })
-  on('state.get', (_$, e) => ({ value: { value: seen.kv[e.key], version: versions[e.key] ?? 0 } }) as never)
   on('state.set', (_$, e) => {
-    const version = versions[e.key] ?? 0
-    if (e.ifVersion !== undefined && e.ifVersion !== version) return { value: { isSet: false, version } } as never
     seen.kv[e.key] = e.value
-    versions[e.key] = version + 1
-    return { value: { isSet: true, version: version + 1 } } as never
+    return { value: { isSet: true, version: 1 } } as never
   })
   on('ui.toast', (_$, e) => {
     ;(onToast ?? ((text: string) => seen.toasts.push(text)))(e.text)
@@ -52,90 +50,42 @@ const step = async ($: Engine, effort: unknown, extra: Record<string, unknown> =
 }
 
 for (const m of ['default', 'acceptEdits', 'auto', 'bypassPermissions']) {
-  test(`GIVEN state ${m} WHEN a main step at high runs THEN the engine gets high`, async ($, on) => {
-    const seen = bottoms(on, () => mode(m))
+  test(`GIVEN mode ${m} WHEN a main step at high runs THEN the engine gets high`, async ($, on) => {
+    const seen = bottoms(on, () => m)
     await step($, 'high')
     expect(seen.efforts, `${m} step stays at high`).toEqual(['high'])
   })
 }
 
-test('GIVEN state plan WHEN steps run at each level THEN all below xhigh are raised to xhigh', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+test('GIVEN plan mode WHEN steps run at each level THEN all below xhigh are raised to xhigh', async ($, on) => {
+  const seen = bottoms(on, () => 'plan')
   for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) await step($, effort)
   expect(seen.efforts, 'low, medium and high raised, xhigh and max unchanged').toEqual(['xhigh', 'xhigh', 'xhigh', 'xhigh', 'max'])
 })
 
-test('GIVEN state plan WHEN a numeric or absent effort steps THEN it is untouched', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+test('GIVEN plan mode WHEN a numeric or absent effort steps THEN it is untouched', async ($, on) => {
+  const seen = bottoms(on, () => 'plan')
   await step($, 3)
   await step($, undefined)
   expect(seen.efforts, 'numeric and absent effort untouched').toEqual([3, undefined])
 })
 
-test('GIVEN state plan WHEN a subagent step runs THEN its effort is untouched and no state is read', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+test('GIVEN plan mode WHEN a subagent step runs THEN its effort is untouched, no toast shows and nothing is recorded', async ($, on) => {
+  const seen = bottoms(on, () => 'plan')
   await step($, 'high', { agentId: 'a1' })
-  expect({ efforts: seen.efforts, reads: seen.reads }, 'subagent step untouched, no read').toEqual({ efforts: ['high'], reads: [] })
+  expect({ efforts: seen.efforts, toasts: seen.toasts, kv: seen.kv }, 'subagent steps leave effort, hint and state alone').toEqual({ efforts: ['high'], toasts: [], kv: {} })
 })
-
-test('GIVEN state plan WHEN a main step at high runs THEN the file read is the session mode file under the plugin root', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
-  await step($, 'high')
-  expect(seen.reads.map((p) => p.slice(p.indexOf('/.state/'))), 'one read of mode-S1.json').toEqual(['/.state/mode-S1.json'])
-})
-
-test('GIVEN state plan WHEN a main step runs with a path-traversal session id THEN no file is read and effort is untouched', async ($, on) => {
-  const reads: string[] = []
-  const efforts: unknown[] = []
-  on('session.id', () => ({ value: '../evil' }) as never)
-  on('fs.read', (_$, e) => {
-    reads.push(e.path)
-    return { value: mode('plan') } as never
-  })
-  on('turn.step', async function* (_$, e) {
-    efforts.push(e.effort)
-    return result(e)
-  })
-  await step($, 'high')
-  expect({ efforts, reads }, 'unsafe id: no read, no raise').toEqual({ efforts: ['high'], reads: [] })
-})
-
-test('GIVEN plan then default then plan state WHEN steps run THEN efforts are xhigh, high, xhigh', async ($, on) => {
-  let current = mode('plan')
-  const seen = bottoms(on, () => current)
-  await step($, 'high')
-  current = mode('default')
-  await step($, 'high')
-  current = mode('plan')
-  await step($, 'high')
-  expect(seen.efforts, 'every step follows the file as it stands').toEqual(['xhigh', 'high', 'xhigh'])
-})
-
-for (const [label, state] of [
-  ['missing', MISSING],
-  ['corrupt JSON', '{not json'],
-  ['empty', ''],
-  ['JSON null', 'null'],
-  ['non-string mode', JSON.stringify({ mode: 42 })],
-  ['no mode key', JSON.stringify({ ts: 1 })],
-] as const) {
-  test(`GIVEN a ${label} state file WHEN a main step at high runs THEN it fails open at high with no toast`, async ($, on) => {
-    const seen = bottoms(on, () => state)
-    await step($, 'high')
-    expect({ efforts: seen.efforts, toasts: seen.toasts }, `${label} state leaves effort and toast alone`).toEqual({ efforts: ['high'], toasts: [] })
-  })
-}
 
 for (const [planEffort, expected] of [['max', 'max'], ['high', 'high']] as const) {
   test(`GIVEN planEffort ${planEffort} WHEN a plan step at medium runs THEN the engine gets ${expected}`, { options: { planEffort } }, async ($, on) => {
-    const seen = bottoms(on, () => mode('plan'))
+    const seen = bottoms(on, () => 'plan')
     await step($, 'medium')
     expect(seen.efforts, `planEffort ${planEffort} yields ${expected}`).toEqual([expected])
   })
 }
 
 test('GIVEN planEffort turbo outside the manifest options WHEN a plan step at medium runs THEN the engine supplies the default xhigh', { options: { planEffort: 'turbo' } }, async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   await step($, 'medium')
   expect(seen.efforts, 'engine reads an unknown option as the manifest default').toEqual(['xhigh'])
 })
@@ -143,9 +93,7 @@ test('GIVEN planEffort turbo outside the manifest options WHEN a plan step at me
 test('GIVEN a plan step with chunks WHEN it streams THEN chunks and result pass unchanged and the bottom runs once', async ($, on) => {
   let calls = 0
   const chunks = [{ kind: 'text', index: 0, text: 'a' }, { kind: 'text', index: 0, text: 'b' }]
-  on('session.id', () => ({ value: 'S1' }) as never)
-  on('fs.read', () => ({ value: mode('plan') }) as never)
-  on('state.get', () => ({ value: { value: undefined, version: 0 } }) as never)
+  on('state.get', (_$, e) => ({ value: (e.plugin as string) === 'engine' ? { value: 'plan', version: 1 } : { value: undefined, version: 0 } }) as never)
   on('state.set', () => ({ value: { isSet: true, version: 1 } }) as never)
   on('ui.toast', () => ({ value: undefined }) as never)
   on('turn.step', async function* (_$, e) {
@@ -166,62 +114,44 @@ test('GIVEN a plan step with chunks WHEN it streams THEN chunks and result pass 
 })
 
 test('GIVEN a plan visit WHEN several main steps run THEN one toast fires on the first raised step', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   await step($, 'high')
   await step($, 'high')
   await step($, 'medium')
   expect(seen.toasts, 'one toast per visit').toEqual([TOAST])
 })
 
-test('GIVEN plan, default, plan WHEN steps run THEN each plan visit toasts once', async ($, on) => {
-  let current = mode('plan')
-  const seen = bottoms(on, () => current)
-  await step($, 'high')
-  current = mode('default')
-  await step($, 'high')
-  current = mode('plan')
-  await step($, 'high')
-  await step($, 'high')
-  expect(seen.toasts, 'toast per visit, reset by the non-plan step').toEqual([TOAST, TOAST])
-})
-
 test('GIVEN a toast already shown in state WHEN the module is reloaded and a plan step runs THEN no second toast', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
-  seen.kv.toasted = true
+  const seen = bottoms(on, () => 'plan')
+  seen.kv.toastedAt = '1'
   await step($, 'high')
-  expect(seen.toasts, 'reload-safe: the flag lives in $.state').toEqual([])
+  expect(seen.toasts, 'reload-safe: the visit that toasted lives in $.state').toEqual([])
 })
 
 test('GIVEN planEffort max WHEN a plan step runs THEN the toast names max', { options: { planEffort: 'max' } }, async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   await step($, 'high')
   expect(seen.toasts, 'toast carries the configured target').toEqual(['plan mode · effort raised to max'])
 })
 
 test('GIVEN a main plan step already at xhigh WHEN it runs THEN no toast and the effort is kept', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   await step($, 'xhigh')
   expect({ toasts: seen.toasts, efforts: seen.efforts }, 'not raised, no hint').toEqual({ toasts: [], efforts: ['xhigh'] })
 })
 
-test('GIVEN a toasted plan visit WHEN numeric, absent and xhigh main steps run mid-visit THEN the toast flag stays and a later raised step does not toast again', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+test('GIVEN a toasted plan visit WHEN numeric, absent and xhigh main steps run mid-visit THEN a later raised step does not toast again', async ($, on) => {
+  const seen = bottoms(on, () => 'plan')
   await step($, 'high')
   await step($, 3)
   await step($, undefined)
   await step($, 'xhigh')
   await step($, 'high')
-  expect({ toasts: seen.toasts, toasted: seen.kv.toasted }, 'one toast, flag still set').toEqual({ toasts: [TOAST], toasted: true })
-})
-
-test('GIVEN a subagent plan step WHEN it runs THEN no toast and no session effort is recorded', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
-  await step($, 'high', { agentId: 'a1' })
-  expect({ toasts: seen.toasts, kv: seen.kv }, 'subagent steps leave hint and state alone').toEqual({ toasts: [], kv: {} })
+  expect({ toasts: seen.toasts, toastedAt: seen.kv.toastedAt }, 'one toast, still the same visit').toEqual({ toasts: [TOAST], toastedAt: '1' })
 })
 
 test('GIVEN a throwing ui.toast handler WHEN a plan step at high runs THEN the engine still gets xhigh', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'), () => {
+  const seen = bottoms(on, () => 'plan', () => {
     throw new Error('toast failed')
   })
   await step($, 'high')
@@ -229,7 +159,7 @@ test('GIVEN a throwing ui.toast handler WHEN a plan step at high runs THEN the e
 })
 
 test('GIVEN main steps at high then medium WHEN they run THEN the last main effort is kept in state', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   await step($, 'high')
   await step($, 'medium')
   expect(seen.kv.session, 'session effort tracked as the original, not the raised one').toBe('medium')
@@ -253,7 +183,7 @@ const configBottoms = (on: On, seen: Seen, rows: () => unknown[], setTo: () => {
 
 for (const args of ['', 'status']) {
   test(`GIVEN args '${args}' in plan mode with session high WHEN the command runs THEN the status block comes back`, async ($, on) => {
-    const seen = bottoms(on, () => mode('plan'))
+    const seen = bottoms(on, () => 'plan')
     seen.kv.session = 'high'
     configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
     const out = await $.command.run(call(args))
@@ -264,27 +194,27 @@ for (const args of ['', 'status']) {
 }
 
 test('GIVEN help in plan mode with session high WHEN the command runs THEN the head says what the mod does and the status rows follow', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   seen.kv.session = 'high'
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call('help'))
   expect(out.text, 'help head, status and usage').toBe(
-    ['help · in plan mode, main-session requests below the plan effort are sent at it; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
+    ['help · in plan mode, a message below the plan effort is sent at it, and newer models keep it to the end of that turn; with the plan sidebar, the turn that /plan <request> starts; never lowered; subagents and the session effort setting are left alone', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan', USAGE].join('\n'),
   )
 })
 
-test('GIVEN session max and no state file WHEN status runs THEN not raised and mode unknown', async ($, on) => {
-  const seen = bottoms(on, () => MISSING)
+test('GIVEN session max and a build that holds no mode WHEN status runs THEN not raised and the needed build is named', async ($, on) => {
+  const seen = bottoms(on, () => undefined)
   seen.kv.session = 'max'
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call(''))
   expect(out.text, 'not raised, unknown mode').toBe(
-    ['status', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      max    not raised, session already >= plan effort', 'mode now     unknown until the next prompt', USAGE].join('\n'),
+    ['status', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      max    not raised, session already >= plan effort', 'mode now     unknown (needs Claude Code 2.1.333+)', USAGE].join('\n'),
   )
 })
 
 test('GIVEN no session effort seen yet WHEN status runs THEN the session line says n/a', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [row('high')], () => ({ value: 'high' }))
   const out = await $.command.run(call('status'))
   expect(out.text, 'n/a session, plan effort from the row').toBe(
@@ -294,7 +224,7 @@ test('GIVEN no session effort seen yet WHEN status runs THEN the session line sa
 
 for (const args of ['max', 'set max', 'MAX']) {
   test(`GIVEN args '${args}' WHEN the command runs THEN config.set gets the own row and the reply shows old -> new`, async ($, on) => {
-    const seen = bottoms(on, () => mode('default'))
+    const seen = bottoms(on, () => 'default')
     configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'max' }))
     const out = await $.command.run(call(args))
     expect({ sets: seen.sets, text: out.text }, 'one set on the own key, then old -> new with the new status').toEqual({
@@ -305,14 +235,14 @@ for (const args of ['max', 'set max', 'MAX']) {
 }
 
 test('GIVEN a deny from config.set WHEN a level is set THEN the deny text and the usage come back', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [row('xhigh')], () => ({ deny: 'takes one of: medium, high, xhigh, max' }))
   const out = await $.command.run(call('high'))
   expect(out.text, 'deny verbatim + usage').toBe(`takes one of: medium, high, xhigh, max\n${USAGE}`)
 })
 
 test('GIVEN an unknown argument WHEN the command runs THEN unknown, status and usage come back and nothing is set', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call('turbo'))
   expect({ sets: seen.sets, text: out.text }, 'rejected before any set').toEqual({
@@ -322,7 +252,7 @@ test('GIVEN an unknown argument WHEN the command runs THEN unknown, status and u
 })
 
 test('GIVEN no /config row for the mod (headless) WHEN a level is set THEN a clear /config message comes back and nothing is set', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [], () => ({ value: 'max' }))
   const out = await $.command.run(call('max'))
   expect({ sets: seen.sets, text: out.text }, 'no row, no set, /config hint').toEqual({
@@ -338,7 +268,7 @@ test('GIVEN no /config row for the mod (headless) WHEN a level is set THEN a cle
 })
 
 test('GIVEN another plugin row also ending in .planEffort WHEN a level is set THEN only the own row is written', async ($, on) => {
-  const seen = bottoms(on, () => mode('default'))
+  const seen = bottoms(on, () => 'default')
   const other = { ...(row('xhigh') as object), key: 'other.planEffort', provider: { plugin: 'other@market', tier: 'user' } } as never
   configBottoms(on, seen, () => [other, row('xhigh')], () => ({ value: 'high' }))
   await $.command.run(call('high'))
@@ -348,7 +278,7 @@ test('GIVEN another plugin row also ending in .planEffort WHEN a level is set TH
 // ---- plan-mode row above the prompt
 
 const ROW = 'plan mode · effort xhigh for this mode · change: /plan-effort <level>'
-const LEFT_HINT = 'plan mode on (shift+tab to cycle)'
+const ROW_NEXT = 'plan mode · effort xhigh from your next message · change: /plan-effort <level>'
 const SURFACES = ['terminal', 'desktop'] as const
 const bandProps = (hasSurvey = false) => ({ hasSurvey, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} })
 // Stands for a plugin or the engine beneath: one BELOW text per drawing
@@ -360,14 +290,9 @@ const bandTexts = async ($: Engine, surface: Surface = 'terminal', hasSurvey = f
   await ui.unmount()
   return texts
 }
-const drawHint = async ($: Engine, hint: string) => {
-  const ui = await $.ui.mount({ plugin: 'brewmod-plan-effort', surface: 'terminal', component: 'PromptHint', props: { isDraft: false, isWorking: false, hint } } as never)
-  await ui.unmount()
-}
-
 for (const surface of SURFACES) {
   test(`GIVEN a plan step at high on ${surface} WHEN the band draws THEN the plan row sits above what is beneath`, async ($, on) => {
-    bottoms(on, () => mode('plan'))
+    bottoms(on, () => 'plan')
     beneath(on)
     await step($, 'high')
     expect(await bandTexts($, surface), 'row first, beneath kept').toEqual([ROW, 'BELOW'])
@@ -375,7 +300,7 @@ for (const surface of SURFACES) {
 }
 
 test('GIVEN a plan step at high WHEN the band draws THEN the row is in the theme plan-mode colour', async ($, on) => {
-  bottoms(on, () => mode('plan'))
+  bottoms(on, () => 'plan')
   beneath(on)
   await step($, 'high')
   const ui = await $.ui.mount({ plugin: 'brewmod-plan-effort', surface: 'terminal', component: 'AbovePrompt', props: bandProps() } as never)
@@ -392,7 +317,7 @@ for (const [effort, planEffort, text] of [
   [3, 'xhigh', 'plan mode · effort not raised: 3 is not an effort level'],
 ] as const) {
   test(`GIVEN a plan step at ${String(effort)} and planEffort ${planEffort} WHEN the band draws THEN the row says ${text}`, { options: { planEffort } }, async ($, on) => {
-    bottoms(on, () => mode('plan'))
+    bottoms(on, () => 'plan')
     beneath(on)
     await step($, effort)
     expect(await bandTexts($), 'truthful row variant').toEqual([text, 'BELOW'])
@@ -401,7 +326,7 @@ for (const [effort, planEffort, text] of [
 
 for (const m of ['default', 'acceptEdits', 'auto', 'bypassPermissions']) {
   test(`GIVEN a ${m} step WHEN the band draws THEN no row, only what is beneath`, async ($, on) => {
-    bottoms(on, () => mode(m))
+    bottoms(on, () => m)
     beneath(on)
     await step($, 'high')
     expect(await bandTexts($), 'no plan row').toEqual(['BELOW'])
@@ -418,10 +343,9 @@ const sizedBeneath = (on: On): number[] => {
   return got
 }
 
-// 2.1.327+ keeps AbovePrompt maxRows read-only (rows per plugin): the row's maxRows - 1 never reaches beneath
 test('GIVEN a plan row, no row and a survey WHEN the band draws at 24 rows THEN beneath gets 24 each time and only the plan draw carries the row', async ($, on) => {
   let m = 'plan'
-  bottoms(on, () => mode(m))
+  bottoms(on, () => m)
   const got = sizedBeneath(on)
   const bands: string[][] = []
   await step($, 'high')
@@ -433,91 +357,31 @@ test('GIVEN a plan row, no row and a survey WHEN the band draws at 24 rows THEN 
   await step($, 'high')
   bands.push(await bandTexts($, 'terminal', true))
 
-  expect({ maxRows: got, bands }, 'maxRows is read-only on the pinned engine; the plan row shows once, a survey yields').toEqual({ maxRows: [24, 24, 24], bands: [[ROW, 'BELOW'], ['BELOW'], ['BELOW']] })
+  expect({ maxRows: got, bands }, 'props go down untouched; the plan row shows once, a survey yields').toEqual({ maxRows: [24, 24, 24], bands: [[ROW, 'BELOW'], ['BELOW'], ['BELOW']] })
 })
 
 test('GIVEN no step yet WHEN the band draws THEN no row', async ($, on) => {
-  bottoms(on, () => mode('plan'))
+  bottoms(on, () => 'plan')
   beneath(on)
   expect(await bandTexts($), 'row waits for the first prompt').toEqual(['BELOW'])
 })
 
 test('GIVEN a subagent plan step only WHEN the band draws THEN no row', async ($, on) => {
-  bottoms(on, () => mode('plan'))
+  bottoms(on, () => 'plan')
   beneath(on)
   await step($, 'high', { agentId: 'a1' })
   expect(await bandTexts($), 'subagent steps say nothing about the main mode').toEqual(['BELOW'])
 })
 
 test('GIVEN a plan row WHEN a survey holds the band THEN the row yields', async ($, on) => {
-  bottoms(on, () => mode('plan'))
+  bottoms(on, () => 'plan')
   beneath(on)
   await step($, 'high')
   expect(await bandTexts($, 'terminal', true), 'survey only').toEqual(['BELOW'])
 })
 
-test('GIVEN a plan row WHEN the hint line names plan mode as left THEN the row is gone after the timer', async ($, on) => {
-  const clock = mock.clock(on)
-  bottoms(on, () => mode('plan'))
-  beneath(on)
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  expect(await bandTexts($), 'row dropped on Shift+Tab out').toEqual(['BELOW'])
-})
-
-for (const hint of ['accept edits on (shift+tab to cycle)', 'manual mode on', '(shift+tab to cycle)', '', 'esc to interrupt']) {
-  test(`GIVEN a plan row WHEN the hint line reads '${hint}' THEN the row stays`, async ($, on) => {
-    const clock = mock.clock(on)
-    bottoms(on, () => mode('plan'))
-    beneath(on)
-    await step($, 'high')
-    await drawHint($, hint)
-    await clock.advance(0)
-    expect(await bandTexts($), 'row kept').toEqual([ROW, 'BELOW'])
-  })
-}
-
-test('GIVEN plan left by Shift+Tab and the same state file WHEN a main step runs (no prompt) THEN no raise and no row', async ($, on) => {
-  const clock = mock.clock(on)
-  const seen = bottoms(on, () => mode('plan'))
-  beneath(on)
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  await step($, 'high')
-  expect({ efforts: seen.efforts, band: await bandTexts($) }, 'stale plan file ignored').toEqual({ efforts: ['xhigh', 'high'], band: ['BELOW'] })
-})
-
-test('GIVEN plan left by Shift+Tab WHEN a newer plan file arrives with the next prompt THEN raise and row are back', async ($, on) => {
-  const clock = mock.clock(on)
-  let current = mode('plan')
-  const seen = bottoms(on, () => current)
-  beneath(on)
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  current = JSON.stringify({ mode: 'plan', ts: 2 })
-  await step($, 'high')
-  expect({ efforts: seen.efforts, band: await bandTexts($) }, 'new file wins').toEqual({ efforts: ['xhigh', 'xhigh'], band: [ROW, 'BELOW'] })
-})
-
-test('GIVEN plan left by Shift+Tab WHEN status runs THEN mode now says plan mode was left', async ($, on) => {
-  const clock = mock.clock(on)
-  const seen = bottoms(on, () => mode('plan'))
-  beneath(on)
-  configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  const out = await $.command.run(call('status'))
-  expect(out.text, 'left plan in mode now').toBe(
-    ['status', 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      high   -> raised to xhigh in plan mode', 'mode now     plan mode left (Shift+Tab); known at the next prompt', USAGE].join('\n'),
-  )
-})
-
 test('GIVEN a step with no effort WHEN status runs THEN the session line says the model takes no effort level', async ($, on) => {
-  const seen = bottoms(on, () => mode('plan'))
+  const seen = bottoms(on, () => 'plan')
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   await step($, undefined)
   const out = await $.command.run(call(''))
@@ -526,52 +390,137 @@ test('GIVEN a step with no effort WHEN status runs THEN the session line says th
   )
 })
 
-test('GIVEN a plan row WHEN the state file is gone at the next main step THEN the row is gone', async ($, on) => {
-  let current: State = mode('plan')
-  bottoms(on, () => current)
+test('GIVEN the mode flips plan, default, plan WHEN the band draws before any new message THEN row, raise and toast follow each flip at once', async ($, on) => {
+  let mode = 'plan'
+  const seen = bottoms(on, () => mode)
   beneath(on)
+  const bands: string[][] = []
   await step($, 'high')
-  current = MISSING
+  bands.push(await bandTexts($))
+  for (const next of ['default', 'plan']) {
+    mode = next
+    bands.push(await bandTexts($))
+    await step($, 'high')
+  }
   await step($, 'high')
-  expect(await bandTexts($), 'missing file = not plan').toEqual(['BELOW'])
+  expect({ efforts: seen.efforts, bands, toasts: seen.toasts }, 'raised only in plan, row on/off/promise, one toast per visit').toEqual({
+    efforts: ['xhigh', 'high', 'xhigh', 'xhigh'],
+    bands: [[ROW, 'BELOW'], ['BELOW'], [ROW_NEXT, 'BELOW']],
+    toasts: [TOAST, TOAST],
+  })
 })
 
-test('GIVEN a left-plan hint WHEN a newer plan step runs before the timer fires THEN the stale left-write is refused and raise and row stay', async ($, on) => {
-  const clock = mock.clock(on)
-  let current = mode('plan')
-  const seen = bottoms(on, () => current)
+test('GIVEN plan mode entered inside a turn WHEN tool steps and then a new message run THEN toast and row promise the raise until the message carries it', async ($, on) => {
+  let mode = 'default'
+  const seen = bottoms(on, () => mode)
   beneath(on)
+  const bands: string[][] = []
   await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  current = JSON.stringify({ mode: 'plan', ts: 2 })
-  await step($, 'high')
-  await clock.advance(0)
-  await step($, 'high')
-  expect({ efforts: seen.efforts, band: await bandTexts($), plan: seen.kv.plan }, 'ifVersion from the draw beats the timer').toEqual({ efforts: ['xhigh', 'xhigh', 'xhigh'], band: [ROW, 'BELOW'], plan: { isPlan: true, ts: 2, isLeft: false } })
+  mode = 'plan'
+  for (const index of [1, 2, 0, 1]) {
+    await step($, 'high', { index })
+    bands.push(await bandTexts($))
+  }
+  expect({ efforts: seen.efforts, bands, toasts: seen.toasts }, 'every plan step asks for xhigh, only the message step claims it').toEqual({
+    efforts: ['high', 'xhigh', 'xhigh', 'xhigh', 'xhigh'],
+    bands: [[ROW_NEXT, 'BELOW'], [ROW_NEXT, 'BELOW'], [ROW, 'BELOW'], [ROW, 'BELOW']],
+    toasts: [TOAST_NEXT],
+  })
 })
 
-test('GIVEN a ts-less plan file left by Shift+Tab WHEN the next main step runs THEN raise and row are back', async ($, on) => {
-  const clock = mock.clock(on)
-  const seen = bottoms(on, () => JSON.stringify({ mode: 'plan' }))
-  beneath(on)
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  const band = await bandTexts($)
-  await step($, 'high')
-  expect({ efforts: seen.efforts, leftBand: band, band: await bandTexts($) }, 'ts 0 never holds the left hint').toEqual({ efforts: ['xhigh', 'xhigh'], leftBand: ['BELOW'], band: [ROW, 'BELOW'] })
+for (const [label, answer] of [
+  ['no value (a build before 2.1.333)', undefined],
+  ['a refusal', { deny: 'no' }],
+] as const) {
+  test(`GIVEN the engine answers ${label} for the mode WHEN a main step at high runs THEN no raise, no toast and no row`, async ($, on) => {
+    const seen = bottoms(on, () => answer)
+    beneath(on)
+    await step($, 'high')
+    expect({ efforts: seen.efforts, toasts: seen.toasts, band: await bandTexts($) }, 'unknown mode = not plan').toEqual({ efforts: ['high'], toasts: [], band: ['BELOW'] })
+  })
+}
+
+test('GIVEN the module WHEN it registers its hooks THEN command.run has one registration and none for /plan', () => {
+  const seen: unknown[][] = []
+  const on = (event: string, matcher: unknown) => (seen.push([event, matcher]), { catch: () => undefined })
+  register(on as never, { planEffort: 'xhigh' } as never)
+  expect(seen.filter(([event]) => event === 'command.run'), 'a second one loses the own command from the prompt history, one on /plan loses that line (2.1.354)').toEqual([['command.run', { command: 'plan-effort' }]])
 })
 
-test('GIVEN a toasted plan visit left by Shift+Tab WHEN plan is entered again and a raised step runs THEN the new visit toasts once more', async ($, on) => {
-  const clock = mock.clock(on)
-  let current = mode('plan')
-  const seen = bottoms(on, () => current)
-  beneath(on)
-  await step($, 'high')
-  await drawHint($, LEFT_HINT)
-  await clock.advance(0)
-  current = JSON.stringify({ mode: 'plan', ts: 2 })
-  await step($, 'high')
-  await step($, 'high')
-  expect(seen.toasts, 'Shift+Tab out ends the visit, one toast per visit').toEqual([TOAST, TOAST])
-})
+// ---- plan sidebar (built-in cc-plugin-plan, 2.1.346+): `/plan <request>` keeps the permission mode
+
+// Stands for the built-in: opens its pane as recorded on 2.1.354, inside the submit of a /plan request, inside the command, or on its own
+const sidebar: Register = (on) => {
+  const pane = { id: 'plan', title: 'Plan' }
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === 'request' && e.origin.kind === 'composer') await $.ui.open(pane)
+    return next(e)
+  })
+  on('command.run', async ($, _e) => {
+    await $.ui.open(pane)
+    return {}
+  })
+}
+// Any other mod that opens a pane of its own while a prompt is taken
+const otherMod: Register = (on) => {
+  on('prompt.submit', async ($, e, next) => {
+    if (e.text === 'show files') await $.ui.open({ id: 'files', title: 'Files' })
+    return next(e)
+  })
+}
+const typed = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
+const fromPane = ($: Engine, text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'plugin', name: 'cc-plugin-plan', asUser: true } } as never)
+const complete = ($: Engine, turnId: string) => $.turn.complete({ turnId, answer: '', durationMs: 1, isAborted: false, reason: 'answer' } as never)
+const command = ($: Engine, name: string, args: string) => $.command.run({ command: name, args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 130 } } as never)
+const SIDE_ROW = 'plan · effort xhigh for this turn · change: /plan-effort <level>'
+const SIDE_TOAST = 'plan · effort raised to xhigh'
+
+const RAISED = { effort: 'xhigh', band: [SIDE_ROW, 'BELOW'], toasts: [SIDE_TOAST] }
+const KEPT = { effort: 'high', band: ['BELOW'], toasts: [] }
+for (const [what, before, want] of [
+  ['a /plan request', async ($: Engine) => typed($, 'request'), RAISED],
+  ['a /plan request that waited for a running turn', async ($: Engine) => (await command($, 'plan', 'a search'), fromPane($, 'Plan: a search')), KEPT],
+  ['a prompt that waited beside a /plan request', async ($: Engine) => (await typed($, 'and then'), command($, 'plan', 'a search')), KEPT],
+  ['a prompt after a running turn that took in a /plan request', async ($: Engine) => (await typed($, 'request'), complete($, 't0')), KEPT],
+  ['a prompt that opens no pane', async ($: Engine) => typed($, 'Plan: by hand'), KEPT],
+  ['a prompt at which another mod opens a pane', async ($: Engine) => typed($, 'show files'), KEPT],
+  ['/plan open and a click on Start', async ($: Engine) => (await command($, 'plan', ' open '), fromPane($, 'Start the plan')), KEPT],
+  ['a comment in the pane', async ($: Engine) => (await command($, 'focus-pane', ''), fromPane($, 'On the plan: shorter')), KEPT],
+] as const) {
+  test(`GIVEN the plan sidebar WHEN ${what} starts a turn at high THEN effort, row and toast are ${want.effort}, ${want.band.length - 1}, ${want.toasts.length}`, { plugins: [{ name: 'cc-plugin-plan', tier: 'builtin', register: sidebar }, { name: 'other-mod', tier: 'user', register: otherMod }] }, async ($, on) => {
+    const seen = bottoms(on, () => 'auto')
+    beneath(on)
+    on('ui.open', () => ({ value: { isPlaced: true } }) as never)
+    on('prompt.submit', (_$, e) => ({ text: e.text }))
+    on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+    on('turn.complete', (_$, e) => ({ text: e.answer }) as never)
+    await before($)
+    await $.turn.start({ text: '', turnId: 't1' })
+    await step($, 'high')
+    const during = { effort: seen.efforts[0], band: await bandTexts($), toasts: [...seen.toasts] }
+    await complete($, 't1')
+    const ended = await bandTexts($)
+    await typed($, 'go on')
+    await $.turn.start({ text: '', turnId: 't2' })
+    await step($, 'high', { turnId: 't2' })
+    expect({ during, ended, next: { effort: seen.efforts[1], band: await bandTexts($), toasts: seen.toasts.length } }, 'only the planning turn is raised, the row ends with it').toEqual({
+      during: want,
+      ended: ['BELOW'],
+      next: { effort: 'high', band: ['BELOW'], toasts: want.toasts.length },
+    })
+  })
+}
+
+for (const [state, mode, line] of [
+  ['enabled', 'auto', 'mode now     auto (plan sidebar: only the turn that /plan <request> starts is raised)'],
+  ['disabled', 'auto', 'mode now     auto'],
+  ['enabled', 'plan', 'mode now     plan'],
+] as const) {
+  test(`GIVEN the sidebar mod ${state} in mode ${mode} WHEN status runs THEN it says ${line}`, async ($, on) => {
+    const seen = bottoms(on, () => mode)
+    seen.plugins = [{ name: 'cc-plugin-plan', scope: 'builtin', state }]
+    configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
+    const out = await $.command.run(call(''))
+    expect(out.text?.split('\n')[3], 'the status names the sidebar only where it changes what is raised').toBe(line)
+  })
+}

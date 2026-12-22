@@ -1,4 +1,4 @@
-import { BREAKS_6_9_5, PLACEHOLDER_FILES, VECTORS } from './parity/golden.generated'
+import { PLACEHOLDER_FILES, VECTORS } from './parity/golden.generated'
 import { parseDefinition, stemBase, toDef, type Def } from '../hooks/lib/defs'
 
 // Body of a shipped placeholders/<stem>.md as the parser reads it.
@@ -12,10 +12,8 @@ export const defaultDefs = (): Def[] =>
     return def
   })
 
-// Expected text of a golden vector with the reviewed 6.9.5 overlay applied (null = nothing injected).
+// Expected text of a golden vector (null = nothing injected).
 export const golden = (id: string): string | null => {
-  const b = BREAKS_6_9_5[id]
-  if (b !== undefined) return b.expected
   const v = VECTORS.find((x) => x.id === id)
   return v === undefined ? `MISSING ${id}` : v.expected
 }

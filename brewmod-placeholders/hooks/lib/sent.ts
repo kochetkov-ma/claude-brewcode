@@ -114,6 +114,15 @@ export function injectedContext(src: DefsLike, prefix: string, prompt: string, m
   return join(pick(c, prompt, mode === 'plan').picked, prefix).context
 }
 
+// The plan parts of a prompt alone, each under its plan header: what a `/plan` turn of the plan sidebar gets beside inject.mjs's normal texts ('' = none).
+export function planContext(src: DefsLike, prefix: string, prompt: string): string {
+  const c = compiledOf(src, prefix)
+  if (isSkipped(prompt, prefix) || markerOf(c.matchers, prompt) !== null) return ''
+  const { plan } = parts(c.defs)
+  const added = pick(c, prompt, true).picked.filter((d) => d.body !== '').map((d) => ({ ...d, body: plan.get(d.name.toLowerCase())?.body ?? '' }))
+  return join(added, prefix).context
+}
+
 // A name's plan-mode text: add (plan = the addition body) or none (no plan part, an empty part, or an empty normal body).
 export type PlanParts = { normal: string; plan: string; kind: 'add' | 'none' }
 export function planParts(defs: readonly Def[], name: string, prefix: string = DEFAULT_PREFIX): PlanParts {

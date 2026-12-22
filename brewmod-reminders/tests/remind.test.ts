@@ -58,6 +58,8 @@ function wire(on: On, tree: Tree) {
 }
 
 const start = ($: any, isInteractive = true) => $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive })
+// What Claude reads of a hand-off: the line sent as the prompt, then the command's hidden context.
+const reads = (submits: string[], out: { context?: readonly string[] }): string[] => submits.map((t) => [t, ...(out.context ?? [])].join('\n'))
 const remind = ($: any, args: string) => $.command.run({ command: 'remind', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } } as never)
 const tool = ($: any, name: string, input: object) => $.tool.call({ tool: `${TOOL}${name}`, ...input } as never)
 
@@ -95,7 +97,7 @@ test('GIVEN an interactive start WHEN add_reminder registers THEN when is option
 })
 
 const gclaim = (session: string, at: number): string => JSON.stringify({ session, at })
-type Run = ($: any) => Promise<{ text?: string; isError?: boolean }>
+type Run = ($: any, ops?: any) => Promise<{ text?: string; isError?: boolean; context?: readonly string[] }>
 const NOW_LINE = 'Now: Wed 21 Oct 15:00 Lisbon (14:00 UTC)'
 const WHERE = `project ${P_DIR} | global ${G_DIR}`
 const SOMEDAY = `${P_DIR}/someday_semble.md`
@@ -166,7 +168,7 @@ for (const { name, run, text } of shows) {
 
 const CAL = 'Today is Wed 21 Oct 2026 15:00 Europe/Lisbon; next days: Thu 22 Oct, Fri 23 Oct, Sat 24 Oct, Sun 25 Oct, Mon 26 Oct, Tue 27 Oct, Wed 28 Oct, Thu 29 Oct. Use these weekday/date pairs verbatim in options.'
 const WHEN_RULE =
-  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date.'
+  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date. A repeating request takes every (local time) instead of when; a repeat that fits this reminder, like "every Monday 09:00", may be one of the options.'
 const KIND_RULE =
   'kind is required: action (Claude does the work when the user runs it, e.g. "check the prod logs") or note (only tells the user, closes once shown, e.g. "reply to Ana"). Infer it from the request; ask only when it is unclear, as an extra question in the same single AskUserQuestion as the time.'
 const ADD = { scope: 'project', kind: 'action', when: 'tomorrow 9:00', text: 'Check prod.', slug: 'Check prod' }
@@ -215,6 +217,26 @@ const rows: AddRow[] = [
     text: SAVED('20261028-1400_check-prod', 'due Wed 28 Oct 14:00 Lisbon (14:00 UTC), in 7 d'),
     writes: [[`${P_DIR}/20261028-1400_check-prod.md`, BODY.replace('2026-10-22T08:00:00Z', '2026-10-28T14:00:00Z')]],
   },
+  {
+    name: 'every and no when (first due = the next occurrence)',
+    input: { ...ADD, when: undefined, every: 'Daily 9:00' },
+    text: SAVED('20261022-0800_check-prod', 'due Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00'),
+    writes: [[`${P_DIR}/20261022-0800_check-prod.md`, BODY.replace('status', 'every: daily 09:00\nstatus')]],
+  },
+  {
+    name: 'every and a when (first due = when)',
+    input: { ...ADD, when: '2026-10-28', every: 'weekly mon 09:00' },
+    text: SAVED('20261028-0900_check-prod', 'due Wed 28 Oct 09:00 Lisbon (09:00 UTC), in 7 d | every weekly mon 09:00'),
+    writes: [[`${P_DIR}/20261028-0900_check-prod.md`, BODY.replace('2026-10-22T08:00:00Z\n', '2026-10-28T09:00:00Z\nevery: weekly mon 09:00\n')]],
+  },
+  {
+    name: 'every and when someday (first due = the next occurrence)',
+    input: { ...ADD, when: 'someday', every: 'daily 09:00' },
+    text: SAVED('20261022-0800_check-prod', 'due Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00'),
+    writes: [[`${P_DIR}/20261022-0800_check-prod.md`, BODY.replace('status', 'every: daily 09:00\nstatus')]],
+  },
+  { name: 'an unknown every', input: { ...ADD, every: 'monthly 09:00' }, text: 'every is daily HH:MM, weekdays HH:MM or weekly <mon..sun> HH:MM', writes: [] },
+  { name: 'every in a foreign tz', input: { ...ADD, every: 'daily 09:00', tz: 'Asia/Tokyo' }, text: 'every uses your local time: leave tz out', writes: [] },
   { name: 'past time', input: { ...ADD, when: '2026-10-21 09:00' }, text: '2026-10-21T08:00:00Z is in the past', writes: [] },
   { name: 'no scope', input: { ...ADD, scope: undefined }, text: 'scope is required: project or global', writes: [] },
   { name: 'a posix-style TZ env (:Europe/Lisbon)', input: ADD, tz: ':Europe/Lisbon', text: SAVED('20261022-0800_check-prod'), writes: [[`${P_DIR}/20261022-0800_check-prod.md`, BODY]] },
@@ -256,8 +278,16 @@ const ID = '20261021-0803_hotfix'
 const CANCELLED = 'due: 2026-10-21T08:03:00Z\nstatus: cancelled\ncancelled: 2026-10-21T14:00:00Z\n\nHotfix\n'
 const CLOSED = item('2026-10-21T08:03:00Z', 'Hotfix', 'done', 'done: 2026-10-21T10:00:00Z\nresult: ok\n')
 const CSV = `${P_DIR}/20261021-0900_csv.md`
+const DAILY = `${P_DIR}/20261018-0800_prod.md`
+const D_ID = '20261018-0800_prod'
+const daily = (due: string, extra = ''): string => `due: ${due}\nevery: daily 09:00\nstatus: pending\n${extra}\nCheck prod\n`
 const NOTE_LINE = 'Reminder helper. My request: <request>run 20261021-0900_csv</request>'
 const STAMP = 'Now: Wed 21 Oct 15:00 Lisbon (14:00 UTC), time zone Europe/Lisbon, UTC 2026-10-21T14:00:00Z. Times I give without a zone are in Europe/Lisbon.'
+const NOT_DUE = `${D_ID} is not due, nothing to start or close: its next time is Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h; another session may have closed the last one. To run or skip the next one early the user types /remind run ${D_ID} or /remind done ${D_ID}`
+const EARLY_RUN = [
+  `Run reminder ${D_ID} (Check prod, action): Check prod`,
+  `This is an action: call update_reminder {id:"${D_ID}", action:"start"}, carry out its text above, then update_reminder {id:"${D_ID}", action:"done", result:<one line>}.`,
+].join('\n')
 const acts: { name: string; tree: Tree; run: Run; text: string; isError?: true; writes: [string, string][]; submits?: string[] }[] = [
   {
     name: 'a live claim of another session and start',
@@ -295,6 +325,137 @@ const acts: { name: string; tree: Tree; run: Run; text: string; isError?: true; 
     run: ($) => remind($, 'done 1'),
     text: `done: Hotfix (${ID})`,
     writes: [[HOTFIX, 'due: 2026-10-21T08:03:00Z\nstatus: done\ndone: 2026-10-21T14:00:00Z\n\nHotfix\n']],
+  },
+  {
+    name: 'a repeating item missed for three days and done without a result',
+    tree: { [DAILY]: daily('2026-10-18T08:00:00Z', 'result: last time\n') },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'done' }),
+    text: `done: Check prod (${D_ID}); next Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h`,
+    writes: [[DAILY, daily('2026-10-22T08:00:00Z', 'last_done: 2026-10-21T14:00:00Z\n')]],
+  },
+  {
+    name: 'a repeating item and /remind done before its time (that occurrence is skipped)',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: ($) => remind($, 'done prod'),
+    text: `done: Check prod (${D_ID}); next Fri 23 Oct 09:00 Lisbon (08:00 UTC), in 42 h`,
+    writes: [[DAILY, daily('2026-10-23T08:00:00Z', 'last_done: 2026-10-21T14:00:00Z\n')]],
+  },
+  {
+    name: 'a repeating item closed by another session, then done here (nothing is skipped)',
+    tree: { [DAILY]: daily('2026-10-21T08:00:00Z') },
+    run: async ($, ops) => {
+      ops.live.sid = 'sess-0'
+      await tool($, 'update_reminder', { id: 'prod', action: 'done' })
+      ops.live.sid = SID
+      return tool($, 'update_reminder', { id: 'prod', action: 'done' })
+    },
+    text: NOT_DUE,
+    isError: true,
+    writes: [[DAILY, daily('2026-10-22T08:00:00Z', 'last_done: 2026-10-21T14:00:00Z\n')]],
+  },
+  {
+    name: 'a repeating item that is not due and start by the model',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'start' }),
+    text: NOT_DUE,
+    isError: true,
+    writes: [],
+  },
+  {
+    name: 'a repeating item that is not due, **prod typed and the start it asks for',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: async ($) => {
+      await $.prompt.submit({ text: '**prod', origin: { kind: 'composer' }, wait: false })
+      return tool($, 'update_reminder', { id: 'prod', action: 'start' })
+    },
+    text: `started ${D_ID}; carry out the text below, then update_reminder {id, action:"done", result}.\n${daily('2026-10-22T08:00:00Z')}`,
+    writes: [
+      [`${P_DIR}/.claims/.gitignore`, '*\n'],
+      [`${P_DIR}/.claims/${D_ID}.json`, `{"session":"${SID}","at":${NOW}}`],
+    ],
+    submits: [EARLY_RUN],
+  },
+  {
+    name: 'a repeating item that is not due, /remind run and the done it asks for (that occurrence is skipped)',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: async ($) => {
+      const { context } = await remind($, 'run prod')
+      return { ...(await tool($, 'update_reminder', { id: 'prod', action: 'done' })), context }
+    },
+    text: `done: Check prod (${D_ID}); next Fri 23 Oct 09:00 Lisbon (08:00 UTC), in 42 h`,
+    writes: [[DAILY, daily('2026-10-23T08:00:00Z', 'last_done: 2026-10-21T14:00:00Z\n')]],
+    submits: [`Reminder helper. My request: <request>run ${D_ID}</request>\n${EARLY_RUN}`],
+  },
+  {
+    name: 'an unreadable every line and done',
+    tree: { [DAILY]: daily('2026-10-18T08:00:00Z').replace('daily 09:00', 'hourly') },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'done' }),
+    text: `${D_ID} has an unreadable every line; fix the header first`,
+    isError: true,
+    writes: [],
+  },
+  {
+    name: 'a repeating item and /remind cancel (the series ends)',
+    tree: { [DAILY]: daily('2026-10-18T08:00:00Z') },
+    run: ($) => remind($, 'cancel 1'),
+    text: `cancelled: Check prod (${D_ID})`,
+    writes: [[DAILY, 'due: 2026-10-18T08:00:00Z\nevery: daily 09:00\nstatus: cancelled\ncancelled: 2026-10-21T14:00:00Z\n\nCheck prod\n']],
+  },
+  {
+    name: 'a repeating item and /remind snooze (only this occurrence moves)',
+    tree: { [DAILY]: daily('2026-10-21T08:00:00Z') },
+    run: ($) => remind($, 'snooze 1 +1h'),
+    text: `snoozed: Check prod (${D_ID}) until 2026-10-21T15:00:00Z`,
+    writes: [[DAILY, daily('2026-10-21T15:00:00Z')]],
+  },
+  {
+    name: 'a repeating item and /remind all',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: ($) => remind($, 'all'),
+    text: [NOW_LINE, 'Waiting (1):', `- ▶ ${D_ID} | Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00 | Check prod`, WHERE].join('\n'),
+    writes: [],
+  },
+  {
+    name: 'update_reminder edit to another repeat',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'edit', every: 'weekly fri 8:30' }),
+    text: [
+      `Reminder updated ▶ action · project · ${D_ID}`,
+      '- ▶ project | Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00  Check prod',
+      '+ ▶ project | Fri 23 Oct 08:30 Lisbon (07:30 UTC), in 42 h | every weekly fri 08:30  Check prod',
+      `Undo, when the user asks: update_reminder {"id":"${D_ID}","action":"edit","when":"2026-10-22T08:00:00Z","every":"daily 09:00","from_scope":"project"}`,
+      `Old file (${DAILY}):`,
+      daily('2026-10-22T08:00:00Z').trimEnd(),
+    ].join('\n'),
+    writes: [[DAILY, daily('2026-10-23T07:30:00Z').replace('daily 09:00', 'weekly fri 08:30')]],
+  },
+  {
+    name: 'update_reminder edit with every none (stops repeating, keeps the time)',
+    tree: { [DAILY]: daily('2026-10-22T08:00:00Z') },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'edit', every: 'none' }),
+    text: [
+      `Reminder updated ▶ action · project · ${D_ID}`,
+      '- ▶ project | Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00  Check prod',
+      '+ ▶ project | Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h  Check prod',
+      `Undo, when the user asks: update_reminder {"id":"${D_ID}","action":"edit","every":"daily 09:00","from_scope":"project"}`,
+      `Old file (${DAILY}):`,
+      daily('2026-10-22T08:00:00Z').trimEnd(),
+    ].join('\n'),
+    writes: [[DAILY, daily('2026-10-22T08:00:00Z').replace('every: daily 09:00\n', '')]],
+  },
+  {
+    name: 'update_reminder edit of a someday item to a repeat with when someday (first due = the next occurrence)',
+    tree: { [DAILY]: 'due: none\nstatus: pending\n\nCheck prod\n' },
+    run: ($) => tool($, 'update_reminder', { id: 'prod', action: 'edit', when: 'someday', every: 'daily 09:00' }),
+    text: [
+      `Reminder updated ▶ action · project · ${D_ID}`,
+      '- ▶ project | no date (someday)  Check prod',
+      '+ ▶ project | Thu 22 Oct 09:00 Lisbon (08:00 UTC), in 18 h | every daily 09:00  Check prod',
+      `Undo, when the user asks: update_reminder {"id":"${D_ID}","action":"edit","when":"someday","every":"none","from_scope":"project"}`,
+      `Old file (${DAILY}):`,
+      'due: none\nstatus: pending\n\nCheck prod',
+    ].join('\n'),
+    writes: [[DAILY, 'due: 2026-10-22T08:00:00Z\nstatus: pending\nevery: daily 09:00\n\nCheck prod\n']],
   },
   { name: '/remind done 5 (no such number)', tree: { [HOTFIX]: HOT }, run: ($) => remind($, 'done 5'), text: 'no fired reminder 5; /remind shows the numbered list', writes: [] },
   {
@@ -454,7 +615,7 @@ const acts: { name: string; tree: Tree; run: Run; text: string; isError?: true; 
     text: `done: Hotfix (${ID} (global))`,
     writes: [[HOT_G, 'due: 2026-10-21T08:03:00Z\nstatus: done\ndone: 2026-10-21T14:00:00Z\n\nHotfix\n']],
   },
-  { name: 'update_reminder edit with nothing to change', tree: { [HOTFIX]: HOT }, run: ($) => tool($, 'update_reminder', { id: 'hotfix', action: 'edit' }), text: 'nothing to change: pass text, kind, when or scope', isError: true, writes: [] },
+  { name: 'update_reminder edit with nothing to change', tree: { [HOTFIX]: HOT }, run: ($) => tool($, 'update_reminder', { id: 'hotfix', action: 'edit' }), text: 'nothing to change: pass text, kind, when, every or scope', isError: true, writes: [] },
   { name: 'update_reminder edit with a bogus kind', tree: { [HOTFIX]: HOT }, run: ($) => tool($, 'update_reminder', { id: 'hotfix', action: 'edit', kind: 'task' }), text: 'kind is action or note', isError: true, writes: [] },
   { name: 'update_reminder edit of a closed item', tree: { [HOTFIX]: CLOSED }, run: ($) => tool($, 'update_reminder', { id: 'hotfix', action: 'edit', kind: 'note' }), text: `${ID} is already done`, isError: true, writes: [] },
   {
@@ -505,7 +666,7 @@ const acts: { name: string; tree: Tree; run: Run; text: string; isError?: true; 
         `Reminder helper. My request: <request>edit ${ID}: make it a note</request>`,
         STAMP,
         `Edit reminder ${ID} (Hotfix, action, project): make it a note`,
-        `Call ${TOOL}update_reminder {id:"${ID}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), scope (the folder to move it to; from_scope:"project" is where it is now). Show me the old and new lines it returns.`,
+        `Call ${TOOL}update_reminder {id:"${ID}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), every ("daily 09:00", "weekdays 09:00", "weekly mon 09:00", or "none"), scope (the folder to move it to; from_scope:"project" is where it is now). Show me the old and new lines it returns.`,
       ].join('\n'),
     ],
   },
@@ -517,10 +678,10 @@ for (const { name, tree, run, text, isError, writes, submits = [] } of acts) {
     await start($)
     const before = ops.writes.length
 
-    const out = await run($)
+    const out = await run($, ops)
     await clock.advance(1000)
 
-    expect({ text: out.text, isError: out.isError, writes: ops.writes.slice(before), submits: ops.submits }, name).toEqual({ text, isError, writes, submits })
+    expect({ text: out.text, isError: out.isError, writes: ops.writes.slice(before), submits: reads(ops.submits, out) }, name).toEqual({ text, isError, writes, submits })
   })
 }
 
@@ -582,9 +743,10 @@ test('GIVEN a free-text /remind WHEN it runs THEN the ack returns at once and th
   const before = ops.submits.length
   await clock.advance(250)
 
-  expect({ text: out.text, before, submits: ops.submits }, 'hand-off').toEqual({
+  expect({ text: out.text, before, inChat: ops.submits, submits: reads(ops.submits, out) }, 'hand-off: one line in the chat, all of it for Claude').toEqual({
     text: 'Handing this to Claude: check prod tomorrow 9:00',
     before: 0,
+    inChat: ['Reminder helper. My request: <request>check prod tomorrow 9:00</request>'],
     submits: [
       [
         'Reminder helper. My request: <request>check prod tomorrow 9:00</request>',
@@ -953,22 +1115,63 @@ test('GIVEN a draft with fired numbers, a slug prefix, a bold word, a bold phras
   ])
 })
 
-test('GIVEN the band numbered at start WHEN fired #1 is closed on disk by another session and **1 is submitted THEN the fresh #1 runs and the band redraws', async ($, on) => {
-  mock.clock(on, { now: NOW })
-  const tree = PICK_TREE()
-  const ops = wire(on, tree)
-  await start($)
-  const before = await band($)
-  tree[HOTFIX] = item('2026-10-21T08:03:00Z', 'Post-hotfix prod check', 'done', 'done: 2026-10-21T13:00:00Z\n')
+// Another session changed the files since this band was drawn: a number still means the row on screen here.
+const pressRow = async ($: any, key: string) => {
+  const ui = await $.ui.mount({ plugin: 'brewmod-reminders', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} } })
+  await ui.press({ key })
+  await ui.unmount()
+}
+const DONE_HOT = item('2026-10-21T08:03:00Z', 'Post-hotfix prod check', 'done', 'done: 2026-10-21T13:00:00Z\n')
+const GONE = '1 was "Post-hotfix prod check": closed or moved meanwhile, nothing done; /remind shows the list now'
+const TAKEN = `${ID} is already running in another session since Wed 21 Oct 14:59 Lisbon (13:59 UTC), 1 min ago`
+const taken = { [CLAIM]: gclaim('other', NOW - 60000) }
+const NO_RUN = { drop: 'no reminder was run' }
+const oneLeft = (age: string): string[] => ['reminders · 1 fired', `1: ✎ Fresh  ${age}`, FOOT(1)]
+const stale: { name: string; change: Tree; text: string; isPressed?: true; waits?: number; age?: string; want: { r: unknown; submits: string[]; toasts: string[]; fills: string[] } }[] = [
+  { name: 'closed #1, typed', change: { [HOTFIX]: DONE_HOT }, text: '**1', want: { r: NO_RUN, submits: [], toasts: [GONE], fills: [''] } },
+  { name: 'took #1, typed', change: taken, text: '**1', want: { r: NO_RUN, submits: [], toasts: [TAKEN], fills: [''] } },
+  { name: 'took #1, pressed, band redrawn before Enter', change: taken, text: '**1', isPressed: true, waits: 60000, age: '2 min ago', want: { r: NO_RUN, submits: [], toasts: [TAKEN.replace('1 min', '2 min')], fills: ['**1', ''] } },
+  { name: 'snoozed #1, words beside it stay in the box', change: { [HOTFIX]: item('2026-10-22T08:03:00Z', 'Post-hotfix prod check') }, text: '**1 only now', want: { r: NO_RUN, submits: [], toasts: [GONE], fills: [] } },
+  { name: 'closed #1, #2 keeps its number', change: { [HOTFIX]: DONE_HOT }, text: '**1 **2', want: { r: { text: RUN_FRESH }, submits: [RUN_FRESH], toasts: [GONE], fills: [] } },
+]
+for (const { name, change, text, isPressed, waits = 0, age = 'now', want } of stale) {
+  test(`GIVEN 2 fired in the band WHEN another session ${name} and ${text} is submitted THEN only the row on screen counts`, async ($: any, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const tree = PICK_TREE()
+    const ops = wire(on, tree)
+    await start($)
+    const presses = isPressed === true ? ['r1'] : []
+    Object.assign(tree, change)
+    for (const key of presses) await pressRow($, key)
+    await clock.advance(waits)
+    ops.box.text = text
 
-  await $.prompt.submit({ text: '**1', origin: { kind: 'composer' }, wait: false } as never)
+    const r = await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
+    await clock.advance(50)
 
-  expect({ before, submits: ops.submits, after: await band($) }, 'fresh numbering').toEqual({
-    before: ['reminders · 2 fired', '1: ▶ Post-hotfix prod check  6 h ago', '2: ✎ Fresh  now', FOOT(2)],
-    submits: [RUN_FRESH],
-    after: ['reminders · 1 fired', '1: ✎ Fresh  now', FOOT(1)],
+    expect({ r, submits: ops.submits, toasts: ops.toasts, fills: ops.fills, after: await band($) }, name).toEqual({ ...want, after: oneLeft(age) })
   })
-})
+}
+
+for (const [args, change, text] of [
+  ['run 1', taken, TAKEN],
+  ['done 1', taken, TAKEN],
+  ['cancel 1', { [HOTFIX]: DONE_HOT }, GONE],
+  ['snooze 1 +1h', { [HOTFIX]: DONE_HOT }, GONE],
+] as const) {
+  test(`GIVEN 2 fired in the band WHEN another session changed #1 and /remind ${args} runs THEN it says so and writes nothing`, async ($, on) => {
+    mock.clock(on, { now: NOW })
+    const tree = PICK_TREE()
+    const ops = wire(on, tree)
+    await start($)
+    Object.assign(tree, change)
+    ops.writes.length = 0
+
+    const out = await remind($, args)
+
+    expect({ text: out.text, writes: ops.writes, submits: ops.submits }, args).toEqual({ text, writes: [], submits: [] })
+  })
+}
 
 test('GIVEN 2 fired in the band WHEN row 2 is pressed THEN the prompt is filled with **2', async ($, on) => {
   mock.clock(on, { now: NOW })

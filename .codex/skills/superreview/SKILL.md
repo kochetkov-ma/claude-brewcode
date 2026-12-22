@@ -1,16 +1,42 @@
 ---
 name: superreview
-description: Review a change set or explicit project scope for intent, correctness, safety, reuse, and maintainability; independently validate findings and produce one report without applying fixes.
+description: Review a change, a path or the whole project for intent, correctness, reuse and clarity; every serious finding is checked independently, the result is one report, nothing is fixed.
 ---
 
 # Superreview
 
-Use the native Codex review workflow in [references/review-contract.md](references/review-contract.md). This skill authorizes review and report artifacts only: never edit reviewed code, instructions, agents, skills, or configuration, including this skill itself. Suggest corrections separately.
+Write only the report. Never edit reviewed code, instructions or this skill, also when asked for quorum or critics; list fixes and instruction drift as proposals.
 
-Resolve the requested scope before work. Explicit paths, exclusions, revisions, and user narrowing win. Default to staged + unstaged + untracked changes; with a clean tree review the last two commits, falling back to one or the root commit. QUICK is the default; requests for depth, completeness, pre-merge, or release review select EXTENDED. Depth changes effort, never scope or mutation authority. Announce the concrete scope, depth, baseline, checks, and expected report in English.
+## Scope and depth
 
-Read applicable `AGENTS.md` instructions and their referenced rules explicitly; `.codex/rules/` and `paths:` metadata do not load rules automatically. Reuse project check commands and live native reviewer roles. Parse agent TOML as TOML, not YAML; availability comes from the current runtime. Do not create agents or require an `intent-guard` role.
+Paths, revisions and exclusions in the request win. Otherwise review staged, unstaged and untracked changes; with a clean tree the last two commits. A file that Git ignores still counts when it was named. Reading callers to understand behavior does not widen the scope.
 
-Review in order: simplification/reuse assessment, correctness/safety, then maintainability/clarity. Simplification is a report pass, not permission to run a mutating simplify workflow. At both depths compare requested and delivered behavior using the intent procedure in the contract. EXTENDED adds bounded domain reviews and independent validation of every candidate; QUICK retains concrete evidence and independent validation for material findings and states its narrower coverage.
+Quick is the default. Deep is for a request that says deep, complete, before merge or before release. Depth never changes the scope. State scope, depth and planned checks before you start. Freeze the diff or the revisions, and read cited lines again before you report, because others may edit at the same time.
 
-Write one deduplicated report at `.codex/reports/<YYYYMMDD-HHMMSS_superreview>/REPORT.md`, including findings, validation, checks, intent coverage, and limitations. Summarize the actionable result in the conversation language. Report missing checks/roles and incomplete validation explicitly; zero findings with missing coverage is not a clean review.
+Read `AGENTS.md` and the rules whose condition matches the reviewed files. Run the checks they name once, in a copy where a check writes files. Give each check with its exit code; a check that did not run is listed as not run.
+
+## Passes, in this order
+
+1. **Intent.** Map each requirement of the request, issue or approved plan to the code that delivers it: delivered, partial, missing, unknown. The newest explicit request wins over older plans. Look for extra behavior too. Before you call something missing, search for its synonyms in code, wiring and tests. Without a written requirement the baseline is unknown and scope findings are P2 at most.
+2. **Reuse and simplicity.** Name the existing function, library or contract and its callers before you propose a new or merged one.
+3. **Correctness and safety.** Regressions, input and output contracts, errors, stored data, secrets, concurrency, versions.
+4. **Clarity.** Ownership, needless complexity, stale documentation, tests that prove nothing.
+
+For product files also check: hook event names and JSON output; shell fences in bash and zsh; frontmatter and prompt contract as in [authoring.md](../../../.claude/rules/authoring.md); stamps, emitted files and the `setup-status` roster; the Codex copies in `brewtools/.codex/` with `node .codex/scripts/generate-compat.mjs --check`, never by regenerating them; that `upgrade` keeps user edits. Take requirements from current sources, not from remembered counts or versions.
+
+Deep: give disjoint file groups to read-only subagents, each with goal, scope, check results and the finding fields below.
+
+## Findings
+
+Fields: file and lines, category, priority, claim (trigger, behavior, violated requirement), evidence (quote, or command and result), impact, smallest fix.
+
+- P0: outage, data loss, serious breach, a critical requirement proven missing.
+- P1: significant wrong behavior or a crossed boundary.
+- P2: material maintenance, reuse, scope or test gap.
+- P3: small local improvement.
+
+Somebody who did not write the finding rereads the code, looks for a counterexample and marks it confirmed, rejected with the reason, or unvalidated. Quick: all P0, P1 and other findings about behavior or scope. Deep: every finding. Without subagents do a separate second pass and say so. Votes are no proof: a confirmed finding of one reviewer stays. Merge findings only when cause and affected behavior are the same.
+
+## Report
+
+`.codex/reports/<YYYYMMDD-HHMMSS>_superreview/REPORT.md`: scope and revisions, checks, intent map, confirmed findings by priority, unvalidated ones, rejected ones with reasons, limits, next steps. An unvalidated P0 or P1, or a missing check, means the review is incomplete, not clean. Sum up the result in the chat.

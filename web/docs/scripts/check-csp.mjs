@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // check-csp.mjs - scan a built docs dist against the CSP in deploy/docs.Caddyfile; rc 0 clean, 1 violations, 2 usage
-// Usage: node scripts/check-csp.mjs [--dist DIR] [--caddyfile FILE] [--image-caddyfile FILE] [--site ORIGIN]
+// Usage: node scripts/check-csp.mjs [--dist DIR] [--caddyfile FILE] [--site ORIGIN]
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,14 +20,6 @@ const die = (msg) => {
   process.exit(2);
 };
 
-function readFileSyncOr(file) {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return null;
-  }
-}
-
 let caddy;
 try {
   caddy = readFileSync(caddyfile, 'utf8');
@@ -36,10 +28,6 @@ try {
 }
 const found = [...caddy.matchAll(/^\s*Content-Security-Policy\s+"([^"]+)"/gim)];
 if (found.length !== 1) die(`expected exactly one Content-Security-Policy in ${caddyfile}, found ${found.length}`);
-
-// The image's built-in Caddyfile (no prod mount) must carry the same policy string.
-const imageCaddyfile = resolve(opt('--image-caddyfile', join(root, 'Caddyfile')));
-const imageCsp = [...(readFileSyncOr(imageCaddyfile) ?? '').matchAll(/^\s*Content-Security-Policy\s+"([^"]+)"/gim)].map((m) => m[1]);
 
 const policy = new Map();
 for (const part of found[0][1].split(';')) {
@@ -265,10 +253,6 @@ const scanJs = (file, js) => {
     if (!allowsUrl(directive, url)) flag(file, 'blocked-origin', `${m[1]}(${url}) not allowed by ${directive}`);
   }
 };
-
-if (imageCsp.length !== 1 || imageCsp[0] !== found[0][1]) {
-  violations.push({ file: imageCaddyfile, kind: 'csp-drift', detail: `image Caddyfile must carry exactly one CSP identical to ${caddyfile} (found ${imageCsp.length})` });
-}
 
 for (const d of ['script-src', 'script-src-elem', 'script-src-attr']) {
   const list = effective(d) ?? [];

@@ -1,171 +1,109 @@
 ---
 title: "Memory Sync Setup"
-description: "Generator skill — analyzes a target project and writes a project-tailored memory-sync skill: batches, fact catalogue, non-growth sync, independent verify."
+description: "Writes a /memory-sync command for your project. It checks CLAUDE.md, rules, agents, skills and memory against the code and removes what is false."
 order: 27
 ---
-import { Badge, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# memory-sync-setup <Badge variant="secondary" text="opus" /> <Badge variant="accent" text="generator" />
+# memory-sync-setup
 
-A generic memory sweep cannot tell an intentional Russian trigger alias from a language violation, or a stale lint-rule claim from a correct one. `/brewdoc:memory-sync-setup` analyzes your repo and writes a project-local `.claude/skills/memory-sync/` that knows its batches, invariants, verification commands, agent roster and language policy. That emitted skill syncs everything auto-loaded against the code.
+`CLAUDE.md`, rules, agents, skills and memory get out of date while the code changes, and Claude follows them anyway. `/brewdoc:memory-sync-setup` studies your project once and writes a command for it, `/memory-sync`. That command checks what those files claim against the code, removes what is false or said twice, and shortens the rest. All files together never get longer.
 
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewdoc:memory-sync-setup [prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt] [--unattended]` |
-| Canonical modes | `status` · `install` · `upgrade` · `enable` · `disable` · `uninstall` · `purge` |
-| No argument | `status` when `.claude/skills/memory-sync/` exists, `install` when not |
-| Invocation | user-invoked only (`disable-model-invocation: true`) |
-| Model | opus |
-| Tools | Read, Edit, Glob, Grep, Bash, Agent, AskUserQuestion |
-
-## What it does
-
-The skill is a generator in the family of `brewcode:superreview-setup` and `brewtools:task-board-setup`: it produces a working artifact instead of doing the work itself. It scans the memory surface (root and nested `CLAUDE.md`, rules, conventions, the `AGENTS.md` family, agents, skills, the memory dir), then emits six files. `docs/**` is out of scope, owned by a separate doc flow (`/docs`, `docsync-setup`).
-
-The emitted `/memory-sync` runs disjoint batches and is non-growth: no file ends longer than it started. By default (`quick`) it syncs only the files that changed since the last sync or name something the change touched; `full` (and `all`) sweeps everything. A bundled `scripts/verify.sh` runs the mechanical checks; an independent checker re-verifies every batch that changed facts. Focus text steers emphasis; an explicit "only rules" narrows what may be written.
-
-## When to use
-
-| Scenario | Command |
-|----------|---------|
-| Wire memory sync into a repo | `/brewdoc:memory-sync-setup install` |
-| Bias toward a concern | `/brewdoc:memory-sync-setup install "weight stale-fact removal over compression"` |
-| Check the install is still true | `/brewdoc:memory-sync-setup status` |
-| Repo gained an agent, rule or `CLAUDE.md` | `/brewdoc:memory-sync-setup upgrade` |
-| Pause or resume `/memory-sync` | `/brewdoc:memory-sync-setup disable` / `enable` |
-| Drop the emitted skill (keeps your files) / the whole dir | `uninstall` / `purge` |
-| Actually sync memory | `/memory-sync` (the emitted skill) |
+To shorten a file without checking its facts, use [text-optimize](/brewtools/skills/text-optimize/).
 
 ## Example
 
-```bash
+```text
 /brewdoc:memory-sync-setup install
 ```
 
-```
-memory-sync generated -> .claude/skills/memory-sync/
+Claude reads your instruction files, asks at most once what it cannot find out (for example whether the memory folder may be edited), and writes `.claude/skills/memory-sync/`: the command, four guides and a check script. The command works from your next message:
 
-Surface:    68 files: 5 root, 15 rules, 3 conventions, 26 agents, 18 skills, 1 local
-Batches:    6  (disjoint)
-Excluded:   docs/** (separate doc flow), source code, secrets,
-            .claude/reports/**, .claude/worktrees/**
-
-Run it:  /memory-sync                       -> scope session, level quick (touched batches only)
-         /memory-sync full                  -> session facts, every batch
-         /memory-sync all "only rules"      -> re-verify facts in authorized rules only
+```text
+/memory-sync                     after a piece of work: what this conversation changed
+/memory-sync branch              what this branch changed
+/memory-sync full                every file not in sync; lists stale documents
+/memory-sync all "only rules"    check every fact again, edit only rules
 ```
 
-Counts are illustrative; real ones come from the scanned project.
+Commit the folder: your team can use `/memory-sync` without the plugin. The memory folder is looked up on each run, in the Claude profile of whoever runs it.
 
-## Workflow
+A sync edits files in `.claude/` with several agents. In auto mode it asks almost nothing. In acceptEdits mode choose "Yes, and allow Claude to edit files in this project's .claude folder for this session" at the first question; a few questions about the check script remain. Without a terminal use `claude -p --permission-mode auto "/memory-sync"`: in the default mode and in acceptEdits Claude Code refuses edits in `.claude/`, and the report lists those lines for you.
+
+## Modes of the setup
+
+```text
+/brewdoc:memory-sync-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge]
+```
+
+Write the prompt in any language and put the mode anywhere in it. Without a prompt you get `status` if the command is installed, else `install`. The report starts with the mode, why it was chosen, and what it was applied to.
+
+| Mode | What it does |
+|---|---|
+| `status` | says what is installed and what is behind; changes nothing |
+| `install` | writes the command. The rest of your prompt becomes its emphasis: `install, stale facts matter more than length` |
+| `upgrade` | updates only what `status` calls behind, also a memory folder that an older version wrote down as a path of one machine. Text that you edited or removed stays that way; for an edited guide that is out of date you are asked: keep yours, take the new one, or see the difference |
+| `disable`, `enable` | hides `/memory-sync` and brings it back by renaming `SKILL.md`; no text changes |
+| `uninstall` | after one question deletes the six files and the record of the last sync; files that you added stay |
+| `purge` | after one question deletes the whole folder |
+
+Run `upgrade` after you add a rule, an agent or a nested `CLAUDE.md`. `status` notices it by itself. From its output after one new rule:
+
+```text
+SURFACE_STAMPED=5 files: 1 root, 1 nested CLAUDE.md, 0 AGENTS.md, 2 rules, 0 conventions, 1 agents, 0 skill files
+SURFACE_NOW=6 files: 1 root, 1 nested CLAUDE.md, 0 AGENTS.md, 3 rules, 0 conventions, 1 agents, 0 skill files
+DRIFT=surface moved: rows of the tables may be stale
+VERDICT=STALE (1 drifts)
+```
+
+## What to write after /memory-sync
+
+Everything is optional and may stand in any order, in any language.
+
+| You write | Effect |
+|---|---|
+| nothing, or `session` | starts from what this conversation did |
+| `branch`, `commit <sha>`, `commit <a>..<b>`, `recent:N` | starts from the changes in Git; `recent` alone means the last 10 commits |
+| `all` | checks every fact again; always `full` |
+| `quick` | the default: files that changed since the last sync, and files that name something that changed |
+| `full` | every file that changed since it was last synced; after a `quick` run every file. The first run is always `full`, and so is the next run once 30 days have passed since the last complete one |
+| `hard` | for "too much context": also narrows the `paths:` of rules and deletes what every model knows anyway; always `full` |
+| `refs` | also edits files outside this set that `CLAUDE.md`, a rule without `paths:`, an agent or a skill tells its reader to open |
+| `only rules`, `do not touch agents`, … | limits what may be edited |
+
+Claude can also start `/memory-sync` itself when you ask it to sync the memory. If nothing changed since the last sync, a plain `/memory-sync` says so and stops before it starts any agent.
+
+## What a run does
 
 <Steps>
-  <li><div><strong>Mode gate</strong><p>An explicit mode wins; empty input means status or install. At most one question, before work starts.</p></div></li>
-  <li><div><strong>Analyze</strong><p>`generate.sh scan` finds the memory surface, VERIFY-ONLY files, exclusions, default branch, language policy and a fact catalogue (one shell command per claim).</p></div></li>
-  <li><div><strong>Emit</strong><p>`generate.sh emit` fills the template and stamps provenance frontmatter. It refuses to overwrite a live install.</p></div></li>
-  <li><div><strong>Fill blocks</strong><p>Thirteen multi-row placeholders are filled through `Edit`: eleven in `SKILL.md`, two in `references/hard-sync.md`.</p></div></li>
-  <li><div><strong>Validate and report</strong><p>`generate.sh validate` fails on leftover placeholders or missing assets, then the report prints surface, batches and how to run it.</p></div></li>
+  <li><div><strong>Select</strong><p>A script lists the instruction files, finds references to files that do not exist, and picks the files to work on.</p></div></li>
+  <li><div><strong>Sync</strong><p>Several agents work at once, each on its own files: first the facts, then duplicates, then length. A fact that stands in the files of two agents is settled at the end by one writer, so it cannot disappear from both. Then the script searches all files for the old value of every corrected fact, and the copies it finds are corrected too.</p></div></li>
+  <li><div><strong>Check</strong><p>The script compares every edited file with its copy from the start. Another agent, never the writer, checks each changed fact in the code.</p></div></li>
 </Steps>
 
-<Spoiler id="technical-details" title="Modes in detail">
+You get a table of what was added, removed, fixed and merged in each file, lines before and after, and everything that stayed unclear. If a violation stays open, or you limited what may be edited, the run is not recorded as a sync, and the next one takes those files again.
 
-| Mode | Writes | Does |
-|------|--------|------|
-| `status` | nothing | Runs `generate.sh status`: provenance rows, surface stamped vs counted now, missing files. Verdict `IN SYNC` / `STALE (n drifts)` / `STALE-LEGACY (n drifts)` / `NOT INSTALLED`, prefixed `PARKED - ` when disabled |
-| `install` | 6 files | Full analysis and emit. Refuses if the dir exists |
-| `upgrade` | edits | Re-scans, refreshes tables, keeps hand-edits, ends with `generate.sh restamp` (also deletes a pre-5.5.1 `disable-model-invocation` key) |
-| `enable` | one rename | `SKILL.md.disabled` -> `SKILL.md`; no regeneration |
-| `disable` | one rename | `SKILL.md` -> `SKILL.md.disabled`. Claude Code discovers a project skill only through `SKILL.md`, so references and hand-edits stay byte-identical |
-| `uninstall` | deletes manifest | Removes `SKILL.md` (or parked form), the 4 references, `scripts/verify.sh` and the last-sync state, after confirmation; user-added files are kept and listed |
-| `purge` | deletes dir | The whole `.claude/skills/memory-sync/`, plus crashed `.memory-sync-emit.*` staging |
+`full` also lists stale documents: Markdown files with a `last_updated:` date that name a file which was committed later. In a test project:
 
-Under `--unattended`, `upgrade` skips when the emitted skill is parked or not installed; see [how the flag works](/brewcode/skills/setup-status/#the-unattended-flag).
-
-Enable/disable is entry-file parking, not a flag: `status` reports `INSTALLED=parked`, never `NOT INSTALLED`. Removed aliases: `init`, `on`, `off`, `reset`, `create`, `cleanup`.
-
-</Spoiler>
-
-<Spoiler id="emitted-skill" title="What the emitted skill does">
-
-| Axis | Behavior |
-|------|----------|
-| Scope | `session` (default), `branch`, `commit <sha>` / `<a>..<b>`, `recent[:N]` (default 10), `all` |
-| Level | `quick` (default except `all`): only files changed since the last sync or naming a changed term; skipped batches are listed. `full`: every batch (also `all`, `hard`, first run) |
-| Depth | `NORMAL` (default) or `HARD` |
-| Reach | `MEMORY` (default) or `REFS` (adds tracked outside references cited by always-loaded files) |
-| Phases | GATHER (the coordinator, one Bash call via `verify.sh`) -> SYNC (one background agent per unit of at most 800 lines or 10 files, one message) -> VERIFY (script per batch as it finishes; an independent checker, never the writer, only when facts changed) -> SELF-SYNC -> PROPOSE (new agent/skill proposed, never auto-created) -> REPORT (chat only) |
-| Agents | Re-audited against current best practice: all at `full` or every 30 days, else the changed ones |
-| Invocation | Model-invocable by design; no `disable-model-invocation` |
-
-Emits `SKILL.md` plus `references/memory-guide.md`, `agent-audit.md`, `hard-sync.md`, `prompting-guide.md` and `scripts/verify.sh`, nothing else. A fresh `.claude/skills/` needs `/reload-skills` once.
-
-</Spoiler>
-
-<Spoiler id="depth-normal-vs-hard" title="Depth: NORMAL vs HARD">
-
-Depth comes from the request: the token `hard`, or the intent in prose ("too much context", "aggressive"). Nothing is regenerated.
-
-| | `NORMAL` | `HARD` |
-|---|---|---|
-| Fact sync, dedup, compression | yes | yes |
-| Pass A: rules `paths:` precision audit | no | yes |
-| Pass B: obvious-knowledge purge | no | yes |
-
-- **Pass A.** Each `paths:` entry gets a verdict: `OK`, `TOO_BROAD`, `TOO_NARROW`, `DANGLING`, `MISSING`, `CORRECTLY_GLOBAL`. A `DANGLING` entry is dropped and reported; the rule file is never deleted.
-- **Pass B.** Deletes what any competent model already knows. Keeps decisions that exist because someone here made them. A line naming a path, command, version or number is kept, and a file cut by more than half is reported before the edit lands.
-
-```bash
-/memory-sync all hard
+```text
+STALE-DOC  docs/pricing.md  2026-11-02  1 cited files changed later, newest src/api/price.ts 2026-12-18
 ```
 
-</Spoiler>
+## What it never edits
 
-<Spoiler id="scope-and-safe-evidence" title="Scope and safe evidence">
+- Documentation in `docs/`, source code, secrets and the task board. Stale documents are only listed.
+- Your personal `~/.claude/CLAUDE.md` and rules: findings there are reported.
+- Blocks between the begin and end markers of another tool.
+- A `/memory-sync` skill that you wrote yourself. `status` calls it your own, and no mode of the setup touches it.
 
-Scope picks change facts, depth picks processing, reach picks editable files; user narrowing overrides all three. Source code, doc-flow paths and secrets are never written at any reach. Verification reads the minimum non-secret evidence: credential names and key paths can be checked, key contents are never read or copied.
+A session in a subfolder uses the nearest `/memory-sync` between that folder and the top of the repository. One that version 6.16.1 or older wrote works only in a session started in the folder that holds it, also after `upgrade`; `uninstall`, then `install` changes that.
 
-</Spoiler>
-
-<Spoiler id="prompt-quality-pass" title="Prompt quality pass">
-
-Each sweep applies the 20-rule table in `references/prompting-guide.md` to authorized instruction files (`CLAUDE.md`, `.claude/rules/**/*.md`, `AGENTS.md`, agent and skill bodies).
-
-| Violation | `NORMAL` | `HARD` |
-|-----------|----------|--------|
-| On a line a fact/dedup edit already touches | fixed | fixed |
-| On an untouched line | reported only | fixed |
-
-A lossless guard protects paths, CLI flags, thresholds, versions, model ids, incident-backed `!=`/`NEVER` rows and canonical mode lists. The report gains a `Prompt` column per file.
-
-</Spoiler>
-
-<Spoiler id="generator-internals" title="Generator internals">
-
-- **Restamp.** `generate.sh restamp` rewrites provenance keys in place and refuses to write if anything outside them would move. Genuine drift still needs a verified correction.
-- **Surface counts** prune `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and nested `CLAUDE.md`/`AGENTS.md` inside git-ignored directories (copies and runtime workspaces, not memory). `surface_files` is always the script's own count; a missing key counts as one drift.
-- **Version.** Read from `plugin.json` by self-location; if unreadable, `emit` and `restamp` hard-fail rather than stamp `unknown`.
-- **Git visibility.** A real set difference (`git ls-files` vs `find`, `comm -23`): `git-tracked`, `git-ignored`, `no-commits`, or `mixed (N tracked, M untracked)`. `mixed` or `git-ignored` tells VERIFY to re-read files, never trust `git diff` alone.
-- **Foreign marker blocks** (such as `brewcode:semble` in `CLAUDE.md`) are preserved byte for byte and reported as `managed by <setup>`.
-- **Errors.** `install` on an existing install points to `upgrade`; a fact with no runnable command is left out; a symlinked or vendor-marked `AGENTS.md` becomes VERIFY-ONLY.
-- **Re-run `upgrade`** when a nested `CLAUDE.md`, rule, agent or skill is added, the stack or default branch changes, or `status` shows drift.
-
-</Spoiler>
+## Related
 
 <CardGrid>
-  <Card title="docsync-setup" icon="sync" href="/brewdoc/skills/docsync-setup/">
-    Date-based staleness tracking for edited Markdown; memory-sync verifies instruction claims against source.
-  </Card>
-  <Card title="Text Optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">
-    Compresses prompt-shaped files (CLAUDE.md, rules, agent and skill files) for token efficiency.
-  </Card>
-  <Card title="Brewdoc overview" icon="rocket" href="/brewdoc/overview/">
-    Every brewdoc skill and what it does.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/memory-sync-setup">
-    Emit templates and the full SKILL.md.
-  </Card>
+  <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">The plugin in one page.</Card>
+  <Card title="Setup status" icon="settings" href="/brewcode/skills/setup-status/">Shows which setups in a project are behind.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/memory-sync-setup">The setup, its scripts and the template of the command.</Card>
 </CardGrid>
 
 <UpdateNotice />

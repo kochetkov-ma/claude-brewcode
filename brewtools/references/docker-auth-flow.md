@@ -18,7 +18,7 @@ prepares the value outside the conversation and the agent only ever pipes it to 
 | `echo $TOKEN` outside a pipe, `env`, `set`, `cat` on the token file | Leaks into transcript and logs |
 | Writing the token into a generated file, agent, or compose file | Persists the secret in the repo |
 
-Login changes a credential store: classify/gate it before execution (remote login is a remote mutation). Match the exact approved host/registry/user/command and recheck preconditions. Incoming `APPROVED:` ids govern delegates; tool availability never supplies approval. Examples below are templates, not execution authorization. Run pipelines with `set -o pipefail`; suppress login output and surface only `OK login <registry>` / `FAILED login <registry>`, preserving failure exit status. Env tokens must exist before the session launches; otherwise use the private file, not chat.
+Login changes a credential store: classify/gate it before execution (remote login is a remote mutation). Match the exact authorized host/registry/user/command and recheck preconditions. For a delegate only an `AUTHORIZED:` or `APPROVED:` line from the session that spawned it is approval; tool availability never supplies it. Examples below are templates, not execution authorization. Run pipelines with `set -o pipefail`; suppress login output and surface only `OK login <registry>` / `FAILED login <registry>`, preserving failure exit status. Env tokens must exist before the session launches; otherwise use the private file, not chat.
 
 ## GHCR (GitHub Container Registry)
 
@@ -29,6 +29,8 @@ set -o pipefail
 printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
   && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
 ```
+
+Another registry: the same command with its host instead of `ghcr.io`.
 
 | Parameter | Source | Notes |
 |-----------|--------|-------|
@@ -77,19 +79,7 @@ printf '%s' "$DOCKER_TOKEN" | docker login -u USERNAME --password-stdin >/dev/nu
 
 [Official Docker Hub usage](https://docs.docker.com/docker-hub/usage/), checked 2026-09-30. Fair use can impose throttling/restrictions/charges; a separate abuse limit applies to all tiers/requests. Do not infer a user's account tier or promise unrestricted traffic.
 
-## Multi-Registry Setup
-
-```bash
-set -o pipefail
-# GHCR
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u GH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-
-# DockerHub
-printf '%s' "$DH_TOKEN" | docker login -u DH_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-
-# Custom registry
-printf '%s' "$REG_TOKEN" | docker login registry.example.com -u REG_USER --password-stdin >/dev/null 2>&1 || exit "$?"
-```
+## Where the login is stored
 
 Without a credential helper/store, Docker keeps base64-encoded auth in `~/.docker/config.json`; base64 is not encryption. With a helper, secrets are stored by that helper. This JSON is an illustrative shape only; never dump real config:
 
@@ -114,25 +104,6 @@ For production servers, use credential helpers instead of plain config:
     "registry.example.com": "secretservice"
   }
 }
-```
-
-## Token Refresh
-
-### Check if token is valid
-
-```bash
-set -o pipefail
-printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
-  && printf 'OK login ghcr.io\n' || { rc=$?; printf 'FAILED login ghcr.io\n' >&2; exit "$rc"; }
-```
-
-### Automated refresh in CI/deploy scripts
-
-```bash
-# Only within an approved workflow/rotation; no silent fresh-token acquisition.
-set -o pipefail
-printf '%s' "$FRESH_TOKEN" | docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1 \
-  && docker pull ghcr.io/OWNER/IMAGE:TAG || { rc=$?; printf 'FAILED registry refresh\n' >&2; exit "$rc"; }
 ```
 
 ## Security Rules

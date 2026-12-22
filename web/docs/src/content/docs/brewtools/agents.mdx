@@ -1,51 +1,36 @@
 ---
 title: "Agents"
-description: "The two Brewtools agents: ssh-admin and deploy-admin, with models, triggers and tools."
+description: "The brewtools agent deploy-admin: releases, CI/CD, containers and Linux servers, and how to start it from your session"
 order: 32
 ---
 
-import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 # Agents
 
-Agents are specialist roles defined in markdown with their own model, toolset and system prompt. Brewtools has 2. The `text-optimize` skill runs its own worker prompt (`agents/text-optimizer.md` inside the skill) through `general-purpose` subagents, not a plugin agent.
+Brewtools has one agent, [deploy-admin](/brewtools/agents/deploy-admin/). It makes releases, writes GitHub Actions workflows, deploys container images and looks after Linux servers over SSH. It runs on the model of your session.
 
-## Summary table
+Name it in your request, together with the repository or host:
 
-| # | Agent | Model | Description |
-|---|-------|-------|-------------|
-| 1 | [ssh-admin](/brewtools/agents/ssh-admin/) | inherit | Linux server admin: SSH, Docker, systemd, Nginx, SSL. Triggers: ssh admin, server management. |
-| 2 | [deploy-admin](/brewtools/agents/deploy-admin/) | inherit | GitHub Actions deployment: workflows, releases, GHCR, CI/CD. Triggers: deploy, release. |
+```text
+Use brewtools:deploy-admin: why did the last workflow run of acme/widget fail?
+```
 
-<Spoiler id="scope-guard" title="Scope guard: shared by both agents">
+It cannot ask you anything while it works. What it needs from you, a decision or a missing fact, stands in its report; answer, and Claude starts it again. How to allow a release or a deployment in advance: [Allow something](/brewtools/agents/deploy-admin/#allow-something).
 
-Each agent sizes the task before starting. **One bounded unit = one deliverable, ~5 files, ~10 steps.** Anything bigger, or spanning several independent deliverables, makes the agent stop and return a split proposal: 2-N bounded subtasks, each with its scope and a suggested owner. Mid-flight the rule is the same: stop at the next clean boundary, report done / remaining / how to split.
-
-The agent doesn't invent a missing GOAL, SCOPE, CONTEXT, CONSUMER or acceptance criteria: it states its assumption in the report or asks once. The result is written for the CONSUMER, whoever picks it up next, not for the literal wording of the request.
-
-Subagents have no `AskUserQuestion` (removed in Claude Code 2.1.233). `ssh-admin` and `deploy-admin` return a `## APPROVAL REQUIRED` envelope to the caller for a destructive or privileged step, or proceed only if the prompt pre-approved it.
-
-| Rule | Applies to |
-|------|-----------|
-| One bounded unit per run, otherwise split proposal | ssh-admin, deploy-admin |
-| Split per target: one agent per host / environment / service / repo, never one agent looping over all | ssh-admin, deploy-admin |
-| Missing brief fields: state the assumption or ask once, never invent scope | both |
-
-Phrase multi-target work as separate requests: "deploy staging" + "deploy prod", not "deploy to all environments".
-
-</Spoiler>
+One run covers one repository, one service or one server. Given several, it returns a split instead of working through them one after the other.
 
 ## Related
 
 <CardGrid>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
-    Install, commands and plugin structure.
+    The plugin in one page.
   </Card>
-  <Card title="Skills" icon="book" href="/brewtools/skills/">
-    The 6 brewtools skills; these agents are called directly.
+  <Card title="Brewcode agents" icon="robot" href="/brewcode/agents/">
+    Five agents that build skills, agents, hooks, mods and scripts.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/agents">
-    Agent definitions.
+    The agent file.
   </Card>
 </CardGrid>
 

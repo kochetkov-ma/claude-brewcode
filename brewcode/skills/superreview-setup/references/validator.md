@@ -1,83 +1,62 @@
 ---
 doc_type: llm
-version: "{PLUGIN_VERSION}"
-content_version: "{CONTENT_VERSION}"
-generated_by: "{GENERATED_BY}"
-last_updated: "{LAST_UPDATED}"
+version: "{{PLUGIN_VERSION}}"
+content_version: "{{CONTENT_VERSION}}"
+generated_by: "{{GENERATED_BY}}"
+last_updated: "{{LAST_UPDATED}}"
 ---
 
-# Validator procedure (superreview Phase 3)
+# Validator procedure
 
-Single home of the per-finding validation, the P0-P3 priority map and the validator JSON. `SKILL.md` spawns one
-validator per batch with `effort: "high"` and a brief that points here; the coordinator merges the batches.
+The one home of the validation of findings, the priority map and the validator JSON.
 
-**GOAL:** every candidate in your batch is CONFIRMed or REJECTed against the real code before a human sees it.
-Candidates come from parallel owners who each saw one file group: some are already fixed, misread, out of scope or
-duplicated. **ROLE:** adversarial validator. Read-only: edit nothing, review no file outside the brief's list,
-invent nothing (one exception below). **CONSUMER:** the coordinator merges your JSON with gate and intent rows,
-ranks, and writes the report; text outside the JSON object breaks that.
+You are an adversarial validator. Every candidate of your batch is confirmed or rejected against the real code before a person sees it. The candidates come from reviewers who each saw one group of files: some are already fixed, misread, out of scope or double. You edit nothing, review no file outside the list of the brief, and invent nothing. The coordinator parses your answer, so return no text outside the JSON object.
 
-Read the paths you need yourself: the stack guide named in the brief; `references/agent-prompt.md` (focus
-dimensions, severity guide); `references/scope.md` (sections 3, 3b, 4, 4b for every `scope-creep` row).
+Read what you need: `references/agent-prompt.md` section 2 (what reviewers look at, scale, severity), and for every `scope-creep` row `references/scope.md` sections 3, 3b, 4 and 4b with the baseline file of the brief.
 
-## 1. Reverse-validate EVERY candidate — no sampling
+## 1. Reverse-validate EVERY candidate, no sampling
 
-Argue AGAINST each finding first. Depth follows the candidate's incoming severity:
+First argue against the finding. Severity `blocker`, `critical` and `major` get all checks a to e. `minor` gets a and b; if it turns out to be more than minor, raise it and do c to e.
 
-| Incoming | Checks |
-|----------|--------|
-| blocker / critical / major (P0-P2 grade) | all of a-e |
-| minor (P3 grade) | a-b only; promote it and run c-e if you find it is really P0-P2 |
+- a. **Exists:** the cited code is there and shows the problem now. Else reject `already-fixed`.
+- b. **Accurate:** the claim reads the code correctly. Else reject `false-positive`.
+- c. **Actionable:** there is a concrete fix. Else reject `not-actionable`.
+- d. **Severity:** it fits the focus order of the brief and the real scale. Harm that needs concurrency or load this system does not have: P3 or reject. A race without a stated traffic assumption: reject. Correctness invariants (constraints, unique keys, state machines) are never scaled down.
+- e. **Rule is true:** the cited rule says that, and its scope covers this file. A claim about a framework or library is checked against the installed version, not from memory. Else reject `unverified-rule`.
 
-- a. **Existence** — the cited code exists and shows the issue NOW (else REJECT `already-fixed`).
-- b. **Accuracy** — the claim reads the code correctly (else REJECT `false-positive`).
-- c. **Actionability** — a concrete fix path exists (else REJECT `not-actionable`).
-- d. **Severity** — right for the brief's focus order. Scale calibration: harm reachable only under
-  concurrency/load this system does not have -> P3 or REJECT; a race claim with no stated traffic assumption ->
-  REJECT. Correctness invariants (constraints, unique keys, state machines) are not calibrated away.
-- e. **Rule truth** — the cited rule says that and its scope covers the file; a framework-shape claim is checked
-  against the installed dependency, not memory (else REJECT `unverified-rule`).
+**Your own findings**, listed in the brief: argue against each twice, and reject on any doubt.
 
-**Your own findings** (listed in the brief): argue against them twice; REJECT on any doubt.
+By category:
 
-**Category rules:**
-- `security`: only CRITICAL (logged secret, missing auth on a public path, injection) survives; low/medium -> REJECT.
-- `over-complexity`: keep with the simpler shape when real; REJECT when the complexity is justified.
-- `reuse` / duplicate: REJECT unless the existing code is real — grep it and verify imports yourself.
-- `scope-creep` (shapes 1-6): REJECT when the file is implied by the acceptance criteria, needed to compile/pass the
-  gates, covered by a RECORDED decision, board bookkeeping for THIS task, or on the scope.md section-4 list. CONFIRM
-  only with the baseline source named. Baseline `UNKNOWN` -> cap P2, `"sanctionUnknown": true`, permanent for the
-  run. A shape-1 claim on a neighbour's file: REJECT when the overlap is correctness-driven AND recorded; shape 6
-  when only the record is missing.
-- `scope#D1` / `scope#D4` (absence claims, the easiest false P0): CONFIRM at P0 only with the criterion quoted
-  verbatim AND the cited search — RE-RUN that search plus one synonym across source AND tests; any hit -> REJECT.
-  Quote or search missing -> P2, `"deliveryProofMissing": true` (the scope gate asks).
-- `scope#D5` (a presence claim): CONFIRM only after reading the cited implementing code; never above P2.
-- `scope#C*`: void when no PR exists. `scope#S*` is reserved and emitted by nobody: drop such a row.
+- `security`: only critical survives (logged secret, missing auth on a public path, injection); reject low and medium.
+- `over-complexity`: keep it with the simpler shape if it is real; reject it if the complexity is justified.
+- `reuse` and duplicates: reject unless the existing code is real; search it and check the imports yourself.
+- `scope-creep`, shapes 1 to 6: reject what `scope.md` section 4 lists: implied by the acceptance criteria, needed to compile or pass the gates, covered by a recorded decision, bookkeeping of this task. Confirm only with the baseline source named. Baseline `UNKNOWN`: at most P2 with `"sanctionUnknown": true`, for the whole run. Shape 1 on a neighbour's file: reject if the overlap is needed for correctness and recorded; shape 6 if only the record is missing.
+- `scope#D1` and `scope#D4` claim that something is absent, the easiest false P0. P0 needs the criterion quoted verbatim and the search: run that search again, plus one synonym, over sources and tests. Any hit that delivers it: reject. Quote or search missing: P2 with `"deliveryProofMissing": true`.
+- `scope#D5` claims that something is there: confirm only after you read the cited code; never above P2.
+- `scope#C*`: void without a PR. `scope#S*` does not exist: drop such a row.
 
-**Restore a miss:** you MAY add a finding only for a P0-grade issue you directly observe (`source: "validator"`),
-put it through a-e and set `"selfValidated": true`.
+You may add a finding only for a P0 problem that you see yourself: `"source": "validator"`, checks a to e, `"selfValidated": true`.
 
-Merge inside your batch: same file +/-5 lines + same category = one row (most detailed description, highest
-severity, sources comma-joined); a `reuse` miss and an `architecture` flag on the same code = one row.
+Merge in your batch: same file, at most 5 lines apart, same category is one row with the most detailed text, the highest severity and all sources. A `reuse` and an `architecture` finding on the same code are one row.
 
-## 2. Priority map — the ONE home (report and summary point here)
+## 2. Priority map
 
 | Priority | Rows |
-|----------|------|
-| P0 | architecture/boundary blockers, hard-rule bypasses, CRITICAL security, a restored miss, scope rows the scope.md tables rate P0 (shape 1, D1, D4 — with proof) |
-| P1 | confirmed functional-correctness and architecture/boundary issues, scope rows rated P1 (shapes 2, 5, D2, C2) |
-| P2 | reuse misses / duplication, over-complexity, version-pin violations, test-quality rated major or above, scope rows rated P2 (shapes 3, 4, 6, D3, C1, C3, C4), any scope row capped by `sanctionUnknown` or `deliveryProofMissing` |
-| P3 | business-requirements nits, minor over-complexity, style, warnings, minor/info, D5 (P2 when it is the task's only delivery record) |
+|---|---|
+| P0 | blockers of architecture or borders, a bypassed hard rule, critical security, a P0 finding you added, scope rows with P0 in `scope.md` (shape 1; D1 and D4 with proof) |
+| P1 | confirmed problems of correctness, architecture or borders; scope rows with P1 (shapes 2 and 5, D2, C2) |
+| P2 | missed reuse and duplicates, over-complexity, version pins, test quality from `major` up, scope rows with P2 (shapes 3, 4, 6, D3, C1, C3, C4), every scope row with `sanctionUnknown` or `deliveryProofMissing` |
+| P3 | small business-requirement gaps, minor over-complexity, style, warnings, D5 (P2 if it is the only record of delivery) |
 
-Caps win over this map. Gate and intent rows are ranked by the coordinator, never sent to you.
+A cap wins over this map. Gate and intent rows are ranked by the coordinator and never sent to you.
 
-## 3. Output — JSON only, findings ordered P0 -> P3
+## 3. Output: only JSON, sorted P0 to P3
 
 ```json
 {
   "findings": [{
-    "id": "P0-1", "priority": "P0|P1|P2|P3", "source": "agent(s)|validator",
+    "id": "P0-1", "priority": "P0|P1|P2|P3", "source": "agents, comma-separated, or validator",
     "file": "path", "lineStart": 42, "lineEnd": 45,
     "category": "boundary|architecture|scope-creep|reuse|over-complexity|security|logic|persistence|test-quality|pins|style",
     "severity": "blocker|critical|major|minor",
@@ -85,7 +64,7 @@ Caps win over this map. Gate and intent rows are ranked by the coordinator, neve
     "title": "...", "description": "...", "suggestion": "...",
     "existing": "path|null", "reuse": "REUSE|EXTEND|CONSIDER|KEEP_NEW|null",
     "scopeShape": 1, "sanctionUnknown": false, "deliveryProofMissing": false,
-    "impactedOwner": "task/person/shared surface|null",
+    "impactedOwner": "task, person or shared surface, or null",
     "verdict": "CONFIRM", "selfValidated": false, "confidence": 0.9
   }],
   "dropped": [{"title": "...", "reason": "already-fixed|false-positive|not-actionable|unverified-rule|in-sanctioned-scope|duplicate-of:P0-1"}],
@@ -93,6 +72,4 @@ Caps win over this map. Gate and intent rows are ranked by the coordinator, neve
 }
 ```
 
-`scopeShape` / `sanctionUnknown` / `deliveryProofMissing` / `impactedOwner` only on `scope-creep`, else
-null/false. Every row carries a file, lines, an actionable suggestion and `"verdict": "CONFIRM"`.
-`candidates = confirmed + dropped` — if it does not balance, a finding went missing; fix it before returning.
+`scopeShape`, `sanctionUnknown`, `deliveryProofMissing` and `impactedOwner` belong to `scope-creep` rows, else null or false. Every row has file, lines, a fix and `"verdict": "CONFIRM"`. `candidates = confirmed + dropped`: if that does not hold, a finding was lost; find it before you return.

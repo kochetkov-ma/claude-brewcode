@@ -73,7 +73,7 @@ fm { if ($0 == "---") fm = 0; next }
 
 FAIL=0
 for f in "${FILES[@]}"; do
-  [[ -f "$f" ]] || { echo "⚠️  skip missing: $f"; continue; }
+  [[ -f "$f" ]] || { echo "❌ no such file: $f"; FAIL=1; continue; }
   # Internal links only: href="/..." attributes and markdown ](/...) targets; a #anchor is dropped
   LINKS=$({ grep -oE '(href="|\]\()/[^")# ]*' "$f" || true; } | sed -E 's/^(href="|\]\()\///')
   for link in $LINKS; do
@@ -113,6 +113,6 @@ done
 if [[ $FAIL -eq 0 ]]; then
   echo "✅ all internal links valid, no JSX <code> hazards, no code inside <Callout>"
 else
-  echo "❌ broken links, JSX <code> hazards or code inside <Callout> found"
+  echo "❌ missing files, broken links, JSX <code> hazards or code inside <Callout> found"
   exit 1
 fi

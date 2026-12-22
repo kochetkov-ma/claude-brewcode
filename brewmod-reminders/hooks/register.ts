@@ -4,8 +4,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import {
-  CLAIMS_DIR, HANDOFF_MARK, RUN_MARK, bodyOf, buildItem, calendar, claimJson, claimLive, claimName, classify, closedAt, closedLabel, datePatch, editText, formatWhen, isItemName, isoZ, itemKey, itemName, matchId,
-  parseClaim, parseConfig, parseItem, parseWhenNatural, patchHeader, rangeOf, relative, reopenPatch, sections, sessionStateJson, sessionStateName, slugOf, slugify, systemTz, tagOf, validSid, windowOf,
+  CLAIMS_DIR, HANDOFF_MARK, RUN_MARK, bodyOf, buildItem, calendar, claimJson, claimLive, claimName, classify, closedAt, closedLabel, datePatch, editText, everyTail, formatWhen, isItemName, isoZ, itemKey, itemName, matchId, nextDue,
+  parseClaim, parseConfig, parseEvery, parseItem, parseWhenNatural, patchHeader, rangeOf, relative, reopenPatch, sections, sessionStateJson, sessionStateName, slugOf, slugify, systemTz, tagOf, validSid, windowOf,
   type Claim, type Item, type State,
 } from './lib/items.mjs'
 import type { ReminderView } from '../types'
@@ -152,7 +152,7 @@ function listText(all: Entry[], now: number, tz: string, dirs: Dirs, q: Query): 
   const num = new Map(firedList(all).map((i, k) => [i.path, k + 1]))
   const whenOf = (i: Entry): string => whenLine(i, tz, now, `bad due "${i.dueRaw}" (UTC with Z needed)`)
   const running = (i: Entry): string => (i.state === 'running' ? ` | running in session ${i.claim?.session ?? '?'} since ${i.claim === null ? '?' : formatWhen(i.claim.at, tz, now)}` : '')
-  const row = (i: Entry): string => `- ${num.has(i.path) ? `${num.get(i.path)} ` : ''}${mark(i)} ${tagOf(i)} | ${whenOf(i)} | ${i.title}${running(i)}`
+  const row = (i: Entry): string => `- ${num.has(i.path) ? `${num.get(i.path)} ` : ''}${mark(i)} ${tagOf(i)} | ${whenOf(i)}${everyTail(i.every)} | ${i.title}${running(i)}`
   const histRow = (i: Entry): string => {
     const ms = closedAt(i)
     return `- ${i.status === 'cancelled' ? '✗' : '✓'} ${mark(i)} ${tagOf(i)} | ${closedLabel(i)} ${ms === null ? '?' : formatWhen(ms, tz, now)} | ${i.title}${i.result === '' ? '' : ` | ${i.result}`}`
@@ -213,11 +213,15 @@ function pick(items: Entry[], id: string, scope: string | undefined, wantClosed 
   return bad.length > 0 ? `"${id}" is ambiguous: ${bad.join(', ')}` : `no reminder matches "${id}"; /remind all lists the ids`
 }
 
-// A number = position in the fired list (same as the band); anything else = pick by id.
-function resolve(items: Entry[], token: string, scope: string | undefined): Entry | string {
+// A number = the row `rows` had when this session last showed the numbers, found again in the fresh items; anything else = pick by id.
+function resolve(items: Entry[], token: string, scope: string | undefined, rows: readonly Entry[] = firedList(items)): Entry | string {
   if (!isNum(token)) return pick(items, token, scope)
-  return firedList(items)[Number(token) - 1] ?? `no fired reminder ${token}; /remind shows the numbered list`
+  const row = rows[Number(token) - 1]
+  if (row === undefined) return `no fired reminder ${token}; /remind shows the numbered list`
+  const now = items.find((i) => i.path === row.path && i.dueRaw === row.dueRaw)
+  return now?.state === 'due' || now?.state === 'running' ? now : `${token} was "${nameOf(row)}": closed or moved meanwhile, nothing done; /remind shows the list now`
 }
+const runningLine = (e: Entry, c: Claim, tz: string, now: number): string => `${e.id} is already running in another session since ${formatWhen(c.at, tz, now)}`
 const RUNNABLE: ReadonlySet<string> = new Set(['due', 'pending', 'running', 'someday'])
 // A `<prefix>[project:|global:]<name>` token's reminder via the /remind run resolver; closed, unreadable, ambiguous or unknown -> null (left as text).
 // A scoped number (`global:1`) stays text: N counts the fired list of both folders, the picker never writes one.
@@ -236,12 +240,13 @@ async function claimTo(io: Io, e: Entry, sid: string, now: number): Promise<Out 
   return back !== null && back.session === sid ? null : fail(`${e.id} is running in session ${back?.session ?? '?'}; do not run it, tell the user`)
 }
 
-type Act = { id: string; action: string; until?: string; result?: string; scope?: string; fromScope?: string; text?: string; kind?: string; when?: string }
-type Ctx = { sid: string; now: number; tz: string; by: 'model' | 'user'; git: string }
+type Act = { id: string; action: string; until?: string; result?: string; scope?: string; fromScope?: string; text?: string; kind?: string; when?: string; every?: string }
+type Ctx = { sid: string; now: number; tz: string; by: 'model' | 'user'; git: string; asked?: ReadonlySet<string> }
 const ACTIONS = ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen']
 const SOMEDAY_RE = /^(none|someday)$/i
+const EVERY_FORMS = 'every is daily HH:MM, weekdays HH:MM or weekly <mon..sun> HH:MM'
 
-// edit: text/kind/when/scope in one write; a scope move writes the new file, then cancels the old one (a cancelled same-name file at the target is overwritten).
+// edit: text/kind/when/every/scope in one write; a scope move writes the new file, then cancels the old one (a cancelled same-name file at the target is overwritten).
 // Returns old and new lines, a one-line undo call and the old file.
 async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out> {
   const { now, tz } = c
@@ -253,13 +258,19 @@ async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out
     if (w !== null && !w.ok) return fail(w.error)
     dueMs = w === null ? null : w.ms
   }
+  // undefined = keep, null = `none` (stop repeating); a new repeat without a time starts at its next occurrence.
+  const said = (req.every ?? '').trim()
+  const rule = said === '' || /^none$/i.test(said) ? undefined : parseEvery(said)
+  if (rule === null) return fail(EVERY_FORMS)
+  const every = rule !== undefined ? rule.every : said !== '' && e.every !== '' ? null : undefined
+  if (rule !== undefined && (dueMs === null || (dueMs === undefined && rule.every !== e.every))) dueMs = nextDue(rule, now, tz)
   const body = req.text?.trim()
   if (body === '') return fail('text must not be empty')
   const here = e.global ? 'global' : 'project'
   const moveTo = req.scope !== undefined && req.scope !== here ? req.scope : undefined
-  if (req.kind === undefined && dueMs === undefined && body === undefined && moveTo === undefined) return fail('nothing to change: pass text, kind, when or scope')
+  if (req.kind === undefined && dueMs === undefined && every === undefined && body === undefined && moveTo === undefined) return fail('nothing to change: pass text, kind, when, every or scope')
   const old = await io.read(e.path)
-  const next = editText(old, { text: body, kind: req.kind, dueMs })
+  const next = editText(old, { text: body, kind: req.kind, dueMs, every })
   if (moveTo === undefined) await io.write(e.path, next)
   else {
     const dir = moveTo === 'global' ? dirs.global : dirs.project
@@ -284,13 +295,14 @@ async function edit(io: Io, dirs: Dirs, e: Entry, req: Act, c: Ctx): Promise<Out
     ...(body !== undefined && body !== bodyOf(old) ? { text: bodyOf(old) } : {}),
     ...(req.kind !== undefined && req.kind !== e.kind ? { kind: e.kind } : {}),
     ...(dueMs !== undefined && oldWhen !== null ? { when: oldWhen } : {}),
+    ...(every !== undefined && every !== e.every ? { every: e.every === '' ? 'none' : e.every } : {}),
     ...(moveTo === undefined ? {} : { scope: here }),
     from_scope: moveTo ?? here,
   }
   const lost = dueMs !== undefined && oldWhen === null ? ` (the old time ${e.dueRaw} has passed or is unreadable: ask for a new one)` : ''
   const undoLine = Object.keys(undo).length > 3 || lost !== '' ? `Undo, when the user asks: update_reminder ${JSON.stringify(undo)}${lost}` : 'Undo: nothing changed'
   return {
-    text: `${head}\n- ${mark(e)} ${here} | ${whenLine(e, tz, now)}  ${e.title}\n+ ${mark(after)} ${moveTo ?? here} | ${whenLine(after, tz, now)}  ${after.title}${git}\n${undoLine}\nOld file (${e.path}):\n${old.trimEnd()}`,
+    text: `${head}\n- ${mark(e)} ${here} | ${whenLine(e, tz, now)}${everyTail(e.every)}  ${e.title}\n+ ${mark(after)} ${moveTo ?? here} | ${whenLine(after, tz, now)}${everyTail(after.every)}  ${after.title}${git}\n${undoLine}\nOld file (${e.path}):\n${old.trimEnd()}`,
   }
 }
 
@@ -306,6 +318,9 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   if (e.state === 'ignored') return fail(`${e.id} has no status header; add \`status: pending\` and \`due:\` first`)
   const foreign = foreignClaim(e, sid, now)
   if (foreign !== null && a.by === 'model') return fail(`${e.id} is running in session ${foreign.session} since ${formatWhen(foreign.at, tz, now)}; do not run it or change it, tell the user`)
+  // A repeat stays pending: a second session's start or done would hit the next occurrence. asked = what the person ran early here
+  if (a.by === 'model' && (req.action === 'start' || req.action === 'done') && e.every !== '' && e.due !== null && e.due > now && e.claim?.session !== sid && !a.asked?.has(itemKey(e)))
+    return fail(`${e.id} is not due, nothing to start or close: its next time is ${formatWhen(e.due, tz, now)}; another session may have closed the last one. To run or skip the next one early the user types /remind run ${e.id} or /remind done ${e.id}`)
   if (req.action === 'start') {
     if (e.state === 'unparseable') return fail(`${e.id} has an unreadable due line; fix the header first`)
     const lost = await claimTo(io, e, sid, now)
@@ -314,9 +329,18 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   if (req.action === 'edit') return edit(io, dirs, e, req, a)
   const text = await io.read(e.path)
   let patch: Record<string, string | null>
+  let next = ''
   if (req.action === 'done') {
     const result = oneLine(req.result ?? '', 400)
-    patch = { status: 'done', done: isoZ(now), ...(result === '' ? {} : { result }) }
+    if (e.every === '') patch = { status: 'done', done: isoZ(now), ...(result === '' ? {} : { result }) }
+    else {
+      const rule = parseEvery(e.every)
+      if (rule === null) return fail(`${e.id} has an unreadable every line; fix the header first`)
+      // Done before its time skips that occurrence: count from the later of now and `due`
+      const ms = nextDue(rule, Math.max(now, e.due ?? now), tz)
+      patch = { due: isoZ(ms), last_done: isoZ(now), result: result === '' ? null : result }
+      next = `; next ${formatWhen(ms, tz, now)}`
+    }
   } else if (req.action === 'cancel') patch = { status: 'cancelled', cancelled: isoZ(now) }
   else {
     const blank = (req.until ?? '').trim() === ''
@@ -332,40 +356,45 @@ async function act(io: Io, dirs: Dirs, a: { req: Act } & Ctx): Promise<Out> {
   const label = nameOf(e)
   const dueTxt = (patch.due ?? e.dueRaw) === 'none' ? 'someday (no date)' : `due ${patch.due ?? e.dueRaw}`
   const said =
-    req.action === 'snooze' ? `snoozed: ${label} (${tagOf(e)}) until ${patch.due}` : req.action === 'reopen' ? `reopened: ${label} (${tagOf(e)}) ${dueTxt}` : `${req.action === 'done' ? 'done' : 'cancelled'}: ${label} (${tagOf(e)})`
+    req.action === 'snooze' ? `snoozed: ${label} (${tagOf(e)}) until ${patch.due}` : req.action === 'reopen' ? `reopened: ${label} (${tagOf(e)}) ${dueTxt}` : `${req.action === 'done' ? 'done' : 'cancelled'}: ${label} (${tagOf(e)})${next}`
   return { text: `${said}${gitNote(a.git, e)}` }
 }
 
-type Add = { scope?: string; when?: string; text?: string; slug?: string; tz?: string; kind?: string }
+type Add = { scope?: string; when?: string; text?: string; slug?: string; tz?: string; kind?: string; every?: string }
 
-// Saves at once: no preview, no confirm. when `someday`/`none` = no date (never fires).
+// Saves at once: no preview, no confirm. when `someday`/`none` = no date (never fires); with every, when may be missing.
 async function add(io: Io, dirs: Dirs, a: Add, now: number, localTz: string, git: string): Promise<Out> {
   if (a.scope !== 'project' && a.scope !== 'global') return fail('scope is required: project or global')
   const dir = a.scope === 'project' ? dirs.project : dirs.global
   if (dir === null) return fail('the global reminders folder is unavailable (no home directory)')
   const text = (a.text ?? '').trim()
   if (text === '') return fail('text is required')
-  const raw = (a.when ?? '').trim()
+  const rule = (a.every ?? '').trim() === '' ? undefined : parseEvery(a.every)
+  if (rule === null) return fail(EVERY_FORMS)
+  const when = (a.when ?? '').trim()
+  const raw = rule !== undefined && SOMEDAY_RE.test(when) ? '' : when // a repeat always has a next time
   const kind = a.kind === 'action' || a.kind === 'note' ? a.kind : null
-  if (raw === '' || kind === null) return fail([...(raw === '' ? [`when is required: nothing is saved without a trigger time. ${calendar(now, localTz)} ${WHEN_RULE}`] : []), ...(kind === null ? [KIND_RULE] : [])].join(' '))
+  const noTime = raw === '' && rule === undefined
+  if (noTime || kind === null) return fail([...(noTime ? [`when is required: nothing is saved without a trigger time. ${calendar(now, localTz)} ${WHEN_RULE}`] : []), ...(kind === null ? [KIND_RULE] : [])].join(' '))
   const tz = a.tz !== undefined && a.tz !== '' ? a.tz : localTz
   if (!validTz(tz)) return fail(`unknown time zone "${tz}"`)
-  const w = SOMEDAY_RE.test(raw) ? null : parseWhenNatural(raw, now, tz)
+  if (rule !== undefined && tz !== localTz) return fail('every uses your local time: leave tz out')
+  const w = raw === '' || SOMEDAY_RE.test(raw) ? null : parseWhenNatural(raw, now, tz)
   if (w !== null && !w.ok) return fail(w.error)
-  const dueMs = w === null ? null : w.ms
+  const dueMs = w !== null ? w.ms : raw === '' && rule !== undefined ? nextDue(rule, now, tz) : null
   const slug = slugify(a.slug !== undefined && a.slug !== '' ? a.slug : text)
   let name = itemName(dueMs, slug)
   for (let n = 2; n <= 99 && (await io.exists(`${dir}/${name}`)); n++) name = itemName(dueMs, `${slug.slice(0, 40 - `-${n}`.length)}-${n}`)
   if (await io.exists(`${dir}/${name}`)) return fail(`no free file name for "${slug}" at that time; use another slug`)
   const id = name.replace(/\.md$/, '')
   const path = `${dir}/${name}`
-  await io.write(path, buildItem({ dueMs, text, now, kind }))
+  await io.write(path, buildItem({ dueMs, text, now, kind, every: rule?.every }))
   const due = dueMs === null ? 'someday (no date)' : `due ${formatWhen(dueMs, tz, now)}`
-  return { text: `saved ${id} (${a.scope}) | ${MARK[kind]} ${kind} | ${due} | ${path}\nchange it by saying so · /remind cancel ${id}${gitNote(git, { global: a.scope === 'global', path })}` }
+  return { text: `saved ${id} (${a.scope}) | ${MARK[kind]} ${kind} | ${due}${everyTail(rule?.every)} | ${path}\nchange it by saying so · /remind cancel ${id}${gitNote(git, { global: a.scope === 'global', path })}` }
 }
 
 const WHEN_RULE =
-  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date.'
+  'If the request names no time, ask ONE AskUserQuestion "When should it fire?" with 2-3 options you derive from this reminder\'s own context (e.g. post-deploy prod check: tonight 23:00 / tomorrow 09:00 / in 1 week; renew a domain: in 2 weeks / in 1 month; check nightly-run logs: tonight / tomorrow morning), each label showing its concrete local time, the best fit marked "(Recommended)", plus a last option "No date (someday)" (answer -> when:"someday": it never fires and shows only when the user asks); free text stays available through Other; no fixed list. A kind (action or note) or scope (project or global) that is still unclear joins that same AskUserQuestion as extra questions; ask nothing else. Every option is a concrete local time: a day-level answer like "in 1 week" or "next Monday" is saved at the time its label showed (default 09:00 local), e.g. when:"2026-10-28 09:00" or "mon 09:00"; never a bare date. A repeating request takes every (local time) instead of when; a repeat that fits this reminder, like "every Monday 09:00", may be one of the options.'
 const KIND_RULE =
   'kind is required: action (Claude does the work when the user runs it, e.g. "check the prod logs") or note (only tells the user, closes once shown, e.g. "reply to Ana"). Infer it from the request; ask only when it is unclear, as an extra question in the same single AskUserQuestion as the time.'
 
@@ -376,12 +405,12 @@ const HELP = (dirs: Dirs, hasTools: boolean, alert: string, p: string): string =
     '/remind all [project|global] [today|tomorrow|week|+Nd|+Nw|until YYYY-MM-DD]   Fired, Waiting and Someday; the window filters by trigger time (week = until Sunday 23:59, local)',
     '/remind history [filters]    = closed: done, shown notes, cancelled   |   /remind someday = only the undated ones   (show active|all|done and list still work)',
     '/remind run <N|id> [words]   Claude runs it (action) or shows it and closes it (note); N = number in /remind',
-    '/remind done|cancel [project|global] <N|id>   close without running (id = file name, slug or unique prefix; no Claude turn)',
+    '/remind done|cancel [project|global] <N|id>   close without running (id = file name, slug or unique prefix; no Claude turn); a repeating one: done = on to its next time, cancel = ends it',
     '/remind snooze [project|global] <N|id> <when>   +2h | +1d | tomorrow 9:00 | today 17:30 | fri 14:00 (next Friday) | 2026-10-22 09:00 (your local zone; a day without a time = 09:00; gives a someday item a date; no Claude turn)',
     '/remind reopen <id> [when]   bring a closed one back, with a new time if given   |   /remind edit <N|id> <change>   Claude changes text, kind, time or scope and shows old and new',
-    '/remind <words>              add or ask in your words: /remind check prod tomorrow 9:00',
+    '/remind <words>              add or ask in your words: /remind check prod tomorrow 9:00 | /remind every weekday 9:00 check prod',
     '/remind project|global <words>   same with the folder fixed (default project)',
-    `Items: ${dirs.project}/\`<YYYYMMDD-HHMM>_<slug>.md\` or \`someday_<slug>.md\` (project), ${dirs.global ?? '~/.claude/reminders'}/ (global); header due (UTC, Z, or none), status, kind (action|note), body = the task.`,
+    `Items: ${dirs.project}/\`<YYYYMMDD-HHMM>_<slug>.md\` or \`someday_<slug>.md\` (project), ${dirs.global ?? '~/.claude/reminders'}/ (global); header due (UTC, Z, or none), every (daily | weekdays | weekly mon, plus HH:MM local; optional), status, kind (action|note), body = the task.`,
     'A fired item is offered at your first prompt of a session, then at most once per cooldown (a newly fired one at once); nothing runs unasked.',
     `Desktop alert: ${alert}`,
     ...(hasTools ? [] : [NEEDS_TOOLS]),
@@ -414,7 +443,7 @@ const editHandoff = (e: Entry, change: string, now: number, tz: string): string 
     `${HANDOFF_MARK}edit ${e.id}: ${change}</request>`,
     stamp(now, tz),
     `Edit reminder ${e.id} (${e.title}, ${e.kind}, ${e.global ? 'global' : 'project'}): ${change}`,
-    `Call ${TOOL}update_reminder {id:"${e.id}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), scope (the folder to move it to; from_scope:"${e.global ? 'global' : 'project'}" is where it is now). Show me the old and new lines it returns.`,
+    `Call ${TOOL}update_reminder {id:"${e.id}", action:"edit"} with only what changes: text, kind (action|note), when (a time, or "someday" for no date), every ("daily 09:00", "weekdays 09:00", "weekly mon 09:00", or "none"), scope (the folder to move it to; from_scope:"${e.global ? 'global' : 'project'}" is where it is now). Show me the old and new lines it returns.`,
   ].join('\n')
 
 const TOOLS = [
@@ -441,6 +470,7 @@ const TOOLS = [
         scope: { type: 'string', enum: ['project', 'global'], description: 'project unless the user says global or everywhere' },
         kind: { type: 'string', enum: ['action', 'note'], description: 'action: Claude does it when run; note: only shown' },
         when: { type: 'string', description: "'tomorrow 9:00', 'fri 14:00', +2h, ISO or 'someday'; omit if unnamed" },
+        every: { type: 'string', description: "repeat: 'daily 09:00', 'weekdays 09:00', 'weekly mon 09:00'" },
         text: { type: 'string', description: "what to do when due, user's words, self-contained" },
         slug: { type: 'string', description: '2-5 lowercase ASCII words' },
         tz: { type: 'string', description: 'IANA zone for a local time; default the user zone' },
@@ -456,12 +486,13 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string', description: 'file name, slug or unique prefix' },
-        action: { type: 'string', enum: ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen'] },
+        action: { type: 'string', enum: ['start', 'done', 'snooze', 'cancel', 'edit', 'reopen'], description: 'repeating item: done moves it to its next time, cancel ends it' },
         until: { type: 'string', description: "snooze: new time (+2h, 'fri 14:00', ISO); reopen: optional" },
         result: { type: 'string', description: 'done only: one-line outcome' },
         text: { type: 'string', description: 'edit only: the new body' },
         kind: { type: 'string', enum: ['action', 'note'], description: 'edit only' },
         when: { type: 'string', description: "edit only: a time or 'someday'" },
+        every: { type: 'string', description: "edit only: repeat as in add_reminder, or 'none'" },
         scope: { type: 'string', enum: ['project', 'global'], description: 'edit: folder to move it to; else only if id in both' },
         from_scope: { type: 'string', enum: ['project', 'global'], description: 'only when the id exists in both' },
       },
@@ -478,12 +509,16 @@ export const register: Register = (on, options) => {
   let lastNotify = '' // the last $.ui.notify result, one line for /remind help
   let hintTail = ''
   let known: Entry[] = [] // items of the last load: the highlight resolves against them (prompt.edit does no I/O)
+  let drawn: Entry[] | null = null // fired rows as this session last showed them: what a number means; null = never shown
+  let pressed: { n: string; row: Entry } | null = null // band row pressed, while its `<prefix>N` is in the box: a redraw must not change what Enter runs
+  const asked = new Set<string>() // itemKeys the person ran by hand in this session
   let hasTools = false
   // Settles with hasTools once session.start's registration ends: a /remind typed right after launch waits for it.
   let toolsSettled: (v: boolean) => void = () => undefined
   const toolsReady = new Promise<boolean>((resolve) => (toolsSettled = resolve))
   // The band/toast refresh of this session, set at session.start; `loaded` = items a hook just read (one numbering source).
   let refresh: ((loaded?: { items: Entry[]; t: number }) => Promise<void>) | null = null
+  let showNumbers: (items: Entry[], t: number) => Promise<void> = async () => undefined
   let shownKey = ''
   let seenDue: Set<string> | null = null
   let io: Io // set at session.start; `$` is never passed on, so the hooks share these closures
@@ -514,6 +549,12 @@ export const register: Register = (on, options) => {
       // older build: /remind still lists and edits, only the hand-off needs the tools
     }
     toolsSettled(hasTools)
+    // Every place that prints numbers goes through here, so the band, the picker and the lists count alike.
+    showNumbers = async (items, t) => {
+      drawn = firedList(items)
+      known = items
+      await refresh?.({ items, t }).catch(() => undefined)
+    }
     if (e.isInteractive) {
       refresh = async (loaded) => {
         const t = loaded?.t ?? (await $.clock.now())
@@ -525,6 +566,7 @@ export const register: Register = (on, options) => {
           shownKey = key
           await update($, viewAtom, () => view)
         }
+        drawn = firedList(items)
         const due = items.filter((i) => i.state === 'due')
         if (seenDue === null) seenDue = new Set(due.map(itemKey))
         else {
@@ -568,8 +610,7 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
     const all = await loadAll(io, dirs, now)
-    known = all
-    await refresh?.({ items: all, t: now }).catch(() => undefined)
+    await showNumbers(all, now)
     const hit = (i: Entry, n?: number): boolean => (isNum(want) ? n !== undefined && String(n).startsWith(want) : want === '' || every || `${i.id} ${i.title}`.toLowerCase().includes(want.toLowerCase()))
     const s = sections(all.map((item) => ({ item, state: item.state })))
     const where = (i: Entry): string => (i.global ? 'global' : 'project')
@@ -612,7 +653,9 @@ export const register: Register = (on, options) => {
   // Highlight tokens that would expand: the submit resolver over the last loaded items; no I/O. `**bold**`, `**2**` never match.
   on('prompt.edit', async ($, e, next) => {
     const r = await next(e)
-    const deco = tokensOf(r.text, prefix).flatMap(({ start, end, name }) => (runnable(known, name) === null ? [] : [{ start, end, bold: true, color: 'warning' as const }]))
+    const toks = tokensOf(r.text, prefix)
+    if (!toks.some((t) => t.name === pressed?.n)) pressed = null
+    const deco = toks.flatMap(({ start, end, name }) => (runnable(known, name) === null ? [] : [{ start, end, bold: true, color: 'warning' as const }]))
     hintTail = deco.length > 0 ? `${prefix}N expands on Enter to "Run reminder ..."` : ''
     return deco.length === 0 ? r : { ...r, decorations: [...(r.decorations ?? []), ...deco] }
   })
@@ -622,14 +665,8 @@ export const register: Register = (on, options) => {
   // `<prefix>N` / `<prefix><id|slug|prefix>` tokens -> runPrompt blocks (the /remind run text, one per reminder), other words follow as extra words.
   on('prompt.submit', async ($, e, next) => {
     if (!TYPED_ORIGINS.has(e.origin.kind) || e.command !== undefined || e.isMeta !== undefined || !e.text.includes(prefix)) return next(e)
-    // Terminal only: a bare `<prefix>` prints /remind all, `<prefix>?` also the newest closed (the picker's content); no turn.
-    const bare = e.text.trim()
-    if (e.origin.kind === 'composer' && (bare === prefix || bare === `${prefix}?`)) {
-      const t = await $.clock.now()
-      const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
-      // One log call per line: the terminal draws a newline inside one as a box glyph.
-      for (const line of listText(await loadAll(io, dirs, t), t, tzOf(await $.env.get('TZ')), dirs, query(bare === prefix ? 'all' : 'every')).split('\n')) $.ui.log(line)
-      // The engine puts a dropped prompt back in the box, before keys typed since or (live, 2.1.306) on a new line after them: strip only it.
+    // The engine puts a dropped prompt back in the box, before keys typed since or (live, 2.1.306) on a new line after them: strip only it.
+    const clearBox = () =>
       $.clock.after(50, () => {
         void (async () => {
           const box = (await $.prompt.read()).text
@@ -637,6 +674,16 @@ export const register: Register = (on, options) => {
           if (rest !== null) await $.prompt.fill({ text: rest, mode: 'replace' })
         })().catch(() => undefined)
       })
+    // Terminal only: a bare `<prefix>` prints /remind all, `<prefix>?` also the newest closed (the picker's content); no turn.
+    const bare = e.text.trim()
+    if (e.origin.kind === 'composer' && (bare === prefix || bare === `${prefix}?`)) {
+      const t = await $.clock.now()
+      const dirs = dirsOf(await $.session.root().catch(() => undefined), env)
+      const all = await loadAll(io, dirs, t)
+      await showNumbers(all, t)
+      // One log call per line: the terminal draws a newline inside one as a box glyph.
+      for (const line of listText(all, t, tzOf(await $.env.get('TZ')), dirs, query(bare === prefix ? 'all' : 'every')).split('\n')) $.ui.log(line)
+      clearBox()
       return { drop: 'reminders listed above · no Claude turn' }
     }
     const tokens = tokensOf(e.text, prefix)
@@ -645,30 +692,41 @@ export const register: Register = (on, options) => {
     const sid = await $.session.id()
     const tz = tzOf(await $.env.get('TZ'))
     const all = await loadAll(io, dirsOf(await $.session.root().catch(() => undefined), env), now)
-    known = all
-    await refresh?.({ items: all, t: now }).catch(() => undefined)
+    const rows = [...(drawn ?? firedList(all))]
+    if (pressed !== null) rows[Number(pressed.n) - 1] = pressed.row
+    pressed = null
+    await showNumbers(all, now)
     const blocks: string[] = []
+    const refused = new Set<string>()
     const seen = new Set<string>()
     const cut: Tok[] = []
     for (const t of tokens) {
-      const hit = runnable(all, t.name)
+      const hit = isNum(t.name) ? (rows[Number(t.name) - 1] === undefined ? null : resolve(all, t.name, undefined, rows)) : runnable(all, t.name)
       if (hit === null) continue
-      const foreign = foreignClaim(hit, sid, now)
-      if (foreign !== null) {
-        $.ui.toast(`${hit.id} is already running in another session since ${formatWhen(foreign.at, tz, now)}`, { timeoutMs: 8000 })
+      cut.push(t)
+      const foreign = typeof hit === 'string' ? null : foreignClaim(hit, sid, now)
+      if (typeof hit === 'string' || foreign !== null) {
+        refused.add(typeof hit === 'string' ? hit : runningLine(hit, foreign as Claim, tz, now))
         continue
       }
-      cut.push(t)
       const key = `${hit.global ? 'global' : 'project'}:${hit.id}`
       if (seen.has(key)) continue
       seen.add(key)
+      asked.add(itemKey(hit))
       blocks.push(runPrompt(hit, bodyOf(await io.read(hit.path)), ''))
     }
-    if (blocks.length === 0) return next(e)
     const extra = cut
       .reduceRight((s, t) => `${s.slice(0, t.start)}${s.slice(t.end)}`, e.text)
       .replace(/\s+/g, ' ')
       .trim()
+    const why = [...refused].join(' · ')
+    if (why !== '') $.ui.toast(why, { timeoutMs: 8000 })
+    if (blocks.length === 0) {
+      if (why === '') return next(e)
+      // Words typed beside the number stay in the box; a number alone goes, as it means another row by now.
+      if (extra === '') clearBox()
+      return { drop: e.origin.kind === 'composer' ? 'no reminder was run' : why }
+    }
     return next({ ...e, text: `${blocks.join('\n\n')}${extra === '' ? '' : `\nMy extra words: ${extra}`}` })
   })
 
@@ -677,6 +735,7 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey || view.due === 0 || e.props.maxRows < 3) return next(e)
     const below = await next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
+    const behind = drawn ?? []
     const rows = view.rows.slice(0, Math.max(1, e.props.maxRows - 2))
     const more = view.due - rows.length
     const band = Box({
@@ -690,6 +749,8 @@ export const register: Register = (on, options) => {
             hotkey: String(k + 1),
             plain: true,
             onPress: () => {
+              const row = behind[k]
+              pressed = row === undefined ? null : { n: String(k + 1), row }
               void $.prompt.fill({ text: `${prefix}${k + 1}`, mode: 'replace' }).catch(() => undefined)
             },
             label: r,
@@ -720,7 +781,11 @@ export const register: Register = (on, options) => {
             : verb === 'all' || verb === 'history' || verb === 'someday'
               ? parseShow(words, now, tz)
               : null
-    if (shown !== null) return { text: listText(await loadAll(io, dirs, now), now, tz, dirs, shown) }
+    if (shown !== null) {
+      const all = await loadAll(io, dirs, now)
+      await showNumbers(all, now)
+      return { text: listText(all, now, tz, dirs, shown) }
+    }
     let refused = ''
     let outbound: { text: string; ack: string } | null = null
     if (['run', 'done', 'cancel', 'snooze', 'reopen', 'edit'].includes(verb)) {
@@ -734,7 +799,8 @@ export const register: Register = (on, options) => {
       if (verb === 'reopen' && isNum(id)) return { text: 'reopen takes a name: /remind history lists the closed ones' }
       // free text that merely starts with a verb ("cancel the ...") goes to the model unless the id resolves
       const all = await loadAll(io, dirs, now)
-      const found = (verb === 'done' || verb === 'cancel') && tail.length > 0 ? null : resolve(all, id, scope)
+      const found = (verb === 'done' || verb === 'cancel') && tail.length > 0 ? null : resolve(all, id, scope, drawn ?? undefined)
+      if (isNum(id)) await showNumbers(all, now)
       if (typeof found === 'string') {
         if (!found.startsWith('no reminder matches')) return { text: found }
         refused = found
@@ -742,12 +808,14 @@ export const register: Register = (on, options) => {
         if (need === 1 && tail.length === 0) return usage
         const sid = await $.session.id()
         const where = found.global ? 'global' : 'project'
+        // By number the person means the row on screen, which cannot say yet that another session took it; by id any verb but run goes through.
+        const foreign = verb === 'run' || isNum(id) ? foreignClaim(found, sid, now) : null
+        if (foreign !== null) return { text: runningLine(found, foreign, tz, now) }
         if (verb === 'run' || verb === 'edit') {
           if (!tools) return { text: NEEDS_TOOLS }
           if (found.state === 'done' || found.state === 'cancelled') return { text: `${found.id} is already ${found.state}; /remind reopen ${found.id} brings it back` }
           if (verb === 'run' && (found.state === 'unparseable' || found.state === 'ignored')) return { text: `${found.id} has an unreadable header; fix the file first` }
-          const foreign = verb === 'run' ? foreignClaim(found, sid, now) : null
-          if (foreign !== null) return { text: `${found.id} is already running in another session since ${formatWhen(foreign.at, tz, now)}` }
+          if (verb === 'run') asked.add(itemKey(found))
           outbound =
             verb === 'edit'
               ? { text: editHandoff(found, tail.join(' '), now, tz), ack: `Handing this edit to Claude: ${found.id}` }
@@ -767,8 +835,9 @@ export const register: Register = (on, options) => {
       if (!tools) return { text: refused === '' ? NEEDS_TOOLS : refused }
       outbound = { text: handoff(request, fixed, now, tz), ack: `Handing this to Claude: ${request}` }
     }
-    const send = outbound.text
-    // submit is refused inside command.run: hand off from a timer; fill is the fallback.
+    // The chat shows the request line; the rest goes to Claude as the command's hidden context, recorded before that line.
+    const [send = '', ...hidden] = outbound.text.split('\n')
+    // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     $.clock.after(250, () => {
       void (async () => {
         try {
@@ -778,7 +847,7 @@ export const register: Register = (on, options) => {
         }
       })()
     })
-    return { text: outbound.ack }
+    return { text: outbound.ack, context: [hidden.join('\n')] }
   }).catch((_$, _e, next) => ({ text: `failed: ${next.error.message ?? next.error.kind}` }))
 
   // The model's tools: answered here, so no permission prompt for the file writes.
@@ -788,6 +857,11 @@ export const register: Register = (on, options) => {
     const tz = tzOf(await $.env.get('TZ'))
     const git = parseConfig(await io.read(dirs.config).catch(() => '')).git
     const input = e as unknown as Record<string, unknown>
+    const loadShown = async (): Promise<Entry[]> => {
+      const all = await loadAll(io, dirs, now)
+      await showNumbers(all, now)
+      return all
+    }
     let out: Out
     if (e.tool === `${TOOL}list_reminders`) {
       const scope = str(input.scope)
@@ -798,12 +872,12 @@ export const register: Register = (on, options) => {
           ? fail('state is active, all, someday or done')
           : !range.ok
             ? fail(range.error)
-            : { text: listText(await loadAll(io, dirs, now), now, tz, dirs, query(state, { scope: scope === 'project' || scope === 'global' ? scope : undefined, from: range.from, to: range.to })) }
+            : { text: listText(await loadShown(), now, tz, dirs, query(state, { scope: scope === 'project' || scope === 'global' ? scope : undefined, from: range.from, to: range.to })) }
     } else if (e.tool === `${TOOL}add_reminder`) {
-      out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind) }, now, tz, git)
+      out = await add(io, dirs, { scope: str(input.scope), when: str(input.when), text: str(input.text), slug: str(input.slug), tz: str(input.tz), kind: str(input.kind), every: str(input.every) }, now, tz, git)
     } else if (e.tool === `${TOOL}update_reminder`) {
-      const req = { id: str(input.id) ?? '', action: str(input.action) ?? '', until: str(input.until), result: str(input.result), scope: str(input.scope), fromScope: str(input.from_scope), text: str(input.text), kind: str(input.kind), when: str(input.when) }
-      out = await act(io, dirs, { req, sid: await $.session.id(), now, tz, by: 'model', git })
+      const req = { id: str(input.id) ?? '', action: str(input.action) ?? '', until: str(input.until), result: str(input.result), scope: str(input.scope), fromScope: str(input.from_scope), text: str(input.text), kind: str(input.kind), when: str(input.when), every: str(input.every) }
+      out = await act(io, dirs, { req, sid: await $.session.id(), now, tz, by: 'model', git, asked })
     } else out = fail(`unknown tool ${e.tool}`)
     if (e.tool !== `${TOOL}list_reminders`) await refresh?.().catch(() => undefined)
     return { result: out.text, ...out }

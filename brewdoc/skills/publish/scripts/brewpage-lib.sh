@@ -40,7 +40,7 @@ HISTORY_FILE="$BP_ROOT/.claude/brewpage-history.md"
 BP_TMPDIR="${TMPDIR:-/tmp}"
 BP_TMPDIR="${BP_TMPDIR%/}"
 # User-Agent on every brewpage.app request: <client>/<shipped version> (+https://brewpage.app).
-BP_UA="ClaudeCode/6.16.1 (+https://brewpage.app)"
+BP_UA="ClaudeCode/7.0.0 (+https://brewpage.app)"
 
 bp_history() {
   local operation="$1"
@@ -65,12 +65,15 @@ HEADER
 
 # shellcheck disable=SC2016 # backticks = literal markdown code spans
 bp_history_append() {
+  # An update keeps expiry: empty TTL -> the same dash that owner-store writes.
+  local ttl="${3:+${3}d}"
+  ttl="${ttl:-—}"
   if [ "$#" -ge 5 ]; then
-    printf '| %s | [%s](%s) | `%s` | %sd | %s | %s | `%s` |\n' \
-      "$(date -u '+%Y-%m-%d %H:%M')" "$1" "$1" "$2" "$3" "$4" "$5" "${6:-}" | bp_history append ${BP_VERIFY_RECEIPT:+verify-owner}
+    printf '| %s | [%s](%s) | `%s` | %s | %s | %s | `%s` |\n' \
+      "$(date -u '+%Y-%m-%d %H:%M')" "$1" "$1" "$2" "$ttl" "$4" "$5" "${6:-}" | bp_history append ${BP_VERIFY_RECEIPT:+verify-owner}
   else
-    printf '| %s | [%s](%s) | `%s` | %sd | %s |\n' \
-      "$(date -u '+%Y-%m-%d %H:%M')" "$1" "$1" "$2" "$3" "$4" | bp_history append ${BP_VERIFY_RECEIPT:+verify-owner}
+    printf '| %s | [%s](%s) | `%s` | %s | %s |\n' \
+      "$(date -u '+%Y-%m-%d %H:%M')" "$1" "$1" "$2" "$ttl" "$4" | bp_history append ${BP_VERIFY_RECEIPT:+verify-owner}
   fi
 }
 
@@ -234,6 +237,7 @@ bp_owner_begin() {
   local intent="$1" target="$2" source="$3" selected
   BP_OWNER_HEADER_FILE="$BP_RUN_DIR/owner-token.txt"
   selected=$(bp_history select "$intent" "$target" "$source" "$BP_OWNER_HEADER_FILE") || return 1
+  # shellcheck disable=SC2034 # read by brewpage-run.sh, which sources this file
   BP_OWNER_API="$selected"
   BP_FIRST_CREATE=0
   if [ ! -f "$BP_OWNER_HEADER_FILE" ]; then

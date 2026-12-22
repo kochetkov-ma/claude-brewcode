@@ -1,0 +1,2 @@
+The original task and its limits are in the compact summary: continue that task, not the last fragment you remember. A newer user message outranks it.
+If TaskList is available, call it before creating tasks: a task graph made before the compaction still exists, and the built-in reminder can lag or look empty.

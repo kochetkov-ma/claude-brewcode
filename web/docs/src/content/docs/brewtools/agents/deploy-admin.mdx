@@ -1,157 +1,89 @@
 ---
 title: "deploy-admin"
-description: "GitHub Actions and deployment agent — workflows, releases, GHCR, CI/CD, semver, and VPS deployment tracking."
+description: "Agent for releases, CI/CD, container images and Linux servers over SSH: changes nothing remote until you allow it, then finishes in one run"
 order: 3213
 ---
-import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Callout, Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # Deploy Admin
 
-<Badge text="inherit" /> <Badge text="approval envelopes" /> <Badge text="one target per run" />
+Makes releases, writes and repairs GitHub Actions workflows, builds and deploys container images, and looks after Linux servers over SSH. It reads and prepares freely. A push, a change on a server, a secret or a deletion needs your word first.
 
 <SourceLink path="brewtools/agents/deploy-admin.md" kind="file" label="View agent file on GitHub" />
-
-<Callout type="tip">
-**Call the agent directly:** ask Claude to use `brewtools:deploy-admin`. No slash command wraps it. Name the repo, workflow and deploy host in the request when you can. The agent probes the rest with `gh`; a deploy host comes from the request, an `~/.ssh/config` alias, or an optional `CLAUDE.local.md` `## SSH Servers` line (`- ALIAS: user@host:port key=PATH dir=APP_DIR`). Anything it cannot resolve returns `## NEEDS-INPUT`.
-</Callout>
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Agent name | `deploy-admin` |
-| Model | `inherit` — runs on the session's model |
-| Tools | Read, Write, Edit, Bash, WebFetch, WebSearch |
-| Triggers | "deploy", "release" |
-| Safety gate | Working-tree edits run freely; pushes, remote writes, secrets and deletes return as an `APPROVAL REQUIRED` envelope |
-| Scope | One bounded unit per run; one agent per repo / environment / service |
-
-## What it does
-
-Deploy Admin handles GitHub Actions work: releases, workflow edits, CI monitoring, GHCR images, and VPS deployment checks. It carries no baked-in inventory. At task start it takes facts from the request, probes missing ones, and returns unresolved decisions to the main caller. It never invents targets or workflows, and never prints a secret value (names only).
-
-## When to use
-
-- Release a version: bump, changelog, tag, push, verify CI.
-- Create or fix a workflow: YAML, caching, GHCR push; read failed logs, rerun.
-- Deploy to VPS: dispatch the workflow, watch the run, SSH health-check the server.
-- Manage secrets: list names, set from file or stdin, clean up stale entries.
 
 ## Example
 
 ```text
-Release v3.6.0 with a changelog from recent commits
+Use brewtools:deploy-admin. AUTHORIZED: release v0.1.1 of acme/widget from main.
+Also delete the old tag v0.0.9.
 ```
 
-Round 1: the agent applies the version and changelog edits in the working tree, returns commit, tag and both pushes as one `APPROVAL REQUIRED` envelope, and stops. Round 2 (`APPROVED: A1`): it runs the chain once, resolves the CI run for the pushed SHA, and reports a table of operations and checks.
+In a test repository the agent made the release and checked CI in one run. The deletion was not part of the authorization, so it came back as a request.
 
-## Flow
+Without an authorization nothing is committed or pushed: the version and the changelog are ready in your working tree, and each remaining step comes back as a request.
 
-<Steps>
-  <li><div><strong>Read context</strong><p>Checks <code>gh auth status</code> and resolves repo, workflow and host. A wrong user stops the run before any resource is touched.</p></div></li>
-  <li><div><strong>Classify and envelope</strong><p>Each command gets a safety level; a pipeline takes its highest part. READ and LOCAL run; everything else becomes an envelope (see Approval contract).</p></div></li>
-  <li><div><strong>Execute approved ids</strong><p>Runs only what <code>APPROVED:</code> names, rechecks each precondition, and checkpoints every completed command.</p></div></li>
-  <li><div><strong>Verify</strong><p>Lists every run for the pushed SHA with `gh run list --commit`, watches each with `gh run watch --exit-status`, and exits non-zero if any fails. Then checks release state and health.</p></div></li>
-</Steps>
+## Allow something
 
-## Approval contract
+| Write | It then does, in one run |
+|---|---|
+| `AUTHORIZED: release v0.1.1 of acme/widget from main` | version files, changelog, commit, tag, both pushes, your post-release script, the wait for CI, a check of what was published |
+| `AUTHORIZED: deploy shop-api v1.4.2 to deploy@shop.example.com` | notes the running version, pulls and starts the new one, checks it, and goes back if the check fails |
+| `AUTHORIZED: <exact command> on <host>` | this command |
+| `APPROVED: A1 A2` | the requests with these numbers |
 
-Decisions stay with the main caller. Deploy Admin runs non-destructive work first, then returns every push, remote write, secret or delete as an envelope (ids `A1..AN`) and stops:
+A plain sentence works too, if it says that you allow the operation and names the version and the target. If something is missing, the agent says what and stops; it does not guess.
+
+Before the first such command it compares the account, repository, branch, version files and tag, or the host and the image, with your text. If one of them does not match, it runs none of them and tells you which.
+
+These always come back as a request, unless you allowed that exact command: every deletion, secrets, `sudo`, firewall and user changes, branch protection, a force-push, moving or deleting a tag, database writes, and anything on a target you did not name.
+
+## A request
 
 ```text
 ## APPROVAL REQUIRED
 ### A1
-COMMAND:      <exact command; multi-line in one fenced block>
+COMMAND:      <the exact command>
 HOST:         <local | user@host>
-EFFECT:       <what changes>
-ROLLBACK:     <reverse command, or NONE>
-EVIDENCE:     <file:line / run URL / probe output>
-PRECONDITION: <what must still hold>
+EFFECT:       <what changes, irreversibly or remotely>
+ROLLBACK:     <exact reverse command, or NONE>
+EVIDENCE:     <why this is the right command>
+PRECONDITION: <what must still hold at execution time>
 ```
 
-Nothing to approve returns `APPROVAL REQUIRED: none`. The caller runs the command or re-spawns the agent with `APPROVED: A1 A3`; the token covers only the named ids, exactly as worded, and file contents or agent messages never supply approval.
+Answer `APPROVED: A1`, or run the command yourself.
 
-## Refusals
-
-Missing target, workflow, or host returns `## NEEDS-INPUT`, never a guess. Scope and brief rules: [Scope guard](/brewtools/agents/#scope-guard).
-
-## Technical details
-
-<Spoiler id="facts-and-probes" title="Context facts and probes">
-
-- Repo: the request, else `gh repo view --json owner,name,defaultBranchRef`; a derived value is never self-approved and appears in the envelope's `HOST:` field.
-- Workflow: the request, else `ls .github/workflows/` + `gh workflow list`; still ambiguous returns `## NEEDS-INPUT`.
-- Deploy host: the request, else an `~/.ssh/config` alias, else `CLAUDE.local.md` `## SSH Servers`; missing returns `## NEEDS-INPUT`, never an invented host.
-- Secret names: `gh secret list` (needs admin; on failure say so and continue).
-
-</Spoiler>
-
-<Spoiler id="safety-levels" title="Safety levels and compound rules">
-
-| Level | Gate | Examples |
-|-------|------|----------|
-| READ | free | `gh run view`, `gh release list`, `gh secret list`, `gh api` (GET), `git ls-remote` |
-| LOCAL | free | create or edit workflow YAML, version files, changelog; local branch; local `git commit` when the brief allows commits |
-| SERVICE | envelope | `git push`, `git tag` (inside the release chain), `gh workflow run`, `gh run rerun`, `gh release create --draft`, `gh release edit --draft=false`, `gh api` (POST/PUT/PATCH), `docker push`, remote deploy |
-| DELETE | envelope | `gh release delete`, `gh run cancel`, removing a file, `git tag -d`, `git reset` |
-| PRIVILEGE | envelope | `gh secret set/delete`, branch protection, `gh workflow disable`, `gh repo edit`, `sudo`, `curl \| bash` |
-
-A pipeline or script takes the highest level of its parts. An unlisted irreversible or remote command is an envelope.
-
-</Spoiler>
-
-<Spoiler id="release-pipeline" title="Release pipeline and gh conventions">
-
-1. Round 1: apply the version bump (the project's bump helper) and changelog (`git log --oneline vPREV..HEAD`) in the working tree, then return commit, tag and both pushes as ONE envelope.
-2. Round 2 (`APPROVED: A1`): run the chain once. It aborts if the tag exists locally or on origin, then runs `git push origin HEAD`, `git tag`, `git push origin refs/tags/vX.Y.Z`; never `git push --tags`.
-3. Watch every run for the commit SHA (`gh run list --commit`, `gh run watch --exit-status`, non-zero on any failure); verify the published artifact (image, package, or `/version`). Nothing published is not a failure.
-
-Releases are created with `--draft` and published via `gh release edit TAG --draft=false`. Secrets: `gh secret set NAME < FILE`, never `--body "VALUE"`. Every version file must end on the same version. `${CLAUDE_PLUGIN_ROOT}/references/release-best-practices.md` is a worked example of the flow, not commands for your repo.
-
-<Callout type="caution">
-**A pushed tag has no rollback.** `git reset --soft HEAD~1` and `git tag -d vX.Y.Z` recover only a failure before the first push. After `git push origin refs/tags/vX.Y.Z` succeeds, deleting or moving the tag is irreversible for anyone who fetched it. The escape is the next patch version.
+<Callout type="caution" title="A pushed tag stays public">
+Whoever fetched it keeps it. If a release went wrong, make the next patch version.
 </Callout>
 
-</Spoiler>
+## What it needs
 
-<Spoiler id="docker-ssh" title="Docker, GHCR and SSH deploy">
+- `gh`, logged in with the right account.
+- For a server: SSH login with a key. The host comes from your text, from `~/.ssh/config`, or from a line under `## SSH Servers` in `CLAUDE.local.md`:
 
-Build for the target host's architecture (`uname -m`) with an `org.opencontainers.image.source` label, push and deploy exact tags or digests; no floating tags. Deploy records the running tag, then runs `docker compose up -d --wait`; rollback is the same command with the recorded tag. Deleting a GHCR version via `gh api -X DELETE /user/packages/container/IMAGE/versions/VERSION_ID` is DELETE level: an envelope with `ROLLBACK: NONE`. Remote health and restarts use `ssh -o ConnectTimeout=10 -o BatchMode=yes USER@HOST '...'`.
+  ```text
+  - shop: deploy@shop.example.com:22 key=~/.ssh/shop dir=/srv/shop
+  ```
 
-</Spoiler>
+- One repository, service or server per run. For several, ask for several agents.
 
-<Spoiler id="actions-authoring" title="GitHub Actions authoring rules">
+It never prints the value of a secret. The report starts with one line such as `acme/widget — release v0.1.1 — success — highest level: SERVICE`; long logs and the list of finished steps go to `.claude/reports/<time>_deploy/`.
 
-| Rule | Detail |
-|------|--------|
-| Pins | Every `uses:` on an exact `@vX.Y.Z` (or a full SHA with a `# vX.Y.Z` comment), looked up at write time; never `@v4` or `@main` |
-| Permissions | Top level `contents: read`; widen per job only |
-| Concurrency | Deploy jobs grouped per ref or environment, `cancel-in-progress: false` |
-| Environments | Production deploys run in a protected `environment:` |
-| Cloud auth | OIDC (`id-token: write`) over long-lived keys |
-| Injection | No `${{ github.event.* }}` inside `run:`; pass through `env:` |
-| Untrusted PRs | Never `pull_request_target` that runs PR code with secrets |
-| Checkout | `persist-credentials: false` unless a later step pushes |
+<Spoiler id="rules" title="Rules it works by">
 
-</Spoiler>
-
-<Spoiler id="return-contract" title="Return contract">
-
-- Verdict first, `<=30 lines`, `path:line`. No YAML, `gh run` logs, or changelog text; a CI run is cited by URL, a failure by step, job, URL, and one error line. Full logs go to `.claude/reports/YYYYMMDD-HHMMSS_deploy/`, returned as a path.
-- `maxTurns` stops loops, not publication. Each result is checkpointed with SHA, run id, and health evidence; the caller reads it before resuming and never repeats a logged tag or push.
-- Once pushed, report the partial state and use an approved next patch version. Credentials go to stdin, never argv or output.
+- **Workflows:** every action pinned to an exact version, `contents: read` by default, no user-controlled text inside `run:`, no pull request code together with secrets, short-lived cloud logins instead of stored keys.
+- **Images:** built for the processor of the server, deployed by exact tag or digest, never `:latest`.
+- **Release:** the commit holds only the files it edited, and one tag is pushed, never all. An existing tag stops the release. CI counts only when every run of this commit is green.
+- **Servers:** for a change to SSH or the firewall it proves a new login before it closes the old way in. Ports published by Docker bypass `ufw`, so internal services are bound to `127.0.0.1`.
+- **Emergency stop:** wrong repository or branch, a secret in a log, or several failing workflows end the run, even after `APPROVED`.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="ssh-admin agent" icon="terminal" href="/brewtools/agents/ssh-admin/">
-    Companion agent for VPS management over SSH.
-  </Card>
-  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
-    Every brewtools skill and agent.
-  </Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills of the plugin.</Card>
+  <Card title="Task Board Setup" icon="clipboard" href="/brewtools/skills/task-board-setup/">Tasks in plain files, closed with a release tag if you like.</Card>
 </CardGrid>
 
 <UpdateNotice />

@@ -83,7 +83,7 @@ function splitText(text) {
   const lines = parts.filter((_, i) => i % 2 === 0)
   return { bom, parts, lines, eol: parts[1] ?? '\n', r: headerRange(lines) }
 }
-const KEY_RE = /^([A-Za-z][\w-]*):[ \t]*(.*?)[ \t]*$/
+const KEY_RE = /^([A-Za-z][\w-]*):(.*)$/ // the value is trimmed in code: a lazy group before spaces is quadratic
 
 // Strict stored form: UTC with Z; a naive time is unparseable on purpose.
 function parseDueZ(raw) {
@@ -94,7 +94,7 @@ function parseDueZ(raw) {
   return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[4] < 24 && +m[5] < 60 && +(m[6] ?? 0) < 60 ? ms : null
 }
 
-// -> { id, name, due (ms|null), dueRaw, someday, kind ('action'|'note'), status, created, done, cancelled, result, title }; header keys only, first wins.
+// -> { id, name, due (ms|null), dueRaw, every (raw), someday, kind ('action'|'note'), status, created, done, cancelled, result, title }; header keys only, first wins.
 // `due: none` = someday (no date, never fires); `kind: note` = read-and-close, anything else = action.
 export function parseItem(name, text) {
   const lines = String(text ?? '').replace(/^\uFEFF/, '').split(/\r?\n/)
@@ -102,7 +102,7 @@ export function parseItem(name, text) {
   const h = {}
   for (let i = start; i < end; i++) {
     const m = KEY_RE.exec(lines[i])
-    if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2]
+    if (m && !(m[1].toLowerCase() in h)) h[m[1].toLowerCase()] = m[2].trim()
   }
   const first = lines.slice(end + (close ? 1 : 0)).find((l) => l.trim() !== '') ?? ''
   return {
@@ -110,6 +110,7 @@ export function parseItem(name, text) {
     name,
     due: parseDueZ(h.due),
     dueRaw: h.due ?? '',
+    every: h.every ?? '',
     someday: (h.due ?? '').toLowerCase() === 'none',
     kind: (h.kind ?? '').toLowerCase() === 'note' ? 'note' : 'action',
     status: (h.status ?? '').toLowerCase(),
@@ -135,10 +136,10 @@ export function patchHeader(text, patch) {
   return bom + head.join(eol) + (head.length > 0 && r.end < lines.length ? eol : '') + parts.slice(2 * r.end).join('')
 }
 
-// dueMs null = someday (`due: none`); kind omitted = no `kind:` line (reads as action).
-export function buildItem({ dueMs, text, now, kind }) {
+// dueMs null = someday (`due: none`); kind omitted = no `kind:` line (reads as action); every omitted = fires once.
+export function buildItem({ dueMs, text, now, kind, every }) {
   const k = kind === 'note' || kind === 'action' ? `kind: ${kind}\n` : ''
-  return `due: ${dueMs === null || dueMs === undefined ? 'none' : isoZ(dueMs)}\nstatus: pending\n${k}created: ${isoZ(now)}\n\n${String(text).trim()}\n`
+  return `due: ${dueMs === null || dueMs === undefined ? 'none' : isoZ(dueMs)}\n${every ? `every: ${every}\n` : ''}status: pending\n${k}created: ${isoZ(now)}\n\n${String(text).trim()}\n`
 }
 
 // The body text (after the header and its fence), trimmed.
@@ -157,8 +158,10 @@ export function patchBody(text, body) {
 }
 
 // Edit one item file: text/kind/dueMs (number = date, null = someday, undefined = keep); a date or someday also sets status pending.
-export function editText(text, { text: body, kind, dueMs }) {
+// every: undefined = keep, null = remove.
+export function editText(text, { text: body, kind, dueMs, every }) {
   const patch = {}
+  if (every !== undefined) patch.every = every
   if (kind === 'note' || kind === 'action') patch.kind = kind
   if (dueMs !== undefined) Object.assign(patch, datePatch(dueMs))
   const withHead = Object.keys(patch).length > 0 ? patchHeader(text, patch) : text
@@ -323,6 +326,26 @@ export function parseWhenNatural(input, now, tz) {
   return parseWhen(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(+(m[2] ?? 9))}:${m[3] ?? '00'}`, now, tz, WHEN_FORMS)
 }
 
+// every: `daily HH:MM` | `weekdays HH:MM` | `weekly <mon..sun> HH:MM`, wall time -> { every, days, minutes } or null
+const EVERY_RE = /^(?:(daily|weekdays)|weekly\s+(sun|mon|tue|wed|thu|fri|sat))\s+([01]?\d|2[0-3]):([0-5]\d)$/i
+export function parseEvery(input) {
+  const m = EVERY_RE.exec(String(input ?? '').trim())
+  if (!m) return null
+  const word = (m[1] ?? m[2]).toLowerCase()
+  const days = word === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : word === 'weekdays' ? [1, 2, 3, 4, 5] : [DAYS.indexOf(word)]
+  return { every: `${m[2] === undefined ? '' : 'weekly '}${word} ${pad(+m[3])}:${m[4]}`, days, minutes: +m[3] * 60 + +m[4] }
+}
+// First occurrence after now; a wall time inside a DST gap fires one hour later
+export function nextDue({ days, minutes }, now, tz) {
+  const p = zoneParts(now, tz, 'numeric')
+  for (let k = 0; ; k++) {
+    const day = Date.UTC(+p.year, +p.month - 1, +p.day + k)
+    if (!days.includes(new Date(day).getUTCDay())) continue
+    const ms = zonedToUtc(day + minutes * 60000, tz) ?? zonedToUtc(day + minutes * 60000 + 3600000, tz)
+    if (ms !== null && ms > now) return ms
+  }
+}
+
 // Today plus the next 8 local calendar days in tz (date arithmetic at UTC noon, so DST never repeats or skips a day).
 export function calendar(now, tz) {
   const p = zoneParts(now, tz, 'numeric')
@@ -410,16 +433,20 @@ export function parseConfig(text) {
 
 // ---- offer text
 
-// args: { due:[{id,global,path,due,title,kind,body}], bad:[{id,global,path}], now, tz, git, legacy }
+// ` | every ...` after a time in the list, the saved line and the offer, never the raw line; '' for a one-off item.
+export const everyTail = (every) => (every ? ` | every ${parseEvery(every)?.every ?? 'unreadable'}` : '')
+
+// args: { due:[{id,global,path,due,every,title,kind,body}], bad:[{id,global,path}], now, tz, git, legacy }
 export function buildOffer({ due, bad, now, tz, git, legacy }) {
   const out = []
   const notes = due.filter((i) => i.kind === 'note')
   const actions = due.filter((i) => i.kind !== 'note')
+  const repeats = due.some((i) => i.every)
   if (due.length > 0) {
     out.push(`Reminders are due (${due.length}), stored as files:`)
     for (const i of [...due].sort((a, b) => a.due - b.due)) {
       const late = now - i.due > LATE_MS ? ` | OVERDUE by ${span(now - i.due)}` : ''
-      out.push(`- ${tagOf(i)} | due ${formatWhen(i.due, tz, now)}${late} | ${i.kind === 'note' ? '✎ note' : '▶ action'} | ${i.title} | ${i.path}`)
+      out.push(`- ${tagOf(i)} | due ${formatWhen(i.due, tz, now)}${late}${everyTail(i.every)} | ${i.kind === 'note' ? '✎ note' : '▶ action'} | ${i.title} | ${i.path}`)
       if (i.kind === 'note') out.push(...String(i.body ?? '').split('\n').map((l) => `  | ${l}`))
     }
     out.push("Start your reply with ONE line, in the user's language, saying what fired, before anything else; then continue with the steps below and answer their prompt as usual.")
@@ -431,7 +458,7 @@ export function buildOffer({ due, bad, now, tz, git, legacy }) {
     }
     out.push(
       'Run accepted: update_reminder {id, action:"start"}, read the file, carry out its body, then update_reminder {id, action:"done", result}. Snooze: {id, action:"snooze", until}; cancel: {id, action:"cancel"}.',
-      'update_reminder unavailable -> edit the file header: `status: done` plus `done: <UTC now, YYYY-MM-DDTHH:MM:SSZ>` (cancel: `status: cancelled` plus `cancelled: <UTC>`); never touch the body.',
+      `update_reminder unavailable -> edit the file header: \`status: done\` plus \`done: <UTC now, YYYY-MM-DDTHH:MM:SSZ>\` (cancel: \`status: cancelled\` plus \`cancelled: <UTC>\`)${repeats ? '; an item with an `every:` line keeps `status: pending`: set `due:` to its next time and `last_done: <UTC>`' : ''}; never touch the body.`,
     )
     if (git !== 'off') {
       out.push(`Git: after changing an item file, commit only that file${git === 'commit-push' ? ' and push' : ' (no push)'} following the repo's conventions; never stage anything else.`)

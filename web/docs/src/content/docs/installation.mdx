@@ -1,175 +1,114 @@
 ---
 title: "Installation"
-description: "Install the brewcode, brewdoc and brewtools plugins and the three brewcode mods, with Claude Code updated first."
+description: "Install the three brewcode plugins and the three mods with one prompt or by hand, for you or for a team, and fix what can go wrong."
 order: 2
 ---
 
-import { Card, CardGrid, Callout, Steps, Tabs, TabItem, InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
+import { Card, CardGrid, Callout, InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
 
 # Installation
 
-These three plugins run in Claude Code: 15 skills, 7 agents, and 2 registered plugin hooks. The prompt below also installs the three [brewcode mods](#mods), placeholders first, after it checks that Claude Code is 2.1.301 or newer.
+<Callout type="warning" title="Update Claude Code first">
+  The mods need Claude Code 2.1.333 or newer. Check with `claude --version`; below that run `claude update` and restart Claude Code.
+</Callout>
+
+Paste this into Claude Code. It checks the version, adds the marketplace and installs everything; leave out the lines you do not want.
 
 <InstallPrompt plugin="all" mode="install" />
 
-<Callout type="note" title="Claude Code only">
-  The repository keeps separate native instructions for Codex. This installation does not enable Codex plugins or change Codex authentication or runtime state.
-</Callout>
-
 ## Requirements
 
-| Component | Version | Purpose |
-|-----------|---------|---------|
-| Claude Code CLI | 2.1.340 authoring reference | Runtime contracts checked for this release; not a declared minimum for the three plugins. The [mods](#mods) need 2.1.301 or newer |
-| Node.js for plugins | 20+ | Plugin hook runtime |
-| Node.js for mods | 14.13.1+ | Found automatically by the command-hook launcher; see [Node runtime](/mods/overview/#node-runtime) for supported locations and installation help |
-| macOS | 13+ | Supported OS |
+| Needed | Notes |
+|--------|-------|
+| Claude Code 2.1.333 or newer | required by the mods; use a current version for the plugins too |
+| macOS 13+ | the tests also pass on Linux; native Windows is not supported |
+| Node.js 20 or newer on `PATH` | for the setup and update skills. The hooks of the mods work from 14.13.1 and [find Node.js themselves](/mods/overview/#node-runtime); `brewmod-plan-effort` needs none |
+| [uv](https://docs.astral.sh/uv/) | only for [`semble-setup`](/brewcode/skills/semble-setup/) |
 
-<Callout type="warning" title="macOS">
-  Brewcode supports macOS only. Linux and Windows support is planned for future releases.
-</Callout>
+## By hand
 
-## Installation methods
-
-<Tabs>
-  <TabItem label="Marketplace (recommended)">
-    Permanent installation through the Claude Code plugin system. Plugins load automatically with every session.
-
-    **1. Update Claude Code** -- the mods need 2.1.301 or newer. Check `claude --version`; if it is lower, run `claude update`, then restart Claude Code (`exit`, then `claude`).
-
-    **2. Add the marketplace** -- registers the plugin source:
-
-    ```bash
-    claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-    ```
-
-    **3. Install the mods and the plugins** -- the three mods, then all three plugins, one name per command:
-
-    ```bash
-    claude plugin install brewmod-placeholders@claude-brewcode
-    claude plugin install brewmod-plan-effort@claude-brewcode
-    claude plugin install brewmod-reminders@claude-brewcode
-    claude plugin install brewcode@claude-brewcode
-    claude plugin install brewdoc@claude-brewcode
-    claude plugin install brewtools@claude-brewcode
-    ```
-
-    **4. Reload the plugins** -- run `/reload-plugins` inside a session. If the command is unavailable, or you just ran `claude update`, type `exit` and run `claude` again.
-  </TabItem>
-  <TabItem label="Local directory (developers only)">
-    Run from a cloned repository. Suitable for plugin development or one-off use.
-
-    **1. Clone the repository:**
-
-    ```bash
-    git clone https://github.com/kochetkov-ma/claude-brewcode.git
-    cd claude-brewcode
-    ```
-
-    **2. Launch with the `--plugin-dir` flag:**
-
-    ```bash
-    claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools
-    ```
-
-    For a single plugin:
-
-    ```bash
-    claude --plugin-dir ./brewcode
-    claude --plugin-dir ./brewtools
-    ```
-  </TabItem>
-</Tabs>
-
-## Verifying the installation
-
-<Steps>
-  <li class="step step-primary">
-    <div>
-      <strong>Check the plugin list</strong>
-      <p>Run <code>/reload-plugins</code> in your session (or restart Claude Code if the command is unavailable or you just ran <code>claude update</code>), then run the command below in your terminal. It lists <code>brewmod-placeholders</code>, <code>brewmod-plan-effort</code>, <code>brewmod-reminders</code>, <code>brewcode</code>, <code>brewdoc</code> and <code>brewtools</code>.</p>
-      <pre><code>claude plugin list</code></pre>
-    </div>
-  </li>
-  <li class="step step-primary">
-    <div>
-      <strong>Inspect project setup</strong>
-      <p>Inside a session, the dashboard probes nine setups and orders their commands by dependency. It never installs a setup; a stale one is upgraded only when you accept its offer or type <code>upgrade</code>.</p>
-      <pre><code>/brewcode:setup-status</code></pre>
-    </div>
-  </li>
-  <li class="step step-primary">
-    <div>
-      <strong>Build the foundation</strong>
-      <p>Follow the dashboard, one setup per session, conventions before teams. See <a href="/full-setup/">Full Setup</a>.</p>
-      <pre><code>/brewcode:convention-setup install</code></pre>
-    </div>
-  </li>
-</Steps>
-
-## Mods
-
-[Brewcode mods](/mods/overview/) are separate plugins that extend Claude Code itself through the hooks module API. They are counted apart from the three plugins, and the install above covers all three: [`brewmod-placeholders`](/mods/placeholders/) first, then [`brewmod-plan-effort`](/mods/plan-effort/) and [`brewmod-reminders`](/mods/reminders/).
-
-<Callout type="warning" title="Update Claude Code first">
-  The mods need Claude Code 2.1.301 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code (`exit`, then `claude`).
-</Callout>
-
-To add the mods to a machine that already has the plugins, run:
+Run in a terminal, one name per command. Take only what you need:
 
 ```bash
-claude update
-claude plugin marketplace update claude-brewcode
+claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
 claude plugin install brewmod-placeholders@claude-brewcode
 claude plugin install brewmod-plan-effort@claude-brewcode
 claude plugin install brewmod-reminders@claude-brewcode
+claude plugin install brewcode@claude-brewcode
+claude plugin install brewdoc@claude-brewcode
+claude plugin install brewtools@claude-brewcode
 ```
 
-Restart Claude Code after `claude update`. When Claude Code was already 2.1.301 or newer, `/reload-plugins` is enough.
+In an open session run `/reload-plugins`. A new session loads them by itself.
 
-<Spoiler id="updating" title="Updating">
-  Run [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) in a session to update every installed plugin and mod without questions; it summarizes the changes in your language and lists what is still available to install at the end. Then run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project.
+Check the result with `claude plugin list`. Then try `++` in a prompt: a list of names opens, `Tab` inserts one.
 
-  Or run the update commands manually, then reload and upgrade as above. The mods need Claude Code 2.1.301 or newer: if `claude --version` is lower, run `claude update` and restart Claude Code first. Run one `claude plugin update` per installed plugin; a second name in one call is silently ignored:
+## For a team
 
-  ```bash
-  claude plugin marketplace update claude-brewcode
-  claude plugin update brewmod-placeholders@claude-brewcode
-  claude plugin update brewmod-plan-effort@claude-brewcode
-  claude plugin update brewmod-reminders@claude-brewcode
-  claude plugin update brewcode@claude-brewcode
-  claude plugin update brewdoc@claude-brewcode
-  claude plugin update brewtools@claude-brewcode
-  ```
+`--scope project` writes the plugin into the project's `.claude/settings.json`, so that it is on for everybody who works there:
 
-  Skip the lines of plugins you did not install.
+```bash
+claude plugin install brewcode@claude-brewcode --scope project
+```
 
-  <InstallPrompt plugin="all" mode="update" />
-</Spoiler>
+Commit that file. Each colleague adds the marketplace and runs the same command once, because Claude Code does not install a plugin only because the settings name it.
+
+## Update
+
+Type these, the last one in every project that uses a brewcode setup:
+
+```text
+/brewtools:plugin-update
+/reload-plugins
+/brewcode:setup-status
+```
+
+Without brewtools paste the prompt from the [FAQ](/faq/#update-plugins).
+
+## From a clone
+
+For work on the plugins themselves. This loads them for one session:
+
+```bash
+git clone https://github.com/kochetkov-ma/claude-brewcode.git
+cd claude-brewcode
+claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools
+```
+
+## Codex
+
+The two text skills also work in Codex. In a clone of the repository run:
+
+```bash
+mkdir -p ~/.agents/skills
+ln -s "$PWD/brewtools/.codex/skills/text-optimize" "$PWD/brewtools/.codex/skills/text-human" ~/.agents/skills/
+```
+
+## If something does not work
 
 <Spoiler id="troubleshooting" title="Troubleshooting">
-  **Plugins don't appear in `claude plugin list`**: add the marketplace with `claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode`, reinstall and restart Claude Code.
 
-  **`/brewcode:*` commands are not recognized**: restart Claude Code. Plugins only load at session start.
+**A plugin is not in `claude plugin list`.** Add the marketplace with the first command above and install the plugin again.
 
-  **`timeout` command missing on macOS**: the semble-setup scripts use `timeout`/`gtimeout` when present and fall back to a pure-bash timer. `brew install coreutils` gives the native one.
+**`/brewcode:...` is not known.** Run `/reload-plugins`, or type `exit` and start `claude` again.
 
-  **`Executable not found in $PATH: node` in a mod hook**: update the affected mod and run `/reload-plugins` to load its Node.js launcher. If no compatible runtime is installed, follow [Node runtime](/mods/overview/#node-runtime). When the launcher cannot find Node.js, it skips the hook quietly and records a hint in `<config dir>/logs/brewmod-node.log` (`<config dir>` is `CLAUDE_CONFIG_DIR`, default `~/.claude`) at most once per plugin per UTC day.
+**`brewmod-plan-effort` does not install.** Your Claude Code is older than 2.1.333. Run `claude update` and restart it.
 
-  **`CLAUDECODE` environment variable interferes with launch**: run `unset CLAUDECODE` before `claude` in scripts (v0.2.47+).
+**`hooks are off, no Node.js >=14.13.1 found`.** Install Node.js 20 or newer. Where the hooks look for it: [Node runtime](/mods/overview/#node-runtime).
+
 </Spoiler>
 
 ## Next step
 
 <CardGrid>
   <Card title="Quick Start" icon="rocket" href="/quickstart/">
-    Conventions, task board and deep review in ten minutes.
+    The first review and the first project setup.
   </Card>
-  <Card title="Full Setup" icon="list" href="/full-setup/">
-    The 9 `-setup` skills in recommended order.
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
+    The largest plugin in one page.
   </Card>
-  <Card title="Brewcode Overview" icon="building" href="/brewcode/overview/">
-    Architecture, 6 skills, 5 agents and 2 registered hooks.
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode">
+    Source code and releases.
   </Card>
 </CardGrid>
 

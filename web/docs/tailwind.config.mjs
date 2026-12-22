@@ -57,8 +57,6 @@ export default {
           "--rounded-badge":    "0.25rem",
           "--btn-focus-scale":  "0.97",
           "--border-btn":       "1px",
-          "--tab-border":       "2px",
-          "--tab-radius":       "0.25rem",
         },
       },
     ],

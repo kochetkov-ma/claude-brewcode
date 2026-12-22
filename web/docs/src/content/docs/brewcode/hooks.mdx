@@ -1,86 +1,63 @@
 ---
 title: "Hooks"
-description: "Brewcode's two SessionStart hooks: session-start (status line, update check, plan link) and compact-recall (plan, intent and task re-anchor after compaction)."
+description: "The two brewcode hooks: a notice at session start about updates or a broken code search, and a short reminder after a compaction"
 order: 13
 ---
 
-import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx';
 
 # Hooks
 
-Hooks are Node.js scripts attached to Claude Code lifecycle events. Brewcode registers 2 hook commands in `hooks.json`, both on SessionStart, plus a shared `lib/utils.mjs` with their I/O helpers.
+Brewcode registers two hooks. Both run at the start of a session, write nothing into your project and never block anything.
 
-## Summary table
-
-| # | Hook | Event | Matcher | Channel | Timeout | Purpose |
-|---|------|-------|---------|---------|---------|---------|
-| 1 | session-start | SessionStart | -- | systemMessage | 3s | User-visible session/version info and `permission_mode` tag |
-| 2 | compact-recall | SessionStart | compact | additionalContext | 2s | Re-anchor plan, intent and task graph after a compaction |
-
-Both start through `/bin/sh` and `hooks/run-node.sh`, which finds Node.js ([Node runtime](/mods/overview/#node-runtime)). Without a usable Node.js 14.13.1+, the launcher skips them silently and logs one line per day. The `systemMessage` channel is user-visible; `additionalContext` is model context. Optional project search hooks come from [semble-setup](/brewcode/skills/semble-setup/), not from the plugin registration.
+| Hook | When | What it does |
+|------|------|--------------|
+| `session-start.mjs` | a new session starts | shows you a line if something needs your attention, else nothing |
+| `compact-recall.txt` | after a compaction, manual or automatic | tells Claude to go on with the original task |
 
 <ModPromo variant="strip" />
 
-[Brewcode mods](/mods/overview/) bundle their own command hooks and a hooks module; they are separate from the two hooks on this page.
+## At session start
 
-## Technical details
+Two things can appear, both for you, not for the model:
 
-<Spoiler id="session-start" title="session-start.mjs">
-
-Checks for a newer brewcode release (24 h cache), manages the plan symlink and appends the active `permission_mode` to the `systemMessage` when the payload has it. It emits no `additionalContext`, so version info never becomes model instructions.
-
-| Source | Behavior |
-|--------|----------|
-| `startup`, `resume` | Log session_id, append `permission_mode` tag when present |
-| `clear` | Create symlink `LATEST.md` -> newest plan |
-
-`LATEST.md`: the plans dir resolves from local, project, then user `plansDirectory` (a value outside the project falls back to `<config dir>/plans`, following `CLAUDE_CONFIG_DIR`, else `~/.claude`). The newest plan by mtime is linked as `.claude/plans/LATEST.md` only if it is under 60 seconds old; unrelated files and foreign links are preserved. If `.claude/plans` is itself a symlink out of the project, the hook logs a warning and creates nothing.
-
-</Spoiler>
-
-<Spoiler id="compact-recall" title="compact-recall.mjs: decision ladder">
-
-Re-anchors plan, original intent and task graph after a compaction, so the session does not start a new task graph on top of the old one. It uses SessionStart `additionalContext`, because UserPromptSubmit does not fire on an auto-compaction. It reads only this session's `transcript_path` (regular file, at most 64 MB) and scans the raw buffer for a few markers, no JSONL parsing.
-
-First match wins:
-
-| Branch | Condition | Injects |
-|--------|-----------|---------|
-| `plan-file` | last recorded plan path still exists | `[PLAN]`: read that file first |
-| `plan-latest` | no usable `planFilePath`, but `.claude/plans/LATEST.md` is a symlink this plugin created, pointing at an existing plan | `[PLAN]`: read that link first |
-| `plan-missing` | plan path recorded, file gone (plans dir pruned) | `[PLAN]`: rebuild from the compact summary plus TaskList |
-| `plan-in-summary` | plan mode ran, no plan file recorded | `[PLAN]`: follow a plan if the summary holds one, else intent |
-| `intent` | none of the above | `[INTENT]`: re-read the original task from the summary |
-
-`plan-latest` exists because a plan that predates the transcript (after `--resume` or `/clear`) leaves no marker to scan. A plain file or foreign symlink never qualifies, so this rung only points at this project's own latest plan. `[TASKS]` is appended whenever the transcript contains a `TaskCreate`, ordered before the plan is acted on; `TaskList` is the authority, since the built-in reminder can lag.
-
-On `source === 'compact'` it always injects something once Node.js runs it: every failure inside the hook degrades to `[INTENT]`, and it never names a foreign plan. Without Node.js the launcher skips it silently. The trade-off: with two plans in one session the last recorded plan path wins.
-
-</Spoiler>
-
-<Spoiler id="files-and-protocol" title="Hook files and I/O protocol">
-
-```
-brewcode/hooks/
-  session-start.mjs      SessionStart handler
-  compact-recall.mjs     SessionStart handler, matcher "compact"
-  hooks.json             Event bindings
-  lib/utils.mjs          Shared I/O, configuration, logging
-  tests/run.sh           Runs every suite (suite-session-start.mjs covers both hooks)
+```text
+semble: off, the MCP server semble_code is missing. Run /brewcode:semble-setup upgrade.
 ```
 
-Each hook reads JSON from stdin (`readStdin()`), writes JSON to stdout (`output()`) and logs to stderr. Optional `permission_mode` is a payload signal, not a value to infer. `lib/utils.mjs` also exports `projectRoot()`: `CLAUDE_PROJECT_DIR` when it points at a real path, else the nearest `.git` or `.claude` directory above the hook's `cwd`, else `cwd` itself; it never throws.
+The project has the search rule of [`semble-setup`](/brewcode/skills/semble-setup/), but the search cannot run on this machine. The line also names a missing `uvx`. It stays away if you turned the search off yourself.
 
-</Spoiler>
+```text
+UPDATE brewcode <yours> -> <newest>: https://github.com/kochetkov-ma/claude-brewcode/releases/latest
+```
+
+For this the hook asks GitHub for the newest release, at most once a day and for at most 3 seconds. Offline it stays silent.
+
+## After a compaction
+
+Claude gets this text, word for word:
+
+```text
+The original task and its limits are in the compact summary: continue that task, not the last fragment you remember. A newer user message outranks it.
+If TaskList is available, call it before creating tasks: a task graph made before the compaction still exists, and the built-in reminder can lag or look empty.
+```
+
+## Node.js
+
+The start hook needs Node.js 14.13.1 or newer and finds it on `PATH` or in the usual places of nvm, Volta, fnm and Homebrew. The `UPDATE` line needs Node.js 18 or newer. If the hook finds no Node.js, you see `brewcode: hooks are off, no Node.js >=14.13.1 found` once a day. The reminder after a compaction works without Node.js.
+
+## Turn them off
+
+The hooks belong to the plugin: `claude plugin disable brewcode@claude-brewcode` stops them together with its skills and agents. To write a hook of your own, ask [hook-creator](/brewcode/agents/hook-creator/).
 
 ## Related
 
 <CardGrid>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
-    Plugin skills, agents and hooks.
+    The plugin in one page.
   </Card>
-  <Card title="Semble setup" icon="search" href="/brewcode/skills/semble-setup/">
-    Optional project search hooks, installed separately.
+  <Card title="semble-setup" icon="search" href="/brewcode/skills/semble-setup/">
+    The code search the start hook watches.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/hooks">
     Hook source and tests.

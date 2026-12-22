@@ -1,59 +1,42 @@
 ---
 title: "Skills"
-description: "All 6 Brewtools skills: text utilities, plugin updates, task methodology, and opt-in setup mechanisms."
+description: "The 5 brewtools skills with their arguments and models, and which of them Claude may start by itself"
 order: 31
 ---
 
-import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx';
 
 # Skills
 
-Skills are slash commands that define what to do. Brewtools has 6: text processing, plugin updates, subagent budgeting and routing, and session orchestration. SSH and deployment work runs through the [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) agents. Each works on its own; the `-setup` skills first install a mechanism into a project or profile.
+A skill is a slash command. Write what you want after it, in any language; modes and flags may stand anywhere in the text.
 
-## Summary table
+| Skill | Arguments | Model |
+|-------|-----------|-------|
+| [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | `[prompt] [standard\|deep] [--to-en] [files or folder]` | session |
+| [`/brewtools:text-human`](/brewtools/skills/text-human/) | `[prompt] [text, file, folder or commit] [--typos\|--no-typos]` | session |
+| [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | `[prompt] [mode] [target repo path]` | sonnet |
+| [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | `[prompt] [mode] [minutes]` | sonnet |
+| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | `[prompt]` | sonnet |
 
-| # | Skill | Model | Purpose |
-|---|-------|-------|---------|
-| 1 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | sonnet | Soft wall-clock budget for subagents: warns at 80%, blocks non-finalizing tools past 100% |
-| 2 | [agent-router-setup](/brewtools/skills/agent-router-setup/) | sonnet | EXPERIMENTAL. Denies a generic subagent spawn when a real project/plugin expert owns the task |
-| 3 | [plugin-update](/brewtools/skills/plugin-update/) | sonnet | Updates every installed plugin and mod without questions, summarizes the changes in your language, lists what is still available to install at the end |
-| 4 | [task-board-setup](/brewtools/skills/task-board-setup/) | opus | Board, methodology, work graph and session anti-drift timers; optional specs and CLAUDE.md optimization |
-| 5 | [text-human](/brewtools/skills/text-human/) | sonnet | Strips AI artifacts, fixes unicode, fits register across code, docs and posts |
-| 6 | [text-optimize](/brewtools/skills/text-optimize/) | sonnet | Optimizes text and docs for LLM token efficiency |
+`text-optimize` and `text-human` Claude may also start itself, when you ask for such a change in your own words. The other three run only when you type them.
 
 <ModPromo variant="strip" />
 
-Setup skills share `status | install | upgrade | enable | disable | uninstall | purge`; `task-board-setup` defaults to `install` when absent, the others to read-only `status`. `text-optimize` and `text-human` are model-invocable; the rest run only when you type them (see the [FAQ](/faq/#auto-invoke)). The codewords `++m ++a ++rr ++r +++` come from the [placeholders mod](/mods/placeholders/).
+The two setups share the modes `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall` and `purge`; they mean the same as in [brewcode](/brewcode/skills/#modes-of-a-setup). [`/brewcode:setup-status`](/brewcode/skills/setup-status/) shows both beside the setups of the other plugins.
 
-## How these skills delegate
-
-One subagent = one bounded unit; the spawn rules live in [Brewcode: Delegation](/brewcode/skills/#delegation).
-
-<Spoiler id="bounded-units" title="One bounded unit per skill">
-
-| Skill | One bounded unit is... |
-|-------|------------------------|
-| [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | one mode-and-scope combination: a single `brewcode:hook-creator` spawn |
-| [agent-router-setup](/brewtools/skills/agent-router-setup/) | one mode: a single `brewcode:hook-creator` spawn |
-| [task-board-setup](/brewtools/skills/task-board-setup/) | one doc group |
-| [text-human](/brewtools/skills/text-human/) | one block of files from the commit or folder |
-| [text-optimize](/brewtools/skills/text-optimize/) | one file: a folder run is split one file per agent |
-
-[plugin-update](/brewtools/skills/plugin-update/) runs its commands in the main conversation. `task-board-setup` runs one timer per active top-level task, hourly unless overridden; child units share the parent timer.
-
-</Spoiler>
+The codewords `++m`, `++a`, `++r`, `++rr` and `+++` belong to the [placeholders mod](/mods/placeholders/).
 
 ## Related
 
 <CardGrid>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
-    Install, commands and plugin structure.
+    The plugin in one page.
   </Card>
-  <Card title="Agents" icon="user" href="/brewtools/agents/">
-    The two specialist agents.
+  <Card title="Agents" icon="robot" href="/brewtools/agents/">
+    deploy-admin, for releases and servers.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills">
-    Skill sources and READMEs.
+    Source of the five skills.
   </Card>
 </CardGrid>
 

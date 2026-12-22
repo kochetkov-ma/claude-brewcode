@@ -1,523 +1,445 @@
 #!/usr/bin/env node
-// suite-guard.mjs - scripts/text-guard.sh: snapshot, draft-aware gate (one CASES row per check), all-or-nothing commit.
-// Fixtures are COPIED into one mkdtemp base; the repo tree is never touched. Exact values, no `if` gates.
+// suite-guard.mjs - scripts/text-guard.sh: scan, snapshot, draft gate, accept tokens, all-or-nothing commit.
+// Everything runs in one mkdtemp base, from a foreign cwd and project dir: the root must come from the targets.
 import { spawnSync } from 'node:child_process';
 import {
-  mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, statSync, realpathSync, symlinkSync,
-  chmodSync, appendFileSync,
+  appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
+  rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GUARD = join(HERE, '..', 'scripts', 'text-guard.sh');
-const FIX_ORIG = join(HERE, 'fixture-rules.md');
-const FIX_LOSSY = join(HERE, 'fixture-rules-lossy.md');
-const FIX_LOSSLESS = join(HERE, 'fixture-rules-lossless.md');
-const ORIG = readFileSync(FIX_ORIG, 'utf8');
-const LOSSY = readFileSync(FIX_LOSSY, 'utf8');
-const LOSSLESS = readFileSync(FIX_LOSSLESS, 'utf8');
+const fixture = (name) => readFileSync(join(HERE, name), 'utf8');
+const ORIG = fixture('fixture-rules.md');
+const LOSSY = fixture('fixture-rules-lossy.md');
+const LOSSLESS = fixture('fixture-rules-lossless.md');
 const PIN = 'Keep the deploy checklist short and readable.';
 
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'text-guard-')));
+process.on('exit', () => rmSync(BASE, { recursive: true, force: true }));
+const ELSEWHERE = join(BASE, 'elsewhere');
+mkdirSync(ELSEWHERE);
 
 // ── harness ─────────────────────────────────────────────────────────────────
-let passed = 0;
 let failed = 0;
-const results = [];
-
-function deepEqual(a, b) {
-  if (a === b) return true;
-  if (typeof a !== typeof b) return false;
-  if (a === null || b === null) return false;
-  if (typeof a !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ak = Object.keys(a);
-  const bk = Object.keys(b);
-  if (ak.length !== bk.length) return false;
-  for (const k of ak) {
-    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
-    if (!deepEqual(a[k], b[k])) return false;
-  }
-  return true;
-}
-
+let passed = 0;
 function check(name, actual, expected, message) {
-  if (deepEqual(actual, expected)) {
-    passed++;
-    results.push(`  PASS  ${name}  (${message})`);
-  } else {
-    failed++;
-    results.push(
-      `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`,
-    );
-  }
+  const ok = isDeepStrictEqual(actual, expected);
+  if (ok) passed++; else failed++;
+  console.log(ok ? `  PASS  ${name}  (${message})`
+    : `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`);
 }
 
-function guard(args, cwd, extra = {}) {
-  const r = spawnSync('bash', [GUARD, ...args], {
-    encoding: 'utf8', cwd, timeout: 20000,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, ...extra },
-  });
-  return { out: (r.stdout || '').trim(), err: (r.stderr || '').trim(), status: r.status };
+// Hang guard only: no check depends on how long a child takes. A kill is no verdict, so it ends the suite.
+const HANG_MS = 600000;
+function call(command, args, options) {
+  const r = spawnSync(command, args, { encoding: 'utf8', timeout: HANG_MS, killSignal: 'SIGKILL', ...options });
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`killed by the hang guard, no verdict: ${command} ${args.join(' ')}`);
+  return r;
 }
-
-function sha(file) {
-  return existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'MISSING';
+function guard(args, cwd = ELSEWHERE, env = {}) {
+  const r = call('bash', [GUARD, ...args], { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: ELSEWHERE, ...env } });
+  return { out: r.stdout, err: r.stderr, status: r.status };
 }
-
+const git = (repo, ...args) => call('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args]).stdout;
 const sha12 = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
+const read = (file) => readFileSync(file, 'utf8');
+const lines = (out, re) => out.split('\n').filter((l) => re.test(l));
+const field = (out, key) => lines(out, new RegExp(`^${key}: `)).map((l) => l.slice(key.length + 2)).join('\n');
+const findings = (out) => lines(out, /^ {2}- /).map((l) => l.slice(4)).sort();
+const mode = (file) => statSync(file).mode & 0o777;
+/** Path of REL inside orig/, draft/, pins/, diff/ and commit/. */
+const kept = (rel) => `/${rel}`.replaceAll('/.claude/', '/_claude/').replace(/\/([^/]*)$/, '/_$1').slice(1);
+const tree = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => join(e.parentPath ?? e.path, e.name).slice(dir.length + 1)).sort();
 
-function field(out, key) {
-  const line = out.split('\n').find((l) => l.startsWith(`${key}: `));
-  return line === undefined ? `NO_FIELD:${key}` : line.slice(key.length + 2);
-}
-
-const findings = (out) => out.split('\n').filter((l) => l.startsWith('  - ')).map((l) => l.slice(4)).sort();
-const prefixed = (out, re) => out.split('\n').filter((l) => re.test(l));
-
-// Region finding of ORIG: "<class>:<sha12 of lines [from, to)>@L<line of index at>".
-function region(cls, from, to, at = from) {
-  const lines = ORIG.split('\n');
-  return `${cls}:${sha12(`${lines.slice(from, to).join('\n')}\n`)}@L${at + 1}`;
-}
-const lineOf = (text) => ORIG.split('\n').indexOf(text);
-
-function git(repo, ...args) {
-  return spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', timeout: 20000 });
-}
-
-/** Fresh git repo: fixture-rules.md at `rules.md` (+ extra copies), tests/x.mjs pinning PIN. */
-let repoSeq = 0;
-function makeRepo({ commit = true, nested = false, extra = [], body = ORIG } = {}) {
-  const repo = join(BASE, `repo-${repoSeq++}`);
-  const rel = nested ? 'docs/rules.md' : 'rules.md';
-  for (const r of [rel, ...extra]) {
-    mkdirSync(join(repo, dirname(r)), { recursive: true });
-    writeFileSync(join(repo, r), body);
+function write(dir, files) {
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), body);
   }
-  mkdirSync(join(repo, 'tests'), { recursive: true });
-  writeFileSync(join(repo, 'tests', 'x.mjs'), `export const PIN = '${PIN}';\n`);
-  if (commit) {
-    git(repo, 'init', '-q');
-    git(repo, 'config', 'user.email', 'test@example.com');
-    git(repo, 'config', 'user.name', 'test');
-    git(repo, 'add', '-A');
-    git(repo, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'seed');
-  }
-  return { repo, rel, abs: join(repo, rel) };
+  return dir;
+}
+let seq = 0;
+const folder = (files) => write(join(BASE, `d${seq++}`), files);
+
+// One committed repo, copied per row.
+const TEMPLATE = folder({ 'rules.md': ORIG, 'docs/b.md': ORIG, 'tests/x.mjs': `export const PIN = '${PIN}';\n` });
+git(TEMPLATE, 'init', '-q');
+git(TEMPLATE, 'add', '-A');
+git(TEMPLATE, 'commit', '-q', '-m', 'seed');
+function repo() {
+  const dir = join(BASE, `d${seq++}`);
+  cpSync(TEMPLATE, dir, { recursive: true });
+  return dir;
 }
 
-/** Repo + snapshot; returns run dir and the draft path of each target. */
-function snapped(opts = {}) {
-  const ctx = makeRepo(opts);
-  const files = [ctx.rel, ...(opts.extra || [])];
-  const res = guard(['snapshot', ...files.map((f) => join(ctx.repo, f))], ctx.repo);
-  const runDir = field(res.out, 'RUN_DIR');
-  return { ...ctx, files, runDir, draft: (r = ctx.rel) => join(runDir, 'draft', r) };
+/** Folder without Git (commit and verify need none) with a snapshot of FILES. */
+function snapped(files) {
+  const dir = folder(files);
+  const res = guard(['snapshot', '--allow-dirty', ...Object.keys(files).map((f) => join(dir, f))]);
+  const run = field(res.out, 'RUN_DIR');
+  return { dir, run, files: Object.keys(files), target: (f = 'rules.md') => join(dir, f), draft: (f = 'rules.md') => join(run, 'draft', kept(f)) };
 }
 
-// ── 1. snapshot: preconditions, permissions, draft/ + pins/, gitignore ─────
+// ── 1. snapshot: contents, privacy, and a Git status that stays clean ───────
 {
-  const { repo, rel, abs } = makeRepo();
-  const res = guard(['snapshot', abs], repo);
-  const runDir = field(res.out, 'RUN_DIR');
-  const snap = join(runDir, 'orig', rel);
-
-  check('snapshot.exit', res.status, 0, 'snapshot of a clean tree exits 0');
-  check('snapshot.root', field(res.out, 'ROOT'), repo, 'ROOT is the resolved project root');
-  check('snapshot.count', field(res.out, 'SNAPSHOT'), '1 files', 'exactly one file snapshotted');
-  check('snapshot.rundir', { re: /^\.text-optimize\/\d{8}-\d{6}-[A-Za-z0-9]{6}$/.test(runDir.slice(repo.length + 1)),
-    underRepo: runDir.startsWith(`${repo}/`), underClaude: runDir.includes('/.claude/') },
-  { re: true, underRepo: true, underClaude: false },
-  'default RUN_DIR is <root>/.text-optimize/<YYYYMMDD-HHMMSS>-<6 unique>, outside .claude/ (Write there is denied)');
-  check('snapshot.copy-bytes', sha(snap), sha(abs), 'the snapshot is byte-identical to the original');
-  check('snapshot.modes', ['', 'orig', 'draft', 'pins'].map((d) => statSync(join(runDir, d)).mode & 0o777),
-    [0o700, 0o700, 0o700, 0o700], 'umask 077 makes RUN_DIR, orig/, draft/ and pins/ exactly 0700');
-  check('snapshot.mode.file', (statSync(snap).mode & 0o077), 0,
-    'the snapshot file grants no group/other bits');
-  check('snapshot.pins', { field: field(res.out, 'PINS'), file: readFileSync(join(runDir, 'pins', rel), 'utf8') },
-    { field: '1 lines', file: `${PIN}\n` },
-    'exactly the target line a tracked tests/x.mjs contains is pinned');
-  check('snapshot.no-draft', existsSync(join(runDir, 'draft', rel)), false, 'snapshot creates no draft file');
-}
-
-// ── 1b. gitignore: entry appended once, before a missing final newline is fixed ──
-const GITIGNORE_ROWS = [
-  { name: 'absent', seed: [], want: '.text-optimize/\n' },
-  { name: 'no-final-newline', seed: ['node_modules'], want: 'node_modules\n.text-optimize/\n' },
-  { name: 'present', seed: ['dist/\n.text-optimize/\n'], want: 'dist/\n.text-optimize/\n' },
-];
-for (const row of GITIGNORE_ROWS) {
-  const { repo, abs } = makeRepo();
-  for (const body of row.seed) writeFileSync(join(repo, '.gitignore'), body);
-  const first = guard(['snapshot', abs], repo).status;
-  const second = guard(['snapshot', '--run-dir', join(BASE, `gi-${row.name}`), abs], repo).status;
-  check(`snapshot.gitignore.${row.name}`, { first, second, body: readFileSync(join(repo, '.gitignore'), 'utf8') },
-    { first: 0, second: 0, body: row.want }, `${row.name}: .text-optimize/ ends up in .gitignore exactly once`);
-}
-
-// ── 2. clean-tree guard ────────────────────────────────────────────────────
-{
-  const { repo, abs } = makeRepo();
-  writeFileSync(abs, `${readFileSync(abs, 'utf8')}\nstray edit\n`);
-  const before = sha(abs);
-  const res = guard(['snapshot', abs], repo);
-  check('dirty.exit', res.status, 3, 'a dirty target refuses the run with exit 3');
-  check('dirty.names-path', res.err.includes('rules.md'), true, 'the refusal names the dirty path');
-  check('dirty.no-rundir', existsSync(join(repo, '.text-optimize')), false,
-    'nothing is written under .text-optimize/ on refusal');
-  check('dirty.file-untouched', sha(abs), before, 'the target file is untouched by a refused run');
-
-  const forced = guard(['snapshot', '--allow-dirty', abs], repo);
-  check('dirty.allow-dirty.exit', forced.status, 0, '--allow-dirty accepts the same dirty target');
-  check('dirty.allow-dirty.copy', sha(join(field(forced.out, 'RUN_DIR'), 'orig', 'rules.md')),
-    sha(abs), '--allow-dirty still snapshots byte-identically');
-}
-
-// ── 3. no git = no recovery path ───────────────────────────────────────────
-{
-  const { repo, abs } = makeRepo({ commit: false });
-  const res = guard(['snapshot', abs], repo);
-  check('nogit.exit', res.status, 3, 'a non-git root refuses the run with exit 3');
-  check('nogit.reason', res.err.includes('not a git repository'), true,
-    'the refusal names the missing git recovery path');
-  const forced = guard(['snapshot', '--allow-dirty', abs], repo);
-  check('nogit.allow-dirty', { exit: forced.status, pins: field(forced.out, 'PINS') }, { exit: 0, pins: '0 lines' },
-    '--allow-dirty overrides the git precondition; without git nothing is pinned');
-  check('nogit.no-gitignore', existsSync(join(repo, '.gitignore')), false,
-    'authorized non-git snapshot creates no unrelated ignore file');
-}
-
-// ── 4. CASES: each failing row flips exactly one class; tolerant rows exit 0 ──
-const nc = lineOf('<!-- nocompress -->');
-const bg = lineOf('<!-- BEGIN brewcode:semble -->');
-const fence = lineOf('```bash');
-const CASES = [
-  { name: 'num', mutate: (t) => t.replace('port 8443 only', 'port only'), exit: 1, findings: ['num:8443'] },
-  { name: 'num+', mutate: (t) => t.replace('capped at 3.', 'capped at 3. Budget 9000 requests.'),
-    exit: 1, findings: ['num+:9000'] },
-  { name: 'url', mutate: (t) => t.replace('mode=fast', 'mode=slow'),
-    exit: 1, findings: ['url:https://example.com/runbook?mode=fast'] },
-  { name: 'code', mutate: (t) => t.replace('make deploy ENV', 'make  deploy ENV'),
-    exit: 1, findings: [region('code', fence + 1, fence + 2, fence)] },
-  { name: 'inl', mutate: (t) => t.replace('`build/`', '`build`'), exit: 1, findings: ['inl:build/'] },
-  { name: 'negcount', mutate: (t) => t.replace('Do not delete the', 'Delete the'),
-    exit: 1, findings: ['negcount:4->3'] },
-  { name: 'fm', mutate: (t) => t.replace('for the app.', 'for the service.'),
-    exit: 1, findings: [region('fm', 0, 4)] },
-  { name: 'blk.nocompress', mutate: (t) => t.replace('stays as written', 'stays as typed'),
-    exit: 1, findings: [region('blk', nc, nc + 3)] },
-  { name: 'blk.owned', mutate: (t) => t.replace('semble owns these lines', 'semble owns this block'),
-    exit: 1, findings: [region('blk', bg, bg + 3)] },
-  { name: 'pin', mutate: (t) => t.replace('short and readable', 'brief and readable'),
-    exit: 1, findings: [`pin:${PIN}`] },
-  { name: 'neg', mutate: (t) => t.replace(', !=stable', ''), exit: 1, findings: ['neg:!=stable'] },
-  { name: 'path', mutate: (t) => t.replace('See docs/deploy.md for', 'See the deploy doc for'),
-    exit: 1, findings: ['path:docs/deploy.md'] },
-  { name: 'kw', mutate: (t) => t.replace('REQUIRED before', 'needed before'), exit: 1, findings: ['kw:required'] },
-  { name: 'num.date', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''), exit: 1,
-    findings: ['num:2025-03-14'] },
-  { name: 'ok.stale-date-acked', mutate: (t) => t.replace('Policy added on 2025-03-14.\n', ''),
-    ack: 'rules.md=num:2025-03-14', exit: 0, findings: [], acked: ['num:2025-03-14'], target: 'draft' },
-  { name: 'ok.kw-casefold', mutate: (t) => t.replace('NEVER open', 'never open'), exit: 0, findings: [] },
-  { name: 'ok.renumber', exit: 0, findings: [],
-    mutate: (t) => t.replace(/^\| (\d) \|/gm, (_, n) => `| ${Number(n) + 5} |`)
-      .replace(/^(\d)\. /gm, (_, n) => `${Number(n) + 6}) `) },
-  { name: 'ok.lossless', mutate: () => LOSSLESS, exit: 0, findings: [] },
-  { name: 'ok.negcount-acked', mutate: (t) => t.replace('Do not delete the', 'Delete the'),
-    ack: 'rules.md=negcount:4->3', exit: 0, findings: [], acked: ['negcount:4->3'], target: 'draft' },
-  { name: 'ok.heading-warn', mutate: (t) => t.replace('## Steps\n\n', ''),
-    exit: 0, findings: [], warn: ['WARN: headings 2->1'] },
-];
-for (const row of CASES) {
-  const ctx = snapped();
-  const draft = row.mutate(ORIG);
-  writeFileSync(ctx.draft(), draft);
-  const args = row.ack
-    ? ['commit', '--run-dir', ctx.runDir, '--ack', row.ack, ctx.abs]
-    : ['verify', '--run-dir', ctx.runDir, ctx.abs];
-  const res = guard(args, ctx.repo);
-  const label = { [createHash('sha256').update(ORIG).digest('hex')]: 'orig',
-    [createHash('sha256').update(draft).digest('hex')]: 'draft' }[sha(ctx.abs)] || 'other';
-  check(`case.${row.name}`, {
-    changed: draft !== ORIG, exit: res.status, missing: field(res.out, 'MISSING'), findings: findings(res.out),
-    acked: prefixed(res.out, /^ACKED: /).map((l) => l.slice(7)), warn: prefixed(res.out, /^WARN: /), target: label,
+  const dir = repo();
+  const names = ['rules.md', 'docs/b.md', '.claude/rules/r.md', 'CLAUDE.md', 'AGENTS.md'];
+  write(dir, Object.fromEntries(names.slice(2).map((f) => [f, ORIG])));
+  const res = guard(['snapshot', '--allow-dirty', ...names.map((f) => join(dir, f)), join(dir, 'rules.md')]);
+  const run = field(res.out, 'RUN_DIR');
+  const copies = ['_AGENTS.md', '_CLAUDE.md', '_claude/rules/_r.md', '_rules.md', 'docs/_b.md'];
+  check('snapshot', {
+    exit: res.status, root: [field(res.out, 'ROOT'), read(join(run, 'root'))], files: lines(res.out, /^(SNAPSHOT|FILE|DRAFT)/),
+    run: run.slice(dir.length).replace(/\d{8}-\d{6}-[A-Za-z0-9]{6}$/, 'ID'), pins: [field(res.out, 'PINS'), read(join(run, 'pins/_rules.md'))],
+    tree: tree(run), same: copies.map((f) => ['orig', 'draft'].every((d) => read(join(run, d, f)) === ORIG)),
+    modes: ['', 'orig', 'draft', 'pins', 'draft/docs', 'orig/_rules.md', 'draft/_rules.md'].map((f) => mode(join(run, f))),
   }, {
-    changed: true, exit: row.exit, missing: String(row.findings.length), findings: row.findings,
-    acked: row.acked || [], warn: row.warn || [], target: row.target || 'orig',
-  }, `GIVEN a draft with "${row.name}" changed WHEN gated THEN exactly the expected findings, target ${row.target || 'untouched'}`);
+    exit: 0, root: [dir, `${[dir, ...names].join('\n')}\n`], files: ['SNAPSHOT: 5 files', ...names.flatMap((f) => [`FILE: ${f}`, `DRAFT: ${join(run, 'draft', kept(f))}`])],
+    run: '/.text-optimize/ID', pins: ['5 lines', `${PIN}\n`],
+    tree: [...['draft', 'orig', 'pins'].flatMap((d) => copies.map((f) => `${d}/${f}`)), 'root'], same: copies.map(() => true),
+    modes: [0o700, 0o700, 0o700, 0o700, 0o700, 0o600, 0o600],
+  }, 'GIVEN targets that Claude Code loads by name WHEN snapshotting from a foreign cwd THEN private copies whose names it does not load, one DRAFT path each');
+}
+const STATUS = [
+  { name: 'nothing-ignored', prepare: () => {} },
+  { name: 'info-exclude', prepare: (dir) => appendFileSync(join(dir, '.git/info/exclude'), '.text-optimize/\n') },
+  { name: 'gitignore-no-final-newline', prepare: (dir) => {
+    writeFileSync(join(dir, '.gitignore'), 'node_modules'); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'ignore');
+  } },
+];
+for (const row of STATUS) {
+  const dir = repo();
+  row.prepare(dir);
+  const before = readdirSync(dir).sort();
+  const codes = [1, 2].map(() => guard(['snapshot', join(dir, 'rules.md')]).status);
+  check(`status.${row.name}`, { codes, status: git(dir, 'status', '--porcelain', '-uall'), tree: readdirSync(dir).sort(), runs: readdirSync(join(dir, '.text-optimize')).length },
+    { codes: [0, 0], status: '', tree: ['.text-optimize', ...before].sort(), runs: 3 },
+    `GIVEN ${row.name} WHEN snapshotting twice THEN git status stays empty and only .text-optimize/ is new`);
 }
 
-// GIVEN a failing draft, WHEN verify runs with --no-restore, THEN the flag is ignored and nothing is written.
+// ── 2. preconditions: Git must hold the pre-state unless --allow-dirty ─────
+// A read-only file is writable for root, so in a root container that row expects no refusal.
+const ROOT_USER = process.getuid() === 0;
+const PRE = [
+  { name: 'dirty', make: () => { const d = repo(); appendFileSync(join(d, 'rules.md'), 'stray\n'); return d; }, says: ' M rules.md' },
+  { name: 'untracked', make: () => write(repo(), { 'loose.md': ORIG }), file: 'loose.md', says: 'untracked or ignored' },
+  { name: 'ignored', make: () => write(repo(), { 'loose.md': ORIG, '.gitignore': 'loose.md\n' }), file: 'loose.md', says: 'untracked or ignored' },
+  { name: 'no-git', make: () => folder({ 'rules.md': ORIG }), says: 'not a git repository' },
+  { name: 'read-only', make: () => { const d = repo(); chmodSync(join(d, 'rules.md'), 0o444); return d; }, says: 'target not writable', codes: ROOT_USER ? [0, 0] : [2, 2] },
+];
+for (const { name, make, file = 'rules.md', says, codes = [3, 0] } of PRE) {
+  const dir = make();
+  const refused = guard(['snapshot', join(dir, file)]);
+  const before = existsSync(join(dir, '.text-optimize'));
+  const forced = guard(['snapshot', '--allow-dirty', join(dir, file)]);
+  check(`pre.${name}`, { codes: [refused.status, forced.status], says: refused.err.includes(says), before },
+    { codes, says: codes[0] > 0, before: codes[0] === 0 }, `GIVEN a ${name} target WHEN snapshotting without and with --allow-dirty THEN exit ${codes}, a refusal writes nothing`);
+}
+
+// ── 3. root: from the targets, never from cwd or CLAUDE_PROJECT_DIR ────────
 {
-  const ctx = snapped();
-  writeFileSync(ctx.draft(), LOSSY);
-  const plain = guard(['verify', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
-  const flagged = guard(['verify', '--no-restore', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
-  check('verify.no-restore', { exit: flagged.status, out: flagged.out, target: sha(ctx.abs), draft: sha(ctx.draft()) },
-    { exit: 1, out: plain.out, target: sha(FIX_ORIG), draft: sha(FIX_LOSSY) },
-    '--no-restore is accepted, output identical, target and draft untouched');
-  check('verify.lossy-findings', findings(plain.out), ['inl:scripts/rollback.sh', 'kw:never', 'neg:!=stable',
-    'negcount:4->3', 'num:22', 'path:scripts/rollback.sh'], 'the lossy fixture names every dropped fact');
-  check('verify.source', field(plain.out, 'SOURCE'), 'draft', 'verify gates the pending draft, not the target');
+  const plain = folder({ 'x/one.md': ORIG, 'x/deep/two.md': ORIG });
+  const pair = join(BASE, `d${seq++}`);
+  for (const r of ['p', 'q']) cpSync(TEMPLATE, join(pair, r), { recursive: true });
+  const wt = join(BASE, `d${seq++}`, 'repo/.claude/worktrees/w1');
+  cpSync(TEMPLATE, wt, { recursive: true });
+  write(wt, { '.claude/rules/r.md': ORIG });
+  const home = folder({ '.claude/rules/r.md': ORIG, '.claude/agents/a.md': ORIG, 'work/rules/r.md': ORIG });
+  const own = join(BASE, `d${seq++}`, '.claude');
+  cpSync(TEMPLATE, own, { recursive: true });
+  const ROOTS = [
+    { name: 'claude-rules-without-git', args: ['--allow-dirty', join(home, '.claude/rules/r.md')], exit: 0, root: home },
+    { name: 'repo-named-claude', args: [join(own, 'rules.md')], exit: 0, root: dirname(own) },
+    { name: 'profile-folder', env: { CLAUDE_CONFIG_DIR: join(home, 'work') }, args: ['--allow-dirty', join(home, 'work/rules/r.md')], exit: 0, root: home },
+    { name: 'worktree-session', cwd: wt, args: ['rules.md'], exit: 0, root: wt },
+    { name: 'worktree-own-rules', cwd: wt, args: ['--allow-dirty', '.claude/rules/r.md'], exit: 0, root: wt },
+    { name: 'common-folder', args: ['--allow-dirty', join(plain, 'x/deep/two.md'), join(plain, 'x/one.md')], exit: 0, root: join(plain, 'x') },
+    { name: 'two-clean-repos', args: [join(pair, 'p/rules.md'), join(pair, 'q/rules.md')], exit: 0, root: pair },
+    { name: 'relative-path', cwd: join(pair, 'p/docs'), args: ['../rules.md'], exit: 0, root: join(pair, 'p') },
+  ];
+  for (const row of ROOTS) {
+    const res = guard(['snapshot', ...row.args], row.cwd, row.env);
+    check(`root.${row.name}`, { exit: res.status, root: field(res.out, 'ROOT'), run: dirname(field(res.out, 'RUN_DIR')) }, { exit: row.exit, root: row.root, run: join(row.root, '.text-optimize') },
+      `GIVEN ${row.name} WHEN snapshotting THEN ROOT is the Git toplevel or deepest common folder, never where Claude Code loads rules`);
+  }
+  const q = write(join(pair, 'q'), { 'own.md': 'This sentence is pinned in q alone.\n', 'tests/y.mjs': "x('This sentence is pinned in q alone.');\n" });
+  git(q, 'add', '-A');
+  git(q, 'commit', '-q', '-m', 'own pin');
+  const both = guard(['snapshot', join(pair, 'p/rules.md'), join(q, 'own.md')]).out;
+  check('pins.two-repos', ['p/_rules.md', 'q/_own.md'].map((f) => read(join(field(both, 'RUN_DIR'), 'pins', f))), [`${PIN}\n`, 'This sentence is pinned in q alone.\n'],
+    'GIVEN targets in two repositories that pin a line each WHEN snapshotting THEN both pins are found');
+  const slash = guard(['scan', realpathSync('/etc/hosts'), realpathSync(process.execPath)]);
+  check('root.slash', { exit: slash.status, says: slash.err.includes('share no folder below /') }, { exit: 2, says: true },
+    'GIVEN targets that share only / WHEN scanning THEN refused');
 }
 
-// ── 5. COMMIT table: all or nothing, never a broken target ─────────────────
-const LABELS = {
-  [sha(FIX_ORIG)]: 'orig', [sha(FIX_LOSSY)]: 'lossy', [sha(FIX_LOSSLESS)]: 'lossless',
-  [createHash('sha256').update(`${ORIG}other writer\n`).digest('hex')]: 'orig+edit',
-  [createHash('sha256').update(`${LOSSLESS}other writer\n`).digest('hex')]: 'lossless+edit',
+// ── 4. gate: each failing row flips exactly one fact; tolerant rows exit 0 ──
+const at = (text) => ORIG.split('\n').indexOf(text);
+const region = (cls, from, to, line = from) => `${cls}:${sha12(`${ORIG.split('\n').slice(from, to).join('\n')}\n`)}@L${line + 1}`;
+const nc = at('<!-- nocompress -->');
+const bg = at('<!-- BEGIN brewcode:semble -->');
+const fence = at('```bash');
+const GONE = region('code', fence + 1, fence + 2, fence);
+const TABLES = {
+  'ports.md': '| Port | Role |\n|---|---|\n| 5432 | postgres primary |\n| 6379 | redis |\n',
+  'steps.md': '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n',
+  'nocol.md': '| No. | Do |\n|---|---|\n| 10 | build |\n| 20 | ship |\n',
+  'nul.md': 'port 8443 \u0000 NEVER edit docs/a.md !=stable\n',
+  'ru.md': 'Не трогай базу. Это «нельзя». НИКОГДА не\u00a0пушь без спроса. Don\u2019t rush.\n',
+  'nested.md': '- step\n\n      ```sh\n      rm -r tmp\n      ```\n\n> ```sh\n> curl -X PUT x\n> ```\n\n```text\n> ```\nkept\n```\n',
+  'units.md': 'Stop at 5% load, wait 30s.\n',
+  'inline.md': '```x``` is the marker.\n\nSome text that can be cut.\n',
 };
-const EVENT = /^(COMMIT_REFUSED|NO_GAIN|COMMITTED|FILES_COMMITTED|FILES_REFUSED|RESTORE_REFUSED|RESTORED|CHECKPOINT): /;
-function observe(ctx, res) {
-  return {
-    exit: res.status,
-    events: prefixed(`${res.out}\n${res.err}`, EVENT),
-    targets: ctx.files.map((f) => LABELS[sha(join(ctx.repo, f))] || 'other'),
-    drafts: ctx.files.map((f) => existsSync(ctx.draft(f))),
-  };
+const CASES = [
+  { name: 'num', edit: ['port 8443 only', 'port only'], findings: ['num:8443'] },
+  { name: 'num+', edit: ['capped at 3.', 'capped at 3. Budget 9000.'], findings: ['num+:9000'] },
+  { name: 'num.unit', edit: ['30 seconds. Retries capped at 3.', '30 seconds. Retries capped at 3ms.'], findings: ['num+:3ms', 'num:3'] },
+  { name: 'num.percent', file: 'units.md', edit: ['5%', '5'], findings: ['num+:5', 'num:5%'] },
+  { name: 'num.date', edit: ['Policy added on 2025-03-14.\n', ''], findings: ['num:2025-03-14'] },
+  { name: 'url', edit: ['mode=fast', 'mode=slow'], findings: ['url:https://example.com/runbook?mode=fast'] },
+  { name: 'url.longer', edit: ['mode=fast', 'mode=faster'], findings: ['url:https://example.com/runbook?mode=fast'] },
+  { name: 'inl', edit: ['`build/`', '`build`'], findings: ['inl:build/'] },
+  { name: 'path', edit: ['See docs/deploy.md for', 'See the deploy doc for'], findings: ['path:docs/deploy.md'] },
+  { name: 'path.longer', edit: ['docs/deploy.md', 'docs/deploy.mdx'], findings: ['path:docs/deploy.md'] },
+  { name: 'kw', edit: ['REQUIRED before', 'needed before'], findings: ['kw:required'] },
+  { name: 'neg', edit: [', !=stable', ''], findings: ['neg:!=stable'] },
+  { name: 'negcount', edit: ['Do not delete the', 'Delete the'], findings: ['negcount:4->3'] },
+  { name: 'negcount.ru', file: 'ru.md', edit: ['Не трогай', 'Трогай'], findings: ['negcount:6->5'] },
+  { name: 'negcount.ru-quoted', file: 'ru.md', edit: ['«нельзя»', '«можно»'], findings: ['negcount:6->5'] },
+  { name: 'negcount.ru-nbsp', file: 'ru.md', edit: ['не\u00a0пушь', 'пушь'], findings: ['negcount:6->5'] },
+  { name: 'negcount.curly', file: 'ru.md', edit: ['Don\u2019t rush', 'Rush'], findings: ['negcount:6->5'] },
+  { name: 'code.in-list', file: 'nested.md', edit: ['rm -r tmp', 'rm -r .'], accept: false,
+    findings: [`code+:${sha12('      rm -r .\n')}@L3`, `code:${sha12('      rm -r tmp\n')}@L3`] },
+  { name: 'code.in-quote', file: 'nested.md', edit: ['PUT', 'GET'], accept: false,
+    findings: [`code+:${sha12('> curl -X GET x\n')}@L7`, `code:${sha12('> curl -X PUT x\n')}@L7`] },
+  { name: 'code.holds-quoted-fence', file: 'nested.md', edit: ['kept', 'lost'], accept: false,
+    findings: [`code+:${sha12('> ```\nlost\n')}@L11`, `code:${sha12('> ```\nkept\n')}@L11`] },
+  { name: 'ok.inline-backticks', file: 'inline.md', edit: ['Some text that can be cut.\n', ''] },
+  { name: 'code.gone', edit: ['```bash\nmake deploy ENV=prod\n```\n', ''], findings: [GONE] },
+  { name: 'code.altered', edit: ['make deploy ENV', 'make  deploy ENV'], accept: false,
+    findings: [`code+:${sha12('make  deploy ENV=prod\n')}@L${fence + 1}`, GONE] },
+  { name: 'fm', edit: ['for the app.', 'for the service.'], accept: false, findings: [region('fm', 0, 4)] },
+  { name: 'blk.nocompress', edit: ['stays as written', 'stays as typed'], accept: false, findings: [region('blk', nc, nc + 3)] },
+  { name: 'blk.owned', edit: ['owns these lines', 'owns this block'], accept: false, findings: [region('blk', bg, bg + 3)] },
+  { name: 'pin', edit: ['short and readable', 'brief and readable'], accept: false, findings: [`pin:${PIN}`] },
+  { name: 'index.data-cell', file: 'ports.md', edit: ['| 5432 | postgres primary |\n', ''], findings: ['num:5432'], warn: ['WARN: table rows 4->3'] },
+  { name: 'ok.index-1..n', file: 'steps.md', edit: ['| 2 | test |\n| 3 |', '| 2 |'], warn: ['WARN: table rows 5->4'] },
+  { name: 'ok.index-no-column', file: 'nocol.md', edit: ['| 10 | build |\n| 20 |', '| 1 | build |\n| 2 |'] },
+  { name: 'nul', file: 'nul.md', edit: [' !=stable', ''], findings: ['neg:!=stable'] },
+  { name: 'ok.word-slash-word', edit: ['and/or canary; the site is built from apps/web', 'or canary'] },
+  { name: 'ok.stands-without-backticks', edit: ['`myapp:2.4.1`', 'myapp:2.4.1'] },
+  { name: 'ok.kw-casefold', edit: ['NEVER open', 'never open'] },
+  { name: 'ok.renumber', edit: [/^(\| |)(\d)( \||\.) /gm, (_, a, n, z) => `${a}${Number(n) + 5}${z} `] },
+  { name: 'ok.heading-warn', edit: ['## Steps\n\n', ''], warn: ['WARN: headings 2->1'] },
+  { name: 'ok.lossless', edit: [ORIG, () => LOSSLESS], warn: ['WARN: table rows 6->0'] },
+  { name: 'lossy', edit: [ORIG, () => LOSSY],
+    findings: ['inl:scripts/rollback.sh', 'kw:never', 'neg:!=stable', 'negcount:4->3', 'num:22', 'path:scripts/rollback.sh'] },
+];
+{
+  const dir = write(repo(), TABLES);
+  rmSync(join(dir, 'docs'), { recursive: true });
+  const all = { 'rules.md': ORIG, ...TABLES };
+  const run = field(guard(['snapshot', '--allow-dirty', ...Object.keys(all).map((f) => join(dir, f))]).out, 'RUN_DIR');
+  for (const { name, file = 'rules.md', edit, accept = true, findings: want = [], warn = [] } of CASES) {
+    const draft = all[file].replace(edit[0], edit[1]);
+    writeFileSync(join(run, 'draft', kept(file)), draft);
+    const { out, status } = guard(['verify', '--run-dir', run, file]);
+    const [a, b] = [all[file], draft].map((t) => Buffer.byteLength(t));
+    check(`gate.${name}`, {
+      changed: draft !== all[file], exit: status, size: field(out, 'SIZE'), missing: field(out, 'MISSING'), findings: findings(out),
+      accept: field(out, 'ACCEPT').replace(/=[0-9a-f]{12}$/, '=HEX'), warn: lines(out, /^WARN/), gate: field(out, 'GATE'),
+      paths: [field(out, 'DRAFT'), field(out, 'DIFF').replace(/ \(\d+ bytes\)$/, '')],
+      removed: lines(read(join(run, 'diff', `${kept(file)}.diff`)), /^-(?!--)/).length > 0, target: read(join(dir, file)) === all[file],
+    }, {
+      changed: true, exit: want.length ? 1 : 0, size: `${a} -> ${b} bytes (${b > a ? '+' : '-'}${Math.floor((Math.abs(a - b) * 100) / a)}%)`,
+      missing: String(want.length), findings: want, accept: want.length && accept ? `${file}=HEX` : '', warn,
+      gate: want.length ? 'FAIL' : 'PASS', paths: [join(run, 'draft', kept(file)), join(run, 'diff', `${kept(file)}.diff`)], removed: true, target: true,
+    }, `GIVEN a draft with "${name}" WHEN verified THEN exactly these findings, a diff file, target untouched`);
+  }
 }
-const commit = (ctx) => guard(['commit', '--run-dir', ctx.runDir, ...ctx.files.map((f) => join(ctx.repo, f))], ctx.repo);
-const restore = (ctx) => guard(['restore', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
-function committed() {
-  const ctx = snapped();
-  writeFileSync(ctx.draft(), LOSSLESS);
-  commit(ctx);
-  return ctx;
+
+// ── 5. MOVED: a token another file of the run holds is listed, not counted ──
+{
+  const ctx = snapped({ 'rules.md': ORIG, 'docs/b.md': 'Rollback: `scripts/rollback.sh`.\n', 'c.md': 'Unrelated.\n' });
+  writeFileSync(ctx.draft(), LOSSY);
+  const res = guard(['verify', '--run-dir', ctx.run]);
+  check('moved', { exit: res.status, files: field(res.out, 'FILE'), findings: findings(res.out), moved: field(res.out, 'MOVED'), failed: field(res.out, 'FILES_FAILED') },
+    { exit: 1, files: 'c.md\ndocs/b.md\nrules.md', findings: ['kw:never', 'neg:!=stable', 'negcount:4->3', 'num:22'],
+      moved: '2 tokens -> docs/b.md', failed: '1' },
+    'GIVEN no file names WHEN verifying THEN every file of the run is gated and tokens held by docs/b.md are no findings');
+  const accept = field(res.out, 'ACCEPT');
+  const done = guard(['commit', '--run-dir', ctx.run, '--accept', accept, 'rules.md']);
+  const rest = guard(['verify', '--run-dir', ctx.run]);
+  check('moved.commit-one', { exit: done.status, events: lines(done.out, /^(ACCEPTED|COMMIT|FILES)/), target: read(ctx.target()) === LOSSY, rest: field(rest.out, 'FILE') },
+    { exit: 0, events: ['ACCEPTED: 4 findings', 'COMMITTED: rules.md', 'FILES_COMMITTED: 1'], target: true, rest: 'c.md\ndocs/b.md' },
+    'GIVEN the unchanged holder is left out WHEN committing THEN the token still matches; a later verify skips the committed file');
 }
+
+// ── 6. commit and restore: all or nothing, accept tokens bound to one draft ──
+const LABEL = { [ORIG]: 'orig', [LOSSY]: 'lossy', [LOSSLESS]: 'lossless', [`${ORIG}other\n`]: 'orig+edit', [`${LOSSLESS}other\n`]: 'lossless+edit' };
+const NO_FENCE = ORIG.replace('```bash\nmake deploy ENV=prod\n```\n', '');
+const ALTERED = LOSSLESS.replace('make deploy ENV', 'make ENV');
+const put = (ctx, body, file) => writeFileSync(ctx.draft(file), body);
+const verify = (ctx) => lines(guard(['verify', '--run-dir', ctx.run]).out, /^ACCEPT: /).map((l) => l.slice(8));
+const commit = (ctx, accepts = []) => guard(['commit', '--run-dir', ctx.run, ...accepts.flatMap((a) => ['--accept', a]), ...ctx.files]);
+const restore = (ctx) => guard(['restore', '--run-dir', ctx.run, ctx.target()]);
+const hexOf = (accept) => accept.slice(accept.lastIndexOf('=') + 1);
+const NOTHING = 'FILES_COMMITTED: 0 (nothing written)';
+const TWO = { 'rules.md': ORIG, 'docs/b.md': ORIG };
+const TOKENS = { 'rules.md': '# A\nRollback: `scripts/x.sh`.\n', 'docs/b.md': '# B\nSee `scripts/x.sh`.\n' };
 const COMMIT = [
-  { name: 'gate-fail', run: (ctx) => { writeFileSync(ctx.draft(), LOSSY); return commit(ctx); },
-    expect: { exit: 1, events: ['COMMIT_REFUSED: rules.md (gate failed)', 'FILES_REFUSED: 1', 'FILES_COMMITTED: 0 (nothing written)'],
-      targets: ['orig'], drafts: [true] } },
-  { name: 'no-gain', run: (ctx) => { writeFileSync(ctx.draft(), `${ORIG}\n`); return commit(ctx); },
-    expect: { exit: 1, events: [`NO_GAIN: rules.md (draft ${Buffer.byteLength(ORIG) + 1} bytes >= original ${Buffer.byteLength(ORIG)})`,
-      'FILES_REFUSED: 1', 'FILES_COMMITTED: 0 (nothing written)'], targets: ['orig'], drafts: [true] } },
-  { name: 'concurrent', run: (ctx) => {
-    writeFileSync(ctx.draft(), LOSSLESS); appendFileSync(ctx.abs, 'other writer\n'); return commit(ctx);
-  }, expect: { exit: 1, events: ['COMMIT_REFUSED: rules.md (target changed since snapshot)', 'FILES_REFUSED: 1',
-    'FILES_COMMITTED: 0 (nothing written)'], targets: ['orig+edit'], drafts: [true] } },
-  { name: 'two-files-one-failing', opts: { extra: ['docs/b.md'] }, run: (ctx) => {
-    writeFileSync(ctx.draft(), LOSSLESS); writeFileSync(ctx.draft('docs/b.md'), LOSSY); return commit(ctx);
-  }, expect: { exit: 1, events: ['COMMIT_REFUSED: docs/b.md (gate failed)', 'FILES_REFUSED: 1',
-    'FILES_COMMITTED: 0 (nothing written)'], targets: ['orig', 'orig'], drafts: [true, true] } },
-  { name: 'success', run: (ctx) => { writeFileSync(ctx.draft(), LOSSLESS); return commit(ctx); },
-    expect: { exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['lossless'], drafts: [false] } },
-  { name: 'restore-after-commit', fresh: committed, run: restore,
-    expect: { exit: 0, events: ['RESTORED: rules.md'], targets: ['orig'], drafts: [false] } },
-  { name: 'restore-after-outside-edit', fresh: committed,
-    run: (ctx) => { appendFileSync(ctx.abs, 'other writer\n'); return restore(ctx); },
-    expect: { exit: 1, events: ['RESTORE_REFUSED: rules.md (target differs from the commit record)'],
-      targets: ['lossless+edit'], drafts: [false] } },
-  { name: 'checkpoint-then-restore', fresh: committed, run: (ctx) => {
-    appendFileSync(ctx.abs, 'other writer\n');
-    const cp = guard(['checkpoint', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
-    const rs = restore(ctx);
-    return { status: cp.status + rs.status, out: `${cp.out}\n${rs.out}`, err: `${cp.err}\n${rs.err}` };
-  }, expect: { exit: 0, events: ['CHECKPOINT: rules.md', 'RESTORED: rules.md'], targets: ['orig'], drafts: [false] } },
+  { name: 'success', run: (c) => { put(c, LOSSLESS); return commit(c); }, exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['lossless'] },
+  { name: 'gate-fail', run: (c) => { put(c, LOSSY); return commit(c); },
+    exit: 1, events: ['COMMIT_REFUSED: rules.md (gate failed)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'untouched-draft', run: (c) => commit(c),
+    exit: 1, events: ['NO_GAIN: rules.md (draft unchanged)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'two-percent-longer', run: (c) => { put(c, ORIG.replace('is written', 'x').replace('capped at', 'are capped at')); return commit(c); },
+    exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['other'] },
+  { name: 'far-longer', run: (c) => { put(c, `${ORIG}${'Spelled out. '.repeat(9)}\n`); return commit(c); },
+    exit: 1, events: [`NO_GAIN: rules.md (${Buffer.byteLength(ORIG)} -> ${Buffer.byteLength(ORIG) + 118} bytes, over +2%)`, 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'token-left-over', files: TOKENS, run: (c) => { put(c, '# A\n'); put(c, '# B\n', 'docs/b.md'); const t = verify(c); return guard(['commit', '--run-dir', c.run, '--accept', t.find((a) => a.startsWith('rules.md')), 'rules.md']); },
+    exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['other', 'other'] },
+  { name: 'dash-name', files: { '-dash.md': ORIG }, target: '-dash.md', run: (c) => { put(c, LOSSLESS, '-dash.md'); return commit(c); },
+    exit: 0, events: ['COMMITTED: -dash.md', 'FILES_COMMITTED: 1'], targets: ['lossless'] },
+  { name: 'target-edited', run: (c) => { put(c, LOSSLESS); appendFileSync(c.target(), 'other\n'); return commit(c); },
+    exit: 1, events: ['COMMIT_REFUSED: rules.md (target changed since snapshot)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig+edit'] },
+  { name: 'one-of-two-fails', files: TWO, run: (c) => { put(c, LOSSLESS); put(c, NO_FENCE, 'docs/b.md'); return commit(c); },
+    exit: 1, events: ['COMMIT_REFUSED: docs/b.md (gate failed)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig', 'orig'] },
+  { name: 'accept', run: (c) => { put(c, LOSSY); return commit(c, verify(c)); },
+    exit: 0, events: ['ACCEPTED: 6 findings', 'COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['lossy'] },
+  { name: 'accept-removed-fence', run: (c) => { put(c, NO_FENCE); return commit(c, verify(c)); },
+    exit: 0, events: ['ACCEPTED: 1 findings', 'COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['other'] },
+  { name: 'accept-stale-draft', run: (c) => { put(c, LOSSY); const t = verify(c); put(c, LOSSY.replace('Steps', 'Step')); return commit(c, t); },
+    exit: 1, events: ['COMMIT_REFUSED: rules.md (accept token does not match: verify again)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'accept-other-file', files: TWO, run: (c) => { put(c, LOSSY); put(c, NO_FENCE, 'docs/b.md');
+    const hex = verify(c).map(hexOf); return commit(c, [`docs/b.md=${hex[1]}`, `rules.md=${hex[0]}`]); },
+    exit: 1, events: ['COMMIT_REFUSED: rules.md (accept token does not match: verify again)',
+      'COMMIT_REFUSED: docs/b.md (accept token does not match: verify again)', 'FILES_REFUSED: 2', NOTHING], targets: ['orig', 'orig'] },
+  { name: 'accept-altered-fence', run: (c) => { put(c, ALTERED); const out = guard(['verify', '--run-dir', c.run]).out;
+    return commit(c, [`rules.md=${sha12(ALTERED + lines(out, /^ {2}- /).map((l) => `${l.slice(4)}\n`).join(''))}`]); },
+    exit: 1, events: ['COMMIT_REFUSED: rules.md (accept token does not match: verify again)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'restore', run: (c) => { put(c, LOSSLESS); commit(c); return restore(c); }, exit: 0, events: ['RESTORED: rules.md'], targets: ['orig'] },
+  { name: 'restore-after-edit', run: (c) => { put(c, LOSSLESS); commit(c); appendFileSync(c.target(), 'other\n'); return restore(c); },
+    exit: 1, events: ['RESTORE_REFUSED: rules.md (target differs from the commit record)'], targets: ['lossless+edit'] },
 ];
 for (const row of COMMIT) {
-  const ctx = row.fresh ? row.fresh() : snapped(row.opts);
-  check(`commit.${row.name}`, observe(ctx, row.run(ctx)), row.expect,
-    `GIVEN ${row.name} WHEN committing/restoring THEN exact events, target bytes and draft state`);
+  const ctx = snapped(row.files || { 'rules.md': ORIG });
+  chmodSync(ctx.target(row.target), 0o640);
+  const res = row.run(ctx);
+  check(`commit.${row.name}`, { exit: res.status, events: lines(res.out + res.err, /^(ACCEPTED|COMMIT|NO_GAIN|FILES_|REST)/),
+    targets: ctx.files.map((f) => LABEL[read(ctx.target(f))] || 'other'), mode: mode(ctx.target(row.target)) },
+  { exit: row.exit, events: row.events, targets: row.targets, mode: 0o640 }, `GIVEN ${row.name} WHEN committing or restoring THEN exact events, target bytes and mode`);
 }
 
-// ── 4b. table first cells: only a 1..n index or a #/No. column is layout ──
-const PORTS = '| Port | Role |\n|---|---|\n| 5432 | postgres primary |\n| 6379 | redis |\n';
-const STEPS = '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n';
-const NO_COL = '| No. | Do |\n|---|---|\n| 10 | build |\n| 20 | ship |\n';
-const INDEX = [
-  { name: 'data-first-cell', body: PORTS, draft: PORTS.replace('| 5432 | postgres primary |\n', ''), exit: 1, findings: ['num:5432'] },
-  { name: 'index-1..n', body: STEPS, draft: '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | ship |\n', exit: 0, findings: [] },
-  { name: 'no-header', body: NO_COL, draft: '| No. | Do |\n|---|---|\n| 1 | build |\n| 2 | ship |\n', exit: 0, findings: [] },
-];
-for (const row of INDEX) {
-  const ctx = snapped({ body: row.body });
-  writeFileSync(ctx.draft(), row.draft);
-  const res = guard(['verify', '--run-dir', ctx.runDir, ctx.abs], ctx.repo);
-  check(`index.${row.name}`, { exit: res.status, findings: findings(res.out) }, { exit: row.exit, findings: row.findings },
-    `GIVEN table ${row.name} WHEN a row is dropped THEN only non-index first-cell numbers are facts`);
+// A commit killed at its worst moments leaves nothing beside the target and can be repeated.
+for (const [tool, match] of [['mv', '*b.md'], ['rm', '*draft/docs/_b.md']]) {
+  const ctx = snapped(TWO);
+  put(ctx, LOSSLESS); put(ctx, LOSSLESS, 'docs/b.md');
+  const shim = folder({ [tool]: `#!/bin/bash\ncase "$*" in ${match}) kill -TERM $PPID; sleep 0.2; exit 1 ;; esac\nexec /bin/${tool} "$@"\n` });
+  chmodSync(join(shim, tool), 0o755);
+  const args = ['commit', '--run-dir', ctx.run, 'rules.md', 'docs/b.md'];
+  const killed = guard(args, ELSEWHERE, { PATH: `${shim}:${process.env.PATH}` });
+  const beside = tree(join(ctx.dir, 'docs'));
+  const again = guard(args);
+  check(`killed.${tool}`, { killed: killed.status, beside, exit: again.status, events: lines(again.out, /^(COMMIT|FILES)/), targets: ctx.files.map((f) => LABEL[read(ctx.target(f))]), drafts: tree(join(ctx.run, 'draft')) },
+    { killed: null, beside: ['b.md'], exit: 0, events: ['COMMITTED: rules.md', 'COMMITTED: docs/b.md', 'FILES_COMMITTED: 2'], targets: ['lossless', 'lossless'], drafts: [] },
+    `GIVEN a commit killed at its ${tool} WHEN repeated THEN no temp file is left and both files count as committed`);
 }
 
-// ── 4c. acks are per file and must match a finding ────────────────────────
-const DATED = (t) => t.replace('Policy added on 2025-03-14.\n', '');
-const ACKS = [
-  { name: 'other-file-not-cleared', drafts: [DATED, DATED], acks: ['rules.md=num:2025-03-14'],
-    expect: { exit: 1, events: ['COMMIT_REFUSED: docs/b.md (gate failed)', 'FILES_REFUSED: 1', 'FILES_COMMITTED: 0 (nothing written)'],
-      targets: ['orig', 'orig'] } },
-  { name: 'both-acked', drafts: [DATED, DATED], acks: ['rules.md=num:2025-03-14', 'docs/b.md=num:2025-03-14'],
-    expect: { exit: 0, events: ['COMMITTED: rules.md', 'COMMITTED: docs/b.md', 'FILES_COMMITTED: 2'], targets: ['other', 'other'] } },
-  { name: 'unmatched', drafts: [() => LOSSLESS, () => LOSSLESS], acks: ['rules.md=num:9999'],
-    expect: { exit: 1, events: ['COMMIT_REFUSED: rules.md (ack matches no finding: num:9999)', 'FILES_REFUSED: 1',
-      'FILES_COMMITTED: 0 (nothing written)'], targets: ['orig', 'orig'] } },
-  { name: 'bare', drafts: [DATED, DATED], acks: ['num:2025-03-14'], expect: { exit: 2, events: [], targets: ['orig', 'orig'] } },
-  { name: 'unknown-file', drafts: [DATED, DATED], acks: ['other.md=num:2025-03-14'],
-    expect: { exit: 2, events: [], targets: ['orig', 'orig'] } },
-];
-for (const row of ACKS) {
-  const ctx = snapped({ extra: ['docs/b.md'] });
-  ctx.files.forEach((f, i) => writeFileSync(ctx.draft(f), row.drafts[i](ORIG)));
-  const res = guard(['commit', '--run-dir', ctx.runDir, ...row.acks.flatMap((a) => ['--ack', a]),
-    ...ctx.files.map((f) => join(ctx.repo, f))], ctx.repo);
-  const o = observe(ctx, res);
-  check(`ack.${row.name}`, { exit: o.exit, events: o.events, targets: o.targets }, row.expect,
-    `GIVEN acks ${row.acks.join(' ')} WHEN committing THEN an ack clears only its own file's matching finding`);
-}
-
-// ── 4d. git must hold the pre-state: untracked/ignored targets exit 3 unless --allow-dirty ──
-const TRACK = [
-  { name: 'ignored', ignore: 'loose.md\n', allow: false, exit: 3 },
-  { name: 'untracked', ignore: '', allow: false, exit: 3 },
-  { name: 'ignored-allow-dirty', ignore: 'loose.md\n', allow: true, exit: 0 },
-];
-for (const row of TRACK) {
-  const { repo } = makeRepo();
-  writeFileSync(join(repo, '.gitignore'), `${row.ignore}.text-optimize/\n`);
-  git(repo, 'add', '.gitignore');
-  git(repo, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'ignore');
-  const loose = join(repo, 'loose.md');
-  writeFileSync(loose, ORIG);
-  const res = guard(['snapshot', ...(row.allow ? ['--allow-dirty'] : []), loose], repo);
-  check(`track.${row.name}`, { exit: res.status, rundir: existsSync(join(repo, '.text-optimize')) },
-    { exit: row.exit, rundir: row.exit === 0 }, `GIVEN a ${row.name} target WHEN snapshotting THEN exit ${row.exit}`);
-}
-
-// GIVEN two snapshots in the same second WHEN both use the default run dir THEN both succeed in distinct dirs.
+// ── 7. scan ────────────────────────────────────────────────────────────────
 {
-  const { repo, abs } = makeRepo();
-  const a = guard(['snapshot', abs], repo);
-  const b = guard(['snapshot', abs], repo);
-  check('snapshot.unique', { a: a.status, b: b.status, distinct: field(a.out, 'RUN_DIR') !== field(b.out, 'RUN_DIR') },
-    { a: 0, b: 0, distinct: true }, 'back-to-back default snapshots never collide');
+  const RU = 'Каждый агент обязан прочитать файл целиком прежде чем менять в нём хоть одну строку текста.';
+  const top = `# Top\n${RU}\n`;
+  const fenced = '## Fenced\n````md\n```bash\n# no heading\n```\n# still none\n````\n';
+  const pad = `## Pad\n${Array.from({ length: 900 }, (_, i) => `w${i}`).join(' ')}\n`;
+  const dir = folder({ 'a=b.md': top + fenced + pad, 'docs/b.md': `${RU}\n` });
+  const size = Buffer.byteLength;
+  const res = guard(['scan', join(dir, 'a=b.md'), join(dir, 'docs/b.md')]);
+  check('scan.report', { exit: res.status, out: res.out, tree: readdirSync(dir).sort() }, {
+    exit: 0, tree: ['a=b.md', 'docs'], out: [`FILE: a=b.md ${size(top + fenced + pad)} bytes`, `  SECTION L10-11 ${size(pad)} bytes | Pad`,
+      `  SECTION L1-2 ${size(top)} bytes | Top`, `  SECTION L3-9 ${size(fenced)} bytes | Fenced`, `FILE: docs/b.md ${size(RU) + 1} bytes`,
+      'REPEAT 15 words docs/b.md:1 = a=b.md:2 | Каждый агент обязан прочитать файл целиком прежде чем ...',
+      `TOTAL: 2 files ${size(top + fenced + pad + RU) + 1} bytes`, ''].join('\n'),
+  }, 'GIVEN nested fences, a Russian repeat and "=" in a name WHEN scanning THEN exact FILE, SECTION, REPEAT, TOTAL, nothing written');
+
+  const line = (n) => `Rule ${n} stands on its own line and says one thing only.\n`;
+  const body = Array.from({ length: 100 }, (_, i) => line(i)).join('');
+  const rewritten = Array.from({ length: 100 }, (_, i) => `Rule ${i}: one thing.\n`).join('');
+  const ctx = snapped({ 'rules.md': body, 'small.md': 'Short.\n' });
+  put(ctx, rewritten);
+  guard(['commit', '--run-dir', ctx.run, 'rules.md']);
+  const id = basename(ctx.run);
+  const scan = () => lines(guard(['scan', ctx.target(), ctx.target('small.md')]).out, /^(FILE|TOTAL)/);
+  const after = scan();
+  appendFileSync(ctx.target(), body.replaceAll('Rule', 'New rule'));
+  const later = scan();
+  const grown = size(rewritten) + size(body) + 400;
+  check('scan.seen', { after, later }, {
+    after: [`FILE: rules.md ${size(rewritten)} bytes | run ${id}, 0% new since | SEEN`, `FILE: small.md 7 bytes | run ${id}, 0% new since | SEEN`, 'TOTAL: 0 files 0 bytes | SMALL'],
+    later: [`FILE: rules.md ${grown} bytes | run ${id}, ${Math.floor((100 * (size(body) + 400)) / (grown + 1))}% new since`,
+      `FILE: small.md 7 bytes | run ${id}, 0% new since | SEEN`, `TOTAL: 1 files ${grown} bytes`],
+  }, 'GIVEN a file whose every line the last run rewrote WHEN scanning THEN SEEN, until enough new text arrives; SEEN files leave TOTAL');
+  const states = {
+    unfinished: (c) => put(c, LOSSLESS),
+    undone: (c) => { put(c, LOSSLESS); commit(c); restore(c); },
+    'untouched draft': () => {},
+    'edited after an unfinished run': (c) => { put(c, LOSSLESS); appendFileSync(c.target(), `${'x'.repeat(Buffer.byteLength(ORIG) - 1)}\n`); },
+  };
+  check('scan.states', Object.fromEntries(Object.entries(states).map(([name, act]) => {
+    const c = snapped({ 'rules.md': ORIG }); act(c);
+    return [name, lines(guard(['scan', c.target()]).out, /^FILE/)[0].replace(/^FILE: rules.md \d+ bytes/, '').replace(c.run, 'RUN_DIR').replace(basename(c.run), 'ID')];
+  })), { unfinished: ' | unfinished RUN_DIR', undone: ' | run ID, undone', 'untouched draft': ' | run ID, 0% new since | SEEN', 'edited after an unfinished run': ' | run ID, 49% new since' },
+  'GIVEN a run that was not committed or was undone WHEN scanning THEN the file is not called processed');
+
+  const old = folder({ '.claude/rules/r.md': ORIG, '.text-optimize/20260101-000000-aaaaaa/orig/.claude/rules/r.md': ORIG });
+  check('scan.old-run', lines(guard(['scan', join(old, '.claude/rules/r.md')]).out, /^FILE/), [`FILE: .claude/rules/r.md ${size(ORIG)} bytes | run 20260101-000000-aaaaaa, 0% new since | SEEN`],
+    'GIVEN a run folder of 6.16 with real names WHEN scanning THEN it is still found');
+
+  const linked = folder({ 'a.md': '# A\n> Draft; `docs/main.md` wins on any difference.\nSee c.md.\n', 'docs/main.md': '# Main\n', 'c.md': 'Этот файл заменён на main.md.\nold-main.md is replaced.\n' });
+  check('scan.link', lines(guard(['scan', ...['a.md', 'docs/main.md', 'c.md'].map((f) => join(linked, f))]).out, /^LINK/),
+    ['LINK a.md:2 -> docs/main.md | > Draft; `docs/main.md` wins on any difference.', 'LINK c.md:1 -> docs/main.md | Этот файл заменён на main.md.'],
+    'GIVEN banners that name another target as the valid one WHEN scanning THEN one LINK row each, none for a plain mention');
+  const fresh = folder({ 'one.md': 'Short.\n' });
+  check('scan.small', guard(['scan', join(fresh, 'one.md')]).out, 'FILE: one.md 7 bytes\nTOTAL: 1 files 7 bytes | SMALL\n',
+    'GIVEN one new tiny file WHEN scanning THEN SMALL');
 }
 
-// GIVEN a committed 0640 target, WHEN inspecting it, THEN mode kept and commit record equals its bytes.
+// ── 8. usage and state errors: exit 2, never a silent pass ─────────────────
 {
-  const ctx = makeRepo();
-  chmodSync(ctx.abs, 0o640);
-  const runDir = field(guard(['snapshot', ctx.abs], ctx.repo).out, 'RUN_DIR');
-  writeFileSync(join(runDir, 'draft', ctx.rel), LOSSLESS);
-  const res = guard(['commit', '--run-dir', runDir, ctx.abs], ctx.repo);
-  check('commit.mode-record', {
-    exit: res.status, mode: statSync(ctx.abs).mode & 0o777,
-    record: readFileSync(join(runDir, 'commit', `${ctx.rel}.sha256`), 'utf8').trim(),
-  }, { exit: 0, mode: 0o640, record: sha(FIX_LOSSLESS) }, 'atomic replace keeps the mode and records the committed sha');
-}
-
-// ── 6. symlinks, reuse, NUL ─────────────────────────────────────────────────
-{
-  const { repo, abs } = makeRepo();
-  const link = join(repo, 'linked.md');
-  symlinkSync(abs, link);
-  check('symlink.target', guard(['snapshot', '--allow-dirty', link], repo).status, 2,
-    'target symlink requires explicitly naming real owner');
-  check('symlink.target-preserved', sha(abs), sha(FIX_ORIG), 'symlink refusal preserves owner bytes');
-  const outside = join(BASE, 'snapshot-owner');
-  mkdirSync(outside);
-  const snapshotLink = join(repo, 'snapshot-link');
-  symlinkSync(outside, snapshotLink);
-  check('symlink.snapshot',
-    guard(['snapshot', '--run-dir', join(snapshotLink, 'run'), abs], repo).status, 2,
-    'snapshot parent symlink is refused');
-  check('symlink.no-copy', existsSync(join(outside, 'run')), false,
-    'snapshot refusal writes nothing through linked parent');
-  const ignoreOwner = join(BASE, 'ignore-owner');
-  writeFileSync(ignoreOwner, 'preserved\n');
-  symlinkSync(ignoreOwner, join(repo, '.gitignore'));
-  check('symlink.ignore', guard(['snapshot', abs], repo).status, 2,
-    'snapshot cannot append through symlink ignore file');
-  check('symlink.ignore-preserved', readFileSync(ignoreOwner, 'utf8'), 'preserved\n',
-    'external ignore owner bytes remain exact');
-}
-{
-  const ctx = snapped();
-  symlinkSync(FIX_LOSSLESS, ctx.draft());
-  check('symlink.draft', guard(['commit', '--run-dir', ctx.runDir, ctx.abs], ctx.repo).status, 2,
-    'a symlinked draft is a state error, never committed');
-  check('symlink.draft-target', sha(ctx.abs), sha(FIX_ORIG), 'target untouched after a symlinked draft');
-}
-
-// GIVEN an existing snapshot, WHEN reusing its run directory, THEN retain original evidence.
-{
-  const { repo, rel, abs } = makeRepo();
-  const runDir = join(BASE, 'immutable-run');
-  check('reuse.first', guard(['snapshot', '--run-dir', runDir, abs], repo).status, 0,
-    'first snapshot creates recoverable pre-state');
-  writeFileSync(abs, 'replacement draft\n');
-  check('reuse.refused', guard(['snapshot', '--allow-dirty', '--run-dir', runDir, abs], repo).status, 2,
-    'existing snapshot directory cannot be overwritten');
-  check('reuse.original', sha(join(runDir, 'orig', rel)), sha(FIX_ORIG),
-    'original pre-state survives snapshot reuse attempt');
-}
-
-// GIVEN a target holding a NUL byte, WHEN verifying it without a draft, THEN tokens are still extracted.
-{
-  const { repo, abs } = makeRepo();
-  writeFileSync(abs, 'port 8443 \u0000 NEVER edit docs/a.md !=stable\n');
-  const runDir = field(guard(['snapshot', '--allow-dirty', abs], repo).out, 'RUN_DIR');
-  writeFileSync(abs, 'port 8443 \u0000 NEVER edit docs/a.md\n');
-  const lossy = guard(['verify', '--run-dir', runDir, abs], repo);
-  check('nul.loss', { exit: lossy.status, source: field(lossy.out, 'SOURCE'), findings: findings(lossy.out) },
-    { exit: 1, source: 'target', findings: ['neg:!=stable'] },
-    'exactly the dropped token is reported for a NUL-bearing target');
-  writeFileSync(abs, '8443 \u0000 NEVER docs/a.md !=stable\n');
-  const kept = guard(['verify', '--run-dir', runDir, abs], repo);
-  check('nul.pass', { exit: kept.status, missing: field(kept.out, 'MISSING') }, { exit: 0, missing: '0' },
-    'a lossless rewrite of a NUL-bearing file passes');
-}
-
-// ── 7. nested path, explicit --run-dir, status, checkpoint+restore ─────────
-{
-  const { repo, rel, abs } = makeRepo({ nested: true });
-  const runDir = join(BASE, 'explicit-run');
-  const snapRes = guard(['snapshot', '--run-dir', runDir, abs], repo);
-  check('nested.rundir', field(snapRes.out, 'RUN_DIR'), runDir, '--run-dir is honoured verbatim');
-  check('nested.copy', [sha(join(runDir, 'orig', rel)), statSync(join(runDir, 'draft', 'docs')).isDirectory()],
-    [sha(FIX_ORIG), true], 'a nested target is snapshotted at its relative path with its draft subdir');
-
-  const st = guard(['status', '--run-dir', runDir], repo);
-  check('status', { exit: st.status, count: field(st.out, 'SNAPSHOT'),
-    listing: st.out.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim()) },
-  { exit: 0, count: '1 files', listing: [rel] }, 'status lists exactly the snapshotted relative path');
-
-  writeFileSync(abs, 'obliterated\n');
-  check('restore.unowned', restore({ runDir, abs, repo }).status, 1, 'unrecorded outside bytes refuse restore');
-  check('restore.checkpoint', guard(['checkpoint', '--run-dir', runDir, abs], repo).status, 0,
-    'checkpoint records the current bytes as owned');
-  const rs = guard(['restore', '--run-dir', runDir, abs], repo);
-  check('restore', { exit: rs.status, report: field(rs.out, 'RESTORED'), bytes: sha(abs) },
-    { exit: 0, report: rel, bytes: sha(FIX_ORIG) }, 'restore after checkpoint is byte-identical to the original');
-}
-
-// ── 8. usage / state errors ────────────────────────────────────────────────
-{
-  const { repo, abs } = makeRepo();
-  const runDir = field(guard(['snapshot', abs], repo).out, 'RUN_DIR');
-  const other = join(repo, 'other.md');
+  const ctx = snapped({ 'rules.md': ORIG, 'docs/b.md': ORIG });
+  const other = join(ctx.dir, 'other.md');
   writeFileSync(other, 'x\n');
-  const rc = (args) => guard(args, repo).status;
-  check('errors', {
-    verifyNoRunDir: rc(['verify', abs]),
-    verifyNoSnapshot: rc(['verify', '--run-dir', join(BASE, 'nope'), abs]),
-    unknownCmd: rc(['frobnicate']),
-    noArgs: rc([]),
-    outsideRoot: rc(['snapshot', FIX_ORIG]),
-    unsnapshotted: rc(['verify', '--run-dir', runDir, other]),
-    commitNoDraft: rc(['commit', '--run-dir', runDir, abs]),
-    ackCode: rc(['commit', '--run-dir', runDir, '--ack', 'rules.md=code:abc', abs]),
-    ackOnVerify: rc(['verify', '--run-dir', runDir, '--ack', 'rules.md=num:1', abs]),
-  }, {
-    verifyNoRunDir: 2, verifyNoSnapshot: 2, unknownCmd: 2, noArgs: 2, outsideRoot: 2,
-    unsnapshotted: 2, commitNoDraft: 2, ackCode: 2, ackOnVerify: 2,
-  }, 'every usage/state error exits 2, never a silent pass');
-  check('errors.target-untouched', sha(abs), sha(FIX_ORIG), 'refused commands never write the target');
+  symlinkSync(ctx.target(), join(ctx.dir, 'link.md'));
+  const linked = folder({ 'rules.md': ORIG });
+  symlinkSync(ELSEWHERE, join(linked, '.text-optimize'));
+  const rootless = snapped({ 'rules.md': ORIG });
+  unlinkSync(join(rootless.run, 'root'));
+  const bad = snapped({ 'rules.md': ORIG });
+  unlinkSync(bad.draft());
+  const run = ['--run-dir', ctx.run];
+  const ERRORS = {
+    'no command': [], 'unknown command': ['status', ...run], 'scan without files': ['scan'], 'target is a symlink': ['snapshot', '--allow-dirty', join(ctx.dir, 'link.md')],
+    'run folder is a symlink': ['snapshot', '--allow-dirty', join(linked, 'rules.md')], 'snapshot --run-dir': ['snapshot', '--run-dir', ELSEWHERE, ctx.target()],
+    'verify without run': ['verify', ctx.target()], 'verify unknown run': ['verify', '--run-dir', join(BASE, 'nope')], 'verify run without root': ['verify', '--run-dir', rootless.run],
+    'verify file outside': ['verify', ...run, GUARD], 'verify file not in run': ['verify', ...run, other], 'verify ../root': ['verify', ...run, '../root'],
+    'verify without draft': ['verify', '--run-dir', bad.run], 'verify --accept': ['verify', ...run, '--accept', 'rules.md=0123456789ab'],
+    'commit without files': ['commit', ...run], 'accept without file': ['commit', ...run, '--accept', '0123456789ab', 'rules.md'],
+    'accept class value': ['commit', ...run, '--accept', 'rules.md=num:22', 'rules.md'], 'accept foreign file': ['commit', ...run, '--accept', 'docs/b.md=0123456789ab', 'rules.md'],
+  };
+  const codes = (list) => Object.fromEntries(Object.entries(list).map(([k, args]) => [k, guard(args).status]));
+  check('errors', codes(ERRORS), Object.fromEntries(Object.keys(ERRORS).map((k) => [k, 2])), 'GIVEN a wrong call WHEN run THEN exit 2');
+  unlinkSync(ctx.draft());
+  symlinkSync(join(HERE, 'fixture-rules-lossless.md'), ctx.draft());
+  check('errors.linked-draft', { exit: guard(['commit', ...run, 'rules.md']).status, target: read(ctx.target()) === ORIG, elsewhere: readdirSync(ELSEWHERE) },
+    { exit: 2, target: true, elsewhere: [] }, 'GIVEN a symlinked draft WHEN committing THEN exit 2, target and foreign folder untouched');
 }
 
-// ── report ─────────────────────────────────────────────────────────────────
-console.log('suite-guard.mjs (snapshot, draft-aware gate, all-or-nothing commit)');
-for (const line of results) console.log(line);
 console.log(`  ${passed} passed, ${failed} failed`);
-rmSync(BASE, { recursive: true, force: true });
 process.exit(failed === 0 ? 0 : 1);

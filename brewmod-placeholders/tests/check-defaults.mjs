@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pins placeholders/*.md to the golden copy (whole file), their bodies to SPEC_BODIES in defaults-pin.test.ts, m + m.plan to spec-2 and + + +.plan to spec-6 (6.9.5 overlay).
+// Pins placeholders/*.md to the golden copy (whole file), their bodies to SPEC_BODIES in defaults-pin.test.ts, m + m.plan to spec-2 and + + +.plan to spec-6.
 // rc 0 ok, 1 drift, 2 missing/unparsable.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -60,7 +60,7 @@ for (const [label, body, pin] of checks) {
     console.log(`OK ${label} len=${body.length}`);
   }
 }
-// Plan-mode text = plan header, normal body, blank line, the `<name>.plan.md` part: byte-identical to the reviewed overlay vector.
+// Plan-mode text = plan header, normal body, blank line, the `<name>.plan.md` part: byte-identical to its golden vector.
 const joins = [
   ['m.md + m.plan.md (plan-mode ++m)', 'spec-2', `User typed \`++m\` — Manager + Plan Mode is active for this turn:\n\n${bodies.m}\n\n${bodies['m.plan']}`],
   ['+.md + +.plan.md (plan-mode +++)', 'spec-6', `User typed \`+++\` in Plan mode — plan the task anti-drift cron:\n\n${bodies['+']}\n\n${bodies['+.plan']}`],

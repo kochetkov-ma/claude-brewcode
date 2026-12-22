@@ -64,6 +64,9 @@ export function treeRows(node: unknown): number {
   return String(el.props?.flexDirection ?? '').startsWith('column') ? rows.reduce((a, b) => a + b, 0) : Math.max(0, ...rows)
 }
 
+// Rows the other mods take in the settled band.
+export const neighbourRows = (rows: readonly { plugin: string; tree: unknown }[], own: string): number => rows.reduce((n, r) => n + (r.plugin === own ? 0 : treeRows(r.tree)), 0)
+
 // Precedence: hidden > escaped > focus > compact.
 export function bandState(p: { hasSurvey: boolean; draft: string | null; view: PlaceholderView; focus: string | null }): BandMode {
   if (p.hasSurvey || p.draft === '') return 'hidden'
@@ -286,7 +289,7 @@ const ESCAPED_HEAD = '  placeholders off: this message is sent exactly as typed'
 const escapedFoot = (marker: string): Part[] => ['turn back on: ', { act: `delete ${marker}` }]
 const PLAN_HEAD = ' · plan mode'
 const PLAN_PLUS = ` ${PLAN_LABEL.plus}`
-// The band knows plan mode only after a prompt (state file), so the note says when the text is sent.
+// Outside plan mode the note says how much plan mode would add.
 const planNote = (plan: string): string => {
   const n = plan.split('\n').length
   return `not sent now · plan mode adds ${n} ${plural(n, 'line')}`

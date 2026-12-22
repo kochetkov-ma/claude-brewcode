@@ -1,101 +1,74 @@
 ---
 title: "Skill Creator"
-description: "Create or improve Claude Code skills with explicit invocation rules, bounded scope, validated prompt contracts, and realistic output evaluation."
+description: "Agent that writes or improves a Claude Code skill: clear start rules, a mode table, shell blocks that run in bash and zsh, two validators passed"
 order: 1205
 ---
-import { Badge, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # Skill Creator
 
-<Badge text="inherit" /> <Badge text="skill authoring" /> <Badge text="bounded scope" />
-
-<p align="center"><img src="/demos/skill-creator.gif" alt="Terminal animation: a plain-English request to create a release-notes skill is handed to the skill-creator expert, then the new skill runs and a summary card appears." width="720" loading="lazy" /><br /><small>Illustrative animation: ask in plain English, hand-off to skill-creator, run the new skill, summary card. Names and numbers come from an invented demo project.</small></p>
+Turns a workflow you repeat into a slash command, or repairs a skill that does not start, starts at the wrong time or breaks in the shell.
 
 <SourceLink path="brewcode/agents/skill-creator.md" kind="file" label="View agent file on GitHub" />
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Agent | `brewcode:skill-creator` |
-| Triggers | create skill, improve skill, fix activation |
-| Model | inherit: uses the session model |
-| Output | Skill directory, artifact list, validator and evaluation results, open questions |
-
-Skill Creator turns a proven workflow into a reusable Claude Code skill, improves an existing one, or applies confirmed review findings. It follows the closest well-built skill in the repository, writes `SKILL.md` plus only the references and scripts the workflow needs, then validates and evaluates the result.
-
-## When to use
-
-- Capture a proven workflow as a reusable skill.
-- Add a skill with deterministic scripts and supporting references.
-- Fix wrong frontmatter, tool assumptions, or invocation behavior.
-- Apply independently confirmed review findings to a skill.
 
 ## Example
 
 ```text
-Create one project skill for database migrations. Own .claude/skills/db-migration/.
-Follow the existing migration workflow and project test commands. Require explicit
-invocation; return artifact paths, validator verdict, and output-evaluation evidence.
+Use brewcode:skill-creator: create a project skill for database migrations in
+.claude/skills/db-migration/. Follow docs/migrations.md and our npm scripts.
+Only I start it. Done when both validators pass and a dry run on a scratch
+database works.
 ```
 
-Call it directly: ask Claude to use `brewcode:skill-creator` with a brief like this one. No slash command wraps it.
+You get the skill folder with `SKILL.md` and only those references, scripts and tests the workflow needs. A new skill can be used from your next message on; if it is still unknown, run `/reload-skills`.
 
-Expected result: a `SKILL.md` and the needed references, scripts and tests. Logs stay in a report file; the return names written artifacts, validation results, and unresolved decisions.
+The report has this form:
 
-## How it works
+```text
+=== SKILL ===
+Path: <skill dir> | Scope: personal | project | plugin | Invocation: user-only | model
+Artifacts: one line each
+Size: SKILL.md <bytes before> -> <after>
+Validators: rc 0 | FAIL <check>; plugin validate: ok | <error>; warnings left: <which, why>
+Assumptions | checks not run
+```
 
-<Steps>
-  <li><div><strong>Resolve scope</strong><p>Extract the workflow from the brief and pick the project, personal, or plugin location.</p></div></li>
-  <li><div><strong>Choose invocation</strong><p>Apply the invocation policy and decide between forked and inline execution.</p></div></li>
-  <li><div><strong>Write</strong><p>Free-text prompt entry point, a PLAN block before actions, details in references loaded on demand.</p></div></li>
-  <li><div><strong>Validate and evaluate</strong><p>Run <code>brewcode/scripts/validate-skill.sh</code>, then test three to five realistic prompts against fresh-session baselines.</p></div></li>
-  <li><div><strong>Hand back</strong><p>Return paths and an <code>OPTIMIZE:</code> line; the main caller runs <code>brewtools:text-optimize</code> on them, then an independent verifier.</p></div></li>
-</Steps>
+The agent reads reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
 
-One skill (its `SKILL.md`, references, scripts, tests and README) is one unit; a brief for several skills or independent deliverables gets a split proposal. It does not spawn agents or run its own optimization; the main caller does ([delegation](/brewcode/skills/#delegation)). Generic refusals: [scope guard](/brewcode/agents/#scope-guard).
+## What to put into the brief
 
-<Spoiler id="invocation-policy" title="Invocation policy">
+| Decision | Default if you say nothing |
+|----------|----------------------------|
+| who starts the skill: you with `/name`, or Claude by its description | only you |
+| where it lives: `~/.claude/skills/`, `.claude/skills/` or a plugin | taken from your brief and named in the report |
+| a README, a try-out with `claude -p` | a README only if sibling skills have one; a try-out only if Claude may start the skill |
 
-| Context | Configuration |
-|---------|---------------|
-| Distributed Brewcode product skill | `user-invocable: true` and `disable-model-invocation: true` (exceptions: `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`, each `disable-model-invocation: false`) |
-| User-only skill outside distributed products | `disable-model-invocation: true` |
-| Model-only knowledge outside distributed products | `user-invocable: false` |
-| Both paths outside distributed products | Default behavior |
+Ask for one skill per run ([scope guard](/brewcode/agents/#scope-guard)). "Create a slash command" gives a skill too: commands are the older form.
 
-The distributed-product rule is repository policy, stricter than upstream defaults. Evaluate output through explicit invocation; Claude Code publishes no automatic-activation percentage.
+## What it checks
 
-</Spoiler>
+1. `validate-skill.sh`: frontmatter, name, description length, prompt section, mode table, and shell blocks that break in zsh, the shell of macOS.
+2. `claude plugin validate` on the skills folder: frontmatter that does not parse. This matters: a skill you marked as user-only becomes open to Claude when its frontmatter is broken.
+3. Every shell block it wrote runs once, on a scratch copy if it writes.
+4. A review list for what no script sees, for example a mode that deletes your files without saying so.
 
-<Spoiler id="execution-and-tools" title="Execution and tools">
+You can run the first check yourself from a clone of the repository: `bash brewcode/scripts/validate-skill.sh <skill folder>`. Exit code 0 means passed.
 
-- A skill with `context: fork` starts an ordinary subagent, not a conversation fork: tools are filtered and `AskUserQuestion` is unavailable, so the skill takes its read-only or default branch and returns the question. Since 2.1.337, `background: false` also keeps a running skill out of the Desktop, cloud and Remote Control "Run in background" action.
-- Descriptions follow verb + "Use when …" + `Triggers:` (3-5); the lead stays English, and non-English trigger words are allowed where users write that language.
-- Writes into `.claude/skills/` are protected-path writes; when an unattended run is denied, the agent reports the mode or approval it needs instead of working around it.
-- The agent carries no `Agent` tool; split and optimization requests go back to the caller.
-- `allowed-tools` preapproves calls; it is not a sandbox. Grants clear on the next user message, skill instructions persist. Under managed `allowManagedPermissionRulesOnly`, marketplace plugin skills lose `allowed-tools` since 2.1.284 unless the source is official or vouched by managed settings.
-- Scope permissions to the needed calls. Bare `Bash`, `Write` or `Edit` fits only a user-invoked skill with open-ended shell or write paths.
-- `${CLAUDE_SKILL_DIR}` is a load-time substitution, not an environment variable for hooks or agents.
-- A `hooks:` block in `SKILL.md` stays registered for the rest of the session, so declare it only for behavior that must always hold; a one-shot hook takes `once: true` on the hook entry. Prefer exec form (`command` plus `args`); `if` works only on tool events. Exec form substitutes the braced `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_DATA}` in `command` and in each arg; shell form receives them as exported environment variables, so double-quote them (`"$CLAUDE_PLUGIN_ROOT/x.sh"`; single quotes stay literal). `${CLAUDE_SKILL_DIR}` is unavailable in a hook command.
+<Spoiler id="rules" title="Rules it follows">
 
-</Spoiler>
+- The prompt of a skill is free text in any language; a named mode wins, else the meaning decides. A mode that deletes is never guessed.
+- `allowed-tools` approves calls in advance for one turn. It does not lock anything else out, so the list stays narrow.
+- Every line of `SKILL.md` must change what Claude does. What only one mode needs goes into its own file under `references/`.
 
-<Spoiler id="validation-and-references" title="Validation and references">
-
-The bundled validator checks frontmatter (opening `---` on line 1), naming (no trailing or double hyphen), prompt contract and structure, and warns on an unquoted description holding `: ` or ` #` and on braced `CLAUDE_*` tokens named in prose. It also fails shell fences that break in zsh, the macOS default shell the Bash tool runs them in: a `shellcheck disable=SC2086` (zsh never splits `$VAR`, so use an array), an unquoted `==` test, `$PIPESTATUS`, `$BASH_REMATCH`, `$BASH_SOURCE` and `${A[0]}`. A pass complements evaluation but does not prove the workflow works. Confirmed fixes need another run. After optimization the main caller runs a fresh read-only verifier against `RUN_DIR/orig/` (current bytes from disk, no writer reports, 100% meaning), repairs any loss while preserving concurrent edits, and reruns the validator.
-
-References under `brewcode/references/` hold the frontmatter catalog, execution model, design patterns, activation troubleshooting, prompt contract and review checklist, refreshed through Claude Code 2.1.340. A typed mid-message `/name` lets the model run a user-only skill for that message; personal and project skills are absent from cloud sessions. The agent checkpoints artifact paths in its report directory; `maxTurns` is a loop stop, so partial work resumes from evidence.
+The full reference files for skills are in [brewcode/references](https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references): `prompt-contract.md`, `frontmatter-fields.md`, `design-patterns.md`, `execution-model.md`, `activation-and-troubleshooting.md`.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Project skills, agents, and review tools.</Card>
-  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">Same design process for agents instead of skills.</Card>
-  <Card title="Hook Creator" icon="settings" href="/brewcode/agents/hook-creator/">Create lifecycle hooks against event-specific contracts.</Card>
-  <Card title="Authoring references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references">Frontmatter, execution, prompt contracts, and review guidance.</Card>
+  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
+  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">The same for subagents.</Card>
 </CardGrid>
 
 <UpdateNotice />

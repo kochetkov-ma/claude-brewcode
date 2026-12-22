@@ -2,384 +2,200 @@
 name: memory-sync
 description: "Syncs {PROJECT_NAME} instruction memory (CLAUDE.md at any depth, rules, conventions, agents, skills, the memory dir and the per-agent memory stores) against real code: verifies facts, deletes stale, dedups, compresses, re-audits agents; never grows. Excludes docs. Triggers: sync memory, memory sync, memory drift, sync agents, audit agents, обнови CLAUDE.md, синхронизируй память, память устарела"
 user-invocable: true
-argument-hint: "[prompt] [session|branch|commit <sha>[..<sha>]|recent[:N]|all] [quick|full] [hard] [refs] [free-form focus]"
-allowed-tools: Read, Edit, Glob, Grep, Bash, Agent, AskUserQuestion
+argument-hint: "[prompt] [<session|branch|commit A..B|recent:N|all>] [<quick|full>] [hard] [refs] [free-form focus]"
+allowed-tools: Read, Edit, Bash, Agent, AskUserQuestion
 model: opus
 ---
 
 # Memory Sync ({PROJECT_NAME})
 
-**ROLE:** multi-agent coordinator keeping instruction memory true and small: it diffs memory against the code for a
-scope and repairs it - facts first, dedup second, compression third - never growing the surface.
-
-**Discovery:** `Grep`/`Glob` when available, else shell (`find`, `grep -rn`, `git ls-files`, `wc -l`).
-
-**Files** (relative to `.claude/skills/memory-sync/`; subagents get the repo-relative path, never pasted prose):
-
-| File | Read it |
-|------|---------|
-| `references/memory-guide.md` | Phase 2 - layer decision tree, dedup, compression patterns, memory rules 1-5 |
-| `references/agent-audit.md` | Phase 2 agent + skill files - the best-practice re-audit (incremental at `quick`) |
-| `references/hard-sync.md` | Phases 2-3 at `{DEPTH}` = `HARD` only - `paths:` precision audit, obvious-knowledge purge, `hard` report contract |
-| `references/prompting-guide.md` | Phase 2 on edited lines (every line at `HARD`), Phase 3 check h - rule table + lossless guard |
-| `scripts/verify.sh` | Coordinator only - inventory snapshot, batch selection, mechanical per-file checks, edit bounds, last-sync state |
+You coordinate subagents that make this project's instruction memory true, then smaller. It never grows.
 
 ## Prompt contract
 
-`$ARGUMENTS` is one free-form RU/EN prompt; scope, level, `hard`, `refs` and focus text may sit anywhere in it.
+`$ARGUMENTS` is one free-form prompt in any language; scope, level, `hard`, `refs` and focus may sit anywhere. An explicit token wins, else the meaning, else `session`, `quick`, normal depth, instruction files only. Explicit restrictions ("only rules", "do not touch agents") filter writes before dispatch, in every phase.
 
-1. Scope token: an explicit one wins outright; else the most distinct whole-word keyword hits (tables below); tie
-   -> the keyword first in the prompt. Empty -> `session`, `quick`, `NORMAL`, `MEMORY`.
-2. Focus: prose outside scope/level/depth/reach/id/path is `{FOCUS}`: emphasis reorders effort, never drops a batch.
-   Explicit restrictions ("only rules", "do not touch agents") filter writes before dispatch - REFS, salvage,
-   cross-batch pointers, self-sync included; record them in `SCOPE:` and every dispatch, report skipped layers.
-3. Ask: ONE `AskUserQuestion` (max 4 questions), before any work, only for outcome-changing ambiguity (e.g. an
-   unresolvable batch split). An empty run asks nothing.
+Every brief names them, the report names the layers they skip. The rest is `{FOCUS}`: it reorders the work, never drops a batch. At most one `AskUserQuestion` call before work, last in the reply, only if the answer changes what is written.
 
-Print the PLAN once before the first action. Labels are literal; values follow the conversation language.
-## Input resolution - four orthogonal axes
+`{SCOPE}`, the source of the change facts:
+- `session` (default): you list what this conversation did: modules, env vars, migrations, commands, behaviour.
+- `branch`: `git diff <main>...HEAD`; `<main>` = the output of `git symbolic-ref --short refs/remotes/origin/HEAD`, else `{DEFAULT_BRANCH}`.
+- `commit <sha>` or `commit <a>..<b>`: `git show` or `git diff`. `recent[:N]`: `git diff HEAD~N..HEAD`, default 10.
+- `all`: no change facts, every checkable fact is verified again.
 
-| `{SCOPE}` - WHICH CHANGES | Change-fact source | EN keywords | RU keywords | Mutates? |
-|---------------------------|--------------------|-------------|-------------|----------|
-| `session` (DEFAULT) | what this conversation did: new modules, renames, removals, env vars, migrations, commands, behaviour; the coordinator writes the list | *(empty)*, session, this conversation | сессия, эта беседа | yes |
-| `branch` | `git diff $(git merge-base HEAD "$MAIN")..HEAD`, `$MAIN` per Safety | branch, diff vs main | ветка, диф с main | yes |
-| `commit <sha>` / `commit <a>..<b>` | `git show <sha>` / `git diff <a>..<b>` | commit, sha | коммит | yes |
-| `recent[:N]` | `git diff HEAD~N..HEAD`, default N=10 | recent, last N commits | последние | yes |
-| `all` | no diff - every checkable fact in every memory file is re-verified | all, everything, re-verify all | всё, все факты | yes |
+`{LEVEL}`: `quick` (default) takes the files that changed since the last sync or name a change fact, `full` every file not in sync at its current bytes, after a quick run every file. Scope `all` and depth `HARD` mean `full`.
 
-| Axis | Values |
-|------|------------------------------|
-| `{LEVEL}` - WHICH BATCHES | `quick` (DEFAULT, every scope but `all`; quick, быстро): only files changed since the last sync or naming a change-fact term (`verify.sh select`); skipped batches are listed `no fact hit`, never silent. `full` (full, полностью; also scope `all`, depth `HARD`, or `NO-STATE`): every batch, every file |
-| `{DEPTH}` - HOW HARD | `NORMAL` (DEFAULT): fact sync + dedup + compression. `HARD` (`hard`, or "почисти жёстко", "too much context", "aggressive", "cut it down"): plus passes A and B of `references/hard-sync.md` |
-| `{REACH}` - WHAT MAY BE EDITED | `MEMORY` (DEFAULT): the instruction surface, tracked or not. `REFS` (`refs`, `reach refs`, референсы, со ссылками): plus each git-TRACKED file outside the instruction tree that an ALWAYS-LOADED file cites and tells its reader to open |
+`{DEPTH}`: `NORMAL`, or `HARD` (`hard`, "too much context"): also both passes of `references/hard-sync.md`.
 
-ALWAYS-LOADED = no loading gate: a rule without `paths:`, the CLAUDE.md family, an agent or skill body. A
-`paths:`-gated rule's outside references are reported, never edited. At `MEMORY` an outside reference is
-resolution-checked only (it has consumers this sweep cannot see). No reach crosses the three non-negotiable exclusions.
+`{REACH}`: `MEMORY` (default) is the surface below; a cited file outside it is only checked for existence, because it has readers this run cannot see. `REFS` (`refs`) also edits each git-tracked outside file that an always-loaded file (a rule without `paths:`, the CLAUDE.md family, an agent or skill body) tells its reader to open; one cited only by a `paths:` rule is reported.
 
-> **Standing emphasis:** {FOCUS_EMPHASIS}
-> Facts before dedup before compression, whatever the emphasis: the order may be SHARPENED, never inverted.
+Standing emphasis: {FOCUS_EMPHASIS}. The order facts, duplicates, compression never changes.
 
-```
-PLAN — memory-sync
-INPUT:  {ARGUMENTS verbatim, or "(empty)"}
-MODE:   {SCOPE} — {explicit | matched keyword: X | "default (no scope token)"}
-SCOPE:  level={LEVEL}; depth={DEPTH}; reach={REACH} — {matched signals | defaults}; focus={FOCUS interpretation | "standing emphasis"}; write restrictions=<explicit limits | none>
-DO:     inventory + select (coordinator, verify.sh) -> sync (one background agent per SPAWN row) -> verify (script per batch, checker only on fact edits) -> self-sync -> report
-RESULT: memory-sync report + edited files listed in Phase 6
-```
+Start the final report with one line in the user's language: the first line of the Phase 5 block. Per phase print `[memory-sync] Phase {N} <name> - done: <key numbers>`.
 
-`{N}`, `{M}`, `{K}` below are display-only counts filled per run; each label names what it counts.
-Print ONE chat line per phase boundary: `[memory-sync] Phase {N} <name> - started|done: <key numbers>`.
+## Surface
 
-## The surface - everything AUTO-LOADED into an LLM context, nothing else
+Every file that enters a model's context by itself, tracked by Git or not: the CLAUDE.md and AGENTS.md families at any depth, rules, conventions, agents, skills with their references, the memory dir ({MEMORY_DIR}) and every per-agent store. At generation: {SURFACE_COUNTS}; only the Phase 1 enumeration counts. Task state is not memory: {TRACKER_NOTE}.
 
-Default surface, subject to explicit user restrictions: root and every nested `CLAUDE.md`, `CLAUDE.local.md`,
-`.claude/rules/**/*.md`, convention files, the `AGENTS.md` family (Claude Code reads it only where no
-`CLAUDE.md`/`CLAUDE.local.md` exists, unless its Project instructions setting adds it; other tools read it too),
-`.claude/agents/**` at any depth, `.claude/skills/**` (SKILL.md + `references/*.md`), the session memory dir
-`{MEMORY_DIR}` and every per-agent store (loaded only while its agent runs). If a file can silently enter a model's
-context, it is memory; tracking never excludes it.
-
-Batches are DISJOINT by construction; an overlap is a defect. Each memory home (the memory dir, each per-agent
-store) is its own batch, never folded into another. One exception keeps memory-guide rule 5 salvage inside one
-batch: a store classified ORPHAN joins the batch owning the same agent's LIVE store. No live store, or either store
-outside the authorized write set -> report survivors, remove nothing; never cross an explicit exclusion.
-
-<!-- BLOCK: one row per DISJOINT batch - | Batch | Files (concrete paths / globs) | VERIFY-ONLY members + reason | -->
-{BATCH_TABLE}
-
-Surface at generation time: {SURFACE_COUNTS} - a snapshot; the Phase 1 enumeration is the only authority.
-Memory dir: `{MEMORY_DIR}` (`none` = its batch dropped, said in the report; stores are decided by enumeration, never
-this scalar). Task state: {TRACKER_NOTE} - operational state, not memory, excluded.
-
-### EXCLUDED - hard, with reasons
-
-<!-- BLOCK: one row per exclusion - | Excluded path/glob | Reason | -->
 {EXCLUDED_TABLE}
 
-| Non-negotiable | Rule |
-|----------------|------|
-| Documentation (`docs/**`) | Owned by a separate doc flow. Refs into docs are resolution-checked only; never read-for-edit, NEVER edited |
-| Source code | Read-only evidence facts are verified against - never an edit target, never where a mismatch is "fixed" |
-| Secrets | Never read or opened; never write a secret VALUE anywhere. Names, paths and ids are fine |
+No prompt or reach lifts these. Documentation (`docs/**`) is never edited; a reference into it is only checked for existence. Source code is evidence, never an edit target. Secrets are never opened and no secret value is written; names and paths are fine.
 
-## House invariants (enforced in EVERY batch)
+## House invariants (every batch)
 
-<!-- BLOCK: one row per invariant - | Invariant | Rule, every cell a fact read from the repo with its source named | -->
 {INVARIANTS_TABLE}
 
-## NON-GROWTH - the prime directive
+## Checkable facts
 
-| Rule | Detail |
-|------|--------|
-| Budget | Each file <= baseline and TOTAL delta <= 0, except HARD PASS A `paths:` repair on a MISSING/TOO_NARROW verdict and verified rule-5 salvage into the SAME agent's authorized live store in the SAME owned batch. Salvage recipient growth <= removed-store lines; TOTAL delta still <= 0. A positive delta is stated first (Phase 6) |
-| Order | **DELETE** (duplicate / obvious / stale / dead) -> **COMPRESS** -> **MOVE** to the right layer -> **ADD** last. Never add before cutting |
-| Longest first | Rank by `wc -l`, compress the top files hardest, report the top-5 before/after. A long rules file is a bug, not thoroughness |
-| Add gate | A new fact enters only if all hold: non-obvious for a competent model, domain-specific to {PROJECT_NAME}, verified against a real source, and its absence costs a real failure. It must earn its line by displacing another |
-| Traceable | Every surviving claim maps to a file, command output or commit. Uncertain after checking -> leave and report. Delete only proven stale or disallowed claims |
-| Authority | Rules + CLAUDE.md beat memory; a nested CLAUDE.md beats the root one for its own subtree |
-| Edit only | Targeted `Edit` diffs, bottom-up by line number. Never `Write` a whole memory file |
-
-Never add the obvious ("write good code", "add tests", "handle errors", restated tool docs); add domain facts,
-environment quirks, mistakes actually hit and their cause. Decision tree: `references/memory-guide.md`.
-
-## Checkable-fact catalogue (what "verify against reality" means here)
-
-Each row: a claim memory makes and the one command that settles it. A row whose command does not run here today
-reports `not run` forever - worse than no row.
-
-<!-- BLOCK: | Claim in a memory file | How to verify (one runnable command + today's short expected answer) | -->
 {FACT_CATALOGUE}
 
-## Agents and skills - re-audited, incremental at `quick`
+## Phase 1 - Gather
 
-Authorized agent and skill files run the `references/agent-audit.md` re-audit. `full` level, or `AUDIT-DUE` from
-`verify.sh changed` (no full audit in 30 days): every file. `quick`: the files `verify.sh select` hit, plus every
-seat whose call site changed. Emphasis changes no audit; explicit write restrictions can exclude these files (reported).
-
-<!-- BLOCK: | Check | What it asserts | - agent-batch extra checks specific to this project -->
-{AGENT_CHECKS_TABLE}
-
-<!-- BLOCK: | Check | What it asserts | - skill-batch extra checks specific to this project -->
-{SKILL_CHECKS_TABLE}
-
-Live owner map (read-only recon agents never edit):
-
-<!-- BLOCK: | Agent | Owned path group | Specialty | read-only? | -->
-{EXPERT_ROSTER_TABLE}
-
-Runtime workflow seats (agents a PROGRAM spawns): read all four instruction sources before an edit, quote and report
-contradictions, never compress a contract line (`references/agent-audit.md` checks 14-15). One batch owns a seat file;
-its checker re-reads every call site.
-
-<!-- BLOCK: | Seat | Agent file | Call sites (file:line) | Constant blocks it receives | -->
-{RUNTIME_SEAT_ROSTER}
-
-## Phase 1 - GATHER (coordinator, read-only, no agent for inventory)
-
-**(a) Inventory - ONE Bash call** from the repo root. Shell state does not persist: in every later call substitute
-the printed absolute `RUN=` path and `V=.claude/skills/memory-sync/scripts/verify.sh` literally; no `RUN=` line or a
-non-zero rc -> stop and report, never guess a path.
+One Bash call. The block prints `batch<TAB>path[<TAB>flag]`; its comments name the owners and verify-only files.
 
 ```bash
-bash .claude/skills/memory-sync/scripts/verify.sh inventory <<'ENUM'
-# paste the Inventory block below, verbatim
+bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh" inventory {LEVEL} {DEPTH} <<'ENUM'
+{ENUMERATION_BASH}
 ENUM
 ```
 
-It runs the block into `$RUN/batches.tsv`, then `snapshot` copies every file as the non-growth baseline
-(`$RUN/baseline.tsv`), prints `BROKEN` ref candidates (docs: resolution only), `GONE` paths and `DUP` rows (rc 1, a
-defect: fix the batch table first). `changed` prints `CHANGED` paths since the last sync, `NO-STATE` (-> `{LEVEL}` =
-`full`) and `AUDIT-DUE`. The Inventory block prints
-`batch<TAB>path[<TAB>flags]` (`verify` = VERIFY-ONLY member, `nosplit` = memory-home batch):
+- Flag `verify`: only its references are checked. Flag `nosplit`: a memory home (the memory dir, each per-agent store), a batch of its own.
+- Search per-agent stores over the whole tree, before the exclusions apply, and classify each by memory-guide rule 5. An ORPHAN joins the batch of the same agent's LIVE store, so one writer does the salvage. No live store, or no right to write there: report the rows worth keeping, remove nothing.
+- At `REFS` each cited outside file joins the batch of its first citing file in path order.
+- The block leaves out this skill (Phase 4 owns it), `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and a nested `CLAUDE.md` or `AGENTS.md` in a git-ignored folder: copies, not memory.
 
-<!-- BLOCK: ONE fenced bash block re-deriving the per-batch file list as `batch<TAB>path[<TAB>verify|nosplit]` rows (ls / find -name '*.md' | sort / git ls-files), ENDING with a `sort | uniq -d` disjointness assertion over the path column -->
-{ENUMERATION_BASH}
+Below, `$RUN` stands for the printed `RUN=` path and `$V` for `${CLAUDE_SKILL_DIR}/scripts/verify.sh`. Write both out in every later command: shell state does not last between calls, and a variable makes Claude Code ask the user. One `verify.sh` call is one Bash call, with nothing before or after it. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
 
-Whatever that block contains, these bind it:
-- Prune `.claude/reports/**`, `.codex/reports/**` (run-artifact copies), `.claude/worktrees/**` (other checkouts) and
-  nested `CLAUDE.md`/`AGENTS.md` inside a git-ignored directory (runtime copies) unless the batch table names them.
-- Re-resolve the seat roster's call sites by grepping each caller for the seat name: today's bytes decide.
-- Enumerate per-agent stores over the whole tree, never from a roster; classify each LIVE / ORPHAN / UNDECIDED per
-  memory-guide rule 5 with its evidence (the EXCLUDED runtime/archived path containing it, or the session root it
-  is). Discover stores before applying runtime/archived parent exclusions, then keep only their index + rows; an
-  explicit exclusion still wins. Record each store's index apart from its rows: it is rewritten last.
-- `{REACH}` = `REFS` only: per ALWAYS-LOADED file, add each cited tracked outside path as a row of the citing
-  file's batch; cited from two batches -> only the first citing file's batch in path order, the other reports only.
+- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`; Git runs where you are and takes absolute paths. Each brief gets `Paths count from <ROOT>; give Git absolute paths, no -C.`
+- `MEMORY=` (only with the memory dir in scope): that of this session's profile and repository. `none`: this profile has none here, say so in the report.
+- `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
+- `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.
+- `OVER`: a `MEMORY.md` above 200 lines or 25,000 bytes, where Claude Code warns at start-up; compress that home first.
+- `NO-STATE`, or `AUDIT-DUE` (last complete read over 30 days ago): `{LEVEL}` = `full`.
+- `FRESH`: a sync at least this deep is on record and nothing moved since. If the scope is `session` or empty and this conversation adds no fact, run `bash "$V" drop "$RUN"`, print `memory already in sync: <level>/<depth> sync <n> days ago, nothing in the repository changed since` and stop without any agent. An explicit `all`, `branch`, `commit`, `recent`, `refs` or a word like "again" runs anyway.
 
-**(b) Change facts.** `session` -> the coordinator writes them from this conversation. Git scopes -> `git diff
---stat` first: <= ~300 changed lines -> read the diff directly; larger -> one read-only `Explore` agent returns a
-terse list (added / renamed / removed modules, entry points, env-var names, commands, dependencies, tables, gates).
-`all` -> none. Write the distinctive terms (old AND new names, paths, env-var names, commands) one per line to
-`$RUN/terms.txt`.
+Then:
+1. Change facts. Git scopes: up to about 300 changed lines (`git diff --stat`) you read the diff, more goes to one read-only `Explore` agent for a terse list. Write old and new names, paths, env-var names and commands to `$RUN/terms.txt`, one per line, and the agent name of each runtime seat whose caller changed.
+2. Level `full`: `bash "$V" docs "$RUN"`. `STALE-DOC` names a dated document that cites a file committed later. Instruction files among them become hits. The others (top 20) go into the report, never edited; leave out excluded paths.
+3. `bash "$V" select "$RUN"`, plus `--full` at `full` or `--all` at scope `all`. `HIT` rows carry the reason, `SKIP` rows go into the report, each `SPAWN` row is one unit of work. None: Phase 4.
 
-**(c) Select** - `bash "$V" select "$RUN"` (`--all` at `full`): `HIT` rows (batch, file, reason), `SKIP` batches
-(`no fact hit`), and `SPAWN` rows = the Phase 2 units: <= 800 baseline lines or <= 10 files in table order,
-`nosplit` batches whole, only hit files at `quick`. No `SPAWN` row -> go to Phase 4.
+## Phase 2 - Sync
 
-## Phase 2 - SYNC (one background agent per SPAWN row, all in one message)
+One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches and its `tools:`, if it has the key, include `Edit`; else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
 
-One subagent = one SPAWN row; a brief carries GOAL, ROLE, SCOPE, CONTEXT, CONSUMER, DONE (a subagent starts empty).
-Spawn every SPAWN row in ONE message with `run_in_background: true`. Owner: the roster agent for that path group,
-resolved against `find .claude/agents -type f -name '*.md'` (actual `name:`); none -> `general-purpose`. Brief =
-the prompt below verbatim, placeholders substituted: `{FACT_ROWS}` = only the catalogue rows whose claim or command
-names something in this spawn's files or a fact term (every row at `full`); `{INVARIANT_ROWS}` = the House
-invariants table.
+Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved. A refused `Edit` is never repeated, not even by you: its file is unresolved and the report gives the new line; in `claude -p` add that edits below `.claude/` need `--permission-mode auto`.
+
+With the first notification this skill's own `model` and tool approval end. So every `Agent` call, in every phase, carries `run_in_background: false`, which waits in `-p` and the SDK and is ignored elsewhere, and `model: "opus"` unless the agent's own file sets a model other than `inherit`.
 
 ```
-## memory-sync batch: {BATCH} (scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH})
-
-GOAL: this project's instruction memory drifted from the code and bloated. Make it TRUE again and SMALLER.
-ROLE: you own exactly the SCOPE files - no source, docs, secrets, task state, hook file or other batch's file.
-      Sibling agents sync other batches in parallel.
-SCOPE - files you may EDIT, as path:baseline-lines (store verdicts beside store paths): {FILE_LIST}
-READ EVIDENCE: the minimum code, call sites and non-secret config key names needed to verify; read-only. Never
-      open secrets; docs are resolution-only; explicit user read exclusions bind.
-REACH: {REACH}. MEMORY -> a tracked outside reference is resolution-checked; findings on it are REPORTED, never
-      applied. REFS -> cited outside references are already in SCOPE and editable, one report row each.
-Change facts: {FACTS}   (empty -> verify EVERYTHING in your files)
-Broken-ref candidates in your files: {BROKEN_REFS}
-Today, for `last_updated`: {DATE}
-FACT CATALOGUE rows for your files (run the command; never trust memory or another doc):
-{FACT_ROWS}
-HOUSE INVARIANTS:
-{INVARIANT_ROWS}
-READ FIRST (under .claude/skills/memory-sync/references/): memory-guide.md; agent-audit.md for agent/skill
-      files; prompting-guide.md once you have an edit to make.
-
-Per file, in THIS order:
-1. FACTS: verify every checkable claim in the code; ADD what this scope introduced that belongs HERE (add gate);
-   REMOVE every fact no longer true (deleted module, renamed path, retired gate, dead command).
-2. DEDUP to one canonical home (memory-guide Dedup); home in another batch -> REPORT, never edit it. COMPRESS into
-   the repo's dense table/pointer style, meaning intact.
-3. PROMPT QUALITY (instruction files only): prompting-guide rules under its lossless guard. NORMAL: fix only lines
-   a fact/dedup edit already touches, report the rest. HARD: fix every violation.
-4. MEMORY HOMES ONLY: sweep under memory-guide rules 1-5. A duplication DELETE needs `duplicate_quote` (verbatim
-   context line) or the row stays. LIVE/UNDECIDED store -> sweep, never remove. Proven ORPHAN with both stores in
-   this batch and authorized -> salvage survivors into the same agent's LIVE store (merged, a MOVE not an ADD),
-   remove the store DIRECTORY only (never parent, sibling or containing tree). Rewrite each INDEX last.
-5. AGENT/SKILL FILES: run references/agent-audit.md; return `audit_fixed` / `audit_reported`.
-
-Constraints:
-- NON-GROWTH: every file ends <= its baseline; delete before add. Only growths: HARD PASS A `paths:` repair on
-  MISSING/TOO_NARROW, and rule-5 salvage bounded by the removed store's lines.
-- SELF-SYNC CARVE-OUT: in this skill's own files correct facts, never scope decisions (surface, EXCLUDED table,
-  docs exclusion, non-growth).
-- Bump `last_updated:` to {DATE} in every edited file carrying it; keep frontmatter valid (repair dead `paths:`
-  globs); preserve `[DICT: ...]` headers. Numbered rule ids are never renumbered or reordered; a new id is APPENDED.
-- Language policy: {LANGUAGE_POLICY}. Stripping an intentional trigger alias is a REGRESSION.
-- Never write a secret VALUE. Read-only git only (diff/log/show/ls-files/status/merge-base/symbolic-ref); no build,
-  test suite or migration. VERIFY-ONLY members: check refs resolve, never edit.
-- A block delimited by another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->` ..
-  `<!-- END brewcode:semble -->`) is owned by that setup, which re-creates it on upgrade: never compress, move,
-  dedup or delete it, both marker lines included. Dedup from the other copy; report it as `managed by <setup>`.
-- RUNTIME SEATS: edit a roster-named file only after reading all four sources; quote and REPORT contradictions;
-  never compress a contract line. Uncertain after checking the code -> LEAVE it and REPORT it.
-
-CONSUMER: verify.sh, then (only when you changed facts) an independent read-only checker, then the report.
-DONE - return JSON, one entry per file, empty lists if clean ("memory" only in memory homes, "audit_*" only in
-agent/skill files, "hard" at HARD shaped per references/hard-sync.md):
-{"<path>": {"added": [], "removed": [], "fixed": [], "dedup": [], "compressed": N, "lines_before": N, "lines_after": N,
-  "broken_refs": [], "uncertain": [], "audit_fixed": [{"check": "agent-5", "was": "", "now": ""}],
-  "audit_reported": [{"check": "agent-10", "finding": "", "evidence": ""}],
-  "memory": {"verdict": "kept|merged|promoted|deleted", "event": "promoted|deleted|none", "duplicate_quote": "",
-    "store": {"verdict": "live|orphan|undecided", "evidence": "", "removed": "<dir | none>",
-      "salvaged": [{"row": "", "into": "<live store path>", "merged_with": "<row | none>"}]}},
-  "prompt_quality": [{"rule": N, "line": N, "before": "", "after": ""}],
-  "runtime_seats": [{"seat": "", "sources_read": [], "contradictions": [{"a": "", "b": "", "where": ""}]}]}}
+## memory-sync batch {BATCH} (scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH})
+GOAL: instruction memory drifted from the code and grew. Make your files true, then smaller.
+ROLE: you alone edit the files in SCOPE; other agents edit the other batches right now. Never edit source, docs, task
+state, hooks or another batch's file. Never open secrets or write a secret value. No re-delegation.
+SCOPE (path:baseline lines, hit reason, `verify` = check references only, store verdict): {FILE_LIST}
+CONTEXT: focus and limits of the user: {FOCUS}. Change facts: {FACTS} (empty = verify everything). Broken references:
+{BROKEN_REFS}. Today: {DATE}.
+Checkable facts, run the command, never trust memory or another document: {FACT_ROWS}
+House invariants: {INVARIANT_ROWS}
+Read in ${CLAUDE_SKILL_DIR}/references/: memory-guide.md; agent-audit.md for agent and skill files;
+prompting-guide.md once you have an edit to make; hard-sync.md at depth HARD.
+Per file, in this order:
+1. FACTS: verify every checkable claim in the code. Remove what is no longer true, correct what changed (dead `paths:`
+   globs too), add what the change facts introduced and this file owns.
+2. DEDUP: {ONE_WRITER_LINE}
+3. COMPRESS, meaning intact; hit reason `term:` means facts only, no compression. Compress the longest file first. If your
+   first two files together lose under 3 % of their bytes, stop compressing, report `compress: floor`; fact checks go on.
+4. PROMPT QUALITY, instruction files only. NORMAL: fix lines you already edit, report the rest. HARD: fix every violation.
+5. MEMORY HOMES: memory rules 1-5, index last. AGENT AND SKILL FILES: agent-audit.md. HARD: hard-sync.md pass A, then B.
+Rules:
+- Every file ends at or below its baseline lines. Two growths are allowed: a pass A `paths:` repair on MISSING or
+  TOO_NARROW, and rule 5 salvage up to the lines of the removed store. The total delta stays at or below 0.
+- Delete first, compress, move to the right layer, add last. A new line enters only if all hold: a competent model would not
+  know it, it is specific to {PROJECT_NAME}, verified at a real source, and its absence costs a real failure. It replaces
+  another line.
+- Delete only what is proven stale or not allowed. Uncertain after checking the code: leave it and report it.
+- Targeted `Edit` calls, bottom-up; never write a whole memory file. Valid frontmatter, `last_updated:` = {DATE} where the
+  key exists, `[DICT: ...]` headers kept, numbered rule ids never renumbered or reordered; append a new id.
+- Language: {LANGUAGE_POLICY}. Never strip an intentional trigger alias.
+- Read-only Git. No build, test suite or migration.
+- One plain command per Bash call, every value written out: no variable, loop, brace expansion, inline script, `cd` before
+  `git` or `git -C`. Claude Code asks the user about each of these.
+- A block between another tool's begin/end markers belongs to that tool: never compress, move, dedup or delete it, both
+  marker lines included. Dedup from the other copy; report it as `managed by <tool>`.
+- An agent the invariants name as a runtime seat: agent-audit.md checks 14-15 before any edit.
+CONSUMER: verify.sh, then an independent checker, then the coordinator's report.
+DONE - return JSON, lists empty when clean. `removed` = facts gone from reality, `fixed` = "old value -> new value". The
+references define `memory`, `audit_fixed`, `audit_reported`, `runtime_seats`, `prompt_quality` and `hard`.
+{"<path>": {"added": [], "removed": [], "fixed": [], "dedup": [], "dedup_cross": [], "compress": "done|floor|facts only",
+  "broken_refs": [], "uncertain": [], "audit_fixed": [], "audit_reported": []}}
 ```
 
-At `{DEPTH}` = `HARD` append to the brief: "DEPTH = HARD. Also run references/hard-sync.md PASS A (`paths:`
-precision) then PASS B (obvious-knowledge purge); they only shrink, except the PASS A repair above."
-Cross-batch dedup is reported by the owner; the coordinator applies the pointer after both batches return.
+## Phase 3 - Verify
 
-## Phase 3 - VERIFY (streams per spawn; GATES the report)
-
-As EACH spawn returns - never wait for its siblings:
-1. `bash "$V" check "$RUN" <its files>` covers checks c-f and j per file: `GROW` (line budget), `FAIL` (frontmatter
-   open/close, `last_updated` != today, `[DICT:]` lost, id order or renumbering, secret-shaped value added - never
-   printed), `LANG` hits, `GONE` (memory deletes, check k). `GROW` stands only when the JSON names a NON-GROWTH
-   Budget exception; the coordinator rules each `LANG` hit against {LANGUAGE_POLICY} (trigger aliases allowed).
-2. Spawn one read-only `Explore` checker in the background - never the writer - ONLY when the JSON has a non-empty
-   `added`, `removed`, `fixed`, `dedup`, `memory` delete or store removal, `hard`, `prompt_quality`,
-   `runtime_seats` or `audit_fixed`. A compression-only spawn with a clean step 1 needs no agent.
+As each report arrives, without waiting for the others:
+1. `bash "$V" check "$RUN" <its files>`. `FAIL` is a violation, and so is `GROW` unless the JSON names one of the two allowed growths. Judge each `LANG` hit by the language rule. `GONE` is a memory delete, check k.
+2. Unless the agent only compressed and step 1 is clean, spawn one read-only `Explore` checker, never the writer:
 
 ```
-## memory-sync VERIFY: batch {BATCH} (scope {SCOPE}, depth {DEPTH}, reach {REACH})
-
-GOAL: prove or disprove every claim in the batch JSON against the CODE, never against the doc just written.
-ROLE: independent read-only checker; you edit nothing and return verdicts. verify.sh already ran checks c-f, j.
-VERIFY TARGETS: {FILE_LIST}. READ EVIDENCE: minimum code, call sites, cited context; never secrets; docs
-      resolution-only; report unavailable evidence. CONTEXT: the batch JSON, baselines, catalogue rows: {FACT_ROWS}
-READ (under .claude/skills/memory-sync/references/): prompting-guide.md (h), hard-sync.md at HARD (g),
-      memory-guide.md for memory homes (k), agent-audit.md for audit fixes (l).
-Checks, per file:
-a. Re-verify every ADDED and FIXED fact in the code (catalogue command, real reads).
-b. Every REMOVED fact is gone from REALITY - the code, the repo - not merely from the doc.
-g. HARD: each `hard.obvious_deleted` line was GENERIC; every `hard.globs_declared` entry resolves (tracked AND
-   filesystem probes); each `hard.domain_kept` line stands; rule each `hard.discriminator_uncertain` KEEP or DELETE.
-h. Each `prompt_quality` before/after obeys its rule and the lossless guard: no path, version, flag, threshold,
-   model id, incident-backed row or canonical list moved.
-i. Runtime seats: re-read every call site; rule each contradiction REAL or SPURIOUS; a moved contract line is a
-   violation whatever the batch concluded.
-k. Memory: a duplication delete stands only if `duplicate_quote` occurs VERBATIM in the named context file and
-   states that fact; no surviving row is an event; each index lists exactly the survivors (no dangling `[[link]]`).
-   A store removal stands only if `store.evidence` proves rule 5 on today's bytes, both stores share agent and batch,
-   every `salvaged` row is present (merged), only the store directory went, no live/undecided store was removed.
-l. Re-run each `audit_fixed` check id against the file.
-CONSUMER: the coordinator - a non-ok verdict routes a targeted fix back to the writer.
-DONE - JSON per file: {"ok": bool, "violations": [...]}
+## memory-sync VERIFY {BATCH} (scope {SCOPE}, depth {DEPTH}, reach {REACH})
+GOAL: prove or disprove every claim in the batch JSON against the code, never against the file just written.
+ROLE: independent and read-only. verify.sh already ran checks c-f and j. One plain command per Bash call, every value
+written out: no variable, loop, brace expansion, inline script, `cd` before `git` or `git -C`, else the user is asked.
+SCOPE: {FILE_LIST} and what they cite. See the change with `git diff -- <file>`; the copy in $RUN/base/ lies outside the
+project, so open it only for a file that Git ignores or that had changes before this run. No secrets; report evidence you
+cannot reach.
+CONTEXT: the batch JSON; {FACT_ROWS}; ${CLAUDE_SKILL_DIR}/references/ holds the files named below.
+a. Verify every ADDED and FIXED fact in the code.
+b. Every REMOVED fact is gone from REALITY; a fact dropped as a duplicate still stands at its named home.
+g. HARD: the checker list of hard-sync.md.
+h. Each `prompt_quality` rewrite obeys its rule and the lossless guard of prompting-guide.md.
+i. Runtime seats: re-read every call site, rule each contradiction REAL or SPURIOUS. A moved contract line is a violation.
+k. Memory deletes and store removals: the checker list of memory-guide.md.
+l. Re-run each `audit_fixed` check id of agent-audit.md against the file.
+CONSUMER: the coordinator, who sends violations back to a writer.
+DONE: JSON per file: {"ok": true, "violations": []}
 ```
 
-<!-- BLOCK: project-specific VERIFY assertions - git-visibility assertion, id-sequence diff, allowed language hits, anything else -->
-{VERIFY_EXTRA}
+A violation goes back to a writer as a targeted fix; a trivial pointer you fix yourself. Both steps run again on the fixed files. No report until every verdict is ok or the open violations are listed as unresolved. Git visibility at generation: {GIT_VISIBILITY}. An ignored file never shows in `git diff`: compare it with `$RUN/base/<file>`.
 
-After the last spawn: `bash "$V" bounds "$RUN"` - `OUTSIDE` (changed outside every batch, or a VERIFY-ONLY member)
-is a violation; `TOTAL` feeds the report. Git visibility at generation: {GIT_VISIBILITY}. Re-derive it per run (set
-difference of `git ls-files -- .claude '*CLAUDE.md' '*AGENTS.md'` vs disk): ignored or MIXED -> never flag a memory
-file missing from `git diff`, re-read it; fully tracked -> every edited file is in `git diff`, nothing else is.
+<!-- BEGIN one-writer -->
+## One writer for cross-batch duplicates
 
-Violations -> a targeted fix back to the responsible writer (or the coordinator fixes a trivial pointer), then
-step 1 and the checker re-run on the fixed files only. **No report until every verdict is ok, or the remaining
-violations are listed as unresolved.**
+Brief line, verbatim in every batch brief: "A copy of the fact in ANOTHER batch's file -> change NEITHER copy, do not
+move, shorten or point: return it in `dedup_cross`. The same when the line that proves a memory row redundant lives in
+another batch's file. Both copies in YOUR files -> keep the home, the other becomes a pointer."
+JSON field: `"dedup_cross": [{"fact": "", "mine": "<file:line>", "other": "<file:line>"}]`
 
-## Phase 4 - SELF-SYNC (the skill syncs itself)
+After the LAST spawn is checked, the coordinator alone, no sibling running:
+1. Per `dedup_cross` row re-read both places now. In both -> keep the home (memory-guide Dedup), replace the other copy.
+   In one -> leave it. In none -> restore the line from `$RUN/base/<file>`.
+2. `bash "$V" copies "$RUN" '<old value>' '<old value>'` with the old value of every `fixed` and `removed` entry of all
+   JSONs (none: skip this step), each as the shortest text that only this fact has.
+   `COPY<TAB>value<TAB>file:line<TAB>text` = it still stands in the surface: correct or remove it there too. It means
+   something else, or you may not edit the file: name it in the report. No report with an unanswered COPY row.
+3. `bash "$V" bounds "$RUN"`, then `bash "$V" lost "$RUN"`.
+4. `LOST<TAB>token<TAB>file:line` = a backticked token of the baseline that no surface file holds now. It needs a
+   `removed` entry saying the fact is gone from reality; else restore the line. No report with an unanswered LOST row.
+<!-- END one-writer -->
 
-Within the write restrictions (else report it skipped), re-run `bash "$RUN/enum.sh"` and compare with the batch
-table and counts, minus this skill's own files (`.claude/skills/memory-sync/**`, absent from the snapshot). No
-drift and no catalogue command failed this run -> `Self-sync: no change`, no agent. Otherwise refresh batch rows,
-counts, failing catalogue commands and seat call-site lines; add a batch for a memory layer the project gained; drop
-a batch whose files are all gone; let authorized references follow - then spawn one read-only checker over the
-self-synced files, reported as its own Phase 6 row.
+In step 4 these count as a `removed` entry: the old value of a `fixed` entry, a line of `obvious_deleted` that the checker confirmed generic, a memory row deleted as an event. A `dedup` entry never does. `OUTSIDE` from `bounds` is a violation. Without the closing line, `COPIES-CHECK` or `LOST-CHECK`, `copies` or `lost` has crashed: stop. Then `check` every file you edited here and run the commands the House invariants name for after an edit.
 
-> **CARVE-OUT:** batch agents correct facts but never change scope decisions (surface, EXCLUDED table, docs
-> exclusion, non-growth) without explicit user instruction. The coordinator may add/drop Phase-4 batches within
-> authorized scope and reports them; those lines are total-delta-exempt.
+## Phase 4 - Self-sync
 
-## Phase 5 - PROPOSE (assess, never auto-create)
+Within the write limits, run `bash "$RUN/enum.sh"` again and compare. No drift and every checkable-fact command ran: no change, no agent. Otherwise correct the block, counts, commands and seat anchors in this skill, add a batch for a new memory layer, drop an empty one, and have one read-only checker read the result. These lines stay outside the total delta. The surface, the exclusions and the never-grow rule change only on the user's explicit instruction.
 
-Once per run: does {PROJECT_NAME} now need an agent or skill it lacks? Assess against this bar and precedents:
+Does the project need an agent or skill it lacks, by the bar in House invariants? Propose name, purpose, triggers, tools and neighbours in the report. Never create it without explicit confirmation.
 
-<!-- BLOCK: | Propose | Bar it must clear HERE | This repo's precedents | -->
-{PROPOSAL_PRECEDENTS}
+## Phase 5 - Report
 
-If yes, propose name, description gist, triggers, `tools` / `allowed-tools` and the agents owning neighbouring seams.
-**Never create the file without explicit user confirmation.**
-
-## Phase 6 - REPORT (chat only, no report file)
+In chat, no file. A positive total comes right after the first line, justified line by line. Only the root `CLAUDE.md` touched: incomplete, unless the user limited the run to it.
 
 ```
-memory-sync complete - scope {SCOPE}, level {LEVEL}, depth {DEPTH}. {N} files scanned, {M} edited.
-
-| File | Added | Removed | Fixed | Dedup | Compressed | Prompt | Verified |
-|------|-------|---------|-------|-------|------------|--------|----------|
-
-| Layer | Lines before | Lines after | Delta |
-|-------|--------------|-------------|-------|
-| TOTAL |              |             | {K} (verify.sh bounds) |
-
-Batches:       <spawned> ; skipped (no fact hit): <list | none>
-Longest files: <top 5: path (before -> after)>
-Verification:  <all edits confirmed | n unresolved, listed>; checkers <n> of <spawns>
-Broken refs:   <list | none> (docs refs reported, never edited)   Uncertain: <list | none> (left in place)
-Self-sync:     <tables refreshed | batch added/dropped | no change>
-Agent audit:   <full | incremental>: <n> agents / <n> skills; <n> audit_fixed, <n> audit_reported
-Prompt quality: <n> applied, <n> reported   Runtime seats: <n> seats, <n> call sites, <n> contradictions
-Memory:        <per home: kept / merged / promoted / deleted | none in scope>
-Stores:        <n> (<live>/<orphan>/<undecided>); removed <dirs | none>; salvaged <n> rows -> <stores | none>
-Reach:         {REACH} - <n outside references edited | resolution-checked only>   Proposal: <... | none>
+{SCOPE} (<named in the prompt | by meaning | default>): level {LEVEL}, depth {DEPTH}, reach {REACH}, focus {FOCUS}, write limits <limits | none>. {N} files scanned, {M} edited.
+| File | Added | Removed | Fixed | Dedup | Lines | Verified |
+| Layer | Lines before | Lines after | Delta |   last row TOTAL {K} from bounds
 ```
 
-Total delta MUST be `<= 0`; a positive one is stated first, with per-line justification. A run that touched only the
-root CLAUDE.md is incomplete unless the user restricted writes to it; name the empty, skipped or excluded batches.
+Then, `none` where empty: skipped batches and why; the 5 longest files, before and after; open violations; cross-batch duplicates, COPY and LOST rows; broken references, rule links, outside files edited; uncertain facts; stale documents; audit counts and seat contradictions; prompt rewrites; per memory home rows kept, merged, promoted, deleted; stores by verdict, removed, salvaged; self-sync; proposal.
 
-Every verdict ok (or nothing to do) -> `bash "$V" mark "$RUN" {LEVEL}` (records the last sync, removes `$RUN`);
-unresolved violations -> no mark, so the next `quick` run re-selects those files. Nothing changed -> say exactly
-`memory already in sync for {SCOPE} (level {LEVEL})` and stop.
-
-## Safety (baked into every phase)
-
-The Phase-2 constraints (read-only git, secrets, edit surface, no side effects, frontmatter, stable ids, non-growth)
-bind the coordinator exactly as a batch agent. Default branch: DERIVE it - `git symbolic-ref --short
-refs/remotes/origin/HEAD 2>/dev/null` -> `origin/<name>`, else the bare `{DEFAULT_BRANCH}`; never hardcode `main`.
+Then `bash "$V" mark "$RUN" {LEVEL} {DEPTH}` records the sync and removes `$RUN`. With unresolved violations, or layers the user limited out, run `bash "$V" drop "$RUN"` instead: the next run selects those files again. Nothing changed: after the first line say only `memory already in sync for {SCOPE} (level {LEVEL})`.

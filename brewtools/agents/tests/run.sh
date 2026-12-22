@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # run.sh [suite ...] - run every brewtools agents tests/suite-*.mjs (bare or file names), sorted; rc 1 on any failure.
-# No network: suites read the shipped agents/references and stub git. Example suite: `ssh-admin`.
+# No network: suites read the shipped agents/references and stub git. Example suite: `deploy-admin`.
 set -euo pipefail
 # Suites never see the live profile: always an empty temp CLAUDE_CONFIG_DIR, set or unset.
 CLAUDE_CONFIG_DIR="$(mktemp -d)"; export CLAUDE_CONFIG_DIR

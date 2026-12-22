@@ -2,9 +2,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -12,136 +12,71 @@ spec = importlib.util.spec_from_file_location('setup_loader', Path(__file__).res
 loader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(loader)
 
-FAKE_CODEX = '''import json, os, sys, time
-from pathlib import Path
-root = sys.argv[2]
-mode = os.environ['SETUP_PROBE_MODE']
+TITLE = '# fixture'
+# Stands in for `codex`: answers from FAKE_CODEX, stalls or closes stdout where a case asks for it.
+FAKE = '''import json, os, sys, time
+fake = json.loads(os.environ['FAKE_CODEX'])
 if 'debug' in sys.argv:
-    print(json.dumps({'instructions': '# Codex workspace'}))
+    print(json.dumps({'instructions': fake['prompt']}))
     sys.exit(0)
-Path(os.environ['SETUP_PROBE_PID']).write_text(str(os.getpid()))
 for line in sys.stdin:
     request = json.loads(line)
-    method = request['method']
-    if method == 'initialized':
+    if 'id' not in request:
         continue
-    if mode == 'partial':
+    if fake['stdout'] == 'closed':
+        sys.exit(0)
+    if fake['stdout'] == 'partial':
         sys.stdout.write('{"id":')
         sys.stdout.flush()
-        time.sleep(10)
-    if mode == 'eof':
-        sys.exit(0)
-    result = {}
-    if method == 'config/read':
-        result = {'layers': [{'name': {'type': 'project'}, 'config': json.loads(os.environ['SETUP_PROJECT_CONFIG'])}],
-                  'config': {'model': 'gpt-6.3-astra', 'model_reasoning_effort': 'medium',
-                  'agents': {'enabled': mode != 'disabled-agents', **json.loads(os.environ['SETUP_PROBE_AGENT_DEFAULTS'])},
-                  'features': {'plugins': False, 'remote_plugin': False}}}
-    if method == 'skills/list':
-        names = ['docs', 'superreview', 'brewcode-review', 'memory-sync', 'claude-plugin-guide']
-        skills = [{'name': name, 'path': root + '/.codex/skills/' + name + '/SKILL.md',
-                   'scope': 'repo', 'enabled': mode != 'disabled-skills'} for name in names]
-        skills.append({'name': 'brewtools:text-optimize', 'scope': 'user', 'enabled': True,
-                       'path': root + '/brewtools/.codex/skills/text-optimize/SKILL.md'})
-        result = {'data': [{'skills': skills, 'errors': []}]}
-    if method == 'hooks/list':
-        result = {'data': []}
-    print(json.dumps({'id': request['id'], 'result': result}), flush=True)
+        time.sleep(60)
+    print(json.dumps({'id': request['id'], 'result': fake.get(request['method'], {})}), flush=True)
 '''
 
 
-class LoaderRegressionTests(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name).resolve()
-        executable = self.root / 'codex'
-        executable.write_text(f'#!{sys.executable}\n{FAKE_CODEX}')
-        executable.chmod(0o755)
-        self.pid = self.root / 'producer.pid'
-        self.env = patch.dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ['PATH'],
-                              SETUP_PROBE_PID=str(self.pid), SETUP_PROBE_MODE='enabled', SETUP_PROBE_AGENT_DEFAULTS='{}',
-                              SETUP_PROJECT_CONFIG='{}')
-        self.env.start()
-        self.addCleanup(self.env.stop)
+def answers(root, enabled=True, names=('docs', 'review'), errors=(), agents=True, plugins=False, prompt=TITLE, stdout='open'):
+    skills = [dict(name=name, path=f'{root}/.codex/skills/{name}/SKILL.md', scope='repo', enabled=enabled) for name in names]
+    # A user's skill whose folder lies in this repository is not a project skill.
+    skills.append(dict(name='own', path=f'{root}/brewtools/own/SKILL.md', scope='user', enabled=True))
+    return {'stdout': stdout, 'prompt': prompt, 'skills/list': {'data': [{'skills': skills, 'errors': list(errors)}]},
+            'config/read': {'config': {'agents': {'enabled': agents}, 'features': {'plugins': plugins, 'remote_plugin': False}}}}
 
-    def assert_producer_stopped(self):
-        self.assertTrue(self.pid.exists(), 'fake producer must have started')
-        with self.assertRaises(ProcessLookupError, msg='probe must reap its app-server on all paths'):
-            os.kill(int(self.pid.read_text()), 0)
 
-    def test_enabled_producer_loads_skills_with_omitted_or_null_subagent_defaults(self):
-        for defaults in ({}, dict(default_subagent_model=None, default_subagent_reasoning_effort=None)):
-            with self.subTest(defaults=defaults):
-                # GIVEN: five project skills plus a user skill resolving inside the repo, no subagent overrides.
-                os.environ['SETUP_PROBE_AGENT_DEFAULTS'] = json.dumps(defaults)
-                # WHEN: the real probe consumes them.
-                result = loader.probe(self.root, self.root, timeout=1)
-                # THEN: discovery succeeds and the producer is stopped.
-                self.assertEqual([item['enabled'] for item in result['project_skills']], [True] * 5, 'all project skills must be enabled')
-                self.assertEqual(result['prompt_summary']['project_instructions_present'], True, 'root instructions must load')
-                self.assert_producer_stopped()
+CASES = [
+    ('everything loaded', {}, 60, "['docs', 'review']"),
+    ('a disabled skill', dict(enabled=False), 60, "project skills: want ['docs', 'review'] enabled, Codex has [('docs', False), ('review', False)]"),
+    ('a skill Codex does not find', dict(names=('docs',)), 60, "project skills: want ['docs', 'review'] enabled, Codex has [('docs', True)]"),
+    ('a skill Codex cannot read', dict(errors=['bad']), 60, 'skill discovery errors: 1'),
+    ('agents off', dict(agents=False), 60, 'agents are disabled'),
+    ('plugins on', dict(plugins=True), 60, 'plugins are not disabled'),
+    ('a prompt without AGENTS.md', dict(prompt='other'), 60, 'AGENTS.md is not in the prompt'),
+    ('half a line, then silence', dict(stdout='partial'), 2, 'initialize: timed out'),
+    ('a server that closes stdout', dict(stdout='closed'), 60, 'initialize: app-server stdout closed'),
+]
 
-    def test_project_overrides_fail_even_when_matching_global_values(self):
-        for key, value in (('model', 'gpt-6.3-astra'), ('model_reasoning_effort', 'medium'), ('review_model', 'gpt-6.3-astra')):
-            with self.subTest(key=key):
-                # GIVEN: a project layer pins one setting.
-                os.environ['SETUP_PROJECT_CONFIG'] = json.dumps({key: value})
-                # WHEN: the loader reads the layers.
-                with self.assertRaises(RuntimeError, msg='project override must fail') as error:
-                    loader.probe(self.root, self.root, timeout=1)
-                # THEN: the diagnostic identifies the override.
-                self.assertEqual(str(error.exception), f'workspace override: {key}', 'project override must be named')
 
-    def test_effective_subagent_defaults_are_rejected(self):
-        for key, value in (('default_subagent_model', 'gpt-6.2-astra'), ('default_subagent_reasoning_effort', 'medium')):
-            with self.subTest(key=key):
-                # GIVEN: enabled config and skills with a single effective subagent override.
-                os.environ['SETUP_PROBE_AGENT_DEFAULTS'] = json.dumps({key: value})
-                # WHEN: the real probe consumes effective config.
-                with self.assertRaises(RuntimeError, msg='effective subagent override must fail') as error:
-                    loader.probe(self.root, self.root, timeout=1)
-                # THEN: the probe names the override and stops the producer.
-                self.assertEqual(str(error.exception), f'effective subagent default override: agents.{key}', 'diagnostic must identify the setting')
-                self.assert_producer_stopped()
+class LoaderTest(unittest.TestCase):
+    def test_given_a_codex_when_probed_then_the_exact_verdict_and_no_process_left(self):
+        for name, change, timeout, expected in CASES:
+            with self.subTest(name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                for skill in ('docs', 'review'):
+                    (root / '.codex/skills' / skill).mkdir(parents=True)
+                (root / 'AGENTS.md').write_text(f'{TITLE}\n')
+                (root / 'codex').write_text(f'#!{sys.executable}\n{FAKE}')
+                (root / 'codex').chmod(0o755)
+                started, popen = [], subprocess.Popen
 
-    def test_disabled_project_skills_are_rejected(self):
-        # GIVEN: the full project skill set marked disabled by the producer.
-        os.environ['SETUP_PROBE_MODE'] = 'disabled-skills'
-        # WHEN: the real probe consumes discovery output.
-        with self.assertRaisesRegex(RuntimeError, 'project skills must remain enabled', msg='disabled skills must fail'):
-            loader.probe(self.root, self.root, timeout=1)
-        # THEN: failure still stops the producer.
-        self.assert_producer_stopped()
+                def record(*args, **kwargs):
+                    started.append(popen(*args, **kwargs))
+                    return started[-1]
 
-    def test_disabled_native_agents_are_rejected(self):
-        # GIVEN: enabled skills but disabled native agents.
-        os.environ['SETUP_PROBE_MODE'] = 'disabled-agents'
-        # WHEN: the real probe consumes effective config.
-        with self.assertRaisesRegex(RuntimeError, 'effective native agents disabled', msg='disabled agents must fail'):
-            loader.probe(self.root, self.root, timeout=1)
-        # THEN: failure still stops the producer.
-        self.assert_producer_stopped()
-
-    def test_partial_stdout_cannot_block_past_rpc_deadline(self):
-        # GIVEN: a producer that flushes partial JSON without a newline, then waits.
-        os.environ['SETUP_PROBE_MODE'] = 'partial'
-        started = time.monotonic()
-        # WHEN: the real RPC reader reaches its deadline.
-        with self.assertRaisesRegex(RuntimeError, 'initialize: timed out', msg='partial JSON must reach the deadline'):
-            loader.probe(self.root, self.root, timeout=0.5)
-        # THEN: bounded failure reaps the producer without waiting for its ten-second stall.
-        self.assertLess(time.monotonic() - started, 2, 'partial stdout must not defeat the bounded deadline')
-        self.assert_producer_stopped()
-
-    def test_stdout_eof_is_reported_and_child_reaped(self):
-        # GIVEN: a producer exiting before replying.
-        os.environ['SETUP_PROBE_MODE'] = 'eof'
-        # WHEN: the real RPC reader consumes EOF.
-        with self.assertRaisesRegex(RuntimeError, 'initialize: app-server stdout closed', msg='EOF must fail explicitly'):
-            loader.probe(self.root, self.root, timeout=1)
-        # THEN: the exited producer is reaped.
-        self.assert_producer_stopped()
+                env = dict(PATH=f'{root}{os.pathsep}{os.environ["PATH"]}', FAKE_CODEX=json.dumps(answers(root, **change)))
+                with patch.dict(os.environ, env), patch.object(loader.subprocess, 'Popen', record):
+                    try:
+                        verdict = str(loader.probe(root, root, timeout=timeout))
+                    except RuntimeError as error:
+                        verdict = str(error)
+                self.assertEqual((verdict, [process.returncode is None for process in started]), (expected, [False] * len(started)), name)
 
 
 if __name__ == '__main__':

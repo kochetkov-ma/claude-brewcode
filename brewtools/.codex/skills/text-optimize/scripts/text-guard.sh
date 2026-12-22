@@ -1,39 +1,36 @@
 #!/usr/bin/env bash
-# text-guard.sh - preservation guard for text optimization: snapshot -> draft -> verify -> commit.
+# text-guard.sh - preservation guard for text optimization: scan -> snapshot -> draft -> verify -> commit.
 set -euo pipefail
 # comm(1) demands both inputs collate identically to the sort that produced them.
 export LC_ALL=C
+# git status must not rewrite the index of a repository somebody else works in.
+export GIT_OPTIONAL_LOCKS=0
+unset CDPATH
+# Every file made here may hold a private original; a replaced target keeps its own mode.
+umask 077
+
+RUN_BASE=.text-optimize
+MIN_BYTES=4000
+NEW_PCT=20
 
 usage() {
   cat <<'USAGE'
-text-guard.sh - preservation guard for text optimization: snapshot -> draft -> verify -> commit.
+text-guard.sh - preservation guard for text optimization: scan -> snapshot -> draft -> verify -> commit.
 
-Writers never touch the target: they write <RUN_DIR>/draft/<rel>. Both sides of the gate
-live on disk, so it survives context compaction; commit replaces targets only when all pass.
+Writers edit the DRAFT path of a target, which starts as its copy; only commit replaces a target.
+ROOT = Git toplevel of the first target if it holds all targets, else their deepest common folder, but
+never inside .claude (its worktrees excepted) or the Claude Code profile. The run folder is ROOT/.text-optimize/<id>; it ignores
+itself in Git, and no copy in it keeps a name that Claude Code loads.
 
-  snapshot [--allow-dirty] [--run-dir D] <file>...      copy originals to orig/, create draft/ and
-                                                        pins/, print RUN_DIR
-  verify   --run-dir D <file>...                        gate the pending draft (else the target);
-                                                        never writes; --no-restore accepted, ignored
-  commit   --run-dir D [--ack 'rel=class:value']... <file>...
-                                                        all or nothing: target unchanged since
-                                                        snapshot, gate passes, draft smaller, each
-                                                        ack (rel = FILE: line) clears a finding of
-                                                        its own file; then atomic replace (mode
-                                                        kept), draft removed
-  restore  --run-dir D <file>...                        put orig back, only if the target still
-                                                        matches the commit record
-  checkpoint --run-dir D <file>...                      re-record the current target as committed
-                                                        (after an outside repair)
-  status   --run-dir D                                  list what is snapshotted
-
-Findings print as "  - class:value"; MISSING is their total.
-  num num+ path neg kw negcount inl   ackable at commit (verifier label merged/equivalent only;
-                                      num:YYYY-MM-DD also with stale-date)
-  url code blk fm pin                 never ackable
-A changed heading count prints "WARN: headings B->A" and never fails the gate.
-Per file: FILE, SOURCE (draft|target), MISSING, findings, ACKED, WARN, GATE: PASS|FAIL. verify ends
-with FILES_FAILED; commit adds COMMIT_REFUSED/NO_GAIN per file, then COMMITTED and FILES_COMMITTED.
+  scan     <file>...                       read-only: is a run worth it?
+  snapshot [--allow-dirty] <file>...       fill orig/, draft/ and pins/, print RUN_DIR and each DRAFT
+  verify   --run-dir D [<file>...]         gate the drafts (default: all not committed yet), write
+                                           one DIFF per file; targets are never touched
+  commit   --run-dir D [--accept '<rel>=<hex>']... <file>...
+                                           all or nothing: target unchanged since snapshot, no finding
+                                           or all accepted, draft changed and at most 2% larger
+  restore  --run-dir D <file>...           put orig back while the target still is what commit wrote
+After --run-dir <file> is a <rel> as printed on a FILE: line, or any path to the target.
 
 Exit: 0 ok | 1 gate failed, or commit/restore refused (nothing written) | 2 usage/state error
 | 3 precondition (dirty, untracked or ignored target, or no git) - nothing was written.
@@ -44,42 +41,81 @@ die() { printf '%s\n' "$*" >&2; exit 2; }
 NL='
 '
 
-TMP=""
-cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
+TMP=""; HALF=""
+cleanup() { [ -z "$HALF" ] || rm -f "$HALF"; [ -z "$TMP" ] || rm -rf "$TMP"; }
 trap cleanup EXIT
 make_tmp() { [ -n "$TMP" ] || TMP=$(mktemp -d "${TMPDIR:-/tmp}/text-guard.XXXXXX"); }
 
-# CODEX_PROJECT_DIR -> git toplevel -> cwd. Never silent: the chosen root is printed.
-resolve_root() {
-  if [ -n "${CODEX_PROJECT_DIR:-}" ]; then
-    [ -d "$CODEX_PROJECT_DIR" ] || die "❌ invalid CODEX_PROJECT_DIR: $CODEX_PROJECT_DIR"
-    (cd "$CODEX_PROJECT_DIR" && pwd -P)
-    return 0
-  fi
-  local top
-  if top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$top" ]; then
-    (cd "$top" && pwd -P)
-    return 0
-  fi
-  pwd -P
+if command -v shasum >/dev/null 2>&1; then sha() { shasum -a 256 "$@"; }; else sha() { sha256sum "$@"; }; fi
+
+bytes() { wc -c < "$1" | tr -d ' '; }
+
+abs_path() {
+  local dir
+  [ ! -L "$1" ] || die "❌ symbolic-link target: $1 - name the intended real file explicitly"
+  dir=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || die "❌ cannot resolve $1"
+  printf '%s/%s\n' "${dir%/}" "$(basename "$1")"
 }
 
-# Path of FILE relative to ROOT, with any leading ./ and ../ refused.
-rel_path() {
-  local root="$1" file="$2" abs
-  [ ! -L "$file" ] || die "❌ symbolic-link target: $file - name the intended real file explicitly"
-  abs=$(cd "$(dirname "$file")" 2>/dev/null && printf '%s/%s' "$(pwd -P)" "$(basename "$file")") \
-    || die "❌ cannot resolve $file"
-  case "$abs" in
-    "$root"/*) printf '%s\n' "${abs#"$root"/}" ;;
-    *) die "❌ $file is outside the project root $root" ;;
+# Does folder DIR hold every target in ABS?
+holds_all() {
+  local a
+  for a in "${ABS[@]}"; do case "$a" in "$1"/*) ;; *) return 1 ;; esac; done
+}
+
+# REL -> ST, its path inside orig/, draft/, pins/, diff/ and commit/. Claude Code loads CLAUDE.md, AGENTS.md and
+# .claude/rules/ of any folder it reads in and refuses edits below .claude, so no copy keeps such a name.
+stored() {
+  local from=/.claude/ to=/_claude/
+  ST="/$1"
+  while [ "$ST" != "${ST/$from/$to}" ]; do ST=${ST/$from/$to}; done
+  ST="${ST%/*}/_${ST##*/}"; ST=${ST#/}
+}
+
+# Moves ROOT out of any .claude and out of the profile folder: rules and agents there load at any depth.
+# A worktree <repo>/.claude/worktrees/<name> is a project of its own, there the climb ends.
+climb_out() {
+  local keep="" rest="$ROOT/" cfg
+  case "$rest" in
+    */.claude/worktrees/?*/*) keep=${rest##*/.claude/worktrees/}; keep="${rest%"$keep"}${keep%%/*}"; rest=${rest#"$keep"} ;;
   esac
+  ROOT="$keep${rest%%/.claude/*}"; ROOT=${ROOT%/}
+  [ -z "$keep" ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ] || return 0
+  cfg=$(cd "$CLAUDE_CONFIG_DIR" 2>/dev/null && pwd -P) || return 0
+  case "$ROOT/" in "$cfg"/*) ROOT=${cfg%/*} ;; esac
 }
 
-file_hash() { shasum -a 256 "$1" | cut -d' ' -f1; }
+# Fills ROOT, ABS and RELS (no duplicates) from the targets.
+resolve_targets() {
+  local f a seen="$NL"
+  ABS=(); RELS=()
+  [ "$#" -gt 0 ] || die "❌ $CMD needs at least one file"
+  for f in "$@"; do
+    [ -f "$f" ] || die "❌ not a file: $f"
+    a=$(abs_path "$f")
+    case "$seen" in *"$NL$a$NL"*) continue ;; esac
+    seen="$seen$a$NL"; ABS+=("$a")
+  done
+  ROOT=$(git -C "$(dirname "${ABS[0]}")" rev-parse --show-toplevel 2>/dev/null) || ROOT=""
+  [ -z "$ROOT" ] || ROOT=$(cd "$ROOT" && pwd -P)
+  if [ -z "$ROOT" ] || ! holds_all "$ROOT"; then
+    ROOT=${ABS[0]%/*}
+    while [ -n "$ROOT" ] && ! holds_all "$ROOT"; do ROOT=${ROOT%/*}; done
+  fi
+  climb_out
+  [ -n "$ROOT" ] || die "❌ the targets share no folder below / - run them separately"
+  for a in "${ABS[@]}"; do RELS+=("${a#"$ROOT"/}"); done
+}
 
-# Lowercased words, one per line; NUL -> space so no extractor sees a truncated line.
-words() { tr '\000' ' ' < "$1" | tr '[:upper:]' '[:lower:]' | tr -cs "a-z0-9_'" '\n' | sed "s/^'*//; s/'*\$//"; }
+require_writable() {
+  local a
+  for a in "$@"; do
+    if [ ! -w "$a" ] || [ ! -w "$(dirname "$a")" ]; then die "❌ target not writable: $a"; fi
+  done
+}
+
+# Lowercased words, one per line.
+words() { tr '[:upper:]' '[:lower:]' < "$1" | tr -cs "a-z0-9_'" '\n' | sed "s/^'*//; s/'*\$//"; }
 
 # List ordinals and index columns (header #/No., or first cells exactly 1..n) are layout, not facts.
 num_text() {
@@ -99,8 +135,14 @@ function flush(   i, b, h, idx) {
 END { flush() }' "$1"
 }
 
+# LC_ALL=C knows no Cyrillic case, so the Russian words stand in three spellings.
+NEG_EN="not|never|no|none|cannot|can't|don't|doesn't|won't|mustn't|shouldn't|without|nor"
+NEG_RU='не|ни|нет|нельзя|никогда|без|запрещ.*|Не|Ни|Нет|Нельзя|Никогда|Без|Запрещ.*|НЕ|НИ|НЕТ|НЕЛЬЗЯ|НИКОГДА|БЕЗ|ЗАПРЕЩ.*'
+NEG_SPLIT='«|»|„|“|”|—|–|…|'$'\302\240'
+CURLY=$'\342\200\231'
 negcount() {
-  words "$1" | grep -cxE "not|never|no|none|cannot|can't|don't|doesn't|won't|mustn't|shouldn't|without|nor" || true
+  tr '[:upper:]' '[:lower:]' < "$1" | sed -E "s/$CURLY/'/g; s/($NEG_SPLIT)/ /g" \
+    | tr -cs "a-z0-9_'\200-\377" '\n' | grep -cxE "$NEG_EN|$NEG_RU" || true
 }
 
 URL_RE="https?://[^][:space:]<>()\`'\"]+"
@@ -109,9 +151,11 @@ URL_RE="https?://[^][:space:]<>()\`'\"]+"
 crit_tokens() {
   local f="$1" prose="$2"
   {
-    # An ISO date is one token, so a removed stale date acks as one num:YYYY-MM-DD.
-    num_text "$f" | grep -aoE '[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]+(\.[0-9]+)*' | sed 's/^/num:/' || true
-    grep -aoE '[A-Za-z0-9_@.-]*/[A-Za-z0-9_@./-]+' "$f" | sed -E 's/[.,;:]+$//; s/^/path:/' || true
+    # An ISO date is one token: a removed stale date is one finding, num:YYYY-MM-DD. A unit stays with its number.
+    num_text "$f" | grep -aoE '[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]+(\.[0-9]+)*(%|[A-Za-z]+)?' | sed 's/^/num:/' || true
+    # "//host" belongs to a url; plain "and/or" is prose, not a path.
+    grep -aoE '[A-Za-z0-9_@.~-]*/[A-Za-z0-9_@./~-]+' "$f" | sed -E 's/[.,;:]+$//' \
+      | grep -vE '^//|^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' | sed 's/^/path:/' || true
     grep -aoE '!=[A-Za-z0-9_./-]*' "$f" | sed -E 's/[.,;:]+$//; s/^/neg:/' || true
     words "$f" | awk '{ if (p == "must" && $0 == "not") print "must not"; if (p == "do" && $0 == "not") print "do not"; if ($0 ~ /^(never|always|required|mandatory)$/) print; p = $0 }' | sed 's/^/kw:/'
     grep -aoE "$URL_RE" "$f" | sed -E 's/[.,;:]+$//; s/^/url:/' || true
@@ -120,449 +164,509 @@ crit_tokens() {
   } | sort -u
 }
 
-# Splits FILE into OUT/prose (fences blanked) and OUT/r<n> region bodies listed in OUT/regions
-# as "class path line"; prints the heading count.
-scan() {
-  tr '\000' ' ' < "$1" | awk -v dir="$2" '
+# A fence in a list or quote closes on its own character, no shorter, up to 3 columns deeper, behind ">" only if opened there.
+# shellcheck disable=SC2016  # awk code
+AWK_FENCE='
 function fence_open(s,   t) {
-  t = s; sub(/^ +/, "", t)
-  if (length(s) - length(t) > 3) return ""
-  if (t ~ /^```/) { match(t, /^`+/); return substr(t, 1, RLENGTH) }
-  if (t ~ /^~~~/) { match(t, /^~+/); return substr(t, 1, RLENGTH) }
-  return ""
+  t = s; sub(/^[ \t>]+/, "", t)
+  if (t ~ /^```+[^`]*$/) match(t, /^`+/)
+  else if (t ~ /^~~~/) match(t, /^~+/)
+  else return ""
+  pre = length(s) - length(t); quoted = substr(s, 1, pre) ~ />/
+  return substr(t, 1, RLENGTH)
 }
 function fence_close(s, f,   t, c) {
-  t = s; sub(/^ +/, "", t)
-  if (length(s) - length(t) > 3 || substr(t, 1, length(f)) != f) return 0
+  t = s; if (quoted) sub(/^[ \t>]+/, "", t); else sub(/^[ \t]+/, "", t)
+  if (length(s) - length(t) > pre + 3 || substr(t, 1, length(f)) != f) return 0
   t = substr(t, length(f) + 1); c = substr(f, 1, 1)
   while (substr(t, 1, 1) == c) t = substr(t, 2)
   return t ~ /^[ \t\r]*$/
-}
-function open_r(   p) { n++; p = dir "/r" n; printf "" > p; return p }
+}'
+
+# Splits DIR/text into DIR/prose (fences blanked) and DIR/r<n> region bodies listed in DIR/regions
+# as "class r<n> line"; prints the number of headings and of table rows.
+regions() {
+  awk -v dir="$1" "$AWK_FENCE"'
+function open_r() { n++; printf "" > (dir "/r" n); return "r" n }
+function put(r, s) { print s > (dir "/" r) }
+function done_r(cls, r, at) { close(dir "/" r); print cls, r, at > reg }
 BEGIN { reg = dir "/regions"; prose = dir "/prose"; printf "" > reg; printf "" > prose; nc = ""; bg = "" }
 {
   line = $0
   if (NR == 1 && line ~ /^---\r?$/) { fm = open_r(); infm = 1 }
-  if (infm) { print line > fm; if (NR > 1 && line ~ /^---\r?$/) { close(fm); print "fm", fm, 1 > reg; infm = 0 } }
-  if (nc != "") print line > nc
-  if (bg != "") print line > bg
+  if (infm) { put(fm, line); if (NR > 1 && line ~ /^---\r?$/) { done_r("fm", fm, 1); infm = 0 } }
+  if (nc != "") put(nc, line)
+  if (bg != "") put(bg, line)
   if (!inf) {
-    if (nc == "" && index(line, "<!-- nocompress -->")) { nc = open_r(); ncl = NR; print line > nc }
-    if (nc != "" && index(line, "<!-- /nocompress -->")) { close(nc); print "blk", nc, ncl > reg; nc = "" }
-    if (bg == "" && match(line, /<!-- BEGIN [^ ]+ -->/)) { name = substr(line, RSTART + 11, RLENGTH - 15); bg = open_r(); bgl = NR; print line > bg }
-    if (bg != "" && index(line, "<!-- END " name " -->")) { close(bg); print "blk", bg, bgl > reg; bg = "" }
+    if (nc == "" && index(line, "<!-- nocompress -->")) { nc = open_r(); ncl = NR; put(nc, line) }
+    if (nc != "" && index(line, "<!-- /nocompress -->")) { done_r("blk", nc, ncl); nc = "" }
+    if (bg == "" && match(line, /<!-- BEGIN [^ ]+ -->/)) { name = substr(line, RSTART + 11, RLENGTH - 15); bg = open_r(); bgl = NR; put(bg, line) }
+    if (bg != "" && index(line, "<!-- END " name " -->")) { done_r("blk", bg, bgl); bg = "" }
   }
   if (inf) {
-    if (fence_close(line, fs)) { close(cf); print "code", cf, cfl > reg; inf = 0 } else print line > cf
+    if (fence_close(line, fs)) { done_r("code", cf, cfl); inf = 0 } else put(cf, line)
     print "" > prose; next
   }
   fs = fence_open(line)
   if (fs != "") { inf = 1; cf = open_r(); cfl = NR; print "" > prose; next }
   print line > prose
   if (line ~ /^#+[ \t]/) h++
+  if (line ~ /^[ \t>]*[|]/) rows++
 }
 END {
-  if (inf) print "code", cf, cfl > reg
-  if (nc != "") print "blk", nc, ncl > reg
-  if (bg != "") print "blk", bg, bgl > reg
-  print h + 0
-}'
+  if (inf) done_r("code", cf, cfl)
+  if (nc != "") done_r("blk", nc, ncl)
+  if (bg != "") done_r("blk", bg, bgl)
+  print h + 0, rows + 0
+}' "$1/text"
 }
 
-# "class:sha12 line" per region of a scan directory.
+# "class:sha12 line" per region of DIR.
 region_hashes() {
-  local cls p ln
-  while read -r cls p ln; do
-    printf '%s:%s %s\n' "$cls" "$(file_hash "$p" | cut -c1-12)" "$ln"
-  done < "$1/regions"
+  [ -s "$1/regions" ] || return 0
+  (cd "$1" && sha r[0-9]*) \
+    | awk 'FILENAME != ARGV[2] { h[$2] = substr($1, 1, 12); next } { print $1 ":" h[$2], $3 }' - "$1/regions"
 }
 
-# Each pinned line must survive somewhere in CAND (substring, as the pinning test reads it).
-pin_check() {
-  local cand="$1" pins="$2" p
-  [ -f "$pins" ] || return 0
-  while IFS= read -r p; do grep -qaF -e "$p" "$cand" || printf 'pin:%s\n' "$p"; done < "$pins"
+# lost_tokens MOVED GONE POOL OWN [OTHER...]: GONE without the inl, path and url tokens that stand whole in OWN
+# or, counted in file MOVED, in an OTHER text. "x.md" does not stand in "x.mdx".
+lost_tokens() {
+  local moved="$1"; shift
+  awk -v moved="$moved" '
+function stands(t,   rest, off, at) {
+  rest = text; off = 0
+  while ((at = index(rest, t)) > 0) {
+    off += at
+    if (substr(text, off - 1, 1) !~ /[A-Za-z0-9_.:=\/@~-]/ && substr(text, off + length(t), 2) !~ /^[.:?#=&%]?[A-Za-z0-9_\/-]/) return 1
+    rest = substr(rest, at + 1)
+  }
+  return 0
+}
+function look(   i) {
+  if (cur != "") for (i = 1; i <= n; i++) if (!(i in found) && stands(val[i])) { found[i] = 1; held[cur]++ }
+}
+FILENAME == ARGV[1] && !/^(inl|path|url):/ { print; next }
+FILENAME == ARGV[1] { tok[++n] = $0; val[n] = substr($0, index($0, ":") + 1); next }
+FILENAME == ARGV[2] { i = index($0, "\t"); rel[substr($0, 1, i - 1)] = substr($0, i + 1); next }
+FILENAME != cur { look(); cur = FILENAME; text = "" }
+{ text = text "\n" $0 }
+END {
+  look()
+  for (i = 1; i <= n; i++) if (!(i in found)) print tok[i]
+  for (i = 4; i < ARGC; i++) if (ARGV[i] in held) printf "MOVED: %d tokens -> %s\n", held[ARGV[i]], rel[ARGV[i]] > moved
+}' "$@"
 }
 
-# Gate ORIG vs CAND; findings -> $GATE_DIR/findings, warnings -> $GATE_DIR/warn.
-GATE_DIR=""
-gate() {
-  local o="$1" c="$2" pins="$3" w ho hc nb na
+# What a reader has after this call: drafts of the call, current targets of the other files of the run.
+make_pool() {
+  local rel src n=0 call="$NL"
   make_tmp
-  w=$(mktemp -d "$TMP/g.XXXXXX"); GATE_DIR="$w"
+  for rel in "${RELS[@]}"; do call="$call$rel$NL"; done
+  : > "$TMP/pool"
+  while IFS= read -r rel; do
+    stored "$rel"; src="$ROOT/$rel"
+    case "$call" in *"$NL$rel$NL"*) src="$RUN_DIR/draft/$ST" ;; esac
+    [ -f "$src" ] || continue
+    n=$((n + 1))
+    tr '\000' ' ' < "$src" > "$TMP/pool.$n"
+    printf '%s\t%s\n' "$TMP/pool.$n" "$rel" >> "$TMP/pool"
+  done <<< "$FILES"
+}
+
+# Gates the draft of REL: files findings, moved, warn in GATE_DIR; FOUND = number of findings;
+# TOKEN = what --accept must carry, empty when nothing is found or a finding is never acceptable.
+gate() {
+  local rel="$1" o c w p r ho hc to tc nb na
+  local -a others=()
+  stored "$rel"; o="$RUN_DIR/orig/$ST"; c="$RUN_DIR/draft/$ST"
+  w=$(mktemp -d "$TMP/g.XXXXXX"); GATE_DIR="$w"; FOUND=0; TOKEN=""
+  : > "$w/findings"; : > "$w/moved"; : > "$w/warn"
+  if cmp -s "$o" "$c"; then return 0; fi
   mkdir "$w/o" "$w/c"
-  ho=$(scan "$o" "$w/o"); hc=$(scan "$c" "$w/c")
-  crit_tokens "$o" "$w/o/prose" > "$w/o/tok"
-  crit_tokens "$c" "$w/c/prose" > "$w/c/tok"
+  # NUL -> space, so no extractor sees a truncated line.
+  tr '\000' ' ' < "$o" > "$w/o/text"; tr '\000' ' ' < "$c" > "$w/c/text"
+  regions "$w/o" > "$w/o/count"; regions "$w/c" > "$w/c/count"
+  read -r ho to < "$w/o/count"; read -r hc tc < "$w/c/count"
+  crit_tokens "$w/o/text" "$w/o/prose" > "$w/o/tok"
+  crit_tokens "$w/c/text" "$w/c/prose" > "$w/c/tok"
   region_hashes "$w/o" > "$w/o/hash"
   region_hashes "$w/c" > "$w/c/hash"
-  nb=$(negcount "$o"); na=$(negcount "$c")
+  nb=$(negcount "$w/o/text"); na=$(negcount "$w/c/text")
+  comm -23 "$w/o/tok" "$w/c/tok" > "$w/gone"
+  while IFS=$'\t' read -r p r; do [ "$r" = "$rel" ] || others+=("$p"); done < "$TMP/pool"
   {
-    comm -23 "$w/o/tok" "$w/c/tok"
-    comm -13 <(grep '^num:' "$w/o/tok" || true) <(grep '^num:' "$w/c/tok" || true) | sed 's/^num:/num+:/'
+    lost_tokens "$w/moved" "$w/gone" "$TMP/pool" "$w/c/text" ${others[@]+"${others[@]}"}
+    comm -13 "$w/o/tok" "$w/c/tok" | sed -n 's/^num:/num+:/p'
     [ "$na" -ge "$nb" ] || printf 'negcount:%s->%s\n' "$nb" "$na"
     awk 'FILENAME == ARGV[1] { have[$1]++; next } { if (have[$1] > 0) have[$1]--; else print $1 "@L" $2 }' "$w/c/hash" "$w/o/hash"
-    pin_check "$c" "$pins"
+    awk 'FILENAME == ARGV[1] { old[$1] = 1; next } /^code:/ && !($1 in old) { sub(/^code:/, "code+:"); print $1 "@L" $2 }' "$w/o/hash" "$w/c/hash"
+    # Each pinned line must survive somewhere in the draft (substring, as the pinning test reads it).
+    while IFS= read -r p; do grep -qaF -e "$p" "$w/c/text" || printf 'pin:%s\n' "$p"; done < "$RUN_DIR/pins/$ST"
   } > "$w/findings"
-  : > "$w/warn"
-  [ "$ho" = "$hc" ] || printf 'WARN: headings %s->%s\n' "$ho" "$hc" > "$w/warn"
-}
-
-# Prints one gate report for REL; acks (newline list) clear ackable findings. Returns 1 on FAIL.
-report() {
-  local rel="$1" source="$2" acks="$3" fnd n
-  fnd="$GATE_DIR/findings"
-  : > "$GATE_DIR/left"; : > "$GATE_DIR/acked"
-  while IFS= read -r n; do
-    case "$NL$acks$NL" in
-      *"$NL$n$NL"*) printf '%s\n' "$n" >> "$GATE_DIR/acked" ;;
-      *) printf '%s\n' "$n" >> "$GATE_DIR/left" ;;
-    esac
-  done < "$fnd"
-  n=$(wc -l < "$GATE_DIR/left" | tr -d ' ')
-  printf 'FILE: %s\nSOURCE: %s\nMISSING: %s\n' "$rel" "$source" "$n"
-  sed 's/^/  - /' "$GATE_DIR/left"
-  sed 's/^/ACKED: /' "$GATE_DIR/acked"
-  cat "$GATE_DIR/warn"
-  if [ "$n" -eq 0 ]; then printf 'GATE: PASS\n'; return 0; fi
-  printf 'GATE: FAIL\n'
-  return 1
-}
-
-# Default run dir sits outside `.codex/`: CC denies Write/Edit there as sensitive (acceptEdits).
-# It holds verbatim copies of possibly private files, so it is ignored before the first copy.
-RUN_BASE=.text-optimize
-ensure_gitignore() {
-  local root="$1" gi
-  gi="$root/.gitignore"
-  git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || return 0
-  [ ! -L "$gi" ] || die "❌ refusing to update symbolic-link ignore file: $gi"
-  [ -f "$gi" ] || : > "$gi"
-  grep -qxF "$RUN_BASE/" "$gi" && return 0
-  # A file without a final newline would glue the entry onto its last line.
-  [ ! -s "$gi" ] || [ -z "$(tail -c 1 "$gi")" ] || printf '\n' >> "$gi"
-  printf '%s/\n' "$RUN_BASE" >> "$gi"
-}
-
-# A clean tree is the only recovery path for a run that aborts before verify.
-require_clean_tree() {
-  local root="$1"; shift
-  git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || {
-    printf '❌ %s is not a git repository - no recoverable pre-state.\n' "$root" >&2
-    printf '   Commit the targets under git, or re-run with --allow-dirty to accept the risk.\n' >&2
-    exit 3
-  }
-  local r loose=""
-  for r in "$@"; do
-    git -C "$root" ls-files --error-unmatch -- ":(literal)$r" >/dev/null 2>&1 || loose="$loose  $r$NL"
-  done
-  if [ -n "$loose" ]; then
-    printf '❌ untracked or ignored optimize targets - git holds no pre-state:\n%s' "$loose" >&2
-    printf '   Commit them, or re-run with --allow-dirty to accept the risk.\n' >&2
-    exit 3
+  [ "$ho" = "$hc" ] || printf 'WARN: headings %s->%s\n' "$ho" "$hc" >> "$w/warn"
+  [ "$to" = "$tc" ] || printf 'WARN: table rows %s->%s\n' "$to" "$tc" >> "$w/warn"
+  FOUND=$(wc -l < "$w/findings" | tr -d ' ')
+  if [ "$FOUND" -gt 0 ] && ! grep -qaE '^(code\+|blk|fm|pin):' "$w/findings"; then
+    TOKEN=$(cat "$c" "$w/findings" | sha | cut -c1-12)
   fi
-  local dirty
-  dirty=$(git -C "$root" status --porcelain -- "$@" 2>/dev/null || true)
-  [ -z "$dirty" ] && return 0
-  printf '❌ uncommitted changes in the optimize targets - refusing to optimize:\n' >&2
-  printf '%s\n' "$dirty" >&2
-  printf '   Commit or stash them, or re-run with --allow-dirty.\n' >&2
+}
+
+# FILE: and SIZE: lines of REL.
+print_size() {
+  local a b pct sign=-
+  stored "$1"
+  a=$(bytes "$RUN_DIR/orig/$ST"); b=$(bytes "$RUN_DIR/draft/$ST")
+  pct=$(( (a - b) * 100 / (a > 0 ? a : 1) ))
+  [ "$b" -le "$a" ] || { sign=+; pct=$(( -pct )); }
+  printf 'FILE: %s\nSIZE: %s -> %s bytes (%s%s%%)\n' "$1" "$a" "$b" "$sign" "$pct"
+}
+
+print_findings() {
+  printf 'MISSING: %s\n' "$FOUND"
+  sed 's/^/  - /' "$GATE_DIR/findings"
+}
+
+# A clean tracked target is the only way back for a run that stops half-way.
+require_clean() {
+  local a dir rc state none="" loose="" dirty=""
+  for a in "${ABS[@]}"; do
+    dir=$(dirname "$a"); rc=0
+    git -C "$dir" ls-files --error-unmatch -- ":(literal)${a##*/}" >/dev/null 2>&1 || rc=$?
+    case "$rc" in
+      0) state=$(git -C "$dir" status --porcelain -- ":(literal)${a##*/}") || die "❌ git status failed in $dir"
+         [ -z "$state" ] || dirty="$dirty$state$NL" ;;
+      1) loose="$loose  $a$NL" ;;
+      *) none="$none  $a$NL" ;;
+    esac
+  done
+  [ -n "$none$loose$dirty" ] || return 0
+  {
+    [ -z "$none" ] || printf '❌ not a git repository - no recoverable pre-state:\n%s' "$none"
+    [ -z "$loose" ] || printf '❌ untracked or ignored optimize targets - git holds no pre-state:\n%s' "$loose"
+    [ -z "$dirty" ] || printf '❌ uncommitted changes in the optimize targets - refusing to optimize:\n%s' "$dirty"
+    printf '   Commit them, or re-run with --allow-dirty to accept the risk.\n'
+  } >&2
   exit 3
 }
 
-# Target lines (trimmed, >= 24 chars) that tracked code files contain -> $TMP/pins.<n>, one git grep pass.
+# Target lines (trimmed, >= 24 chars) that tracked code files contain -> $TMP/pins.<n>, one git grep per repository.
 find_pins() {
-  local root="$1" n=0 i rc
-  shift
+  local i a top rc=0 tops="$NL"
+  local -a ex=()
   make_tmp
-  for i in "$@"; do
-    tr -d '\000\r' < "$root/$i" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | awk 'length($0) >= 24' \
-      | sort -u > "$TMP/cand.$n"
-    n=$((n + 1))
+  for i in "${!ABS[@]}"; do
+    tr -d '\000\r' < "${ABS[$i]}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | awk 'length($0) >= 24' \
+      | sort -u > "$TMP/cand.$i"
   done
   sort -u "$TMP"/cand.* > "$TMP/cand-all"
-  : > "$TMP/hits"
-  if [ -s "$TMP/cand-all" ] && git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
-    local -a ex=()
-    for i in "$@"; do ex+=(":(exclude,literal)$i"); done
-    rc=0
-    git -C "$root" grep -IohF -f "$TMP/cand-all" -- '*.mjs' '*.js' '*.ts' '*.sh' '*.py' "${ex[@]}" \
-      > "$TMP/hits.raw" || rc=$?
-    [ "$rc" -le 1 ] || die "❌ git grep for pinned lines failed (rc $rc)"
-    sort -u "$TMP/hits.raw" > "$TMP/hits"
-  fi
-  for i in $(seq 0 $((n - 1))); do comm -12 "$TMP/cand.$i" "$TMP/hits" > "$TMP/pins.$i"; done
+  : > "$TMP/hits.raw"
+  for a in "${ABS[@]}"; do
+    [ -s "$TMP/cand-all" ] || break
+    top=$(git -C "$(dirname "$a")" rev-parse --show-toplevel 2>/dev/null) || continue
+    case "$tops" in *"$NL$top$NL"*) continue ;; esac
+    tops="$tops$top$NL"; top=$(cd "$top" && pwd -P); ex=()
+    for i in "${ABS[@]}"; do case "$i" in "$top"/*) ex+=(":(exclude,literal)${i#"$top"/}") ;; esac; done
+    git -C "$top" grep -IohF -f "$TMP/cand-all" -- '*.mjs' '*.js' '*.ts' '*.sh' '*.py' ${ex[@]+"${ex[@]}"} >> "$TMP/hits.raw" || rc=$?
+    [ "$rc" -le 1 ] || die "❌ git grep for pinned lines failed in $top (rc $rc)"
+  done
+  sort -u "$TMP/hits.raw" > "$TMP/hits"
+  for i in "${!ABS[@]}"; do comm -12 "$TMP/cand.$i" "$TMP/hits" > "$TMP/pins.$i"; done
+}
+
+cmd_scan() {
+  local rel o c d n new pct last copy count=0 total=0
+  local -a paths=()
+  resolve_targets "$@"
+  cd "$ROOT"
+  for rel in "${RELS[@]}"; do
+    paths+=("./$rel"); n=$(bytes "$rel"); pct=100; last=""
+    printf 'FILE: %s %s bytes' "$rel" "$n"
+    stored "$rel"
+    # The second pattern finds runs of older versions, which kept the real names.
+    for o in "$RUN_BASE"/*/orig/"$ST" "$RUN_BASE"/*/orig/"$rel"; do
+      d=${o#"$RUN_BASE"/}; d=${d%%/*}
+      if [ -f "$o" ] && [[ "$d" > "$last" ]]; then last=$d; copy=${o#*/orig/}; fi
+    done
+    if [ -n "$last" ]; then
+      o="$RUN_BASE/$last/orig/$copy"; d="$RUN_BASE/$last/draft/$copy"; c="$RUN_BASE/$last/commit/$copy"
+      if [ -f "$RUN_BASE/$last/root" ] && [ -f "$d" ] && cmp -s "$o" "./$rel" && ! cmp -s "$o" "$d"; then
+        printf ' | unfinished %s' "$ROOT/$RUN_BASE/$last"
+      elif [ -f "$c" ] && cmp -s "$o" "./$rel"; then
+        printf ' | run %s, undone' "$last"
+      else
+        # Old text = what that run found, plus what it committed.
+        [ -f "$c" ] || c=/dev/null
+        new=$(awk 'FILENAME != ARGV[3] { old[$0] = 1; next } !($0 in old) { n += length($0) + 1 } END { print n + 0 }' "$o" "$c" "./$rel")
+        pct=$((100 * new / (n + 1)))
+        printf ' | run %s, %s%% new since' "$last" "$pct"
+      fi
+    fi
+    if [ "$pct" -lt "$NEW_PCT" ]; then printf ' | SEEN'; else count=$((count + 1)); total=$((total + n)); fi
+    printf '\n'
+    awk "$AWK_FENCE"'
+      function out() { if (name != "") printf "%d\t%d\t%d\t%s\n", size, from, last, name }
+      fs != "" { if (fence_close($0, fs)) fs = ""; size += length($0) + 1; last = NR; next }
+      { fs = fence_open($0) }
+      /^#+ / { out(); name = $0; sub(/^#+ /, "", name); from = NR; size = 0 }
+      { size += length($0) + 1; last = NR } END { out() }' "./$rel" | sort -rn |
+      awk -F'\t' 'NR <= 5 { printf "  SECTION L%d-%d %d bytes | %s\n", $2, $3, $1, $4 }'
+  done
+  # Banners near the top such as "b.md wins on any difference": one of the two files may only repeat the other.
+  awk '
+    BEGIN { for (i = 1; i < ARGC; i++) { b = ARGV[i]; sub(/.*\//, "", b); base[i] = b; seen[b]++ } }
+    FNR > 20 { next }
+    { for (i = 1; i < ARGC; i++) {
+        if (ARGV[i] == FILENAME || seen[base[i]] > 1) continue
+        rest = $0; off = 0
+        while ((at = index(rest, base[i])) > 0) {
+          off += at; rest = substr(rest, at + 1)
+          if (off > 1 && substr($0, off - 1, 1) ~ /[A-Za-z0-9_.-]/) continue
+          from = off > 80 ? off - 80 : 1; txt = substr($0, from, off - from + length(base[i]) + 80)
+          if (from > 1) sub(/^[^ ]* /, "", txt)
+          if (from + 159 + length(base[i]) < length($0)) sub(/ [^ ]*$/, "", txt)
+          if (tolower(txt) !~ /wins|supersed|replace|overrid|obsolete|deprecated|draft|canonical|merged|source of truth|замен|Замен|устар|Устар|чернов|Чернов|приоритет|Приоритет|канон|Канон/) continue
+          printf "LINK %s:%d -> %s | %s\n", substr(FILENAME, 3), FNR, substr(ARGV[i], 3), txt; break
+        } } }' "${paths[@]}"
+  awk 'FNR == 1 { file = substr(FILENAME, 3) }
+    { line = tolower($0); gsub(/[^a-z0-9_.\/\200-\377-]+/, " ", line); k = split(line, p, " ")
+      for (i = 1; i <= k; i++) if (p[i] ~ /[a-z0-9\200-\377]/) { n++; w[n] = p[i]; f[n] = file; l[n] = FNR } }
+    END { for (i = 1; i + 11 <= n; i++) { if (f[i] != f[i + 11]) continue
+        key = w[i]; for (j = 1; j < 12; j++) key = key " " w[i + j]
+        if (key in at) hit[i] = at[key]; else at[key] = i }
+      for (i = 1; i <= n; i++) if (i in hit) { s = i; o = hit[i]
+        while ((i + 1) in hit && hit[i + 1] == hit[i] + 1) i++
+        txt = w[s]; for (j = 1; j < 8; j++) txt = txt " " w[s + j]
+        printf "%d\t%s:%d = %s:%d | %s ...\n", i - s + 12, f[s], l[s], f[o], l[o], txt } }' "${paths[@]}" | sort -rn |
+    awk -F'\t' 'NR <= 20 { printf "REPEAT %d words %s\n", $1, $2 }'
+  printf 'TOTAL: %s files %s bytes%s\n' "$count" "$total" "$([ "$total" -ge "$MIN_BYTES" ] || printf ' | SMALL')"
 }
 
 cmd_snapshot() {
-  local allow_dirty=0 run_dir="" root
+  local allow_dirty=0 base i rel
   local -a files=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --allow-dirty) allow_dirty=1; shift ;;
-      --run-dir) run_dir="${2:-}"; [ -n "$run_dir" ] || die "❌ --run-dir needs a value"; shift 2 ;;
+      --allow-dirty) allow_dirty=1 ;;
       -*) die "❌ unknown option: $1" ;;
-      *) files+=("$1"); shift ;;
+      *) files+=("$1") ;;
     esac
+    shift
   done
-  [ "${#files[@]}" -gt 0 ] || die "❌ snapshot needs at least one file"
-  root=$(resolve_root)
-
-  local -a rels=()
-  local f
-  for f in "${files[@]}"; do
-    [ -f "$f" ] || die "❌ not a file: $f"
-    rels+=("$(rel_path "$root" "$f")")
+  resolve_targets ${files[@]+"${files[@]}"}
+  require_writable "${ABS[@]}"
+  [ "$allow_dirty" -eq 1 ] || require_clean
+  base="$ROOT/$RUN_BASE"
+  [ ! -L "$base" ] || die "❌ symbolic-link snapshot path: $base"
+  find_pins
+  mkdir -p "$base" || die "❌ cannot create $base"
+  [ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
+  # mktemp suffix: two runs in one second never collide.
+  RUN_DIR=$(mktemp -d "$base/$(date +%Y%m%d-%H%M%S)-XXXXXX")
+  for i in "${!RELS[@]}"; do
+    stored "${RELS[$i]}"
+    [ ! -e "$RUN_DIR/orig/$ST" ] || die "❌ two targets share the name $ST in the run folder - run them separately"
+    for base in orig draft pins; do mkdir -p "$(dirname "$RUN_DIR/$base/$ST")"; done
+    # cat, not cp: copies are private, whatever the mode of the target.
+    cat "${ABS[$i]}" > "$RUN_DIR/orig/$ST"
+    cat "$RUN_DIR/orig/$ST" > "$RUN_DIR/draft/$ST"
+    cat "$TMP/pins.$i" > "$RUN_DIR/pins/$ST"
   done
+  # ROOT, then one REL per line. Written last: without it every other command refuses the run.
+  printf '%s\n' "$ROOT" "${RELS[@]}" > "$RUN_DIR/root"
 
-  [ "$allow_dirty" -eq 1 ] || require_clean_tree "$root" "${rels[@]}"
-
-  # Default run dir gets a mktemp suffix: two runs in one second never collide.
-  local base="" parent="$run_dir"
-  [ -n "$run_dir" ] || { base="$root/$RUN_BASE"; parent="$base"; }
-  while [ "$parent" != / ] && [ "$parent" != . ]; do
-    [ ! -L "$parent" ] || die "❌ symbolic-link snapshot path: $parent"
-    parent=$(dirname "$parent")
-  done
-  [ -n "$base" ] || [ ! -e "$run_dir" ] || die "❌ snapshot directory already exists: $run_dir"
-  find_pins "$root" "${rels[@]}"
-  ensure_gitignore "$root"
-  [ -z "$base" ] || run_dir=$(umask 077; mkdir -p "$base" && mktemp -d "$base/$(date +%Y%m%d-%H%M%S)-XXXXXX")
-
-  # 077 for the whole subtree: the copies are verbatim originals, private files included.
-  local pinned
-  ( umask 077
-    mkdir -p "$run_dir/orig" "$run_dir/draft" "$run_dir/pins"
-    local i d
-    for i in "${!rels[@]}"; do
-      d=$(dirname "${rels[$i]}")
-      mkdir -p "$run_dir/orig/$d" "$run_dir/draft/$d" "$run_dir/pins/$d"
-      cp "${files[$i]}" "$run_dir/orig/${rels[$i]}"
-      cp "$TMP/pins.$i" "$run_dir/pins/${rels[$i]}"
-    done )
-  pinned=$(cat "$TMP"/pins.* | wc -l | tr -d ' ')
-
-  printf 'ROOT: %s\n' "$root"
-  printf 'SNAPSHOT: %s files\n' "${#rels[@]}"
-  for f in "${rels[@]}"; do printf '  %s\n' "$f"; done
-  printf 'PINS: %s lines\n' "$pinned"
-  printf 'RUN_DIR: %s\n' "$run_dir"
+  printf 'ROOT: %s\n' "$ROOT"
+  printf 'SNAPSHOT: %s files\n' "${#RELS[@]}"
+  for rel in "${RELS[@]}"; do stored "$rel"; printf 'FILE: %s\nDRAFT: %s\n' "$rel" "$RUN_DIR/draft/$ST"; done
+  printf 'PINS: %s lines\n' "$(cat "$TMP"/pins.* | wc -l | tr -d ' ')"
+  printf 'RUN_DIR: %s\n' "$RUN_DIR"
 }
 
-# Bytes of SRC replace DST in one rename; an existing DST keeps its mode.
-atomic_replace() {
-  local src="$1" dst="$2" tmp
-  if [ -e "$dst" ]; then
-    tmp="$(dirname "$dst")/.$(basename "$dst").text-guard.$$"
-    cp -p "$dst" "$tmp"
-    cat "$src" > "$tmp"
-    mv -f "$tmp" "$dst"
-  else
-    cp "$src" "$dst"
-  fi
+# DIR -> RUN_DIR, ROOT and FILES, one REL per line.
+open_run() {
+  RUN_DIR=${1%/}
+  [ -d "$RUN_DIR/orig" ] || die "❌ no snapshot dir: $RUN_DIR/orig"
+  FILES=$(tail -n +2 "$RUN_DIR/root" 2>/dev/null | sort) || FILES=""
+  [ -n "$FILES" ] || die "❌ no file list in $RUN_DIR - run 'snapshot' again"
+  IFS= read -r ROOT < "$RUN_DIR/root"
+  [ -d "$ROOT" ] || die "❌ the root of this run is gone: $ROOT"
 }
 
-record_commit() {
-  local run_dir="$1" rel="$2" root="$3"
-  ( umask 077
-    mkdir -p "$run_dir/commit/$(dirname "$rel")"
-    if [ -f "$root/$rel" ]; then file_hash "$root/$rel" > "$run_dir/commit/$rel.sha256"
-    else printf 'MISSING\n' > "$run_dir/commit/$rel.sha256"; fi )
-}
+in_run() { case "$NL$FILES$NL" in *"$NL$1$NL"*) ;; *) return 1 ;; esac; }
 
-# Restore is allowed only over bytes this run committed (or the untouched original).
-can_restore() {
-  local run_dir="$1" rel="$2" root="$3" current rec
-  [ ! -L "$root/$rel" ] || return 1
-  current=MISSING
-  [ ! -f "$root/$rel" ] || current=$(file_hash "$root/$rel")
-  [ "$current" != "$(file_hash "$run_dir/orig/$rel")" ] || return 0
-  rec="$run_dir/commit/$rel.sha256"
-  [ -f "$rec" ] && [ ! -L "$rec" ] || return 1
-  [ "$current" = "$(cat "$rec")" ]
-}
-
-parse_run_files() {
-  RUN_DIR=""; FILES=()
+# Reads options and files of verify, commit and restore into RUN_DIR, ROOT, FILES, ACCEPTS and RELS.
+parse_run() {
+  local f a rel seen="$NL"
+  local -a files=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --run-dir) RUN_DIR="${2:-}"; [ -n "$RUN_DIR" ] || die "❌ --run-dir needs a value"; shift 2 ;;
-      --no-restore) [ "$CMD" = verify ] || die "❌ unknown option: $1"; shift ;;
-      --ack)
+      --run-dir) [ -n "${2:-}" ] || die "❌ --run-dir needs a value"; open_run "$2"; shift ;;
+      --accept)
         [ "$CMD" = commit ] || die "❌ unknown option: $1"
-        local a="${2:-}"
-        case "$a" in ?*=*) ;; *) die "❌ ack needs 'rel=class:value' (rel as in FILE:): '$a'" ;; esac
-        case "${a#*=}" in
-          num:?*|num+:?*|path:?*|kw:?*|negcount:?*|inl:?*|neg:?*) ACKS="${ACKS}${ACKS:+$NL}$a" ;;
-          *) die "❌ not ackable: '$a' (url, code, blk, fm and pin findings never are)" ;;
-        esac
-        shift 2 ;;
-      -*) die "❌ unknown option: $1" ;;
-      *) FILES+=("$1"); shift ;;
+        a="${2:-}"; f="${a##*=}"
+        case "$a" in ?*=*) ;; *) f="" ;; esac
+        case "$f" in *[!0-9a-f]*) f="" ;; esac
+        [ "${#f}" -eq 12 ] || die "❌ --accept needs '<rel>=<12 hex>' as verify printed it: '$a'"
+        ACCEPTS="$ACCEPTS$a$NL"; shift ;;
+      # A FILE: line may read "-dash.md".
+      -*) in_run "$1" || die "❌ unknown option: $1"; files+=("$1") ;;
+      *) files+=("$1") ;;
     esac
+    shift
   done
   [ -n "$RUN_DIR" ] || die "❌ $CMD needs --run-dir"
-  [ "${#FILES[@]}" -gt 0 ] || die "❌ $CMD needs at least one file"
-  [ -d "$RUN_DIR/orig" ] || die "❌ no snapshot dir: $RUN_DIR/orig"
-}
-
-# Ack values of REL (rel=class:value split at the first =), one per line.
-acks_for() {
-  local a
-  while IFS= read -r a; do
-    [ -z "$a" ] || [ "${a%%=*}" != "$1" ] || printf '%s\n' "${a#*=}"
-  done <<< "$ACKS"
-}
-
-cmd_checkpoint() {
-  local root f rel
-  local -a rels=()
-  parse_run_files "$@"
-  root=$(resolve_root)
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    [ -f "$RUN_DIR/orig/$rel" ] || die "❌ no snapshot for $rel"
-    [ ! -e "$f" ] || [ -f "$f" ] || die "❌ not a regular file: $f"
-    rels+=("$rel")
-  done
-  for rel in "${rels[@]}"; do
-    record_commit "$RUN_DIR" "$rel" "$root"
-    printf 'CHECKPOINT: %s\n' "$rel"
+  [ "${#files[@]}" -gt 0 ] || [ "$CMD" = verify ] || die "❌ $CMD needs at least one file"
+  RELS=()
+  for f in ${files[@]+"${files[@]}"}; do
+    rel=$f
+    if ! in_run "$f"; then
+      a=$(abs_path "$f")
+      case "$a" in "$ROOT"/*) rel=${a#"$ROOT"/} ;; *) die "❌ $f is outside the root of this run: $ROOT" ;; esac
+      in_run "$rel" || die "❌ no snapshot for $rel in $RUN_DIR"
+    fi
+    case "$seen" in *"$NL$rel$NL"*) continue ;; esac
+    seen="$seen$rel$NL"; RELS+=("$rel")
   done
 }
 
-# Candidate of REL: the pending draft, else the target. Dies on a non-regular draft.
-candidate() {
-  local rel="$1" root="$2" d="$RUN_DIR/draft/$1"
-  if [ -L "$d" ] || { [ -e "$d" ] && [ ! -f "$d" ]; }; then die "❌ not a regular draft: $d"; fi
-  if [ -f "$d" ]; then printf 'draft\n'; else
-    [ -f "$root/$rel" ] && [ ! -L "$root/$rel" ] || die "❌ target vanished: $rel"
-    printf 'target\n'
+require_draft() {
+  stored "$1"
+  if [ -L "$RUN_DIR/draft/$ST" ] || [ ! -f "$RUN_DIR/draft/$ST" ]; then
+    die "❌ no regular draft for $1: $RUN_DIR/draft/$ST"
   fi
 }
 
 cmd_verify() {
-  local root failed=0 f rel src path
-  parse_run_files "$@"
-  root=$(resolve_root)
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    [ -f "$RUN_DIR/orig/$rel" ] || die "❌ no snapshot for $rel in $RUN_DIR - run 'snapshot' first"
-    candidate "$rel" "$root" >/dev/null
-  done
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    src=$(candidate "$rel" "$root")
-    path="$root/$rel"; [ "$src" = target ] || path="$RUN_DIR/draft/$rel"
-    gate "$RUN_DIR/orig/$rel" "$path" "$RUN_DIR/pins/$rel"
-    report "$rel" "$src" "" || failed=$((failed + 1))
+  local failed=0 rel out rc
+  parse_run "$@"
+  if [ "${#RELS[@]}" -eq 0 ]; then
+    while IFS= read -r rel; do
+      stored "$rel"
+      if [ -e "$RUN_DIR/draft/$ST" ] || [ ! -f "$RUN_DIR/commit/$ST" ]; then RELS+=("$rel"); fi
+    done <<< "$FILES"
+    [ "${#RELS[@]}" -gt 0 ] || die "❌ nothing to verify: every file of $RUN_DIR is committed"
+  fi
+  for rel in "${RELS[@]}"; do require_draft "$rel"; done
+  make_pool
+  for rel in "${RELS[@]}"; do
+    gate "$rel"
+    stored "$rel"; out="$RUN_DIR/diff/$ST.diff"; rc=0
+    mkdir -p "$(dirname "$out")"
+    diff -aU1 "$RUN_DIR/orig/$ST" "$RUN_DIR/draft/$ST" > "$out" || rc=$?
+    [ "$rc" -le 1 ] || die "❌ diff failed for $rel (rc $rc)"
+    print_size "$rel"
+    printf 'DRAFT: %s\nDIFF: %s (%s bytes)\n' "$RUN_DIR/draft/$ST" "$out" "$(bytes "$out")"
+    print_findings
+    cat "$GATE_DIR/moved" "$GATE_DIR/warn"
+    [ -z "$TOKEN" ] || printf 'ACCEPT: %s=%s\n' "$rel" "$TOKEN"
+    if [ "$FOUND" -eq 0 ]; then printf 'GATE: PASS\n'; else printf 'GATE: FAIL\n'; failed=$((failed + 1)); fi
   done
   printf 'FILES_FAILED: %s\n' "$failed"
   [ "$failed" -eq 0 ] || exit 1
 }
 
+# Bytes of SRC replace the existing DST in one rename; DST keeps its mode.
+atomic_replace() {
+  HALF="$(dirname "$2")/.$(basename "$2").text-guard.$$"
+  cp -p "$2" "$HALF"
+  cat "$1" > "$HALF"
+  mv -f "$HALF" "$2"
+  HALF=""
+}
+
+# Does the target already hold what this run wrote? So after a commit that was killed before it removed the draft.
+is_committed() {
+  stored "$1"
+  [ -f "$RUN_DIR/commit/$ST" ] && cmp -s "$ROOT/$1" "$RUN_DIR/commit/$ST" \
+    && { [ ! -e "$RUN_DIR/draft/$ST" ] || cmp -s "$RUN_DIR/draft/$ST" "$RUN_DIR/commit/$ST"; }
+}
+
 cmd_commit() {
-  local root refused=0 f rel draft ob db a fa miss
-  local -a rels=()
-  parse_run_files "$@"
-  root=$(resolve_root)
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    draft="$RUN_DIR/draft/$rel"
-    [ -f "$RUN_DIR/orig/$rel" ] || die "❌ no snapshot for $rel in $RUN_DIR"
-    [ -f "$draft" ] && [ ! -L "$draft" ] || die "❌ no regular draft for $rel: $draft"
-    [ -f "$root/$rel" ] && [ ! -L "$root/$rel" ] || die "❌ target is not a regular file: $rel"
-    [ -w "$root/$rel" ] && [ -w "$(dirname "$root/$rel")" ] || die "❌ target not writable: $rel"
-    rels+=("$rel")
-  done
+  local refused=0 rel t a given why ob db
+  local -a todo=() all=()
+  parse_run "$@"
   while IFS= read -r a; do
-    [ -n "$a" ] || continue
-    f=""; for rel in "${rels[@]}"; do [ "$rel" != "${a%%=*}" ] || f=1; done
-    [ -n "$f" ] || die "❌ ack names no file of this commit: '$a'"
-  done <<< "$ACKS"
-  for rel in "${rels[@]}"; do
-    draft="$RUN_DIR/draft/$rel"
-    fa=$(acks_for "$rel")
-    gate "$RUN_DIR/orig/$rel" "$draft" "$RUN_DIR/pins/$rel"
-    if ! report "$rel" draft "$fa"; then
-      printf 'COMMIT_REFUSED: %s (gate failed)\n' "$rel"; refused=$((refused + 1)); continue
+    given=""; for rel in "${RELS[@]}"; do [ "$rel" != "${a%=*}" ] || given=1; done
+    [ -z "$a" ] || [ -n "$given" ] || die "❌ --accept names no file of this commit: '$a'"
+  done <<< "$ACCEPTS"
+  for rel in "${RELS[@]}"; do
+    t="$ROOT/$rel"
+    if [ -L "$t" ] || [ ! -f "$t" ]; then die "❌ target is not a regular file: $rel"; fi
+    if is_committed "$rel"; then continue; fi
+    require_draft "$rel"
+    require_writable "$t"
+    todo+=("$rel")
+  done
+  # The pool takes drafts only for the files that are still to be written.
+  all=("${RELS[@]}"); RELS=(${todo[@]+"${todo[@]}"})
+  if [ "${#todo[@]}" -gt 0 ]; then make_pool; fi
+  for rel in ${todo[@]+"${todo[@]}"}; do
+    given=""; why=""
+    while IFS= read -r a; do [ "${a%=*}" != "$rel" ] || given="${a##*=}"; done <<< "$ACCEPTS"
+    gate "$rel"
+    print_size "$rel"
+    if [ "$FOUND" -eq 0 ]; then printf 'GATE: PASS\n'
+    elif [ -n "$given" ] && [ "$given" = "$TOKEN" ]; then printf 'ACCEPTED: %s findings\nGATE: PASS\n' "$FOUND"
+    else
+      print_findings; printf 'GATE: FAIL\n'
+      why="gate failed"; [ -z "$given" ] || why="accept token does not match: verify again"
     fi
-    miss=$(printf '%s\n' "$fa" | grep -vxF -f "$GATE_DIR/acked" -e '' || true)
-    if [ -n "$miss" ]; then
-      printf 'COMMIT_REFUSED: %s (ack matches no finding: %s)\n' "$rel" "$(printf '%s\n' "$miss" | paste -sd' ' -)"
-      refused=$((refused + 1)); continue
-    fi
-    if [ "$(file_hash "$root/$rel")" != "$(file_hash "$RUN_DIR/orig/$rel")" ]; then
-      printf 'COMMIT_REFUSED: %s (target changed since snapshot)\n' "$rel"; refused=$((refused + 1)); continue
-    fi
-    ob=$(wc -c < "$RUN_DIR/orig/$rel" | tr -d ' '); db=$(wc -c < "$draft" | tr -d ' ')
-    if [ "$db" -ge "$ob" ]; then
-      printf 'NO_GAIN: %s (draft %s bytes >= original %s)\n' "$rel" "$db" "$ob"; refused=$((refused + 1))
-    fi
+    stored "$rel"
+    [ -n "$why" ] || cmp -s "$ROOT/$rel" "$RUN_DIR/orig/$ST" || why="target changed since snapshot"
+    ob=$(bytes "$RUN_DIR/orig/$ST"); db=$(bytes "$RUN_DIR/draft/$ST")
+    if [ -n "$why" ]; then printf 'COMMIT_REFUSED: %s (%s)\n' "$rel" "$why"
+    elif cmp -s "$RUN_DIR/orig/$ST" "$RUN_DIR/draft/$ST"; then printf 'NO_GAIN: %s (draft unchanged)\n' "$rel"
+    # Up to +2%: spelled-out shorthand is longer in bytes and still cheaper in tokens.
+    elif [ $((db * 100)) -gt $((ob * 102)) ]; then printf 'NO_GAIN: %s (%s -> %s bytes, over +2%%)\n' "$rel" "$ob" "$db"
+    else continue; fi
+    refused=$((refused + 1))
   done
   if [ "$refused" -gt 0 ]; then
     printf 'FILES_REFUSED: %s\nFILES_COMMITTED: 0 (nothing written)\n' "$refused"
     exit 1
   fi
-  for rel in "${rels[@]}"; do
-    # Re-check right before the write: the gate above took time.
-    [ "$(file_hash "$root/$rel")" = "$(file_hash "$RUN_DIR/orig/$rel")" ] \
-      || die "❌ $rel changed during commit; files before it are committed, it and later ones are not"
-    atomic_replace "$RUN_DIR/draft/$rel" "$root/$rel"
-    rm -f "$RUN_DIR/draft/$rel"
-    record_commit "$RUN_DIR" "$rel" "$root"
+  for rel in "${all[@]}"; do
+    if ! is_committed "$rel"; then
+      # Re-check right before the write: the gate above took time.
+      cmp -s "$ROOT/$rel" "$RUN_DIR/orig/$ST" \
+        || die "❌ $rel changed during commit; files before it are committed, it and later ones are not"
+      # commit/<ST> = the bytes written: restore needs them, scan reads them.
+      mkdir -p "$(dirname "$RUN_DIR/commit/$ST")"
+      cp "$RUN_DIR/draft/$ST" "$RUN_DIR/commit/$ST"
+      atomic_replace "$RUN_DIR/draft/$ST" "$ROOT/$rel"
+    fi
+    rm -f "$RUN_DIR/draft/$ST"
     printf 'COMMITTED: %s\n' "$rel"
   done
-  printf 'FILES_COMMITTED: %s\n' "${#rels[@]}"
+  printf 'FILES_COMMITTED: %s\n' "${#all[@]}"
 }
 
 cmd_restore() {
-  local root f rel
-  parse_run_files "$@"
-  root=$(resolve_root)
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    [ -f "$RUN_DIR/orig/$rel" ] || die "❌ no snapshot for $rel"
-    can_restore "$RUN_DIR" "$rel" "$root" || {
+  local rel t
+  parse_run "$@"
+  for rel in "${RELS[@]}"; do
+    t="$ROOT/$rel"; stored "$rel"
+    # Only over bytes this run committed, or the untouched original.
+    if [ -L "$t" ] || { ! cmp -s "$t" "$RUN_DIR/orig/$ST" && ! cmp -s "$t" "$RUN_DIR/commit/$ST"; }; then
       printf 'RESTORE_REFUSED: %s (target differs from the commit record)\n' "$rel" >&2
       exit 1
-    }
+    fi
   done
-  for f in "${FILES[@]}"; do
-    rel=$(rel_path "$root" "$f")
-    atomic_replace "$RUN_DIR/orig/$rel" "$root/$rel"
+  for rel in "${RELS[@]}"; do
+    stored "$rel"
+    atomic_replace "$RUN_DIR/orig/$ST" "$ROOT/$rel"
     printf 'RESTORED: %s\n' "$rel"
   done
 }
 
-cmd_status() {
-  local run_dir=""
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      --run-dir) run_dir="${2:-}"; [ -n "$run_dir" ] || die "❌ --run-dir needs a value"; shift 2 ;;
-      *) die "❌ unknown argument: $1" ;;
-    esac
-  done
-  [ -n "$run_dir" ] || die "❌ status needs --run-dir"
-  [ -d "$run_dir/orig" ] || die "❌ no snapshot dir: $run_dir/orig"
-  local -a snaps=()
-  while IFS= read -r line; do snaps+=("$line"); done < <(cd "$run_dir/orig" && find . -type f | sed 's|^\./||' | sort)
-  printf 'RUN_DIR: %s\n' "$run_dir"
-  printf 'SNAPSHOT: %s files\n' "${#snaps[@]}"
-  local s
-  for s in "${snaps[@]}"; do printf '  %s\n' "$s"; done
-}
-
 [ "$#" -gt 0 ] || { usage; exit 2; }
 CMD="$1"; shift
-RUN_DIR=""; ACKS=""; FILES=()
+ROOT=""; RUN_DIR=""; FILES=""; ST=""; ACCEPTS=""; GATE_DIR=""; FOUND=0; TOKEN=""; ABS=(); RELS=()
 case "$CMD" in
+  scan)     cmd_scan "$@" ;;
   snapshot) cmd_snapshot "$@" ;;
   verify)   cmd_verify "$@" ;;
   commit)   cmd_commit "$@" ;;
   restore)  cmd_restore "$@" ;;
-  checkpoint) cmd_checkpoint "$@" ;;
-  status)   cmd_status "$@" ;;
   -h|--help|help) usage ;;
   *) die "❌ unknown command: $CMD" ;;
 esac

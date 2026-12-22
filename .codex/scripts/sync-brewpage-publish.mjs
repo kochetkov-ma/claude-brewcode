@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const source = join(root, 'brewdoc/skills/publish');
 const files = [
   'SKILL.md', 'references/publishing.md', 'references/page-data.md', 'references/custom-domain.md', 'references/ownership.md',
+  'references/reconcile.md',
   'scripts/brewpage-lib.sh', 'scripts/brewpage-run.sh', 'scripts/history.py', 'scripts/publish.mjs',
 ];
 const [option, ...extra] = process.argv.slice(2);
@@ -36,13 +37,12 @@ function directory(path, optional = false) {
 
 function wrapper(text, openclaw, openclawUA) {
   text = replaceOne(text, 'name: publish\n', 'name: brewpage-publish\n');
-  text = replaceOne(text, 'PLAN — brewdoc:publish', 'PLAN — brewpage-publish');
   // Catalogs filter mixed-language descriptions: copies drop the Russian triggers BrewDoc keeps.
   text = replaceOne(text, ', черновик BrewPage, опубликуй, обнови страницу."\n', '."\n');
   const header = text.split('---\n')[1];
   if (!openclaw) {
     const frontmatter = header.split('\n').filter(line => /^(name|description|license):/.test(line));
-    frontmatter.splice(2, 0, 'allowed-tools: Read Glob AskUserQuestion Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)');
+    frontmatter.splice(2, 0, 'allowed-tools: Read AskUserQuestion Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)');
     text = replaceOne(text, header, frontmatter.join('\n') + '\n');
     text = replaceOne(text, 'Invoke only its scoped Bash command shape.',
       'Use the actual installed skill folder if the host leaves the path marker literal. Keep the scoped command shape.');
@@ -65,7 +65,7 @@ function wrapper(text, openclaw, openclawUA) {
     + 'If the owner declines workspace history, it writes only `brewpage-recovery.json` (mode 0600) in the owner-chosen `--receipt-dir` instead. '
     + 'It needs `bash`, `curl`, `jq` and `python3`; local file and site checks add `node`, `zip` and `unzip`. Inline MCP publishing needs none of them.\n\n'
     + 'The runner uses `ClaudeCode/');
-  text = replaceOne(text, '`$ARGUMENTS` is one free-form RU/EN prompt.', 'Use the owner’s free-form RU/EN prompt.');
+  text = replaceOne(text, '`$ARGUMENTS` is one free-form prompt in any language.', "Use the owner's free-form prompt.");
   text = replaceOne(text, 'use at most one `AskUserQuestion` (up to four questions)', 'ask once (up to four scope questions)');
   text = replaceOne(text, 'Invoke only its scoped Bash command shape.', 'Use the host shell tool only when permitted.');
   text = replaceOne(text, 'Use [publishing](references/publishing.md) for local input, other access choices or REST.',
@@ -74,7 +74,7 @@ function wrapper(text, openclaw, openclawUA) {
     'use the packaged local checks in [publishing](references/publishing.md) and the [REST runner](references/rest-runner.md).');
   text = replaceOne(text, '`{runner}` in the publishing reference.', '`{runner}` in the REST runner reference.');
   // The runner paragraph below already names the .gitignore entries.
-  text = replaceOne(text, '\nTo keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` when the workspace is a Git repository or already has one.\n', '');
+  text = replaceOne(text, '\nTo keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them.\n', '');
   text = replaceOne(text, '${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh', '{baseDir}/scripts/brewpage-run.sh');
   return text.replace(/ClaudeCode\/\d+\.\d+\.\d+ \(\+https:\/\/brewpage\.app\)/g, openclawUA);
 }

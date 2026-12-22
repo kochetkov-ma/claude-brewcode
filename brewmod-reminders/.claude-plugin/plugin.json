@@ -1,7 +1,7 @@
 {
   "name": "brewmod-reminders",
-  "version": "6.16.1",
-  "description": "Brewmod reminders -- durable file-based reminders (check prod tomorrow 09:00) that survive sessions: band at session start, offered at the first prompt, nothing runs unasked (Claude Code 2.1.301+ mod)",
+  "version": "7.0.0",
+  "description": "Brewmod reminders -- durable file-based reminders (check prod tomorrow 09:00) that survive sessions: band at session start, offered at the first prompt, nothing runs unasked (Claude Code 2.1.333+ mod)",
   "author": {
     "name": "Maksim Kochetkov",
     "email": "apmatypa88@gmail.com",

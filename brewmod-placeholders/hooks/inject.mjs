@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 Maksim Kochetkov
 
-// Command hook (UserPromptSubmit + PostToolBatch): injects placeholder context blocks and records permission_mode for register.ts.
+// Command hook (UserPromptSubmit): injects placeholder context blocks.
 // Plain Node, no deps: module `classic.*` hooks are bypassed on Team/Enterprise orgs, a command hook is not. Fail open: any error -> `{}`.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -11,7 +11,6 @@ const DEFAULT_PREFIX = '++'
 const JOINER = '\n\n---\n\n'
 const MAX_CHARS = 9000
 const CUT_NOTE = '\n...[truncated]'
-const WEEK_MS = 7 * 24 * 3600 * 1000
 // Subagent deliveries arrive as prompts too; only the leading tag marks them.
 const SYNTHETIC_PROMPT = /^\s*<(?:task-notification>|agent-message\s+from=)/
 
@@ -263,7 +262,7 @@ export function loadDefs(roots) {
   return resolveDefs(layers)
 }
 
-// ---- Assembly (spec: tests/parity/golden.generated.ts, byte-identical to brewtools v6.7.0 but the surrogate-safe cap cut and the 6.9.5 overlay)
+// ---- Assembly (expected texts: tests/parity/golden.generated.ts)
 
 // Per name, context defs only: the first normal def and the first plan part (a part without a normal context def is never sent).
 function parts(defs) {
@@ -314,55 +313,10 @@ function cutAt(text, at) {
   return text.slice(0, c >= 0xd800 && c <= 0xdbff ? at - 1 : at)
 }
 
-// ---- State: <plugin root>/.state/mode-<session_id>.json = {mode, ts}, read by register.ts. Same convention as brewmod-plan-effort.
-
-const SESSION_ID = /^[A-Za-z0-9_-]+$/
-const STATE_FILE = /^mode-[A-Za-z0-9_-]+\.json(\.\d+\.tmp)?$/
-
-function recordMode(e, root, prune) {
-  if (e.agent_id !== undefined || typeof e.permission_mode !== 'string' || typeof e.session_id !== 'string' || !SESSION_ID.test(e.session_id)) return
-  const dir = path.join(root, '.state')
-  fs.mkdirSync(dir, { recursive: true })
-  const file = path.join(dir, `mode-${e.session_id}.json`)
-  const tmp = `${file}.${process.pid}.tmp`
-  try {
-    fs.writeFileSync(tmp, JSON.stringify({ mode: e.permission_mode, ts: Date.now() }))
-    fs.renameSync(tmp, file)
-  } catch (err) {
-    try {
-      fs.unlinkSync(tmp)
-    } catch {
-      // no temp file to remove
-    }
-    throw err
-  }
-  if (prune) pruneState(dir)
-}
-
-// Old mode files and orphan temp files; regular files only (lstat, links never followed), one bad entry skips only itself.
-function pruneState(dir) {
-  for (const name of fs.readdirSync(dir)) {
-    if (!STATE_FILE.test(name)) continue
-    try {
-      const p = path.join(dir, name)
-      const st = fs.lstatSync(p)
-      if (st.isFile() && Date.now() - st.mtimeMs > WEEK_MS) fs.unlinkSync(p)
-    } catch {
-      // best effort per file
-    }
-  }
-}
-
 // Plugin options reach a command hook as CLAUDE_PLUGIN_OPTION_<KEY>; the project root is CLAUDE_PROJECT_DIR (the launch dir).
 function run(e, env) {
+  if (typeof e.prompt !== 'string') return {}
   const root = env.CLAUDE_PLUGIN_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const ups = e.hook_event_name !== 'PostToolBatch'
-  try {
-    recordMode(e, root, ups)
-  } catch {
-    // state is best effort: the injection below does not depend on it
-  }
-  if (!ups || typeof e.prompt !== 'string') return {}
   const prefix = validPrefix(env.CLAUDE_PLUGIN_OPTION_PREFIX)
   if (SYNTHETIC_PROMPT.test(e.prompt) || !e.prompt.includes(prefix) || isEscaped(prefix, e.prompt)) return {}
   const projectDir = env.CLAUDE_PROJECT_DIR || e.cwd

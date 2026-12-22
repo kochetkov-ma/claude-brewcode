@@ -1,9 +1,8 @@
 import { test, expect } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { ROOT, STATE_FILE, bootBand, defaultsTree, mountBand, spansOf, typed, withTools, type Tree } from './layer-io'
+import { ROOT, bootBand, defaultsTree, engineMode, mountBand, spansOf, typed, withTools, type Tree } from './layer-io'
 
 const DB: Tree = { [`${ROOT}/.claude/placeholders/db.md`]: '---\ndescription: "Use the staging DB"\n---\nUse the staging DB.' }
-const PLAN = { [STATE_FILE]: JSON.stringify({ mode: 'plan', ts: 1 }) }
 const boot = ($: any, on: On, tree: Tree = {}, tools = true) => bootBand($, on, { tree: { ...defaultsTree(), ...DB, ...tree } }, tools ? withTools : () => {})
 const spans = async ($: any, maxRows = 40, columns = 118): Promise<[string, string][]> => {
   const ui = await mountBand($, maxRows, 'terminal', columns)
@@ -41,7 +40,8 @@ test('GIVEN the caret on ++m in default mode and the mod tools WHEN the band mou
 })
 
 test('GIVEN plan mode and the caret on ++m WHEN the band mounts THEN the addition label is plan colour, the addition bold plan colour and the cut row and foot keep their actions', async ($, on) => {
-  await boot($, on, PLAN)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   await typed($, '++m')
 
   expect(rest(await spans($)), 'state 2 runs').toEqual({
@@ -151,7 +151,8 @@ test('GIVEN 20-line bodies WHEN the cut row narrows THEN the hand-off goes first
 })
 
 test('GIVEN plan mode and a compact ++m row WHEN the band mounts THEN the head count is dim and its plan mode suffix and the plan + tag are plan colour', async ($, on) => {
-  await boot($, on, PLAN)
+  engineMode(on, () => 'plan')
+  await boot($, on)
   await typed($, '++m go')
 
   expect((await spans($)).filter(([k]) => !k.endsWith('sent')).slice(0, 5), 'head and tag runs').toEqual([

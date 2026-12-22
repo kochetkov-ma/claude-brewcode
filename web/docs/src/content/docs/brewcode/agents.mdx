@@ -1,6 +1,6 @@
 ---
 title: "Agents"
-description: "All 5 brewcode agents: models, tools, triggers, and the shared Scope guard that stops oversized tasks."
+description: "The 5 brewcode agents that build skills, agents, hooks, mods and shell scripts: how to start them, what a good brief holds, what they return"
 order: 12
 ---
 
@@ -8,60 +8,53 @@ import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../compon
 
 # Agents
 
-Agents (brewers) are specialized roles defined in markdown files with their own model, toolset and system prompt. Brewcode ships 5, all specialists: skills, agents, hooks, mods and shell scripts.
+Five specialists that build parts of Claude Code for you. Each knows the current rules of its subject, starts from the closest good example in your repository and proves its result with a check.
 
-Generic roles (developer, tester, reviewer, architect) are not shipped. Every project generates its own into `.claude/agents/` with [/brewcode:teams-setup](/brewcode/skills/teams-setup/) or by asking the [agent-creator](/brewcode/agents/agent-creator/) agent; skills that need a reviewer or implementer pick the project's agent, falling back to `general-purpose`. Brewcode skills spawn the relevant agent automatically via the `Agent` tool.
+| Agent | Builds | Proves it with |
+|-------|--------|----------------|
+| [skill-creator](/brewcode/agents/skill-creator/) | a skill (slash command) | two validators, every shell block run once |
+| [agent-creator](/brewcode/agents/agent-creator/) | a subagent | a checklist, for plugin agents also `claude plugin validate` |
+| [hook-creator](/brewcode/agents/hook-creator/) | a hook with its registration | sample input for every path: allow, deny, malformed |
+| [mod-creator](/brewcode/agents/mod-creator/) | a mod with tests | strict validation, type check, tests, a live run |
+| [bash-expert](/brewcode/agents/bash-expert/) | a bash or sh script for macOS and Linux | `bash -n`, ShellCheck, smoke runs |
 
-## Summary table
-
-| Agent | Model | Write tools | Description (from frontmatter) |
-|-------|-------|-------------|------------------------------------------|
-| [skill-creator](/brewcode/agents/skill-creator/) | inherit | Read, Write, Edit, Bash | Creates and improves Claude Code skills. Triggers: create skill, improve skill, fix activation. |
-| [agent-creator](/brewcode/agents/agent-creator/) | inherit | Read, Write, Edit, Bash | Creates and improves Claude Code agents. Triggers: create agent, improve agent, scaffold agent. |
-| [hook-creator](/brewcode/agents/hook-creator/) | inherit | Read, Write, Edit, Bash | Creates and debugs Claude Code hooks. Triggers: create hook, PreToolUse hook, debug hook. |
-| [bash-expert](/brewcode/agents/bash-expert/) | inherit | Read, Write, Edit, Bash | Creates sh/bash scripts for Mac/Linux. Triggers: create script, bash script, shell script. |
-| [mod-creator](/brewcode/agents/mod-creator/) | inherit | Read, Write, Edit, Bash, Skill | Creates, tests and ships Claude Code mods (hooks-module plugins). Triggers: create mod, hooks module, mod API. |
-
-`inherit` runs on the session's model unless the spawn sets one, so you control the tier. The description string is what Claude matches against when auto-selecting an agent.
+General roles such as developer or reviewer are not part of the plugin: [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) writes them for your project.
 
 <ModPromo variant="strip" />
 
-## Technical details
+## How to use one
 
-<Spoiler id="scope-guard" title="Scope guard: shared by all 5 agents">
+Describe the task; Claude picks the agent by its description. To be sure, name it:
 
-Every brewcode agent sizes the task before starting. Each creator defines its own unit as one deliverable: one skill, one agent, one hook with its script and config, one mod. `bash-expert` adds a size cap of roughly 5 files and 10 steps. Anything larger is refused up front.
+```text
+Use brewcode:bash-expert: write scripts/backup-db.sh that dumps the shop
+database to a folder given as argument. macOS and Linux, with --dry-run.
+Done when ShellCheck is clean and a second run changes nothing.
+```
 
-| Situation | What the agent does |
-|-----------|---------------------|
-| Brief fits one bounded unit | Starts immediately |
-| Brief exceeds one unit (for `bash-expert` also ~5 files / ~10 steps), or bundles independent deliverables | Stops before starting, returns a split proposal: 2-N bounded subtasks, each with scope and a suggested owner |
-| Scope grows mid-flight | Stops at the next clean boundary, reports done / remaining / how to split |
-| Brief lacks GOAL, SCOPE, CONTEXT, CONSUMER or acceptance | States the assumption in the report, or asks once; never invents scope |
+An agent cannot ask you anything while it works. A brief that names the goal, the files it may change and when the work is done saves a round.
 
-Agents deliver for the CONSUMER, not the literal wording: the result must be usable as-is by whoever picks it up next. A split proposal means the guard worked. Re-send one subtask, or spawn the subtasks as parallel agents in a single message.
+All five run on the model of your session. The report starts with the verdict, has at most 30 lines, and lists the files, the checks with their results and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
+
+Files under `.claude/` are protected. In the modes `default` and `acceptEdits` Claude Code asks before a write until you allow the folder for the session, and before shell commands that write or move files there. A headless run (`claude -p`) in these modes refuses both.
+
+<Spoiler id="scope-guard" title="Scope guard: one deliverable per run">
+
+Each agent builds one thing per run with its parts, for example one skill with its scripts and tests. Given several independent things, or a brief without a goal, a scope or a way to tell that it is done, it stops before the work and returns either a split into smaller tasks or the open question. Send the tasks back as separate agents; independent ones can run at the same time.
 
 </Spoiler>
-
-<Spoiler id="creator-contract-suite" title="Creator contract suite">
-
-`agents/tests/suite-creator-contract.mjs` is a regression suite that pins what `hook-creator`, `agent-creator`, `skill-creator` and `mod-creator` teach about the Claude Code hook, subagent and mod API, so an upstream change fails a test instead of silently teaching a stale one.
-
-</Spoiler>
-
-Two skills carry their own worker prompts instead of plugin agents: [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) (rules organizer) and [`/brewcode:setup-status`](/brewcode/skills/setup-status/) (`upgrade` worker); each spawns a `general-purpose` subagent that reads the prompt from the skill's `agents/` folder. Agents [ssh-admin](/brewtools/agents/ssh-admin/) and [deploy-admin](/brewtools/agents/deploy-admin/) live in [Brewtools](/brewtools/agents/).
 
 ## Related
 
 <CardGrid>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
-    Plugin skills, agents and hooks.
+    The plugin in one page.
   </Card>
-  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">
-    Add-ons: prompt placeholders and plan-mode effort.
+  <Card title="Brewtools agents" icon="robot" href="/brewtools/agents/">
+    Deployment and server work.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/agents">
-    Agent source files.
+    The five agent files.
   </Card>
 </CardGrid>
 

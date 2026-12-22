@@ -5,6 +5,7 @@
   const span = (t, a, b) => clamp((t - a) / (b - a));
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   const SPIN = ['·', '✢', '✳', '✶', '✻', '✽', '✽', '✻', '✶', '✳', '✢', '·'];
+  const COLS = 94;
   const TAIL = 0.6;
   const BLANK = { segs: [] };
 
@@ -22,13 +23,15 @@
     return Array.isArray(l) ? { segs: [[l[0], l[1] || '']] } : l;
   };
   const row = (text, cls = '') => ({ segs: [[text, cls]] });
+  const plain = (r) => r.segs.map((s) => s[0]).join('');
+  const clock = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`), kilo = (n) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);
 
   function blocks(S) {
     const ev = S.events.map((e, i) => ({ ...e, _i: i })).sort((a, b) => a.at - b.at || a._i - b._i);
-    const m = S.meta, out = [], spins = [], clears = [], skips = [], hls = [], keys = [], inputs = [], cards = [];
+    const m = S.meta, out = [], spins = [], clears = [], skips = [], hls = [], keys = [], inputs = [], cards = [], teams = [], asks = [];
     out.push({ at: 0, keep: true, gap: 0, rows: () => [
       { segs: [[' ▐▛███▛█   ', 'clawd'], ['Claude Code', 'b wt'], [` v${m.version}`, 'dim']] },
-      { segs: [['▝▜██████▀  ', 'clawd'], [`${m.model} · ${m.plan || 'Claude Max'}`, 'dim']] },
+      { segs: [['▝▜██████▀  ', 'clawd'], [m.model, 'dim']] },
       { segs: [[' ▝▝   ▝▝   ', 'clawd'], [m.cwd, 'dim']] }] });
     let lastType = null;
     for (const e of ev) {
@@ -45,30 +48,37 @@
       else if (e.type === 'hl') hls.push(e);
       else if (e.type === 'spin') {
         spins.push(e);
-        if (e.doneLine) out.push({ at: e.until, gap, rows: () => [{ segs: [['✻ ', 'gold'], [e.doneLine, 'dim']] }] });
-      } else if (e.type === 'print' || e.type === 'fold') {
-        const lines = e.type === 'fold' ? [[`… +${e.lines} lines (ctrl+o to expand)`, 'dim']] : e.lines;
-        out.push({ at: e.at, gap, rows: (t) => lines.map((l, i) => [i, norm(l, e.kv)]).filter(([i]) => t >= e.at + i * (e.reveal || 0))
+        if (e.doneLine) out.push({ at: e.until, gap, rows: () => [row(`✻ ${e.doneLine}`, 'dim')] });
+      } else if (e.type === 'print') {
+        out.push({ at: e.at, gap, rows: (t) => e.lines.map((l, i) => [i, norm(l, e.kv)]).filter(([i]) => t >= e.at + i * (e.reveal || 0))
           .map(([i, l]) => (e.bullet && i === 0 ? { segs: [['⏺ ', 'wt'], ...l.segs] } : l)) });
-      } else if (e.type === 'tool') {
-        out.push({ at: e.at, gap, rows: (t) => {
-          const done = e.resultAt !== undefined && t >= e.resultAt;
-          const r = [{ segs: [['⏺ ', done ? 'ok' : 'dim'], [e.name, 'b wt'], [`(${e.arg})`, 'wt']] }];
-          if (!done) return r.concat(e.noRunning ? [] : [row('  ⎿  Running…', 'dim')]);
-          return r.concat([].concat(e.result || []).map((l, i) => ({ segs: [[i ? '     ' : '  ⎿  ', 'dim'], ...norm(l).segs] })));
-        } });
-      } else if (e.type === 'agent') {
-        out.push({ at: e.at, gap, rows: (t) => {
-          const r = [{ segs: [['⏺ ', t >= e.doneAt ? 'ok' : 'dim'], [e.agent, 'b wt'], [`(${e.desc})`, 'wt']] }];
-          if (t >= e.doneAt) return r.concat([row(`  ⎿  Done (${e.stats})`, 'dim'), row('  (ctrl+o to expand)', 'dim')]);
-          const ticks = (e.ticks || []).filter(([ts]) => t >= ts).slice(-2);
-          if (!ticks.length) return r.concat([row('  ⎿  Initializing…', 'dim')]);
-          return r.concat(ticks.map((k, i) => row(`${i ? '     ' : '  ⎿  '}${k[1]}`, 'dim')), ticks.length < 2 ? [row('     Running…', 'dim')] : [],
-            [row('     (ctrl+b to run in background)', 'dim')]);
-        } });
+      } else if (e.type === 'ask') asks.push(e);
+      else if (e.type === 'agents') {
+        // background agents: launch rows, one row per finished agent; the panel under the footer comes from panelRows
+        const n = e.items.length;
+        teams.push(e);
+        out.push({ at: e.at, gap, rows: () => (n === 1
+          ? [{ segs: [['⏺ ', 'ok'], ['Agent', 'b wt'], [`(${e.items[0].desc})`, 'wt']] }, row('  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)', 'dim')]
+          : [{ segs: [['⏺ ', 'ok'], [`${n}`, 'b wt'], [' background agents launched ', 'wt'], ['(↓ to manage)', 'dim']] },
+            ...e.items.map((x, i) => ({ segs: [[`   ${i < n - 1 ? '├' : '└'} `, 'dim'], [x.agent, 'b wt'], [` (${x.desc})`, 'dim']] }))]) });
+        for (const x of e.items) out.push({ at: x.doneAt, gap: e.doneGap === undefined ? 1 : e.doneGap,
+          rows: () => [{ segs: [['⏺ ', 'ok'], [`Agent "${x.desc}" finished`, 'wt'], [` · ${clock(x.secs)}`, 'dim']] }] });
       } else throw new Error(`unknown event type: ${e.type}`);
     }
-    return { out, spins, clears, skips, hls, keys, inputs, cards };
+    out.sort((x, y) => x.at - y.at); // rows of a finished agent come at doneAt, not at launch
+    return { out, spins, clears, skips, hls, keys, inputs, cards, teams, asks };
+  }
+
+  // rows under the footer while background agents run; `now` = [[t, "text"]] replaces the description
+  function panelRows(e, t) {
+    const live = e ? e.items.filter((x) => t < x.doneAt) : [];
+    if (!live.length) return [];
+    const w = Math.max(...e.items.map((x) => x.agent.length));
+    return [BLANK, row('  ⏺ main', 'b wt'), ...live.map((x) => {
+      const k = span(t, e.at, x.doneAt), now = (x.now || []).filter(([s]) => t >= s).pop();
+      const left = `  ◯ ${x.agent.padEnd(w)}  ${now ? now[1] : x.desc}`, right = `${clock(Math.floor(x.secs * k))} · ↓ ${kilo(Math.round(x.tokens * k / 100) * 100)} tokens`;
+      return row(left + ' '.repeat(Math.max(1, COLS - [...left].length - right.length)) + right, 'dim');
+    })];
   }
 
   // summary card: staggered tiles with count-up; final values are exact
@@ -101,9 +111,14 @@
       const el = s.secs ? s.secs[0] + (s.secs[1] - s.secs[0]) * span(t, s.at, s.until) : t - s.at;
       const tok = s.tokens ? Math.floor(s.tokens * span(t, s.at, s.until)) : Math.floor((t - s.at) * 60);
       if (rows.length) rows.push(BLANK);
-      rows.push({ segs: [[SPIN[Math.floor((t - s.at) * 8) % SPIN.length] + ' ', 'gold'], [`${s.verb || 'Working'}…`, 'gold'],
-        [` (${Math.floor(el)}s · ↓ ${tok} tokens)`, 'dim']] });
+      rows.push({ segs: [[SPIN[Math.floor((t - s.at) * 8) % SPIN.length] + ' ', 'spin'], [`${s.verb || 'Working'}…`, 'spin'],
+        [` (${clock(Math.floor(el))} · ↓ ${kilo(tok)} tokens)`, 'dim']] });
     }
+    const team = B.teams.filter((e) => t >= e.at && e.at >= clearAt).pop();
+    const panel = panelRows(team, t);
+    if (panel.length) rows.push(BLANK, row(`✻ Waiting for ${panel.length - 2} background agent${panel.length > 3 ? 's' : ''} to finish`, 'dim'));
+    const ae = B.asks.filter((e) => t >= e.at && t < e.until).pop();
+    const ask = ae ? ae.lines.map((l) => norm(l)) : null;
     // input line: last type/submit event <= t decides
     const last = B.inputs.filter((e) => e.at <= t && e.at >= clearAt).pop();
     let text = '';
@@ -129,18 +144,19 @@
     let capAlpha = Math.min(ca === 0 ? 1 : span(t, ca, ca + 0.3), next ? 1 - span(t, next.at - 0.2, next.at) : 1 - span(t, D - 0.6, D - 0.35));
     let capText = cap.c.text;
     if (t >= D - 0.35) { capText = S.captions[0].text; capAlpha = span(t, D - 0.35, D); }
-    return { rows, text, placeholder: !text && !(last && last.type === 'type'), kbd, card, chip: sk ? (sk.label || `⏩ ${sk.factor}x`) : '', hls,
+    const foot = [...(m.statusLine ? [row(m.statusLine, 'dim')] : []), { segs: [...norm(m.footer || '? for shortcuts').segs, [panel.length ? ' · ↓ to manage' : '', 'dim']] }, ...panel];
+    return { rows, foot, ask, text, placeholder: !text && !(last && last.type === 'type'), kbd, card, chip: sk ? (sk.label || `⏩ ${sk.factor}x`) : '', hls,
       chapter: { i: wrap ? 0 : ci, n: ch.length, label: ch[wrap ? 0 : ci].label, done },
       progress: { frac: wrap ? 1 : Math.floor(clamp(t / END) * 120) / 120, alpha: 1 - span(t, D - 0.4, D) }, caption: { text: capText, alpha: capAlpha },
-      status: m.statusLine, footer: m.footer || '? for shortcuts', placeholderText: m.placeholder };
+      placeholderText: m.placeholder };
   }
 
-  if (typeof module !== 'undefined') { module.exports = { model, blocks, TAIL }; return; }
+  if (typeof module !== 'undefined') { module.exports = { model, blocks, plain, TAIL }; return; }
 
   // ---------- DOM ----------
   const S = window.SCENARIO, $ = (id) => document.getElementById(id);
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const G1 = /[⏺⎿❯✻✶✳✢✽·✓⏵▶⌫⏎⇥↓]/g;
+  const G1 = /[⏺⎿❯✻✶✳✢✽·✓✔⏵▶⌫⏎⇥↓↑←→◯]/g;
   const glyphs = (s) => esc(s).replace(G1, (c) => `<span class="g1">${c}</span>`);
   function seg(text, cls, hls) {
     const hit = hls.filter((h) => h.k > 0);
@@ -161,7 +177,8 @@
     + '</div>' + (c.verdict ? `<div class="verdict ${c.verdict.cls || 'ok'}" style="opacity:${c.verdict.k.toFixed(2)}"><span>${esc(c.verdict.label)}</span><b>${glyphs(c.verdict.text)}</b></div>` : '')
     + (c.note ? `<div class="note" style="opacity:${c.verdict ? c.verdict.k.toFixed(2) : 1}">${glyphs(c.note)}</div>` : '');
   document.documentElement.style.setProperty('--rows', S.meta.rows || 26);
-  $('foot').innerHTML = '<div class="row dim" id="st"></div><div class="row dim" id="ft"></div>';
+  // the window keeps its height: rows of the panel or an open question are taken from the transcript
+  const TOTAL = (S.meta.rows || 26) + 4;
   let shown = {};
   const set = (k, v, fn) => { if (shown[k] !== v) { shown[k] = v; fn(v); } };
   S.chapters.slice(1).forEach((c) => {
@@ -172,13 +189,16 @@
   window.demo = { duration: S.duration, render(t) {
     t = ((t % S.duration) + S.duration) % S.duration;
     const M = model(S, t);
-    $('stage').innerHTML = M.rows.slice(-(S.meta.rows || 26)).map((r) => rowHtml(r, M.hls)).join('');
-    $('inp').innerHTML = `<span class="g1">❯</span> ${M.placeholder ? `<span class="cur"></span><span class="dim">Try "${esc(M.placeholderText)}"</span>` : `${glyphs(M.text)}<span class="cur"></span>`}`
-      + (M.kbd ? `<div id="kbd" class="${M.kbd.press ? 'press' : ''}" style="opacity:${M.kbd.alpha.toFixed(2)}"><b class="key">${glyphs(M.kbd.glyph)}</b><small>${esc(M.kbd.word)}</small></div>` : '');
+    const n = TOTAL - (M.ask ? M.ask.length + 1 : M.foot.length + 3), kbd = M.kbd
+      ? `<div id="kbd" class="${M.kbd.press ? 'press' : ''}" style="opacity:${M.kbd.alpha.toFixed(2)}"><b class="key">${glyphs(M.kbd.glyph)}</b><small>${esc(M.kbd.word)}</small></div>` : '';
+    $('stage').style.height = $('card').style.height = `${n * 19}px`;
+    $('stage').innerHTML = M.rows.slice(-n).map((r) => rowHtml(r, M.hls)).join('');
+    $('io').style.display = M.ask ? 'none' : '';
+    $('ask').innerHTML = M.ask ? '<div class="rule"></div>' + M.ask.map((r) => rowHtml(r, M.hls)).join('') + kbd : '';
+    $('inp').innerHTML = `<span class="g1">❯</span> ${M.placeholder ? '<span class="cur"></span>' + (M.placeholderText ? `<span class="dim">Try "${esc(M.placeholderText)}"</span>` : '') : `${glyphs(M.text)}<span class="cur"></span>`}` + (M.ask ? '' : kbd);
+    $('foot').innerHTML = M.foot.map((r) => rowHtml(r, [])).join('');
     $('card').innerHTML = M.card ? cardHtml(M.card) : '';
     $('card').style.display = M.card ? 'flex' : 'none';
-    set('st', M.status, (v) => { $('st').textContent = v; });
-    set('ft', M.footer, (v) => { $('ft').textContent = v; });
     set('chip', M.chip, (v) => { $('chip').textContent = v; $('chip').style.display = v ? '' : 'none'; });
     const c = M.chapter;
     set('chap', c.done ? 'done' : c.i, () => { $('chap').innerHTML = c.done ? '<i>✓</i> end · replay' : `▶ <i>${c.i + 1}</i>/${c.n} · ${esc(c.label)}`; });
@@ -187,7 +207,7 @@
     set('cap', M.caption.text, (v) => { $('cap').textContent = v; });
     $('cap').style.opacity = M.caption.alpha.toFixed(3);
     let over = 0;
-    document.querySelectorAll('#stage .row, #inp, #st, #ft, #card .tile, #card .tv, #card .verdict, #card .note, #card .ct').forEach((r) => { if (r.scrollWidth > r.clientWidth + 1 && r.id !== 'inp') over++; });
+    document.querySelectorAll('#stage .row, #inp, #foot .row, #ask .row, #card .tile, #card .tv, #card .verdict, #card .note, #card .ct').forEach((r) => { if (r.scrollWidth > r.clientWidth + 1 && r.id !== 'inp') over++; });
     return { overflow: over };
   } };
 })();

@@ -1,6 +1,6 @@
 # SSH Best Practices
 
-All commands are scoped templates, not permission to change a host. Classify the exact command/target with `## Safety Rules` in the ssh-admin agent; remote/shared mutation, trust/config/permission changes and service actions require main-session approval or a delegate's exact incoming `APPROVED:` envelope ids. Recheck host/preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
+All commands are scoped templates, not permission to change a host. Classify the exact command and target with `## Safety Rules` of the deploy-admin agent; remote or shared mutation, trust, config and permission changes and service actions run only as its `## Authorization` allows. Recheck host and preconditions before execution; stop on drift. Use only explicitly named nonsensitive diagnostics; never dump env, private keys, auth files or credential-bearing logs.
 
 ## Key Types
 
@@ -40,7 +40,7 @@ Host vps-main
     User deploy
     Port 22
     IdentityFile ~/.ssh/id_ed25519_vps-main
-    StrictHostKeyChecking accept-new
+    StrictHostKeyChecking yes
 ```
 
 ### Jump Host (ProxyJump)
@@ -119,6 +119,14 @@ recovery path (provider console).
 | Bind internal container ports to loopback: `127.0.0.1:5432:5432` | Docker-published ports go through the iptables `DOCKER` chain and bypass ufw: `5432:5432` is public even with `ufw deny 5432` |
 | Filter published ports in `DOCKER-USER`, not ufw | The only chain Docker leaves for user rules |
 
+## Compose and reverse proxy
+
+- Compose outside Swarm: limit with `mem_limit` and `cpus`, never `deploy.resources.*`.
+- Caddy is the default proxy (automatic Let's Encrypt), Nginx the fallback (`certbot --nginx -d example.com`). Test the
+  config before every reload: `caddy validate --config /etc/caddy/Caddyfile`, then `caddy reload --config /etc/caddy/Caddyfile`;
+  `nginx -t`, then `systemctl reload nginx`.
+- Upload: `scp -o ConnectTimeout=10 -o BatchMode=yes FILE USER@HOST:/path/`.
+
 ## ssh-agent
 
 ### When to Use Forwarding
@@ -164,12 +172,12 @@ ssh-keygen -H -f ~/.ssh/known_hosts
 
 ```
 HashKnownHosts yes
-StrictHostKeyChecking accept-new
+StrictHostKeyChecking yes
 ```
 
 | Setting | Behavior |
 |---------|----------|
-| `accept-new` | Auto-accept new hosts, reject changed keys |
+| `accept-new` | Reject changed keys, but trust the first key unseen: not before the check above |
 | `yes` | Reject unknown hosts (most secure) |
 | `no` | Accept everything (insecure) |
 | `ask` | Interactive prompt (default) |

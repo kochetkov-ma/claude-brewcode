@@ -23,14 +23,14 @@ else
   cp -R "$SRC/." "$MOD/" || exit 2
 fi
 if [ ! -f "$MOD/.claude-plugin/plugin.json" ] || [ ! -f "$MOD/hooks/register.ts" ]; then echo "ab.sh: PRECONDITION mod snapshot $MOD is incomplete"; exit 2; fi
-echo "ab.sh: source ${AB_SRC:-worktree} | $(cd "$MOD" && shasum -a 256 hooks/register.ts hooks/hooks.json .claude-plugin/plugin.json $(ls hooks/lib/*) | awk '{print substr($1,1,12), $2}' | tr '\n' ';')"
+echo "ab.sh: source ${AB_SRC:-worktree} | $(cd "$MOD" && shasum -a 256 hooks/register.ts hooks/hooks.json .claude-plugin/plugin.json hooks/lib/* | awk '{print substr($1,1,12), $2}' | tr '\n' ';')"
 
 mkdir "$OUT/repo" "$OUT/repo2"
 git init -q "$OUT/repo" && git init -q "$OUT/repo2"
 python3 -I "$PY" mkrepo "$OUT/repo" root || exit 2
 python3 -I "$PY" mkrepo "$OUT/repo2" deep || exit 2
 
-while IFS=$'\t' read -r NAME CWDKEY PM MODE BTS PROMPT; do
+while IFS=$'\t' read -r NAME CWDKEY PM _ BTS PROMPT; do
   case "$CWDKEY" in
     tmp) W="$(mktemp -d)" ;;
     repo-root) W="$OUT/repo" ;;
@@ -38,7 +38,7 @@ while IFS=$'\t' read -r NAME CWDKEY PM MODE BTS PROMPT; do
     repo2-deep) W="$OUT/repo2/sub/deep" ;;
     *) echo "ab.sh: bad cwd key $CWDKEY"; exit 2 ;;
   esac
-  SID="$(uuidgen | tr 'A-Z' 'a-z')"
+  SID="$(uuidgen | tr '[:upper:]' '[:lower:]')"
   echo "$SID" > "$OUT/$NAME.sid"
   ARGS=(-p --model haiku --max-turns 1 --permission-mode "$PM" --output-format stream-json --verbose --debug-file "$OUT/$NAME.debug.log" --session-id "$SID")
   ARGS+=(--plugin-dir "$MOD")

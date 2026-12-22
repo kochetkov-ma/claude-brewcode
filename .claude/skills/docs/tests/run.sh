@@ -17,7 +17,7 @@ fi
 [ -f "$CHECK" ] || { printf '❌ no such script: %s\n' "$CHECK" >&2; exit 1; }
 
 OK_LINE='✅ all internal links valid, no JSX <code> hazards, no code inside <Callout>'
-FAIL_LINE='❌ broken links, JSX <code> hazards or code inside <Callout> found'
+FAIL_LINE='❌ missing files, broken links, JSX <code> hazards or code inside <Callout> found'
 PASSED=0
 FAILED=0
 
@@ -267,6 +267,12 @@ case_ crlf_frontmatter
 
 printf '%s\r\n' '```' 'x' '```' '<Callout>' '```' 'y' '```' '</Callout>' > "$WORK/crlf_fence_close.mdx"
 case_ crlf_fence_close '5:fenced code block:4'
+
+# GIVEN a path that does not exist WHEN checked THEN the run fails instead of reading as clean.
+want="❌ no such file: $WORK/absent.mdx"$'\n'"$FAIL_LINE rc=1"
+got="$(rc=0; bash "$CHECK" "$WORK/absent.mdx" 2>&1 || rc=$?; printf 'rc=%s' "$rc")"; got="${got/$'\n'rc=/ rc=}"
+if [ "$got" = "$want" ]; then PASSED=$((PASSED + 1)); printf '  PASS  missing_file\n'
+else FAILED=$((FAILED + 1)); printf '  FAIL  missing_file\n--- want\n%s\n--- got\n%s\n' "$want" "$got"; fi
 
 printf '\n%s cases: %s passed, %s failed\n' "$((PASSED + FAILED))" "$PASSED" "$FAILED"
 [ "$FAILED" -eq 0 ] || { printf '❌ check-links.sh regression\n'; exit 1; }

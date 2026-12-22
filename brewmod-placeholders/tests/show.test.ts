@@ -1,5 +1,5 @@
 import { test, expect, mock } from 'claude-code/testing'
-import { CFG, PLUG, ROOT, ROOTS, TOOL, boot, defaultsTree, memIo, run, wireAll, type Tree } from './layer-io'
+import { CFG, PLUG, ROOT, ROOTS, TOOL, boot, defaultsTree, engineMode, memIo, run, wireAll, type Tree } from './layer-io'
 import { bodyOf, golden } from './fixtures'
 import { loadRegistry, newRegistryCache, type Registry } from '../hooks/lib/defs'
 import { block } from '../hooks/lib/command'
@@ -13,7 +13,7 @@ const DIRS = { global: '~/.claude/placeholders', project: '.claude/placeholders'
 const WIRED_DIRS = { global: `${CFG}/placeholders`, project: '.claude/placeholders' }
 const P_DIR = `${ROOT}/.claude/placeholders`
 const G_DIR = `${CFG}/placeholders`
-// Frozen hook output (brewtools v6.7.0): what each built-in sends alone, per mode.
+// Golden texts: what each built-in sends alone, per mode.
 const spec = (id: string): string => golden(id) ?? `NULL ${id}`
 const M_SENT = spec('spec-1')
 const M_PLAN_SENT = spec('spec-2')
@@ -368,6 +368,22 @@ test('GIVEN /placeholders show r WHEN it runs THEN the full text answers at once
   expect({ text: out.text, submits: ops.submits.map((x) => x.text) }, 'show r').toEqual({
     text: ['++r · full text as sent · plan mode off', '`++r` · plugin', block('normal:', R_SENT.split('\n'))].join('\n'),
     submits: [],
+  })
+})
+
+test('GIVEN the engine in plan mode, then in default mode WHEN /placeholders show and list run THEN each head names the mode of that moment', async ($, on) => {
+  let mode = 'plan'
+  engineMode(on, () => mode)
+  wireAll(on, defaultsTree())
+  await boot($)
+  const first = async (): Promise<string[]> => [(await run($, 'show m')).text.split('\n')[0], (await run($, 'list')).text.split('\n')[0]]
+
+  const plan = await first()
+  mode = 'default'
+
+  expect({ plan, normal: await first() }, 'first lines').toEqual({
+    plan: ['++m · full text as sent · plan mode on', '5 placeholders · full text as sent · plan mode on'],
+    normal: ['++m · full text as sent · plan mode off', '5 placeholders · full text as sent · plan mode off'],
   })
 })
 

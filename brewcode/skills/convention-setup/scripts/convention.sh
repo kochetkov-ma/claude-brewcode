@@ -1,307 +1,356 @@
 #!/usr/bin/env sh
-# convention.sh <detect-stack|scan|layers|setup|validate|status|install|upgrade|restamp|enable|disable|uninstall|purge|put> - detection, manifest, metadata, lifecycle.
+# convention.sh <command>: facts, checks, writes and lifecycle of .claude/convention/; run it from the project root.
 set -eu
+LC_ALL=C; export LC_ALL
 
-# Self-location: scripts/ -> convention-setup/ -> skills/ -> PLUGIN_ROOT. Correct in the dev checkout
-# AND in the installed cache, so the version is read from the manifest and never hardcoded.
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 PLUGIN_JSON="$SCRIPT_DIR/../../../.claude-plugin/plugin.json"
 GENERATED_BY="brewcode:convention-setup"
 RULE=".claude/rules/convention.md"
-LAYERS_MD="$SCRIPT_DIR/../references/analysis-layers.md"
-LIST_CAP=60
+DIR=".claude/convention"
+PARTS="$DIR/.parts"
+DOCS="reference-patterns testing-conventions project-architecture"
+FILES="$DIR/reference-patterns.md $DIR/testing-conventions.md $DIR/project-architecture.md"
+LIMIT=12288
+TAB=$(printf '\t')
+NL='
+'
 
 usage() {
-  echo "Usage: convention.sh <command>"
-  echo ""
-  echo "Commands:"
-  echo "  detect-stack  Detect tech stack from build/config files"
-  echo "  scan          Scan project directory structure"
-  echo "  layers [--paths a,b] [--since YYYY-MM-DD]  One scan -> per-agent file lists; empty layers skipped"
-  echo "  setup         Create .claude/convention/ directory"
-  echo "  validate      Check if convention files exist"
-  echo "  status        Report generated documents and loading-rule state"
-  echo "  install       Activate loading after document generation"
-  echo "  upgrade       Refresh loading metadata, preserving disabled state"
-  echo "  since         Oldest last_updated of the 3 docs (SINCE YYYY-MM-DD); read before restamp"
-  echo "  restamp       Stamp-only refresh of the rule + 3 docs; rc 3 = content upgrade needed"
-  echo "  enable/disable Restore/park the convention loading rule"
-  echo "  uninstall     Remove the loading rule, preserve documents and accepted rules"
-  echo "  purge         Also remove owned generated documents; preserve accepted rules"
-  echo "  put <path>    stdin -> .claude/convention/*.md, .claude/rules/*.md or .claude/reports/* (writers' route)"
+  cat <<'USAGE'
+Usage: convention.sh status | install | upgrade | enable | disable | uninstall | purge
+  facts [--paths a,b] [--since YYYY-MM-DD]   what to read, per worker; writes nothing
+  build                 .parts/<doc>.<n>.md -> documents, then cite; an existing document only grows
+  cite [doc]            checks every `path` and `path::symbol`; rc 1 = DEAD or NOSYM rows
+  row <doc> <line>      stdin replaces that line, empty stdin deletes it
+  put <path>            stdin -> .claude/convention/*.md or .claude/rules/*.md
+  add <path>            the same, stdin goes behind the text of the file
+USAGE
   exit 2
 }
 
-err() { echo "$*" >&2; }
+err() { printf '%s\n' "$*" >&2; }
 
-HAS_JQ=false
-command -v jq >/dev/null 2>&1 && HAS_JQ=true
-
-is_skip_dir() {
-  case "$1" in .*|node_modules|target|build|dist|vendor|__pycache__) return 0 ;; esac
-  return 1
+temp_dir() {
+  T=$(mktemp -d "${TMPDIR:-/tmp}/convention.XXXXXX")
+  trap 'rm -rf "$T"' EXIT
+  trap 'exit 130' HUP INT TERM
 }
 
-# Check if dir has a build file; prints stack name if found
-has_build_file() {
-  [ -f "$1/pom.xml" ] || [ -f "$1/build.gradle" ] || [ -f "$1/build.gradle.kts" ] || \
-  [ -f "$1/package.json" ] || [ -f "$1/go.mod" ] || [ -f "$1/Cargo.toml" ] || \
-  [ -f "$1/pyproject.toml" ] || [ -f "$1/mix.exs" ] || [ -f "$1/Gemfile" ] || \
-  find "$1" -maxdepth 1 \( -name '*.sln' -o -name '*.csproj' \) -print -quit 2>/dev/null | grep -q .
+in_git() { git rev-parse --is-inside-work-tree >/dev/null 2>&1; }
+
+# $T/all = tracked and untracked files that exist, without git a walk. Names git has to quote are left out.
+project_files() {
+  : >"$T/all"
+  if in_git; then
+    git -c core.quotePath=off ls-files -co --exclude-standard >"$T/raw" || { err "git ls-files failed"; return 1; }
+    { sort -u "$T/raw"; git -c core.quotePath=off ls-files -d | sort -u; } | sort | uniq -u | sed '/^"/d' >"$T/all"
+  fi
+  [ -s "$T/all" ] || find . \( -name .git -o -name node_modules -o -name target -o -name build -o -name dist \
+    -o -name vendor -o -name __pycache__ -o -name .venv -o -name venv \) -prune -o -type f -print | sed 's|^\./||' | sort >"$T/all"
 }
 
-# Append stack if not already present: add_stack "java"
-add_stack() {
-  case ",$stacks," in *",$1,"*) return 0 ;; esac
-  stacks="${stacks:+$stacks,}$1"
-}
-
-compute_stack() {
-  stacks="" build_file="" modules=""
-
-  # Root-level detection (priority order)
-  if [ -f pom.xml ]; then add_stack java; build_file="pom.xml"
-  elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
-    add_stack java; build_file=$([ -f build.gradle.kts ] && echo "build.gradle.kts" || echo "build.gradle")
-  fi
-  if [ -f package.json ]; then
-    if [ -f tsconfig.json ] || find . -maxdepth 2 -name '*.tsx' -print -quit 2>/dev/null | grep -q .; then
-      add_stack typescript
-    else add_stack javascript; fi
-    [ -z "$build_file" ] && build_file="package.json"
-  fi
-  if [ -f pyproject.toml ] || [ -f setup.py ] || [ -f requirements.txt ]; then
-    add_stack python
-    if [ -z "$build_file" ]; then
-      if [ -f pyproject.toml ]; then build_file="pyproject.toml"
-      elif [ -f setup.py ]; then build_file="setup.py"
-      else build_file="requirements.txt"; fi
-    fi
-  fi
-  [ -f go.mod ] && { add_stack go; [ -z "$build_file" ] && build_file="go.mod"; }
-  [ -f Cargo.toml ] && { add_stack rust; [ -z "$build_file" ] && build_file="Cargo.toml"; }
-  if find . -maxdepth 1 \( -name '*.sln' -o -name '*.csproj' \) -print -quit 2>/dev/null | grep -q .; then
-    add_stack dotnet
-    [ -z "$build_file" ] && build_file=$(find . -maxdepth 1 \( -name '*.sln' -o -name '*.csproj' \) -print -quit 2>/dev/null | sed 's|^\./||')
-  fi
-  [ -f mix.exs ] && { add_stack elixir; [ -z "$build_file" ] && build_file="mix.exs"; }
-  [ -f Gemfile ] && { add_stack ruby; [ -z "$build_file" ] && build_file="Gemfile"; }
-
-  # One level deep: monorepo modules
-  for d in */; do
-    [ -d "$d" ] || continue
-    d_name=$(echo "$d" | sed 's|/$||')
-    is_skip_dir "$d_name" && continue
-    has_build_file "$d_name" || continue
-    modules="${modules:+$modules,}\"$d_name\""
-    [ -f "$d/pom.xml" ] || [ -f "$d/build.gradle" ] || [ -f "$d/build.gradle.kts" ] && add_stack java
-    if [ -f "$d/package.json" ]; then
-      if [ -f "$d/tsconfig.json" ]; then add_stack typescript; else add_stack javascript; fi
-    fi
-    { [ -f "$d/pyproject.toml" ] || [ -f "$d/setup.py" ] || [ -f "$d/requirements.txt" ]; } && add_stack python
-    [ -f "$d/go.mod" ] && add_stack go
-    find "$d" -maxdepth 1 \( -name '*.sln' -o -name '*.csproj' \) -print -quit 2>/dev/null | grep -q . && add_stack dotnet
-  done
-  primary=$(echo "$stacks" | cut -d',' -f1)
-}
-
-detect_stack() {
-  compute_stack
-  if [ -z "$stacks" ]; then
-    stacks_json=""
-  else
-    stacks_json=$(echo "$stacks" | sed 's/,/","/g')
-    stacks_json="\"$stacks_json\""
-  fi
-
-  if $HAS_JQ; then
-    printf '{"stacks":[%s],"primary":"%s","build_file":"%s","modules":[%s]}' \
-      "$stacks_json" "$primary" "$build_file" "$modules" | jq -c .
-  else
-    printf '{"stacks":[%s],"primary":"%s","build_file":"%s","modules":[%s]}\n' \
-      "$stacks_json" "$primary" "$build_file" "$modules"
-  fi
-}
-
-scan_project() {
-  src_dirs=""
-  for d in src/main/java src/main/kotlin src/test/java src/test/kotlin \
-           src/main/resources src/test/resources src lib app test tests cmd pkg internal api; do
-    [ -d "$d" ] && src_dirs="${src_dirs:+$src_dirs,}\"$d\""
-  done
-  # Monorepo: the same probe one level down, inside each build-file module.
-  for m in */; do
-    m=${m%/}; [ -d "$m" ] || continue
-    is_skip_dir "$m" && continue
-    has_build_file "$m" || continue
-    for d in src lib app test tests cmd pkg internal api; do
-      [ -d "$m/$d" ] && src_dirs="${src_dirs:+$src_dirs,}\"$m/$d\""
-    done
-  done
-
-  # One walk, two consumers: total_files counts the WHOLE stream, `head -10` truncates only the histogram
-  # (summing it undercounts past the tenth extension -> polyglot repo stays under the scoped-mode threshold).
-  file_counts="" total_files=0
-  scan_list=$(mktemp -t convention-scan.XXXXXX)
-  trap 'rm -f "$scan_list"' EXIT INT TERM
-  find . -type f -not -path '*/\.*' -not -path '*/node_modules/*' \
-    -not -path '*/target/*' -not -path '*/build/*' -not -path '*/__pycache__/*' \
-    -not -path '*/dist/*' -not -path '*/vendor/*' >"$scan_list" 2>/dev/null || true
-
-  total_files=$(wc -l <"$scan_list" | tr -d '[:space:]')
-  counts_raw=$(sed 's/.*\.//' "$scan_list" | sort | uniq -c | sort -rn | head -10)
-  rm -f "$scan_list"
-  trap - EXIT INT TERM
-
-  if [ -n "$counts_raw" ]; then
-    while IFS= read -r line; do
-      count=$(echo "$line" | awk '{print $1}')
-      ext=$(echo "$line" | awk '{print $2}')
-      case "$ext" in */*|"") continue ;; esac
-      file_counts="${file_counts:+$file_counts,}\"$ext\":$count"
-    done <<EOF
-$counts_raw
-EOF
-  fi
-
-  mod_list=""
-  for d in */; do
-    [ -d "$d" ] || continue
-    d_name=$(echo "$d" | sed 's|/$||')
-    is_skip_dir "$d_name" && continue
-    has_build_file "$d_name" && mod_list="${mod_list:+$mod_list,}\"$d_name\""
-  done
-
-  if $HAS_JQ; then
-    printf '{"source_dirs":[%s],"file_counts":{%s},"modules":[%s],"total_files":%d}' \
-      "$src_dirs" "$file_counts" "$mod_list" "$total_files" | jq .
-  else
-    printf '{"source_dirs":[%s],"file_counts":{%s},"modules":[%s],"total_files":%d}\n' \
-      "$src_dirs" "$file_counts" "$mod_list" "$total_files"
-  fi
-}
-
-ALL_LAYERS="L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 T1 T2 T3 T4 T5 T6"
-# P2 agent number -> its layers; SKILL.md P2 table mirrors it (tests/lifecycle.mjs pins the pair).
-AGENT_GROUPS="1:L1,L2,L3 2:L4 3:L5,L14 4:L6,L9 5:L7 6:L8 7:L10,L11 8:L12,L13 9:T1,T2,T3,T4 10:T5,T6"
-
-# One find pass -> per-agent file lists under .claude/reports/<ts>_convention/; layer globs come from analysis-layers.md.
-layers_cmd() {
-  _paths="" _since=""
+facts() {
+  _paths='' _since=''
   while [ $# -gt 0 ]; do
+    [ -n "${2:-}" ] || { err "facts: $1 needs a value"; return 2; }
     case "$1" in
-      --paths) _paths="${2:-}"; shift 2 || shift ;;
-      --since) _since="${2:-}"; shift 2 || shift ;;
-      *) err "layers: unknown option $1"; return 2 ;;
+      --paths) _paths=$2 ;;
+      --since) _since=$2 ;;
+      *) err "facts: unknown option $1"; return 2 ;;
     esac
+    shift 2
   done
-  [ -f "$LAYERS_MD" ] || { err "layers: missing $LAYERS_MD"; return 1; }
-  compute_stack
-  # Every layer stays for every stack: file matches decide (a stack row once hid python migrations).
-  _allowed="$ALL_LAYERS"
-  _roots="."
-  [ -z "$_paths" ] || _roots=$(printf '%s' "$_paths" | tr ',' ' ')
-  for _r in $_roots; do [ -e "$_r" ] || { err "layers: path not found: $_r"; return 1; }; done
-  _out="$(pwd -P)/.claude/reports/$(date +%Y%m%d-%H%M%S)_convention"
-  mkdir -p "$_out"
-  : >"$_out/changed.txt"
+  no_handmade
+  temp_dir
+  project_files
+  : >"$T/churn"; : >"$T/changed"
+  printf '%s\n' "$_paths" | tr ',' '\n' | sed -e 's/^ *//' -e 's/ *$//' -e 's|^\./||' -e 's|/*$||' -e '/^$/d' >"$T/paths"
+  while IFS= read -r _p; do
+    [ -e "$_p" ] || { err "facts: path not found: $_p"; return 1; }
+  done <"$T/paths"
   if [ -n "$_since" ]; then
-    case "$_since" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) err "layers: --since wants YYYY-MM-DD"; return 2 ;; esac
-    git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { err "layers --since needs a git work tree"; return 1; }
-    { git log --since="$_since 00:00:00" --relative --name-only --pretty=format: -- . 2>/dev/null || true
-      git diff --relative --name-only HEAD 2>/dev/null || true
-      git ls-files --others --exclude-standard 2>/dev/null || true
-    } | sed '/^$/d' | LC_ALL=C sort -u >"$_out/changed.txt"
+    case "$_since" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) err "facts: --since wants YYYY-MM-DD"; return 2 ;; esac
+    in_git || { err "facts: --since needs a git work tree"; return 1; }
+    { git -c core.quotePath=off log --since="$_since 00:00:00" --relative --name-only --pretty=format: -- . 2>/dev/null || true
+      git -c core.quotePath=off diff --relative --name-only HEAD 2>/dev/null || true
+      git -c core.quotePath=off ls-files -o --exclude-standard; } | sort -u >"$T/changed"
   fi
-  # shellcheck disable=SC2086
-  find $_roots -type f -not -path '*/\.*' -not -path '*/node_modules/*' \
-    -not -path '*/target/*' -not -path '*/build/*' -not -path '*/__pycache__/*' \
-    -not -path '*/dist/*' -not -path '*/vendor/*' 2>/dev/null | sed 's|^\./||' | LC_ALL=C sort >"$_out/files.txt"
-  # `| L1 | Build | `glob`, `glob` |` -> "L1<TAB>ERE"; a glob without `/` matches a basename at any depth, a dir match covers its files.
-  awk -F'|' '
-    function g2re(g,   re, i, c, n) {
-      re = ""; n = length(g); i = 1
-      while (i <= n) {
-        c = substr(g, i, 1)
-        if (substr(g, i, 3) == "**/") { re = re "(.*/)?"; i += 3; continue }
-        if (substr(g, i, 2) == "**") { re = re ".*"; i += 2; continue }
-        if (c == "*") re = re "[^/]*"
-        else if (c == "?") re = re "[^/]"
-        else if (index(".+()|^$[]{}\\", c)) re = re "\\" c
-        else re = re c
-        i++
-      }
-      if (index(g, "/") == 0) re = "(.*/)?" re
-      return "^" re "(/.*)?$"
+  # Churn: commits of 12 months per file; a commit with more than 40 files says nothing about one of them.
+  if in_git; then
+    { git -c core.quotePath=off log --since=12.months --no-merges --relative --name-only --pretty=format:@ -- . 2>/dev/null || true; } | awk '
+      function add(   i) { if (n <= 40) for (i = 1; i <= n; i++) c[f[i]]++; n = 0 }
+      $0 == "@" { add(); all++; next }
+      NF { f[++n] = $0 }
+      END { add(); print (all + 0) "\t@"; for (k in c) print c[k] "\t" k }' >"$T/churn"
+  fi
+  awk '/(^|\/)(\.|(node_modules|vendor|third_party|dist|build|target|generated|__pycache__|venv|site-packages)\/)/ { next }
+    /\.min\.|\.generated\.|\.gen\.|_pb2(_grpc)?\.py$|\.pb\.(go|cc|h)$|\.g\.dart$|\.d\.ts$/ { next }
+    /\.(java|kts?|groovy|scala|clj|[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|cs|fs|rb|exs?|php|swift|mm?|c|cc|cpp|cxx|h|hpp|dart|lua|hs|sql|sh|bash)$/' "$T/all" | while IFS= read -r _p; do
+    if [ -f "$_p" ] && [ -r "$_p" ]; then printf '%s\n' "$_p"; fi
+  done >"$T/src"
+  # Sizes are paired by order: macOS wc prints ? for letters outside ASCII.
+  tr '\n' '\0' <"$T/src" | xargs -0 wc -c 2>/dev/null | awk 'NF > 1 && !(NF == 2 && $2 == "total") { print $1 }' >"$T/bytes"
+  [ $(($(wc -l <"$T/bytes"))) -eq $(($(wc -l <"$T/src"))) ] || { err "facts: file sizes are incomplete"; return 3; }
+  paste "$T/bytes" "$T/src" >"$T/size"
+  # Fan-in: files whose import-like lines hold the stem of the file as a word; files with the same stem share it.
+  tr '\n' '\0' <"$T/src" | xargs -0 grep -IHE \
+    '^[[:space:]]*(import|from|use|using|require|require_relative|include|source|alias|\.)[[:space:](]|^#[[:space:]]*include|(require|import)\(|from ["'\'']' 2>/dev/null | awk '
+    length($0) > 1000 { next } # minified: the substitutions below would take seconds per line
+    { i = index($0, ":"); f = substr($0, 1, i - 1); s = w = substr($0, i + 1)
+      gsub(/[^A-Za-z0-9_-]+/, " ", s); gsub(/[^A-Za-z0-9_.-]+/, " ", w)
+      n = split(s " " w, a, " ")
+      for (j = 1; j <= n; j++) if (!((f, a[j]) in seen)) { seen[f, a[j]] = 1; c[a[j]]++ } }
+    END { for (k in c) print c[k] "\t" k }' >"$T/fanin"
+  # One line per file: group, best score of its folder, folder, score, path, churn, fan-in, bytes. Groups: 1 all, 2 code, 3 other code, 4 tests.
+  awk -F'\t' -v T="$T" -v since="$_since" '
+    function load(name, into,   l, i) {
+      while ((getline l < (T "/" name)) > 0) { i = index(l, "\t"); into[substr(l, i + 1)] = substr(l, 1, i - 1) }
+      close(T "/" name)
     }
-    $2 ~ /^ *[LT][0-9]+ *$/ {
-      id = $2; gsub(/ /, "", id); col = $4
-      while (match(col, /`[^`]*`/)) { print id "\t" g2re(substr(col, RSTART + 1, RLENGTH - 2)); col = substr(col, RSTART + RLENGTH) }
-    }' "$LAYERS_MD" >"$_out/patterns.tsv"
-  _stacks_json=""
-  [ -z "$stacks" ] || _stacks_json="\"$(printf '%s' "$stacks" | sed 's/,/","/g')\""
-  awk -F'\t' -v allowed="$_allowed" -v groups="$AGENT_GROUPS" -v out="$_out" -v cap="$LIST_CAP" \
-      -v since="$_since" -v stacks="$_stacks_json" -v pat="$_out/patterns.tsv" -v chgf="$_out/changed.txt" '
-    function lsjson(s,   arr, k, n, r) { n = split(s, arr, " "); r = ""; for (k = 1; k <= n; k++) r = r (k > 1 ? "," : "") "\"" arr[k] "\""; return "[" r "]" }
-    BEGIN {
-      n = split(allowed, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1
-      ng = split(groups, gs, " ")
-      for (i = 1; i <= ng; i++) { split(gs[i], p, ":"); m = split(p[2], ls, ","); glist[i] = ""; for (j = 1; j <= m; j++) { agentOf[ls[j]] = i; glist[i] = glist[i] (j > 1 ? " " : "") ls[j] } }
-      while ((getline line < pat) > 0) { split(line, q, "\t"); if (ok[q[1]]) { np++; pid[np] = q[1]; pre[np] = q[2] } }
-      while ((getline line < chgf) > 0) chg[line] = 1
-    }
+    BEGIN { load("churn", ch); load("fanin", im); load("changed", cg); load("paths", pa); for (p in pa) scoped = 1
+      rated = ch["@"] + 0 && since == "" } # else no commit says nothing against a file
     {
-      total++; f = $0; top = f; sub(/\/.*/, "", top); if (top == f) top = "."
-      split("", seen)
-      for (k = 1; k <= np; k++) if (f ~ pre[k]) {
-        g = agentOf[pid[k]]; hit[g, pid[k]] = 1
-        if (g in seen) continue
-        seen[g] = 1; cnt[g]++; if (f in chg) cch[g]++
-        r = ++rk[g, top]; rc[g, r]++; F[g, r, rc[g, r]] = f; if (r > maxr[g]) maxr[g] = r
-      }
+      f = $2; n = split(f, c, "/"); b = c[n]; stem = b; sub(/\.[^.]*$/, "", stem); same[stem]++
+      if (since != "" && !(f in cg)) next
+      if (scoped) { in_scope = 0; for (p in pa) if (p == "." || f == p || index(f, p "/") == 1) in_scope = 1; if (!in_scope) next }
+      i = ++total; F[i] = f; Q[i] = stem; Z[i] = $1; C[i] = ch[f] + 0
+      D[i] = n > 1 ? substr(f, 1, length(f) - length(b) - 1) : "."
+      M[i] = n > 2 ? c[1] "/" c[2] : D[i]
+      X[i] = f ~ /(^|\/)([a-z]+Test|tests?|__tests__|specs?|e2e[^\/]*)\// || b ~ /(Tests?|Spec|IT)\.[a-z]+$|[._](test|spec)\.|^(test_|conftest\.)/
+      if (X[i]) tests++; else cnt[M[i]]++
     }
     END {
-      act = ""; skp = ""
-      for (g = 1; g <= ng; g++) {
-        m = split(glist[g], ls, " "); al = ""; hl = ""
-        for (j = 1; j <= m; j++) if (ok[ls[j]]) { al = al (al == "" ? "" : " ") ls[j]; if ((g, ls[j]) in hit) hl = hl (hl == "" ? "" : " ") ls[j] }
-        reason = (cnt[g] + 0 == 0) ? "no-files" : (since != "" && cch[g] + 0 == 0) ? "unchanged" : ""
-        if (reason != "") { skp = skp (skp == "" ? "" : ",") "{\"agent\":" g ",\"layers\":" lsjson(glist[g]) ",\"reason\":\"" reason "\"}"; continue }
-        lf = out "/agent-" g ".txt"; w = 0
-        for (r = 1; r <= maxr[g] && w < cap; r++) for (i = 1; i <= rc[g, r] && w < cap; i++) { print F[g, r, i] > lf; w++ }
-        close(lf)
-        act = act (act == "" ? "" : ",") "{\"agent\":" g ",\"layers\":" lsjson(hl) ",\"files\":" cnt[g] ",\"changed\":" (cch[g] + 0) ",\"list\":\"" lf "\"}"
+      size = total <= 200 ? "small" : total <= 1500 ? "medium" : "large"
+      print "SIZE " size " src=" (total + 0) " test=" (tests + 0) " commits12m=" (ch["@"] + 0) > (T "/head")
+      for (m in cnt) if (cnt[m] > most || (cnt[m] == most && m < big)) { most = cnt[m]; big = m }
+      for (i = 1; i <= total; i++) {
+        N[i] = Q[i] ~ /^(index|__init__|mod|main)$/ ? 0 : int(im[Q[i]] / same[Q[i]]); if (N[i] > 60) N[i] = 60
+        S[i] = Z[i] < 300 ? 0 : (log(1 + (C[i] || rated ? C[i] : 1)) + 1.2 * log(1 + N[i])) / (Z[i] > 30000 ? 2 : 1)
+        G[i] = size == "small" ? 1 : X[i] ? 4 : (size == "medium" || M[i] == big) ? 2 : 3
+        if (S[i] > W[G[i], D[i]]) W[G[i], D[i]] = S[i]
       }
-      printf "{\"stacks\":[%s],\"total_files\":%d,\"manifest\":\"%s\",\"agents\":[%s],\"skipped\":[%s]}\n", stacks, total, out, act, skp
-    }' "$_out/files.txt"
+      for (i = 1; i <= total; i++) printf "%d\t%.4f\t%s\t%.4f\t%s\t%d\t%d\t%d\n", G[i], W[G[i], D[i]], D[i], S[i], F[i], C[i], N[i], Z[i]
+    }' "$T/size" >"$T/scored"
+  cat "$T/head"
+  awk -F/ '{ print NF "\t" $0 }' "$T/all" | sort -t "$TAB" -k1,1n -k2 | cut -f2- | awk '
+    function add() { if (++n <= 30) L = L " " $0 }
+    /(^|\/)(node_modules|vendor|third_party|dist|build|target)\// { next }
+    { b = $0; sub(/.*\//, "", b) }
+    b ~ /^(\.editorconfig|\.?prettier(rc|\.config).*|\.?eslint(rc|\.config).*|biome\.jsonc?|\.?stylelint(rc|\.config).*|tsconfig\.json|\.?ruff\.toml|\.flake8|\.?mypy\.ini|\.pylintrc|tox\.ini|setup\.cfg|\.golangci\..*|\.?rustfmt\.toml|\.?clippy\.toml|\.rubocop\.yml|checkstyle.*\.xml|detekt.*\.yml|\.scalafmt\.conf|\.clang-(format|tidy)|\.swiftlint\.yml|phpstan\.neon.*|phpcs\.xml.*|\.shellcheckrc|\.pre-commit-config\.yaml|lefthook\.yml)$/ { add() }
+    b == "pyproject.toml" { while ((getline l < $0) > 0) if (l ~ /^\[tool\.(ruff|black|mypy|isort|pylint|pyright)/) { add(); break } close($0) }
+    END { print "ENFORCED" L (n > 30 ? " +" (n - 30) : "") }'
+  # The best file of each folder, then the second ones, and so on; a file without a score only if its worker has no other.
+  sort -t "$TAB" -k1,1n -k3,3 -k4,4nr -k5,5 "$T/scored" |
+    awk -F'\t' '{ k = $1 FS $3; if (k != last) { r = 0; last = k } print ++r "\t" $0 }' |
+    sort -t "$TAB" -k2,2n -k1,1n -k3,3nr -k6,6 | awk -F'\t' -v head="$(cat "$T/head")" '
+      BEGIN { code = "reference-patterns,project-architecture"; tests = "testing-conventions"
+        doc[1] = head ~ / test=0 / ? code : "reference-patterns," tests ",project-architecture"; doc[2] = doc[3] = code; doc[4] = tests }
+      $2 != group { group = $2; files = bytes = 0; scored = $5 > 0; print "WORKER " (++w) " docs=" doc[group] }
+      scored && !($5 > 0) { next }
+      { b = $9 > 30000 ? 30000 : $9 }
+      files < 20 && bytes + b <= 200000 { files++; bytes += b; print "  " $6 " churn=" $7 " fanin=" $8 " bytes=" $9 }' >"$T/plan"
+  # An empty plan is an answer only when there was nothing to rank.
+  if [ -s "$T/scored" ] && [ ! -s "$T/plan" ]; then err "facts: a tool failed, no plan"; return 3; fi
+  cat "$T/plan"
+}
+
+doc_name() {
+  case "${1%.md}" in
+    reference-patterns|testing-conventions|project-architecture) printf '%s' "${1%.md}" ;;
+    *) err "unknown document '$1': reference-patterns, testing-conventions or project-architecture"; return 2 ;;
+  esac
+}
+
+# Checks the citations of the documents in $2 (default all) -> $T/cite. $1 = "<doc>=<line> ...": this build wrote from there on,
+# and only there a line without a citation is reported; without $1 every table row without one is.
+check_cites() {
+  _from=$1; _docs=${2:-$DOCS}
+  set --
+  for _doc in $_docs; do [ ! -f "$DIR/$_doc.md" ] || set -- "$@" "$DIR/$_doc.md"; done
+  [ $# -gt 0 ] || { err "no convention document in $DIR"; return 1; }
+  project_files || return 1
+  # Paths that exist as written, git-ignored ones and folders included; an ignored one may be absent in a clone.
+  { grep -ho '`[^`]*`' "$@" || true; } | tr -d '`' | sed -e 's/::.*//' -e 's/:[0-9][0-9-]*$//' | sort -u | while IFS= read -r _p; do
+    case "$_p" in ''|/*|'~'*|../*|*/../*|*/..) continue ;; esac
+    if [ -f "$_p" ]; then printf '%s\n' "$_p"
+    elif [ -d "$_p" ]; then case "$_p" in */*) printf '%s/\n' "${_p%/}" ;; esac
+    else printf '%s\n' "$_p" >&3
+    fi
+  done >"$T/disk" 3>"$T/absent"
+  if in_git; then grep -E '^[A-Za-z0-9_.@+/-]*[/.][A-Za-z0-9_.@+/-]*$' "$T/absent" | git check-ignore --stdin >>"$T/disk" 2>/dev/null || true; fi
+  awk -v T="$T" -v from="$_from" '
+    # Real path of a cited one: as written, else the file or folder that ends with it (many = how many do); "" = none, "?" = no citation.
+    function resolve(t,   dir, n, p, c, m, j, hit) {
+      many = 0
+      if (t in disk) return t
+      if ((t "/") in disk) return t "/"
+      if (t !~ /^[A-Za-z0-9_.@+-]+(\/[A-Za-z0-9_.@+-]+)*\/?$/ || t ~ /\.\.|(^|\/)\.[a-z]+$/) return "?"
+      if (t !~ EXT && !(t ~ /\/.*\.(c|h|mm?)$/) && !(t ~ /\/.*\/$/)) return "?"
+      dir = sub(/\/$/, "", t); n = split(t, p, "/"); n = p[n] (dir ? "/" : "")
+      m = n in base ? split(base[n], c, "\n") : 0
+      for (j = 2; j <= m; j++) if (c[j] == t || substr(c[j], length(c[j]) - length(t)) == "/" t) { many++; hit = c[j] }
+      return many ? hit (dir ? "/" : "") : ""
+    }
+    function at_word(s, w,   i, o) {
+      for (o = 0; (i = index(substr(s, o + 1), w)) > 0; o = i) {
+        i += o
+        if ((i == 1 || substr(s, i - 1, 1) !~ /[A-Za-z0-9_]/) && substr(s, i + length(w), 1) !~ /[A-Za-z0-9_]/) return i
+      }
+      return 0
+    }
+    # First line from `after` on that defines the word, else the first that mentions it.
+    function find(path, w, after,   l, no, i, first, def, before) {
+      while (!def && (getline l < path) > 0) {
+        if (++no < after || !(i = at_word(l, w))) continue
+        if (!first) first = no
+        before = tolower(substr(l, 1, i - 1))
+        if (before ~ /(^|[^a-z0-9_])(class|interface|enum|record|struct|trait|object|type|def|func|function\*?|fn|fun|const|let|var|val|module|namespace|table|view|exists|define)[ \t]+$/ ||
+            before ~ /^[ \t]*(func[ \t]*\([^)]*\)|(public|private|protected|internal|static|abstract|final|override|async|suspend|export)[ \t][^=(]*)[ \t]*$/ ||
+            (before ~ /^[-" \t\047]*$/ && substr(l, i + length(w)) ~ /^["\047]?[ \t]*[:=({]/)) def = no
+      }
+      close(path)
+      return def ? def : first + 0
+    }
+    # `A.b()` = b from the line of A on, else anywhere; 0 = a word of it is not in the file.
+    function locate(path, sym,   n, p, k, at, prev) {
+      sub(/\(.*/, "", sym); n = split(sym, p, /[.#:]+/)
+      for (k = 1; k <= n; k++) if (p[k] != "") {
+        prev = at; at = find(path, p[k], prev)
+        if (!at && prev) at = find(path, p[k], 0)
+        if (!at) return 0
+      }
+      return at + 0
+    }
+    function flush() { if (pend) { print "NOCITE " doc ":" pend; nocite++ } pend = 0 }
+    BEGIN {
+      EXT = "\\.(java|kts?|groovy|gradle|scala|clj|[cm]?[jt]sx?|vue|svelte|astro|py|go|rs|cs|fs|rb|exs?|php|swift|cc|cpp|hpp|dart|lua|hs|sql|sh|bash|ya?ml|json|toml|mdx?|s?css|html|xml|properties|conf|cfg|ini|proto|graphql|tf|template)$"
+      while ((getline l < (T "/disk")) > 0) disk[l] = 1
+      while ((getline l < (T "/all")) > 0) {
+        n = split(l, p, "/"); base[p[n]] = base[p[n]] "\n" l
+        while (sub(/\/[^\/]*$/, "", l) && !(l in dirs)) { dirs[l] = 1; b = l; sub(/.*\//, "", b); base[b "/"] = base[b "/"] "\n" l }
+      }
+    }
+    FNR == 1 {
+      flush(); fence = 0; start = 0; doc = FILENAME; sub(/.*\//, "", doc); sub(/\.md$/, "", doc)
+      if (match(from, doc "=[0-9]+")) start = substr(from, RSTART + length(doc) + 1, RLENGTH - length(doc) - 1) + 0
+    }
+    /^[ \t]*```/ { fence = !fence; next }
+    fence { next }
+    {
+      row = /^[ \t]*\|/
+      if (row && /^[ \t]*\|[ \t:|-]*-[ \t:|-]*$/) { pend = 0; next }
+      flush(); cited = 0; s = $0
+      while (match(s, /`[^`]+`/)) {
+        t = substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH); sym = ""
+        if ((i = index(t, "::")) > 0) { sym = substr(t, i + 2); t = substr(t, 1, i - 1) }
+        sub(/:[0-9]+(-[0-9]+)?$/, "", t)
+        hit = resolve(t)
+        if (hit == "?") continue
+        if (sym ~ /[*{}<>]/) sym = ""
+        cited = 1; where = doc ":" FNR; fresh = start && FNR >= start
+        if (hit == "" || (many > 1 && fresh)) { print "DEAD " where " " t (many ? " (" many " files, write the full path)" : ""); dead++ }
+        else if (many > 1) { print "OK " where " " t " (" many " files)"; ok++ }
+        else if (hit ~ /\/$/) { print "OK " where " " hit; ok++ }
+        else if (sym == "") { print "OK " where " " hit ":1"; ok++ }
+        else if ((at = locate(hit, sym)) > 0) { print "OK " where " " hit ":" at; ok++ }
+        else { print "NOSYM " where " " hit "::" sym; nosym++ }
+      }
+      if (!cited && (from == "" ? row : (start && FNR >= start && NF && !/^#/))) pend = FNR
+    }
+    END { flush(); print "CITED ok=" (ok + 0) " dead=" (dead + 0) " nosym=" (nosym + 0) " nocite=" (nocite + 0) }
+  ' "$@" >"$T/cite" || { err "citation check crashed: awk rc $?"; return 3; }
+}
+
+cite() {
+  _one=''
+  [ $# -eq 0 ] || _one=$(doc_name "$1")
+  temp_dir
+  check_cites '' "$_one"
+  cat "$T/cite"
+  tail -n 1 "$T/cite" | grep -q ' dead=0 nosym=0 '
+}
+
+# Joins parts: same-named sections merge, a line its section already has is dropped (table heads). $1 = heading marks.
+join_parts() {
+  _marks=$1; shift
+  awk -v marks="$_marks" '
+    function section(name) { if (!(name in id)) { id[name] = ++n; head[n] = name } cur = id[name] }
+    FNR == 1 { section("") }
+    /^# / || /^[ \t]*$/ { next }
+    /^##+ / { sub(/^#+ +/, ""); section($0); next }
+    !((cur, $0) in seen) { seen[cur, $0] = 1; line[cur, ++cnt[cur]] = $0 }
+    END { for (i = 1; i <= n; i++) if (cnt[i]) {
+      print ""; if (head[i] != "") print marks " " head[i] "\n"
+      for (j = 1; j <= cnt[i]; j++) print line[i, j]
+    } }' "$@"
+}
+
+build() {
+  for _f in "$PARTS"/*; do
+    [ -e "$_f" ] || continue # no worker found a row
+    case "${_f##*/}" in
+      reference-patterns.[0-9].md|testing-conventions.[0-9].md|project-architecture.[0-9].md) ;;
+      *) err "build: not a part of a document: $_f, nothing written"; return 1 ;;
+    esac
+  done
+  no_handmade
+  _pv=$(plugin_version); _cv=$(content_version); _today=$(date +%F); _marked='' _big=''
+  temp_dir
+  for _doc in $DOCS; do
+    _f="$DIR/$_doc.md" _old=0
+    set -- "$PARTS/$_doc".[0-9].md
+    if [ -e "$_f" ] && [ ! -f "$1" ]; then echo "KEPT $_doc: no part written"; continue; fi
+    if [ -e "$_f" ]; then
+      _old=$(($(wc -c <"$_f")))
+      stamped "$_f" "$_today" >"$T/doc"
+      _marked="$_marked $_doc=$(($(wc -l <"$T/doc") + 1))"
+      { echo; echo "## Added $_today"; join_parts '###' "$@"; } >"$T/new"
+      cat "$T/new" >>"$T/doc"
+    else
+      case "$_doc" in reference-*) _title="Reference patterns" ;; testing-*) _title="Testing conventions" ;; *) _title="Project architecture" ;; esac
+      { echo ---; echo ---; echo "# $_title"; } >"$T/new"
+      stamped "$T/new" "$_today" >"$T/doc"
+      if [ -f "$1" ]; then
+        _marked="$_marked $_doc=$(($(wc -l <"$T/doc") + 1))"
+        join_parts '##' "$@" >"$T/new"
+        cat "$T/new" >>"$T/doc"
+      else
+        printf '\nNothing beyond CLAUDE.md and the rules.\n' >>"$T/doc"
+        echo "EMPTY $_doc: no part written"
+      fi
+    fi
+    put_file "$_f" <"$T/doc"
+    _new=$(($(wc -c <"$_f")))
+    if [ "$_new" -gt "$LIMIT" ] && [ "$_old" -le "$LIMIT" ]; then _big="${_big}BIG $_doc $_new bytes, limit $LIMIT$NL"; fi
+  done
+  rm -rf "$PARTS"
+  check_cites "${_marked:-none}"
+  sed '/^OK /d' "$T/cite"
+  printf '%s' "$_big"
+  [ -z "$_big" ] && tail -n 1 "$T/cite" | grep -q ' dead=0 nosym=0 nocite=0$'
+}
+
+row() {
+  _doc=$(doc_name "${1:-}"); _f="$DIR/$_doc.md"; _n=${2:-}
+  case "$_n" in ''|*[!0-9]*) err "row: line number expected"; return 2 ;; esac
+  owned_doc "$_f" || { err "row: $_f is missing or hand-written"; return 1; }
+  _text=$(cat)
+  case "$_text" in *"$NL"*) err "row: one line expected, nothing written"; return 2 ;; esac
+  _body=$(awk 'NR > 1 && $0 == "---" { print NR; exit }' "$_f")
+  if [ "$_n" -le "${_body:-0}" ] || [ "$_n" -gt $(($(wc -l <"$_f"))) ]; then err "row: $_doc has no text line $_n"; return 1; fi
+  temp_dir
+  echo "$_doc:$_n"
+  sed -n "${_n}s/^/- /p" "$_f"
+  TEXT=$_text awk -v n="$_n" 'NR != n { print; next } ENVIRON["TEXT"] != "" { print ENVIRON["TEXT"] }' "$_f" >"$T/doc"
+  put_file "$_f" <"$T/doc" >/dev/null
+  printf '+ %s\n' "${_text:-(deleted)}"
 }
 
 plugin_version() {
-  v=""
-  if [ -f "$PLUGIN_JSON" ]; then
-    if $HAS_JQ; then
-      v=$(jq -r '.version // empty' "$PLUGIN_JSON" 2>/dev/null || true)
-    else
-      v=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PLUGIN_JSON" 2>/dev/null | head -1 || true)
-    fi
-  fi
-  case "$v" in
-    [0-9]*.[0-9]*.[0-9]*) printf '%s' "$v"; return 0 ;;
-  esac
-  # HARD FAIL, never a placeholder: `unknown` evades setup-status PLACEHLD (no `{}<>`) -> `sort -V` prints `AHEAD unknown > X.Y.Z`.
-  # Manifest ships in dev checkout and cache alike: unreadable = broken install, stop before anything is stamped.
-  err "❌ cannot resolve the plugin version (X.Y.Z) from $PLUGIN_JSON - refusing to stamp an artifact with a fake version"
-  return 1
-}
-
-# Creates the output dir AND hands back the artifact-metadata scalars P4 stamps into each of the
-# three generated docs. The old `created` key was an ISO-8601 timestamp nothing ever persisted.
-setup_convention() {
-  _pv=$(plugin_version) || exit 1
-  _cv=$(content_version) || exit 1
-  mkdir -p .claude/convention
-  printf '{"path":".claude/convention/","version":"%s","content_version":"%s","generated_by":"%s","last_updated":"%s"}\n' \
-    "$_pv" "$_cv" "$GENERATED_BY" "$(date +%F)"
+  _v=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' "$PLUGIN_JSON" | head -1)
+  [ -n "$_v" ] || { err "no version X.Y.Z in $PLUGIN_JSON: broken plugin install, nothing stamped"; return 1; }
+  printf '%s' "$_v"
 }
 
 content_version() {
@@ -316,6 +365,21 @@ owned_rule() {
   }
 }
 
+owned_doc() { [ -f "$1" ] && sed -n '1,40p' "$1" | grep -Eq '^generated_by: "?brewcode:convention(-setup)?"?$'; }
+
+# A file of the user with one of our names stops every command that would write or delete it.
+no_handmade() {
+  for _f in $FILES; do
+    [ ! -e "$_f" ] || owned_doc "$_f" || { err "$_f is hand-written, nothing changed: rename it first"; return 1; }
+  done
+}
+
+need_docs() {
+  for _f in $FILES; do
+    owned_doc "$_f" || { err "$_f is missing or hand-written, nothing written; run convention-setup install"; return 1; }
+  done
+}
+
 rule_path() {
   if [ -f "$RULE" ] && [ -f "$RULE.disabled" ]; then
     err "Both live and disabled loading rules exist; resolve the collision first"; return 1
@@ -325,48 +389,88 @@ rule_path() {
   fi
 }
 
+named_in_memory() { grep -qs '\.claude/convention/' CLAUDE.md .claude/CLAUDE.md AGENTS.md; }
+
 status_convention() {
   _rule=$(rule_path) || return 1
-  _state=missing
-  if [ -n "$_rule" ]; then
-    owned_rule "$_rule" || return 1
-    _state=partial
-    if validate_convention >/dev/null 2>&1; then
-      _state=installed
-      _installed_cv=$(sed -n 's/^content_version: "\([0-9.]*\)"$/\1/p' "$_rule")
-      [ "$_installed_cv" = "$(content_version)" ] || _state=stale
-      for _doc in reference-patterns testing-conventions project-architecture; do
-        _doc_cv=$(sed -n 's/^content_version: "\([0-9.]*\)"$/\1/p' ".claude/convention/$_doc.md")
-        [ "$_doc_cv" = "$(content_version)" ] || _state=stale
-      done
-    fi
-    [ "$_rule" != "$RULE.disabled" ] || _state=disabled
-  fi
-  # Every .claude/convention/*.md counts; with no rule, only generated ones (owner stamp) make it partial.
-  _docs=0; _owned=0
-  for _f in .claude/convention/*.md; do
+  _loader=none _above=''
+  case "$_rule" in
+    "$RULE") _loader=rule ;;
+    ?*) _loader=disabled ;;
+    *) if named_in_memory; then _loader=claude-md; fi ;;
+  esac
+  _docs=0 _owned=0 _hand=false _state=missing
+  for _f in $FILES; do # other files in the folder are the user's
     [ -f "$_f" ] || continue
     _docs=$((_docs + 1))
-    if sed -n '1,40p' "$_f" | grep -Eq '^generated_by: "?brewcode:convention(-setup)?"?$'; then _owned=$((_owned + 1)); fi
+    if owned_doc "$_f"; then _owned=$((_owned + 1)); else _hand=true; fi
   done
-  _hand=false
-  if [ -z "$_rule" ] && [ "$_docs" -gt 0 ]; then
-    if [ "$_owned" -gt 0 ]; then _state=partial; else _hand=true; fi
-  elif [ -z "$_rule" ] && [ -d .claude/convention ]; then _state=partial
+  if [ -n "$_rule" ]; then owned_rule "$_rule" || return 1; fi
+  if [ -z "$_rule" ] && [ "$_owned" -eq 0 ]; then above
+  elif [ "$_loader" = disabled ]; then _state=disabled
+  elif [ "$_loader" = none ] || ! need_docs 2>/dev/null; then _state=partial
+  else
+    _state=installed
+    _want=$(content_version) || return 1
+    for _f in $_rule $FILES; do
+      grep -qx "content_version: \"$_want\"" "$_f" || _state=stale
+    done
   fi
-  printf '{"state":"%s","rule":"%s","docs":%s,"owned_docs":%s,"hand_written":%s}\n' "$_state" "$_rule" "$_docs" "$_owned" "$_hand"
+  printf '{"state":"%s","rule":"%s","docs":%s,"owned_docs":%s,"hand_written":%s,"loader":"%s"}\n' \
+    "$_state" "$_rule" "$_docs" "$_owned" "$_hand" "$_loader"
+  [ -z "$_above" ] || echo "ABOVE=$_above"
+}
+
+# Nothing here: _above = the nearest folder above, up to the Git top, that holds our documents. No `git` call: Git may refuse the folder.
+above() {
+  _d=$PWD _hit=''
+  while [ ! -e "$_d/.git" ]; do
+    [ "$_d" != / ] || return 0
+    _d=$(dirname "$_d")
+    if [ -z "$_hit" ] && owned_doc "$_d/$DIR/reference-patterns.md"; then _hit=$_d; fi
+  done
+  _above=$_hit
+}
+
+# Prints $1 with version and content_version refreshed and missing keys added; last_updated moves only to a date in $2.
+stamped() {
+  awk -v version="$_pv" -v content="$_cv" -v by="$GENERATED_BY" -v day="${2:-}" -v today="$(date +%F)" '
+    function put(k) { print k ": " (k == "doc_type" ? "llm" : "\"" val[k] "\""); done[k] = 1 }
+    BEGIN {
+      n = split("doc_type version content_version generated_by last_updated", key, " ")
+      val["doc_type"] = "llm"; val["version"] = version; val["content_version"] = content; val["generated_by"] = by
+      val["last_updated"] = day == "" ? today : day
+    }
+    NR == 1 { fm = $0 == "---"; print; next }
+    fm && $0 == "---" { for (i = 1; i <= n; i++) if (!(key[i] in done)) put(key[i]); fm = 0 }
+    fm {
+      k = $0; sub(/:.*/, "", k)
+      if (k == "last_updated" && day == "" && match($0, /[0-9]+-[0-9]+-[0-9]+/)) val[k] = substr($0, RSTART, RLENGTH)
+      if (k in val) { put(k); next }
+    }
+    { print }' "$1"
+}
+
+restamp() {
+  _pv=$(plugin_version) || return 1
+  _cv=$(content_version) || return 1
+  for _f in "$@"; do
+    stamped "$_f" >"$T/doc" || return 1
+    cmp -s "$T/doc" "$_f" && continue
+    cat "$T/doc" >"$_f" || return 1
+    echo "STAMP $_f"
+  done
 }
 
 install_loading_rule() {
-  validate_convention >/dev/null || return 1
-  _rule=$(rule_path) || return 1
-  _pv=$(plugin_version) || return 1
-  _cv=$(content_version) || return 1
+  need_docs
+  _rule=$(rule_path)
+  temp_dir
   if [ -n "$_rule" ]; then
-    owned_rule "$_rule" || return 1
-    # Frontmatter only: keeps body wording; a parked rule stays parked.
-    stamp_frontmatter "$_rule" "$_pv" "$_cv"
-  else
+    owned_rule "$_rule"
+    restamp "$_rule"
+  elif ! named_in_memory; then
+    _pv=$(plugin_version); _cv=$(content_version)
     mkdir -p .claude/rules
     cat >"$RULE" <<EOF
 ---
@@ -378,59 +482,30 @@ last_updated: "$(date +%F)"
 ---
 # Project conventions
 
-Before implementing or reviewing code, read the relevant document in \`.claude/convention/\`:
-- \`reference-patterns.md\`: representative implementations and coding patterns.
-- \`testing-conventions.md\`: testing and assertion patterns.
-- \`project-architecture.md\`: architecture, dependencies, and project layout.
-Follow these alongside project instructions and accepted rules; report conflicts before writing.
+Before writing or reviewing code, read the matching \`.claude/convention/\` document: \`reference-patterns.md\` (what to copy), \`testing-conventions.md\` (tests), \`project-architecture.md\` (where things live). On a conflict the project rule wins; say so.
 EOF
   fi
   status_convention
+  if git check-ignore -q "$DIR/reference-patterns.md" 2>/dev/null; then
+    echo "IGNORED by git: 'git add -f $DIR${_rule:+ $_rule}', else a clone has no documents"
+  fi
 }
 
-stamp_frontmatter() {
-  sed -i.bak -e "1,/^---\$/s/^version: .*/version: \"$2\"/" \
-    -e "1,/^---\$/s/^content_version: .*/content_version: \"$3\"/" \
-    -e "1,/^---\$/s/^last_updated: .*/last_updated: \"$(date +%F)\"/" "$1" || return 1
-  rm -f "$1.bak"
-}
-
-# $1 <= $2 <= $3 as versions.
-version_between() {
-  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ] &&
-    [ "$(printf '%s\n%s\n' "$2" "$3" | sort -V | head -1)" = "$2" ]
-}
-
-# Stamp-only upgrade: installed content_version in [skill content_version, plugin version] means the emitted
-# output is unchanged, so only frontmatter moves. Outside that range -> rc 3, nothing written.
-restamp_convention() {
-  validate_convention >/dev/null || return 1
-  _rule=$(rule_path) || return 1
-  [ -n "$_rule" ] || { err "No loading rule installed; run convention-setup install"; return 1; }
-  owned_rule "$_rule" || return 1
-  _pv=$(plugin_version) || return 1
-  _cv=$(content_version) || return 1
-  _targets="$_rule .claude/convention/reference-patterns.md .claude/convention/testing-conventions.md .claude/convention/project-architecture.md"
-  for _f in $_targets; do
-    _icv=$(sed -n 's/^content_version: "\([0-9.]*\)"$/\1/p' "$_f" | head -1)
-    version_between "$_cv" "$_icv" "$_pv" || {
-      err "Content upgrade needed: $_f content_version $_icv is outside $_cv..$_pv"; return 3;
-    }
-  done
-  for _f in $_targets; do stamp_frontmatter "$_f" "$_pv" "$_cv" || return 1; done
+upgrade_convention() {
+  _rule=$(rule_path)
+  if [ -n "$_rule" ]; then owned_rule "$_rule"; fi
+  need_docs
+  temp_dir
+  # shellcheck disable=SC2086
+  restamp $_rule $FILES
   status_convention
-}
-
-# Oldest docs last_updated: the --since date of an incremental upgrade, read before restamp moves it.
-since_convention() {
-  _old=""
-  for _doc in reference-patterns testing-conventions project-architecture; do
-    _d=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
-      NR > 1 && /^last_updated: "[0-9]+-[0-9]+-[0-9]+"$/ { gsub(/^last_updated: "|"$/, ""); print; exit }' ".claude/convention/$_doc.md" 2>/dev/null || true)
-    [ -n "$_d" ] || { err "No last_updated in .claude/convention/$_doc.md"; return 1; }
-    _old=$(printf '%s\n%s\n' "$_d" "${_old:-$_d}" | LC_ALL=C sort | head -1)
-  done
-  echo "SINCE $_old"
+  if [ -n "$_rule" ] && named_in_memory; then
+    echo "LOADER duplicate: CLAUDE.md already names .claude/convention/, 'uninstall' removes the rule"
+  fi
+  # shellcheck disable=SC2086
+  echo "SINCE $(sed -n 's/^last_updated: "\(.*\)"$/\1/p' $FILES | sort | head -1)"
+  check_cites ''
+  grep -E '^(DEAD|NOSYM|CITED) ' "$T/cite"
 }
 
 toggle_convention() {
@@ -447,52 +522,23 @@ remove_convention() {
   _rule=$(rule_path) || return 1
   if [ -n "$_rule" ]; then owned_rule "$_rule" || return 1; fi
   if [ "$1" = purge ]; then
-    for _doc in reference-patterns testing-conventions project-architecture; do
-      _file=".claude/convention/$_doc.md"
-      [ -f "$_file" ] || continue
-      # Legacy generated docs belong to the same mechanism; other documents stay user-owned.
-      grep -q '^generated_by: "brewcode:convention\(-setup\)\?"$' "$_file" || {
-        err "Refusing to purge unowned document: $_file"; return 1;
-      }
-    done
-    for _doc in reference-patterns testing-conventions project-architecture; do
-      rm -f ".claude/convention/$_doc.md"
-    done
-    rmdir .claude/convention 2>/dev/null || true
+    no_handmade || return 1
+    for _f in $FILES; do [ ! -e "$_f" ] || { rm -f "$_f"; echo "REMOVED $_f"; }; done
+    rm -rf "$PARTS"
+    rmdir "$DIR" 2>/dev/null || true
   fi
   [ -z "$_rule" ] || rm -f "$_rule"
   status_convention
 }
 
-# A convention doc counts as present only when it also carries the standard metadata: a doc with
-# no stamp cannot be aged against the running plugin, which is the whole point of `rules` mode.
-check_doc() {
-  [ -f "$1" ] || return 1
-  awk '
-    NR == 1 { if ($0 != "---") exit 1; next }
-    $0 == "---" {
-      closed = 1
-      if (type && version && content && owner && updated) exit 0
-      exit 1
-    }
-    /^doc_type: llm$/ { type = 1 }
-    /^version: "[0-9]+\.[0-9]+\.[0-9]+"$/ { version = 1 }
-    /^content_version: "[0-9]+\.[0-9]+\.[0-9]+"$/ { content = 1 }
-    /^generated_by: "brewcode:convention-setup"$/ { owner = 1 }
-    /^last_updated: "[0-9]+-[0-9]+-[0-9]+"$/ { updated = 1 }
-    END { if (!(closed && type && version && content && owner && updated)) exit 1 }
-  ' "$1" || { err "Invalid or legacy frontmatter in $1; regenerate with convention-setup upgrade"; return 1; }
-  return 0
-}
-
-# put <path>: stdin -> owned file under .claude/; CC denies Write/Edit and shell redirects there as sensitive.
+# put <path>: stdin -> owned file under .claude/. Write and Edit there ask in most modes, dontAsk and headless runs deny them.
 put_file() {
   dst=${1:-}
   case "$dst" in "$PWD"/*) dst=${dst#"$PWD"/} ;; esac
   case "$dst" in
     *..*) err "put: '..' not allowed: $dst"; return 2 ;;
-    .claude/convention/*.md|.claude/rules/*.md|.claude/reports/*) ;;
-    *) err "put: not an owned path (.claude/convention/*.md, .claude/rules/*.md, .claude/reports/*): $dst"; return 2 ;;
+    .claude/convention/*.md|.claude/rules/*.md) ;;
+    *) err "put: not an owned path (.claude/convention/*.md, .claude/rules/*.md): $dst"; return 2 ;;
   esac
   p=$dst
   while [ "$p" != . ]; do
@@ -508,38 +554,19 @@ put_file() {
   echo "PUT $dst $(wc -c < "$dst" | tr -d ' ') bytes"
 }
 
-validate_convention() {
-  errors=0 f1=false f2=false f3=false
-  check_doc .claude/convention/reference-patterns.md && f1=true || errors=$((errors + 1))
-  check_doc .claude/convention/testing-conventions.md && f2=true || errors=$((errors + 1))
-  check_doc .claude/convention/project-architecture.md && f3=true || errors=$((errors + 1))
-  valid=true; [ "$errors" -gt 0 ] && valid=false
-
-  if [ "$valid" = "true" ]; then err "All convention files present and stamped"
-  else err "$errors convention file(s) missing or unstamped"; fi
-
-  if $HAS_JQ; then
-    printf '{"valid":%s,"files":{"reference-patterns.md":%s,"testing-conventions.md":%s,"project-architecture.md":%s}}' \
-      "$valid" "$f1" "$f2" "$f3" | jq .
-  else
-    printf '{"valid":%s,"files":{"reference-patterns.md":%s,"testing-conventions.md":%s,"project-architecture.md":%s}}\n' \
-      "$valid" "$f1" "$f2" "$f3"
-  fi
-  return $errors
-}
-
 case "${1:-}" in
-  detect-stack) detect_stack ;;
-  scan)         scan_project ;;
-  layers)       shift; layers_cmd "$@" ;;
-  restamp)      restamp_convention || exit $? ;;
-  since)        since_convention || exit $? ;;
-  setup)        setup_convention ;;
-  validate)     validate_convention || exit $? ;;
-  status)       status_convention ;;
-  put)          put_file "${2:-}" || exit $? ;;
-  install|upgrade) install_loading_rule ;;
-  enable|disable) toggle_convention "$1" ;;
+  status) status_convention ;;
+  facts|build|cite|row) "$@" ;;
+  put) put_file "${2:-}" ;;
+  add) # The rows go behind the last line with text, so they stay part of its table; no such file: awk fails, nothing is written.
+    _rows=$(cat)
+    [ -n "$_rows" ] || { err "add: empty input, ${2:-} left untouched"; exit 2; }
+    { awk 'NF { printf "%s", gap; gap = ""; print; next } { gap = gap $0 "\n" }' "${2:-}"; printf '%s\n' "$_rows"; } | put_file "${2:-}" ;;
+  install) install_loading_rule ;;
+  upgrade) upgrade_convention ;;
+  enable|disable)
+    if [ ! -f "$RULE" ] && [ ! -f "$RULE.disabled" ] && named_in_memory; then echo "loading comes from CLAUDE.md, nothing to switch"
+    else toggle_convention "$1"; fi ;;
   uninstall|purge) remove_convention "$1" ;;
-  *)            usage ;;
+  *) usage ;;
 esac

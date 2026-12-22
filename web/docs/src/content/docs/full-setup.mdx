@@ -1,99 +1,61 @@
 ---
 title: "Full Setup"
-description: "Install the nine project setups in dependency order: search, conventions, agents, task methodology and session anti-drift, then documentation sync."
+description: "The seven project setups in the order in which they build on each other: what each one gives you, what it writes and an example prompt."
 order: 4
 ---
 
-import { Card, CardGrid, Callout, Badge, Spoiler, UpdateNotice } from '../../components/mdx';
+import { Card, CardGrid, Callout, UpdateNotice } from '../../components/mdx';
 
 # Full Setup
 
-<Badge variant="primary" text="9 setups" /> <Badge variant="secondary" text="15 skills · 7 agents" /> <Badge variant="accent" text="12 of 15 user-only" />
+Seven setups prepare a project for work with Claude. None is required: take the ones you will use. Start with [`/brewcode:setup-status`](/brewcode/skills/setup-status/). It shows what the project has already and prints the commands in the order below.
 
-Install the plugins and the two [brewcode mods](/mods/overview/) first ([Installation](/installation/)). Update Claude Code before the mods: they need 2.1.301 or newer (`claude --version`; if it is lower, run `claude update` and restart Claude Code).
-
-Run `/brewcode:setup-status` first. It lists the setups still to run, with search and conventions before the agents that consume them. Run each missing setup yourself, one per fresh session, and inspect the generated files before committing them. Setups that are already installed but stale are the exception: `/brewcode:setup-status upgrade` refreshes them for you (see [After setup](#after-setup)).
-
-A `-setup` skill installs a mechanism (agents, hooks, a generated skill, rules, a task board). Use the installed mechanism afterwards; rerun the setup to inspect, refresh, disable or remove it.
-
-| Command | Does |
-|---------|------|
-| `/brewcode:setup-status` | Reports the setups of every installed plugin and offers one upgrade for the stale setups |
-| `/brewcode:setup-status upgrade` | Upgrades the stale setups with no confirmation question |
-| `/brewcode:setup-status brewtools` | Reports one plugin |
-| `/brewcode:setup-status convention-setup` | Reports one setup |
-
-The dashboard never installs a setup: its writes are the upgrades you accept and, if you accept it, a task-tools settings key.
-
-<Callout type="warning" title="Run setups separately">
-  Setups analyse the repository, delegate work and ask for choices, so run installs one at a time and supply known choices in your prompt; later analysis then sees the earlier artifacts. Only you start them: see [why Claude does not run skills on its own](/faq/#auto-invoke).
+<Callout type="tip" title="One setup per session">
+  Each one reads your project, and some ask you a question. Start a new session for the next, and commit the result in between.
 </Callout>
 
-## Recommended order
+## The order
 
-The dashboard groups its run-list into the same six stages, shown in the Stage column. It omits installed, disabled and unavailable rows and never renumbers the rest; within a stage, partial installs come before stale and missing ones.
+Later setups use what earlier ones wrote. On a mid-size project `semble-setup`, `agent-deadline-setup` and `task-board-setup` take a minute or two, `teams-setup` up to about 25 minutes and the others up to about 15. Stay near: outside auto mode Claude Code asks for permissions in between.
 
-| # | Stage | Skill | Why | Command |
-|---|-------|-------|-----|---------|
-| 1 | 1 | [semble-setup](/brewcode/skills/semble-setup/) | Code index before other setups analyse the repo; bare call reports status only | `/brewcode:semble-setup install` |
-| 2 | 2 | [convention-setup](/brewcode/skills/convention-setup/) | Architecture and testing patterns that agents and review consume | `/brewcode:convention-setup install` |
-| 3 | 3 | [teams-setup](/brewcode/skills/teams-setup/) | Domain agents and the shared intent-guard | `/brewcode:teams-setup install backend "Kotlin services, Postgres"` |
-| 4 | 4 | [agent-router-setup](/brewtools/skills/agent-router-setup/) | Routes spawns to the new agents | `/brewtools:agent-router-setup install` |
-| 5 | 4 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | Wall-clock budget per subagent | `/brewtools:agent-deadline-setup install` |
-| 6 | 4 | [superreview-setup](/brewcode/skills/superreview-setup/) | Project review skill built on conventions and rules | `/brewcode:superreview-setup install` |
-| 7 | 5 | [task-board-setup](/brewtools/skills/task-board-setup/) | Board, methodology, anti-drift; asks for `SPEC_MODE` | `/brewtools:task-board-setup install .` |
-| 8 | 6 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | Sync auto-loaded context after agents, rules and tasks exist | `/brewdoc:memory-sync-setup install` |
-| 9 | 6 | [docsync-setup](/brewdoc/skills/docsync-setup/) | Track documents for staleness | `/brewdoc:docsync-setup install` |
+| # | Setup | Take it if | Example |
+|---|-------|------------|---------|
+| 1 | [semble-setup](/brewcode/skills/semble-setup/) | Claude searches long for code whose name you do not know | `/brewcode:semble-setup install` |
+| 2 | [convention-setup](/brewcode/skills/convention-setup/) | new code does not look like the rest of the project | `/brewcode:convention-setup install` |
+| 3 | [teams-setup](/brewcode/skills/teams-setup/) | the project has several domains, each with its own rules | `/brewcode:teams-setup install a team for the payments module` |
+| 4 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | subagents run for too long | `/brewtools:agent-deadline-setup install 30 minutes` |
+| 5 | [superreview-setup](/brewcode/skills/superreview-setup/) | you review changes often | `/brewcode:superreview-setup install` |
+| 6 | [task-board-setup](/brewtools/skills/task-board-setup/) | work takes many sessions and you want tasks in Git | `/brewtools:task-board-setup install` |
+| 7 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | CLAUDE.md, rules and agents no longer match the code | `/brewdoc:memory-sync-setup install` |
 
-The [brewcode mods](/mods/overview/) change Claude Code itself. [`brewmod-placeholders`](/mods/placeholders/) expands `++` tokens such as `++r` into instruction blocks; [`brewmod-plan-effort`](/mods/plan-effort/) raises effort while you plan; [`brewmod-reminders`](/mods/reminders/) keeps reminders in the repo so a later session shows them. Not installed yet? After `claude update` (Claude Code 2.1.301 or newer), run `claude plugin install brewmod-placeholders@claude-brewcode`, `claude plugin install brewmod-plan-effort@claude-brewcode` and `claude plugin install brewmod-reminders@claude-brewcode`, then restart Claude Code.
+## What they write
 
-<Spoiler id="what-the-nine-setups-install" title="What the nine setups install">
+Everything is a file in your project. Commit it, and your team has the same setup.
 
-| Skill | Main artifacts |
-|-------|----------------|
-| semble-setup | User-scope `semble_code` MCP, hooks on six events, `.claude/rules/semble-first.md`, `.claude/semble/`, `.sembleignore`, CLAUDE.md block |
-| convention-setup | `.claude/convention/{reference-patterns,testing-conventions,project-architecture}.md`, `.claude/rules/convention.md` |
-| teams-setup | Team manifests, trace files, project agents, intent-guard |
-| agent-router-setup | `.claude/hooks/agent-router.mjs`, `.claude/brewtools/agent-router.json` |
-| agent-deadline-setup | Deadline hooks, `.claude/agent-deadline.json` |
-| superreview-setup | Project `/superreview` skill, references, template baseline |
-| task-board-setup | Board tree, task-tracker, task-board skill, tasks rule, PROGRESS, METHODOLOGY, ANTI-DRIFT, task-graph; task-spec only with `SPEC_MODE=on` |
-| memory-sync-setup | Project `/memory-sync` skill and references |
-| docsync-setup | Three staleness hooks, `.claude/docsync/` |
+| Setup | Files | What you use afterwards |
+|-------|-------|------------------------|
+| semble-setup | `.mcp.json`, `.claude/settings.json`, `.claude/rules/semble-first.md`, `.sembleignore`, two tool names in project agents that have a `tools:` list | nothing to type: Claude searches with it |
+| convention-setup | three documents in `.claude/convention/`, a rule that loads them if CLAUDE.md does not | nothing to type: new sessions read them |
+| teams-setup | `.claude/agents/`, `.claude/teams/<name>/` | describe a task, or name an agent |
+| agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |
+| superreview-setup | `.claude/skills/superreview/`, `.claude/agents/intent-guard.md` | [`/superreview`](/brewcode/skills/review/) |
+| task-board-setup | `.claude/features/`, an agent, a rule and skills | `/task-board`, and `/task-spec` if you chose it |
+| memory-sync-setup | `.claude/skills/memory-sync/` | `/memory-sync` |
 
-Agent-deadline also accepts global scope under `~/.claude/`. The `++m`/`++a`/`++r`/`++rr`/`+++` codewords come from the [brewmod-placeholders](/mods/placeholders/) mod (Claude Code 2.1.301+, see [mods overview](/mods/overview/)).
+If your Git ignores `.claude/` or `.mcp.json`, add the files with `git add -f`.
 
-</Spoiler>
+## Change, update, remove
 
-Task methodology and the session timer: [Task Board Setup](/brewtools/skills/task-board-setup/). Verdicts (`installed`, `stale`, `partial`, `missing`, `disabled`, `n/a`): [Setup Status](/brewcode/skills/setup-status/).
+All seven understand the same words: `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`. Your own words work too, in any language: "pause the deadline for now". What each mode does: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
-## Shared modes
-
-| Mode | Purpose |
-|------|---------|
-| `status` | Inspect without changing artifacts |
-| `install` | Generate or copy artifacts and wire the mechanism |
-| `upgrade` | Refresh from current source, keeping local configuration and disabled state |
-| `enable` / `disable` | Resume or pause the mechanism |
-| `uninstall` | Remove artifacts or wiring per that setup's ownership boundary |
-| `purge` | Remove the additional owned data |
-
-All nine accept these seven modes. A bare call picks its own default: semble, agent-deadline and agent-router run `status`; convention runs `install`; teams, superreview, task-board, memory-sync and docsync run `status` when installed and `install` when absent. Use explicit modes. Convention setup also accepts `full`, `conventions`, `rules` and `paths`; semble adds `reindex`, `optimize` and `resume`.
-
-`--unattended` is a flag, not a mode, and only `upgrade` acts on it; `/brewcode:setup-status upgrade` passes it for you ([the unattended flag](/brewcode/skills/setup-status/#the-unattended-flag)).
-
-## After setup
-
-After a plugin update, run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project: a plugin update does not replace files a setup already copied into your project. What the upgrade leaves on your list, with a reason each: [what the upgrade leaves to you](/brewcode/skills/setup-status/#what-the-upgrade-leaves-to-you).
+A plugin update does not touch these files. After one, run `/brewcode:setup-status` in each project and then the command it prints in each row. `upgrade` keeps what you edited.
 
 ## Related
 
 <CardGrid>
-  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Project analysis, conventions, agents, and review tools.</Card>
-  <Card title="Setup Status" icon="eye" href="/brewcode/skills/setup-status/">Artifact probes, verdicts, the run-list and the upgrade runner.</Card>
-  <Card title="Task Board Setup" icon="graph" href="/brewtools/skills/task-board-setup/">Task methodology, graph reconciliation, and session anti-drift.</Card>
-  <Card title="Brewcode mods" icon="link" href="/mods/overview/">Prompt placeholders and plan-mode effort for Claude Code.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/setup-status">The authoritative setup roster and run-list.</Card>
+  <Card title="Recommended flow" icon="refresh-cw" href="/recommended-flow/">What to do with all this from day to day.</Card>
+  <Card title="setup-status" icon="eye" href="/brewcode/skills/setup-status/">How to read the table.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode">Source code and releases.</Card>
 </CardGrid>
 
 <UpdateNotice />

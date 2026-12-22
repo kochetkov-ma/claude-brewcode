@@ -1,13 +1,12 @@
 # Brewdoc
 
-> Documentation toolkit plugin for Claude Code -- sync, memory-sync generation, publishing.
+> Claude Code plugin: keeps your instruction files true to the code, and publishes pages as a link.
 
 | Field | Value |
 |-------|-------|
-| Version | 6.16.1 |
-| Skills | 3 |
-| Agents | 0 |
-| Hooks | 0 |
+| Version | 7.0.0 |
+| Skills | 2 |
+| Agents, hooks | none |
 
 ## Install
 
@@ -22,107 +21,19 @@ Execute these commands in this session, one by one, show full output for each, d
 After install, run `/reload-plugins` (or `exit` + `claude`).
 ```
 
-<details>
-<summary>Or install the whole suite (plugins and mods)</summary>
-
-❗ **Update Claude Code first:** mods need Claude Code 2.1.301 or newer. Check with `claude --version`; below that, run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
-
-```
-First run `claude --version`. The mods need Claude Code 2.1.301 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.
-
-Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:
-
-1. claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-2. claude plugin install brewmod-placeholders@claude-brewcode
-3. claude plugin install brewmod-plan-effort@claude-brewcode
-4. claude plugin install brewmod-reminders@claude-brewcode
-5. claude plugin install brewcode@claude-brewcode
-6. claude plugin install brewdoc@claude-brewcode
-7. claude plugin install brewtools@claude-brewcode
-
-After all commands succeed, run `/reload-plugins`. If `/reload-plugins` is unavailable, tell me to type `exit` and run `claude` again. Run the commands now.
-```
-</details>
-
-Update anytime with `/brewtools:plugin-update`, or by hand:
-
-```bash
-claude plugin marketplace update claude-brewcode
-claude plugin update brewdoc@claude-brewcode
-```
-
-After an update, run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project to bring stale setups current. The `/brewtools:plugin-update` report lists the same next steps.
-
-## Overview
-
-Brewdoc tracks stale docs and syncs them with the codebase. It also generates a project-tailored `/memory-sync` skill and helps you draft, publish and update BrewPage content. Each skill is self-contained.
-
-Dev mode (no install): `claude --plugin-dir ./brewdoc`.
-
-## Quick Start
-
-```bash
-/brewdoc:docsync-setup                # No verb -> status if installed, install if not
-/brewdoc:docsync-setup sync           # Sync stale docs (with confirmation)
-/brewdoc:memory-sync-setup install    # Emit a project-tailored /memory-sync skill into this repo
-/brewdoc:publish "Hello world"        # Publish supplied text and return a reader link
-```
+Update, all plugins at once, troubleshooting: [Installation](https://doc-claude.brewcode.app/installation/).
 
 ## Skills
 
-A `-setup` suffix marks a skill that *installs a mechanism*; both setup skills share `status | install | upgrade | enable | disable | uninstall | purge`. No argument = `status` if installed, `install` if not. Every skill except `/brewdoc:publish` is user-invoked only; `publish` is model-invocable. [`/brewcode:setup-status`](../brewcode/skills/setup-status/README.md) shows what is installed, stale or missing across plugins.
+| Skill | What it does | Example |
+|-------|--------------|---------|
+| [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | writes the project command `/memory-sync`, which corrects `CLAUDE.md`, rules, agents, skills and memory against the code | `/brewdoc:memory-sync-setup install` |
+| [`/brewdoc:publish`](skills/publish/README.md) | puts a file, a text or a built site on [BrewPage](https://brewpage.app) and returns the link; also updates a page | `/brewdoc:publish report.md --ttl 1` |
 
-| Skill | Purpose | Model | Arguments |
-|-------|---------|-------|-----------|
-| [`/brewdoc:docsync-setup`](skills/docsync-setup/README.md) | Project-local doc-staleness tracking hooks; report/force doc sync | sonnet | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [sync [--all]\|reread\|frontmatter] \| free-text` |
-| [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | Generator: emits a project-tailored `.claude/skills/memory-sync/` | opus | `[status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [fine-tune-prompt]` |
-| [`/brewdoc:publish`](skills/publish/README.md) | Draft locally, publish supplied content, create and publish a page, or update a specific BrewPage publication | haiku | `[prompt] <text\|file_path\|directory_path\|zip_path> [--ttl N] [--entry filename] [--delivery-mode path\|subdomain] [--state JSON] [--domain hostname]` |
-
-What each skill needs and writes locally:
-
-| Skill | Needs | Writes |
-|-------|-------|--------|
-| `publish` | Inline MCP uses an available, compatible BrewPage tool. Local file checks and REST use [POSIX runner requirements](skills/publish/README.md#connection-and-local-checks). | Local drafts. When saving anonymous owner proof, the runner uses `.claude/brewpage-history.md` (mode `0600`, git-ignored). |
-
-Publish prefers a compatible BrewPage MCP tool. If it lacks a needed capability, Claude can choose authorized REST that supports the selected owner and input before sending a write. A denial ends the attempt. If the outcome is uncertain, Claude keeps the original route and checks the selected owner's receipt or inventory before another write. Updates require the exact live publication and owner access. [Write routes](skills/publish/SKILL.md#select-one-write-route)
-
-Explicit account publishing waits for authorization in the MCP client. For anonymous publishing, Claude reuses the selected key or arranges private storage or delivery for a new one. Claude confirms saves by private readback and uses private recovery if a completed publication's key could not be saved. [Ownership and receipts](skills/publish/references/ownership.md)
-
-Portable options include [`brewpage-publish`](../skills/brewpage-publish/) for compatible hosts and the [OpenClaw package](../openclaw/brewpage-publish/).
-
-## Architecture
-
-```
-brewdoc/
-+-- .claude-plugin/plugin.json    # manifest
-+-- hooks/hooks.json              # {"hooks":{}} -- no hooks
-+-- skills/                       # docsync-setup, memory-sync-setup, publish
-```
-
-Artifact metadata fields (`doc_type`, `version`, `content_version`, `generated_by`, `last_updated`): [overview](https://doc-claude.brewcode.app/brewcode/overview/#artifact-metadata).
+Publishing without Claude Code: [`brewpage-publish`](../skills/brewpage-publish/) for other agents, the [OpenClaw package](../openclaw/brewpage-publish/), the [MCP server](../mcp/brewpage/).
 
 ## Documentation
 
-Full docs: [doc-claude.brewcode.app/brewdoc/overview](https://doc-claude.brewcode.app/brewdoc/overview/)
-
-| Resource | Link |
-|----------|------|
-| Skills | [docsync-setup](https://doc-claude.brewcode.app/brewdoc/skills/docsync-setup/), [memory-sync-setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/), [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/) |
-| Setup Status (brewcode) | [setup-status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) |
-| Release Notes | [RELEASE-NOTES.md](../RELEASE-NOTES.md) |
-
-## Claude Code mods
-
-Brewcode mods from the same marketplace: [overview](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/), [plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/), [reminders](https://doc-claude.brewcode.app/mods/reminders/) (durable reminders that survive sessions, `/remind`).
-
-❗ **Update Claude Code first:** mods need Claude Code 2.1.301 or newer. Check with `claude --version`; below that, run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
-
-```bash
-claude plugin install brewmod-placeholders@claude-brewcode
-claude plugin install brewmod-plan-effort@claude-brewcode
-claude plugin install brewmod-reminders@claude-brewcode
-```
-
-`claude plugin install` takes one name per call. Run `/reload-plugins` afterwards.
+[Overview](https://doc-claude.brewcode.app/brewdoc/overview/), [memory-sync-setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/), [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/), [release notes](../RELEASE-NOTES.md).
 
 Author: Maksim Kochetkov | License: MIT

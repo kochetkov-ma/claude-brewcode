@@ -174,7 +174,8 @@ function boxRegions(screen) {
 
 const has = (text, pat) => (pat instanceof RegExp ? pat.test(text) : text.includes(pat))
 const show = (pat) => (pat instanceof RegExp ? String(pat) : JSON.stringify(pat))
-const promptEmpty = (screen) => /^❯\s*$/.test(regions(screen).prompt.split('\n')[0] ?? '')
+// A fresh profile fills the empty box with a grey example: `Try "how does <filepath> work?"`.
+const promptEmpty = (screen) => /^❯\s*(?:Try ".*"\s*)?$/.test(regions(screen).prompt.split('\n')[0] ?? '')
 
 function debugSince(file, since) {
   if (!fs.existsSync(file)) return ''
@@ -285,7 +286,7 @@ async function modelTurn(name, prompt, token) {
   let dismissed = 0
   while (Date.now() - t0 < 150000) {
     const scr = grab(name)
-    if (/Enter to (select|confirm)/.test(scr) && /Esc to cancel/.test(scr) && dismissed < 3) {
+    if (/enter to (select|confirm)/i.test(scr) && /esc to cancel/i.test(scr) && dismissed < 3) {
       dismissed++
       await press(name, 'Escape')
     } else if (scr.split(token).length - 1 >= 2 && !BUSY.test(scr) && promptEmpty(scr)) return true
@@ -398,7 +399,7 @@ class Run {
     lines.push(`claude ${(v.stdout ?? '').trim()}`)
     const g = spawnSync('git', ['-C', REPO, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' })
     lines.push(`git ${(g.stdout ?? '').trim()} ${(spawnSync('git', ['-C', REPO, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout ?? '').trim()}`)
-    lines.push(`trust entry added for project ${this.proj}`)
+    lines.push(`project ${this.proj}`)
     lines.push(`guarded real global dir ${this.realGlobal} (entries before: ${this.realBefore.length})`)
     // Fingerprinted tree: the copy, or under --installed-version the cache dir the module must load from.
     const fpDir = this.mod === '-' ? this.installedDir : this.mod

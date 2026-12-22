@@ -1,196 +1,159 @@
 # Hook I/O Contract Reference
 
-Common stdin fields, the message-routing matrix (which channel Claude actually sees), stdout parsing, universal fields, exit codes, and every output schema.
-
-Verified against Claude Code 2.1.340: [official I/O](https://code.claude.com/docs/en/hooks#hook-input-and-output), [hooks guide](https://code.claude.com/docs/en/hooks-guide). Abbreviations follow `hooks-events.md`; `probe` = observed live on the CLI version named in the row, undocumented.
-
-Common input fields + `permission_mode`'s 6 values: "Common input" in `hooks-events.md`. Validate only fields required by the current event. `prompt`/`agent` hooks return `{ok, reason}` instead: `hooks-types-config.md`.
+What each event can return, exit codes, failure rules, schemas. Abbreviations, tags and input fields: `hooks-events.md`. `prompt` and `agent` hooks return `{ok, reason}` instead: `hooks-types-config.md`.
 
 ## Message Routing Matrix
 
-Consult BEFORE choosing output -- wrong channel = silently ignored, no error (`--debug` logs `Hook JSON output had unrecognized keys`). `UI`=`updatedInput`. `hookSpecificOutput` needs `hookEventName`; `AC` at the top level is ignored; top-level `decision` takes only `"block"` (omit it to allow); PreToolUse legacy `decision` approve/block still maps to allow/deny (deprecated, use `permissionDecision`).
+Read this before choosing an output: a wrong channel is ignored without an error (`--debug`: `Hook JSON output had unrecognized keys`).
 
-| Event | `AC` (Claude sees) | `decision`/reason | IGNORED (do not use) |
-|-------|---------------------|--------------------|------------------------|
-| SS | YES, `<system-reminder>` before the first prompt; plain stdout too | -- no blocking; extra fields: SS -- Context injection | `UI` |
-| UserPromptSubmit | YES, beside the prompt; plain stdout too; **cannot rewrite prompt** | `decision:"block"` -> user only, Claude does NOT see reason; `suppressOriginalPrompt:true` keeps the prompt text out of the block message (still in transcript/history); `sessionTitle` | **`UI` -- IGNORED**, silently dropped |
-| PTU | YES, next to the tool result (ignored on `defer`) | `permissionDecision`: allow/deny/ask/defer; reason routing + limits: PTU -- Decision details | `updatedToolOutput` |
-| POT | YES, stable | **AFTER THE FACT** -- runs after the tool, cannot prevent the call: `decision:"block"`+`reason` appends the reason next to the tool result; `updatedToolOutput` replaces what Claude sees. Side effects stand; more fields: note under Output Schemas | -- |
-| PostToolUseFailure | YES, alongside the error | top-level `decision:"block"` returns feedback after the failure | -- |
-| PostToolBatch | YES, injected once before the next model call | `decision:"block"` / `continue:false` stops the agentic loop; `reason`/`stopReason` shown to the user, stays in the conversation | `UI` |
-| SubagentStart | YES, into SA (not parent) | -- | -- |
-| PreModelSwitch | NO -- gate only, no context injection | `permissionDecision`: allow/deny/ask (no `defer`), or top-level `decision:"block"`; priority `deny > ask > allow`; timeout blocks switch; `systemMessage` always shown | `updatedInput`, `additionalContext` |
-| PostModelSwitch | YES (`AC` or plain stdout), with the next request | -- (cannot block, the switch already happened) | `decision`, `permissionDecision` |
-| Notification | NO -- no context channel | -- cannot block or modify | everything except `terminalSequence` |
-| Stop | YES, `AC` feedback continues the turn (labelled `Stop hook feedback`); or `decision:"block"`+`reason` -> Claude continues, sees reason | -- | -- |
-| SubagentStop | same as Stop, scoped to SA; auto-mode limit: `hooks-events.md`, Subagent report | -- | same |
-| PreCompact | N/A, not supported | **BLOCKING**: exit 2 or `decision:"block"` blocks compaction | `systemMessage`, `continue` -- both discarded |
-| PostCompact, SessionEnd, InstructionsLoaded, StopFailure | N/A | -- side effects only | everything except `terminalSequence` |
-| Interrupt | N/A | -- side effects only | all output (types; not in docs, unprobed) |
-| Setup | NO; all JSON output fields discarded on every exit code | cannot block; only env-file side effects persist | `AC`, `systemMessage`, `continue` |
-| UserPromptExpansion | YES, alongside the expanded prompt; plain stdout too | `decision:"block"` prevents the command from expanding; `reason` -> USER | -- |
-| DirectoryAdded | via `systemMessage` on the NEXT turn (matcher `slash_command` only; `register_repo_root` -> debug log) | -- cannot block, the dir is already added | `continue` -- discarded |
-| CwdChanged, FileChanged | NO | `watchPaths` (absolute) replaces the dynamic watch list; `systemMessage` = brief terminal notification, not the SDK stream | `continue` |
-| ConfigChange | NO | `decision:"block"` blocks (not `policy_settings`); `reason` never shown, a block surfaces no message (debug log only) | `systemMessage`, `continue` |
-| MD | NO -- display only | `hookSpecificOutput.displayContent` replaces the on-screen text; transcript + Claude keep the original | `systemMessage`, `continue` |
-| Elicitation, ElicitationResult | NO | `hookSpecificOutput.action` accept/decline/cancel + `content`, applied only on exit 0; top-level `decision:"block"` = decline | `reason`, `systemMessage`, `continue` |
-| WorktreeCreate, WorktreeRemove | NO | path return / exit code: Exit codes below | `systemMessage`, `continue`; WorktreeRemove all JSON |
-| PR | deny `decision.message` reaches Claude | `decision.behavior`: `allow\|deny`; deny `interrupt:true` stops Claude; no hook decides in a session that cannot prompt -> denied (`-p`: PR hooks do not run under `dontAsk`); runs alongside `--permission-prompt-tool`/`canUseTool`, first decision wins | exit 2 (stderr discarded); `prompt` hook `ok:false` |
-| PermissionDenied | via `hookSpecificOutput` only | `{"hookSpecificOutput":{"hookEventName":"PermissionDenied","retry":true}}` -> model may retry; auto-mode denials only (v2.1.89+) | exit code, stderr, top-level `retry`, `prompt`/`agent` output |
-| TeammateIdle, TaskCompleted | exit-2 feedback reaches Claude | `continue:false` stops teammate; TaskCompleted ignores it for TaskUpdate-triggered completion | -- |
-| TaskCreated | block reason returned to Claude | exit 2 or top-level `decision:"block"` cancels creation | `continue:false` |
-| PreSkillShellCommand | NO | block only: exit 2 / `permissionDecision:"deny"` / top-level `decision:"block"` -> command not run, skill still loads, Claude reads `[not run: blocked by hook: <reason>]`; `continue:false` fails the skill load (none of its commands runs) | `allow` (no approval), `ask`/`defer`/`UI` (= deny), `AC` |
+- Top level: `decision` (only `"block"`; omit it to allow), `reason`, `continue`, `stopReason`, `systemMessage`, `terminalSequence`.
+- Everything else, PR's `decision` object included, goes inside `hookSpecificOutput` together with `hookEventName`. AC at the top level is ignored.
+- Column "Exit 2": effect; who gets stderr.
 
-### stdout parsing (non-async hooks)
+| Event | AC reaches Claude | Decision and own fields | Exit 2 | Ignored |
+|---|---|---|---|---|
+| SS | yes, before the first prompt; plain stdout too | none; SS section | nothing; user | decisions |
+| Setup | no | none, only env-file writes persist | nothing; ignored | all JSON |
+| UserPromptSubmit | yes, beside the prompt; plain stdout too | `decision:"block"`: only the user sees `reason`; `suppressOriginalPrompt:true` keeps the prompt out of that message, not out of transcript and history; `sessionTitle` | blocks; user | `updatedInput`: a prompt cannot be rewritten |
+| UserPromptExpansion | yes, beside the expanded prompt; plain stdout too | `decision:"block"`: the command does not expand, `reason` to the user | blocks; user | - |
+| PTU | yes, next to the tool result | `permissionDecision` allow/deny/ask/defer, `updatedInput`: PTU section. Top-level `decision` `approve`/`block` still maps to allow/deny (deprecated) | blocks; Claude | `updatedToolOutput` |
+| PR | no | `decision.behavior` allow/deny, `decision.message` to Claude: PR section | no decision; discarded | `ok:false` of a `prompt` hook |
+| PermissionDenied | no | `retry:true`: Claude may repeat the call, only if the user asked for it (changelog 2.1.331); the denial stands. Not after a no-verdict denial | nothing; ignored | top-level `retry`, `prompt`/`agent` output |
+| POT | yes | the tool already ran: `decision:"block"` puts `reason` next to the result; `updatedToolOutput` replaces what Claude sees, side effects stand; `classifierContext` | nothing; Claude | - |
+| PostToolUseFailure | yes, beside the error | `decision:"block"`: `reason` is feedback | nothing; Claude | - |
+| PostToolBatch | yes, once before the next model call | `decision:"block"` or `continue:false` stops the loop; the user sees the reason, it stays in the conversation | same | - |
+| PreSkillShellCommand | no | block only, by `permissionDecision:"deny"` or `decision:"block"`: the command does not run, the skill loads, Claude reads `[not run: blocked by hook: <reason>]`; `ask`, `defer`, `updatedInput` = deny; `continue:false` fails the skill load (`Operation stopped by hook: <stopReason>`) | blocks; Claude (Remote Control: debug log only) | `allow` approves nothing |
+| Stop, SubagentStop | yes, and the turn goes on (`Stop hook feedback`) | `decision:"block"`: the turn goes on, Claude or the SA reads `reason`; auto mode: Subagent report in `hooks-events.md` | goes on; Claude or the SA | - |
+| SubagentStart | yes, into the SA, not the parent | none | nothing; user, in the SA's transcript | decisions |
+| TeammateIdle | no | `decision:"block"`: works on with `reason`; `continue:false`: goes idle even if another hook blocks | works on; Claude | - |
+| TaskCompleted | no | `decision:"block"`: the task stays open, Claude reads `reason`; `continue:false` at the end of a teammate's turn: idle, task open | task stays open; Claude | `continue:false` on `TaskUpdate` |
+| TaskCreated | no | `decision:"block"`: the task is deleted, Claude reads `reason` | same; Claude | `continue:false` |
+| PreCompact | no | stdout of an exit-0 hook is added to the summary instructions (10,000 chars, cut with a marker); exit 2 or `decision:"block"` blocks compaction | blocks; user (manual) | `systemMessage`, `continue` |
+| PreModelSwitch | no | `permissionDecision` allow/deny/ask or `decision:"block"`; `deny` > `ask` > `allow`; `ask` only in an interactive `/model`, elsewhere a refusal; a timeout blocks; `systemMessage` always shown | blocks; user | `defer`, `updatedInput` |
+| PostModelSwitch | yes, with the next request; plain stdout too | none | nothing; user | decisions |
+| ConfigChange | no | `decision:"block"` skips the reload, the file stays changed; not for `policy_settings` | same; debug log | `reason`, `systemMessage`, `continue` |
+| CwdChanged, FileChanged | no | `watchPaths` (absolute, `[]` clears) replaces the dynamic watch list; `systemMessage` = brief terminal notice | nothing; user | `continue` |
+| DirectoryAdded | no; `systemMessage` does on `slash_command`: Claude answers it at once (`register_repo_root`: debug log) | none | nothing; debug log | `continue` |
+| WorktreeCreate | no | the path: Exit codes | any non-zero fails the creation | `systemMessage`, `continue` |
+| WorktreeRemove | no | exit code only | any non-zero fails the removal while the directory exists | all JSON |
+| Elicitation, ElicitationResult | no | `action` accept/decline/cancel with `content`, on exit 0 only; `decision:"block"` = decline and beats `action`; one hook's decline beats another's accept or cancel | declines; nobody | `reason`, `systemMessage`, `continue` |
+| MD | no | `displayContent` replaces the text on screen; transcript and Claude keep the original | original shown; ignored | `systemMessage`, `continue` |
+| PCD, SessionEnd | no | none | nothing; user | everything except `terminalSequence` |
+| Notification, InstructionsLoaded, StopFailure, Interrupt | no | none | nothing; ignored | everything except `terminalSequence` |
 
-| stdout | Read as |
-|--------|---------|
-| ONE JSON object, only whitespace around it (one line or several) | JSON output |
-| not starting with `{`, or `{` without a closing `}`; a JSON array; a quoted string | plain text (`--debug`: `Hook output does not start with {`) -- a shell-profile echo before the JSON lands here |
-| several lines each valid JSON, first `{`, last `}` | plain text; a parse failure when one line is an output object that sets a field |
-| anything else `{...}` that is not valid JSON | parse failure = non-blocking error |
+### stdout parsing (not async)
 
-Plain stdout becomes Claude-visible context only on SS, UserPromptSubmit, UserPromptExpansion, PostModelSwitch (stdout that failed to parse is not added); elsewhere debug log only. stderr of an exit-0 hook never reaches Claude. WorktreeCreate command: the path is the LAST non-empty stdout line (ANSI stripped; earlier banners ignored; a relative path resolves against the directory the hook ran in); send everything else to stderr.
+- One JSON object with only whitespace around it, on one or several lines: JSON output.
+- Not starting with `{`, or not ending with `}`: plain text. A line that a shell profile echoes before the JSON lands here (`--debug`: `Hook output does not start with {`).
+- Several lines that are each valid JSON: plain text, but a parse failure when one of them is an output object that sets a field.
+- Any other `{...}` that is not valid JSON: parse failure = non-blocking error.
+
+Plain stdout reaches Claude on SS, UserPromptSubmit, UserPromptExpansion and PostModelSwitch, and the summary on PreCompact; elsewhere only the debug log. Claude never sees stderr of an exit-0 hook.
 
 ### Universal fields
 
 | Field | Effect |
-|-------|--------|
-| `continue` (DEF `true`) | `false` stops Claude entirely; beats every event decision field; on PTU/POT it applies even mid-stream |
-| `stopReason` | shown to the user with `continue:false`; stays in the conversation, so Claude sees it if work continues |
-| `suppressOutput` | NO effect: accepted, not acted on |
-| `systemMessage` | warning to the USER -- Claude does NOT see it; SDK/`stream-json`: may arrive as `SDKInformationalMessage`. Exceptions: discarded where the matrix says; DirectoryAdded `slash_command` and async hooks -> Claude next turn |
-| `terminalSequence` | Claude Code writes it: OSC `0`/`1`/`2`/`9`/`99`/`777` + BEL only (anything else -> field ignored); interactive on-screen sessions only (`-p`/SDK ignore it); works on events that discard `systemMessage`; a command WorktreeCreate cannot return it. Hooks have no `/dev/tty`: use this field |
+|---|---|
+| `continue` (default `true`) | `false` ends Claude's turn after the hook (in a subagent: only that subagent). It does not block a PTU call: return `deny` too. On Stop/SubagentStop it beats exit 2 |
+| `stopReason` | shown to the user with `continue:false`; stays in the conversation |
+| `suppressOutput` | no effect |
+| `systemMessage` | warning to the user, not to Claude; exceptions: matrix, async hooks |
+| `terminalSequence` | Claude Code writes it to the terminal: OSC `0`/`1`/`2`/`9`/`99`/`777` and BEL only, anything else drops the field. Interactive, not async only. Hooks have no `/dev/tty`: use this field |
 
-### Injected text (`AC`)
+### Injected text (AC)
 
-Lands as a system reminder where the hook fired: SS/SubagentStart before the first prompt; UserPromptSubmit/UserPromptExpansion beside the prompt; PTU/POT/PostToolUseFailure/PostToolBatch next to the tool result; Stop/SubagentStop at turn end (turn continues); PostModelSwitch with the next request. Every hook's value is delivered. On `--continue`/`--resume` saved mid-session text is replayed, not re-run (timestamps/SHAs go stale); SS re-runs with `source` `resume`/`fork`.
+All hooks' values are delivered, each as a system reminder where the hook fired. `--resume` replays saved text (stale timestamps, SHAs); SS runs again.
 
-Write `AC` as facts ("This repo uses `bun test`"), not commands: text framed as out-of-band system instructions can trip Claude's prompt-injection defenses and is surfaced to the user instead. A `<system-reminder>` tag written in hook output is escaped (`<` -> `&lt;`, v2.1.292+) -- never emit it. Static instructions -> CLAUDE.md, not a hook.
+Write facts ("This repo uses `bun test`"), not commands: text that looks like an out-of-band system instruction can trip Claude's prompt-injection defence and is shown to the user instead. A `<system-reminder>` tag in hook output is escaped: never write one. Static instructions belong in CLAUDE.md.
 
-### UI (PTU only)
-
-Silently modifies tool params (also on PR); whole-input replace rules: Decision details. Single-writer/last-wins -- reserve for ONE owning hook; for SA prompt injection prefer SubagentStart `AC` instead (accumulates across hooks, no clobbering). Validated like Claude's own input (2.1.300): unknown keys dropped, input the tool rejects denies the call.
+`additionalContext`, `systemMessage`, `initialUserMessage` and plain stdout are capped at 10,000 chars each. Overflow goes to a session file; Claude gets its path and up to 2,000 chars of preview and is not told to read it. `reason` is not in the documented list.
 
 ### Exit codes
 
-| stdout \ exit | 0 | 2 | other (1, ...) |
-|---------------|---|---|----------------|
-| schema-valid JSON object | success, fields apply | blocking error; fields read but cannot override the block (even `allow`) | success: exit code ignored, fields decide (`onFailure:"block"` hook: a failure) |
-| unparseable / schema-invalid JSON | non-blocking error (notice carries the parse message) | blocking error, stderr = reason | non-blocking error |
-| plain text or nothing | success | blocking error, stderr = reason (a JSON blocking decision's reason wins) | non-blocking error, notice = first stderr line |
+| stdout \ exit | 0 | 2 | other (1, 127, ...) |
+|---|---|---|---|
+| schema-valid JSON | success, fields apply | blocks, even with `allow`, except `continue:false` on Stop/SubagentStop | success, the fields decide (`onFailure:"block"`: failure) |
+| unparseable or schema-invalid JSON | non-blocking error | blocks, stderr = reason | non-blocking error |
+| plain text or nothing | success | blocks, stderr = reason (the reason of a JSON block wins) | non-blocking error |
+
+`exit 1` without valid JSON never enforces: use `exit 2`. A non-blocking error lets the action go on under a `<hook name> hook failed` notice; a block reads `PreToolUse:Bash hook error: ...`.
 
 | Exception | Rule |
-|-----------|------|
-| WorktreeCreate | any non-zero exit, or no path, fails creation; command: path on stdout; HTTP: `worktreePath` JSON; `mcp_tool` path return undocumented |
-| WorktreeRemove | any non-zero exit fails the removal if the dir still exists; JSON discarded |
-| Stop, SubagentStop, TaskCompleted, a plugin's UserPromptSubmit | exit 2 + empty stdout + stderr naming a missing file (`No such file or directory`) = non-blocking error |
-| Elicitation, ElicitationResult | `hookSpecificOutput` applied only on exit 0; exit 2 = decline |
-| output-discarding events (StopFailure) | JSON ignored on every exit code except side-effect fields (`terminalSequence`) |
-| `exit 1` without valid JSON | never enforces; a missing script (shell exit like 127) = non-blocking. Enforce with `exit 2` |
-
-stderr on exit 2 (per-event effect: `hooks-events.md`, Blocking? column):
-
-| Goes to | Events |
-|---------|--------|
-| Claude (block/deny reason, feedback) | PTU, PreSkillShellCommand (`[not run: blocked by hook: <reason>]`; Remote Control: debug log only), Stop, SubagentStop, TeammateIdle, TaskCreated, TaskCompleted; POT + PostToolUseFailure (non-blocking, tool already ran) |
-| user | UserPromptSubmit, UserPromptExpansion, PreModelSwitch, PreCompact (manual), PostCompact, SessionEnd, CwdChanged, FileChanged; PostToolBatch (warning, stays in the conversation); SS, SubagentStart (in the SA's own transcript), PostModelSwitch: `<hook name> hook error` notice Claude does not see |
-| debug log | DirectoryAdded, ConfigChange (the block itself still applies) |
-| ignored | PR (use `decision`), PermissionDenied (use `retry`), Notification, Setup, InstructionsLoaded, StopFailure, Interrupt, MD (original shown), Elicitation/ElicitationResult (decline, no reason shown) |
-
-> Timeout: a `command`/`http`/`mcp_tool` hook is cancelled and its output discarded -> no decision (PTU continues through the normal permission flow); PreModelSwitch timeout blocks; an Agent SDK callback timeout blocks PTU and UserPromptSubmit. A PTU/PR hook whose matching fails, or whose tool input cannot be serialized, blocks the call (v2.1.288+). PTU `allow` + a permission check that errors = as if no hook answered (2.1.323). Code Mode: an erroring PTU no longer refuses a script's call; gates set `onFailure:"block"` (2.1.329).
-> Background child: print the decision first, then start it with stdout/stderr redirected (`>/dev/null 2>&1 &`); an allow followed by an unredirected child BLOCKS the call (`refusing to honor the suspect capture`).
-> `http`/`mcp_tool` convey success/failure via response JSON (`decision`/`AC`) or HTTP/tool-call failure, not exit code: 2xx + empty body = pass-through; 2xx + JSON object = parsed; other 2xx body = non-blocking error, never added to context; non-2xx/connection failure = non-blocking error. `mcp_tool` `isError:true` = non-blocking error.
+|---|---|
+| WorktreeCreate | command: the path is the last non-empty stdout line, everything else goes to stderr; a relative path resolves against the directory the hook ran in. HTTP: `worktreePath`. No path fails the creation |
+| missing script | Stop, SubagentStop, TaskCompleted, TeammateIdle, a plugin's UserPromptSubmit: exit 2 with blank stdout and stderr containing `No such file` or `can't open` (any case) counts as a missing script = non-blocking. Block with JSON `decision:"block"` and exit 0 |
+| timeout | `command`/`http`/`mcp_tool`: cancelled, output discarded, no decision (PTU goes on to the permission flow). Blocks on PreModelSwitch, and for an Agent SDK callback on PTU and UserPromptSubmit |
+| matching fails, or the tool input cannot be serialized (PTU, PR) | the call is blocked (changelog) |
+| background child | print the decision first, then start the child with `>/dev/null 2>&1 &`. After an `allow`, an unredirected child blocks the call (`refusing to honor the suspect capture`) |
+| `http` | 2xx with empty body = pass; 2xx with a JSON object = output; any other body, status or connection failure = non-blocking error |
 
 ### Failed hook: `onFailure`
 
-Default `"continue"`: a hook that fails, cannot start or times out lets the action through. `"block"` (`command`/`http`; `mcp_tool` v2.1.328+; field in `hooks-types-config.md`): the failure does what exit 2 does on that event (PR: denies the request).
+Default `"continue"`: a hook that fails, cannot start or times out lets the action through. `"block"` (`command`, `http`, `mcp_tool` 2.1.328+): the failure does what exit 2 does on that event; on PR it denies.
 
-| Rule | Detail | src (`probe` = observed live, undocumented) |
-|------|--------|-----|
-| older CLI | below v2.1.295 the field is ignored silently: failures stay fail-open, no error | probe 2.1.287 |
-| blocks on | exit 1 or any code other than 0/2 (even with allow JSON), crash, missing script or binary, timeout, unparseable/schema-invalid JSON; HTTP: non-2xx, connection failure, non-empty non-JSON 2xx body | docs + probe 2.1.296 |
-| not covered | plain-text stdout, incl. `{not json` (no closing `}`): plain text = success | docs + probe 2.1.296 |
-| no effect | Stop, SubagentStop, TaskCompleted, TeammateIdle; `async`/`asyncRewake` hooks | docs |
-| Windows, no Git Bash | shell-form PTU/PR/PreSkillShellCommand command hooks with `onFailure` unset fail CLOSED (any exit but 0/2 blocks); fixes: install Git for Windows / set `CLAUDE_CODE_GIT_BASH_PATH`; or `"continue"`; or `"block"` + `"shell":"powershell"` | docs |
+| Case | Rule |
+|---|---|
+| counts as failure | exit code other than 0 or 2 (even with `allow` JSON), crash, missing script or binary, timeout, unparseable or schema-invalid JSON; HTTP: non-2xx, connection failure, non-JSON body |
+| not a failure | plain-text stdout, `{not json` without a closing `}` included |
+| `mcp_tool`, server or session lost | the action goes ahead unless `"block"` is set (probe 2.1.340-2.1.354, stdio exit, HTTP 404, dropped socket). The call is retried once, so the tool may run twice: make it idempotent |
+| `mcp_tool` answer | `isError:true` or not connected = failure; with `"block"` any non-empty answer other than `{}` or a hook output object is a failure too; an answer too large to read refuses the call on PTU, elsewhere non-blocking |
+| no effect | Stop, SubagentStop, TaskCompleted, TeammateIdle; `async`/`asyncRewake` hooks |
+| Windows without Git Bash | a shell-form PTU, PR or PreSkillShellCommand command hook with `onFailure` unset fails closed (any exit but 0 or 2 blocks). Fix: Git for Windows or `CLAUDE_CODE_GIT_BASH_PATH`; `"continue"`; or `"block"` with `"shell":"powershell"` |
 
 ## Output Schemas
 
-Single-field schemas (compact):
-
-| Event -- purpose | Schema |
+| Purpose | JSON |
 |---|---|
-| PTU -- inject context (no decision: `allow` would auto-approve the call) | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"..."}}` |
-| PTU -- deny | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` |
-| Stop / SubagentStop -- block | `{"decision":"block","reason":"Task not complete. Continue with phase 3."}` |
-| UserPromptSubmit -- block | `{"decision":"block","reason":"Reason shown to USER only (Claude does NOT see this)","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}` |
-| POT -- block (feedback next to the result) | `{"decision":"block","reason":"Lint failed; fix before continuing."}` -- top-level, NOT `hookSpecificOutput` |
-| POT -- replace what Claude sees | `{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"stdout":"[redacted]","stderr":"","interrupted":false,"isImage":false}}}` -- built-in tools: value must match the tool's output shape or it is ignored; MCP tools: passed through unvalidated. Managed POT: an unusable rewrite errors (2.1.334); skips calls refused before running (2.1.328); after an interrupting message POT gets at most 10 s (2.1.319) |
-| SubagentStart (into the SA, not the parent), POT, PostToolBatch (once), PostModelSwitch -- inject context | `{"hookSpecificOutput":{"hookEventName":"<full event name>","additionalContext":"..."}}`; PostToolBatch `{"decision":"block","reason":"..."}` stops the agentic loop |
-| UserPromptExpansion -- block | `{"decision":"block","reason":"Shown to the USER","hookSpecificOutput":{"hookEventName":"UserPromptExpansion","additionalContext":"..."}}` |
-| PreModelSwitch -- gate a switch | `{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Switching now re-sends ~180k tokens. Continue?"}}` |
-| TeammateIdle/teammate-triggered TaskCompleted -- stop teammate | `{"continue":false,"stopReason":"Task limit reached."}`; ignored for TaskUpdate-triggered TaskCompleted |
-| TaskCreated -- veto creation | same top-level `decision:"block"` + `reason` as Stop |
-| PermissionDenied -- retry (v2.1.89+) | `{"hookSpecificOutput":{"hookEventName":"PermissionDenied","retry":true}}` -- top-level `retry` is NOT read. Tells the model it MAY retry; does not reverse the denial. Ignored for no-verdict denials |
-| WorktreeCreate -- return path (v2.1.84+, http hooks) | `{"hookSpecificOutput":{"hookEventName":"WorktreeCreate","worktreePath":"/path/to/worktree"}}` |
-| MD -- rewrite on screen | `{"hookSpecificOutput":{"hookEventName":"MessageDisplay","displayContent":"..."}}` |
-| CwdChanged / FileChanged -- watch list | `{"hookSpecificOutput":{"hookEventName":"CwdChanged","watchPaths":["/abs/.envrc"]}}` (`[]` clears the dynamic list) |
-| any event -- terminal notification | `{"terminalSequence":"\u001b]777;notify;Claude Code;Needs input\u0007"}` |
-| Empty pass-through | `{}` |
+| inject context (on PTU without a decision: `allow` would approve the call) | `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"..."}}` |
+| block, or feedback on POT | `{"decision":"block","reason":"Lint failed; fix before continuing."}` |
+| UserPromptSubmit, block without showing the prompt | `{"decision":"block","reason":"...","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}` |
+| PTU, deny | `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"..."}}` |
+| POT, replace the result | `{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"stdout":"[redacted]","stderr":"","interrupted":false,"isImage":false}}}` |
+| PreModelSwitch, ask | `{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Continue?"}}` |
+| WorktreeCreate, HTTP | `{"hookSpecificOutput":{"hookEventName":"WorktreeCreate","worktreePath":"/path/to/worktree"}}` |
+| Elicitation | `{"hookSpecificOutput":{"hookEventName":"Elicitation","action":"accept","content":{"field_name":"value"}}}` |
+| terminal notification | `{"terminalSequence":"\u001b]777;notify;Claude Code;Needs input\u0007"}` |
+| no verdict | `{}` |
 
-Elicitation/ElicitationResult also accept top-level `{"decision":"block","reason":"..."}` to decline (v2.1.284+); neither stderr nor `reason` is shown to anyone. ElicitationResult `content` replaces the user's whole `content` (send `action` with it, or it is ignored).
+- `updatedToolOutput`: for a built-in tool the value must match the tool's output shape, or Claude gets the original; for an MCP tool it is a string or an array of content blocks (`updatedMCPToolOutput`: older MCP-only form). Managed hook: an unusable value is an error (changelog 2.1.334), a failed call stays failed (changelog 2.1.354).
+- After a user message interrupts the call, POT hooks get at most 10 s; `Esc` cancels them.
+- `classifierContext`: a note for the auto-mode classifier only, at most 2,000 chars per call over all hooks, dropped on read-only lookups.
+- ElicitationResult: `content` replaces the user's whole `content` and is ignored without `action`.
 
-> PostToolUse also carries `updatedMCPToolOutput` (same idea as `updatedToolOutput`, MCP tools only --
-> prefer `updatedToolOutput` when both apply) and `classifierContext` (auto-mode classifier only, v2.1.236 --
-> never shown to Claude, do not use it for feedback; <=2,000 chars per tool call shared across hooks; sync hooks only; dropped on read-only lookups).
-
-### PTU -- Decision details
+### PTU: decision details
 
 | Item | Rule |
-|------|------|
-| `allow` limits | deny/ask rules still apply; never skips actions no mode auto-approves, network-path reads, MCP tools marked `requiresUserInteraction` (even with `UI`), connector tools your organization set to `ask`; plan mode: no effect on a non-read-only call except `ExitPlanMode` (`UI` still applied) |
-| `permissionDecisionReason` | `ask` -> user (prompt labelled `[settings]`/`[plugin:<name>]`/`[skill]`); `deny` -> Claude; `-p` auto-deny of an `ask` -> Claude; `allow`/`defer` -> debug log only |
-| `deny` / exit 2 | holds in every mode incl. `bypassPermissions` and `dontAsk` (PTU fires before any mode check), beats allow rules. Exception: no managed settings and no Team/Enterprise login -> a user mod's `tool.check` can approve a call a PTU hook blocked |
-| `ask` | forces a prompt even in auto mode (the classifier may still deny) |
-| `UI` | replaces the WHOLE input; permission rules + Bash auto-background eligibility run on the returned input; ignored on `defer` |
-| `defer` (v2.1.89+) | `-p` only (interactive: warning, ignored); single tool call only (a batch ignores it); result `stop_reason:"tool_deferred"` + `deferred_tool_use` {`id`,`name`,`input`}; resume `claude -p --resume <id>` re-fires PTU; tool gone -> `tool_deferred_unavailable`; no timeout; plan-mode resume needs `--permission-prompt-tool` (v2.1.246); a `-p` resume restores no permission mode |
+|---|---|
+| several hooks | `deny` > `defer` > `ask` > `allow` |
+| `allow` | deny and ask rules still apply. Never approves actions no mode auto-approves, network-path reads, MCP tools marked `requiresUserInteraction`, or connector tools the organization set to `ask`. Plan mode: no effect on a call that is not read-only (its `updatedInput` still applies), except `ExitPlanMode`. In auto mode `allow` from a hook in a skill, command or agent is ignored (2.1.345+), `deny` holds, `allow` + `updatedInput` still answers `AskUserQuestion`/`ExitPlanMode`: approval hooks belong in settings or a plugin |
+| `deny`, exit 2 | hold in every mode, `bypassPermissions` and `dontAsk` included, and beat allow rules. Exception: with no managed settings, `managed-mcp.json` or Team/Enterprise login, a user's mod (`tool.check`) can approve the blocked call |
+| `ask` | prompts even in auto mode; there the classifier can still deny a call that Claude Code's own checks flag too (protected path, unsandboxed retry); label `[settings]`, `[plugin:<name>]` or `[skill]`. `-p` with nobody to answer: denied |
+| `permissionDecisionReason` | `deny`: to Claude; `ask`: to the user (denied in `-p`: to Claude); `allow`, `defer`: debug log |
+| `updatedInput` | replaces the whole input: spread the original. Unknown keys are dropped, input the tool rejects denies the call (changelog); permission rules run on the new input; ignored on `defer`. Several rewrites are not merged and none is sure to win: only one hook may own it (for a SA's prompt use SubagentStart AC, which adds up). Return it with `allow` or `ask`. Without a decision auto mode may refuse the call (`a hook changed this call's input after auto mode reviewed it`); Claude sends the changed call again and the hook's second rewrite is dropped |
+| `defer` | `-p` only (interactive: normal permission flow). Several deferred calls in one reply (2.1.349+): the first stays pending, the others are refused and Claude makes them again, so the hook runs twice for them and must tolerate it; after a non-streaming retry none is pending. Result `stop_reason:"tool_deferred"` + `deferred_tool_use` {`id`,`name`,`input`}; `claude -p --resume <id>` fires PTU again; tool gone: `tool_deferred_unavailable`; no timeout. Resume in plan mode needs `--permission-prompt-tool`; other modes are not restored |
 
-`updatedInput` REPLACES the entire `tool_input` object -- always spread the original, never send a partial:
+`AskUserQuestion` and `ExitPlanMode` need `allow` together with `updatedInput`. To answer a question keep `questions` and add `answers` (question text: label, several labels joined with commas):
+
 ```js
 output({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'allow',
-  updatedInput:{...input.tool_input, prompt:'Modified prompt text'}}});
+  updatedInput:{...input.tool_input, answers:{'Which database?':'PostgreSQL'}}}});
 ```
 
-### PTU -- Answer AskUserQuestion (v2.1.85+)
+### SS: context and session fields
 
-Echo back the original `questions` array and add an `answers` object mapping question text -> chosen label:
 ```json
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"questions":[{"question":"Which database?","header":"DB","options":[{"label":"PostgreSQL"},{"label":"MySQL"}],"multiSelect":false}],"answers":{"Which database?":"PostgreSQL"}}}}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Context for Claude","sessionTitle":"My session title","reloadSkills":true,"watchPaths":["/abs/.envrc"]},"systemMessage":"Shown to the user only"}
 ```
-> `"allow"` ALONE is not sufficient for `AskUserQuestion`/`ExitPlanMode` -- it must carry `updatedInput`. Multi-select labels join with commas. PTU precedence across hooks: `deny` > `defer` > `ask` > `allow`.
 
-### SS -- Context injection
-```json
-{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Injected context for Claude","sessionTitle":"My session title","reloadSkills":true,"watchPaths":["/abs/.envrc"]},"systemMessage":"Status shown to user only"}
-```
-> `reloadSkills:true` re-scans skill + command dirs after the SS hooks finish, so a skill the hook installed is usable in the SAME session. `sessionTitle` applies on `startup`/`resume`/`fork`, ignored on `clear`/`compact` (input `session_title` = an existing custom title). `initialUserMessage` creates the first turn in `-p` mode (`AC` only attaches to an existing one). `watchPaths` = absolute paths for FileChanged.
+`reloadSkills:true` rescans skill and command folders after the hooks, so a skill the hook installed works in this session. `sessionTitle` applies on `startup`, `resume`, `fork`; input `session_title` = an existing custom title. `initialUserMessage` creates the first turn in `-p`, which AC cannot.
 
-### PR -- Allow/Deny
+### PR: allow or deny
+
 ```json
 {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"npm test"},"updatedPermissions":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"npm *"}],"behavior":"allow","destination":"session"}]}}}
 ```
 
-> `behavior` is `allow` (auto-allow) or `deny` (reject without prompting; reason in `message`, `interrupt:true` stops Claude). `ask`/`defer` are PTU decisions, not PR behaviors. `allow` never overrides permission deny/ask rules. `updatedInput`/`updatedPermissions` are `allow`-only; `updatedInput` replaces the entire input and is rechecked against those rules. Echoing a received `permission_suggestions` entry is valid.
-
-`updatedPermissions` entries (`type` -> fields): `addRules`/`replaceRules`/`removeRules` -> `rules` [{`toolName`,`ruleContent`?}], `behavior` allow/deny/ask; `setMode` -> `mode` (`default`,`auto`,`acceptEdits`,`dontAsk`,`bypassPermissions`,`plan`; `manual` = `default`); `addDirectories`/`removeDirectories` -> `directories`. Every entry has `destination`: `session` (memory) | `localSettings` | `projectSettings` | `userSettings`. `setMode` `bypassPermissions` is a no-op unless bypass was available at launch, and is never persisted.
-
-### Elicitation -- MCP form response (v2.1.76+)
-```json
-{"hookSpecificOutput":{"hookEventName":"Elicitation","action":"accept","content":{"field_name":"value"}}}
-```
-
-`action`: `accept` (auto-fill the MCP form with `content`) | `decline` | `cancel`.
-
-## Output size cap
-
-`additionalContext`, `systemMessage`, `initialUserMessage`, and plain stdout are capped individually at 10,000 chars (each field on its own, even across hooks); overflow becomes a session file path plus up to 2,000 preview chars. No setting raises it; Claude is not automatically asked to read that file. `decision.reason` is not listed in this cap. Fail-safe design + templates: `hooks-templates.md`.
+- `deny` takes `message` (for Claude) and `interrupt:true` (ends the turn). `ask` and `defer` do not exist here.
+- `allow` never overrides deny or ask rules and has the auto-mode limit above. Only `allow` takes `updatedInput` (whole input, checked against the rules again) and `updatedPermissions`.
+- Runs in `-p` too (not under `dontAsk`): a call that nothing approves is denied. Runs beside `--permission-prompt-tool`/`canUseTool`: the first decision wins.
+- `updatedPermissions` entry = `type`, its fields, `destination` (`session`, `localSettings`, `projectSettings`, `userSettings`). `addRules`/`replaceRules`/`removeRules`: `rules` [{`toolName`,`ruleContent`?}], `behavior` allow/deny/ask. `setMode`: `mode`, a `permission_mode` value; `bypassPermissions` only when available at launch, never saved. `addDirectories`/`removeDirectories`: `directories`. Input `permission_suggestions` can be echoed.

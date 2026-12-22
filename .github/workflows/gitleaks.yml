@@ -25,10 +25,12 @@ jobs:
           persist-credentials: false
       # Tag push payloads may contain no commits; the event-based Action silently skips those scans.
       - name: Scan Git history
-        run: >-
-          docker run --rm -v "${GITHUB_WORKSPACE}:/repo" -w /repo
-          zricethezav/gitleaks:v8.30.1
-          git --redact --exit-code=2 --report-format=sarif --report-path=results.sarif
+        run: |
+          set -o pipefail
+          docker run --rm -v "${GITHUB_WORKSPACE}:/repo" -w /repo zricethezav/gitleaks:v8.30.1 \
+            git --redact --exit-code=2 --report-format=sarif --report-path=results.sarif 2>&1 | tee "$RUNNER_TEMP/gitleaks.log"
+          # Without a readable repository Gitleaks scans 0 commits and still ends with rc 0.
+          grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$RUNNER_TEMP/gitleaks.log" || { echo "::error::Gitleaks scanned no commits"; exit 1; }
       - uses: actions/upload-artifact@v7.0.2
         if: failure() && hashFiles('results.sarif') != ''
         with:

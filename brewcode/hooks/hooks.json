@@ -2,12 +2,13 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
             "command": "/bin/sh",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run-node.sh", "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs"],
-            "timeout": 3
+            "timeout": 10
           }
         ]
       },
@@ -16,9 +17,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/bin/sh",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/run-node.sh", "${CLAUDE_PLUGIN_ROOT}/hooks/compact-recall.mjs"],
-            "timeout": 2
+            "command": "/bin/cat",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/compact-recall.txt"],
+            "timeout": 10
           }
         ]
       }

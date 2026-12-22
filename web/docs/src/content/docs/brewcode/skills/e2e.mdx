@@ -1,130 +1,80 @@
 ---
-title: "E2E Testing"
-description: "BDD scenarios + layered E2E autotests (any stack) with quorum review: install, create, update, review, rules, status."
+title: "e2e"
+description: "Writes, runs and reviews end-to-end tests from BDD scenarios that you approve first. For any stack; installs nothing into the project."
 order: 1113
 ---
-import { Card, CardGrid, Callout, Steps, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# e2e — manage E2E tests
+# E2E Tests
 
-Installs five project-tuned `e2e-*` agents, then writes BDD scenarios and autotests with a review cycle and runs the new tests once. A 3-reviewer quorum checks the result.
-
-<Callout type="caution">
-  Run `/brewcode:e2e install` before `create`, `update`, `review` or `rules`. With fewer than 3 `e2e-*` agents, or no config or rules file, the skill stops and says "Run `/brewcode:e2e install` first."; `status` never stops and reports the gap instead. If the repo had no `.claude/agents/` folder before `install`, restart the session afterwards so Claude Code loads the new agents; until then the skill runs them through `general-purpose`.
-</Callout>
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewcode:e2e` |
-| Arguments | `[prompt] [status\|install\|create\|update\|review\|rules]` — one free-form EN/RU prompt; a mode word is explicit only as the first word |
-| No-arg default | `status` when any `e2e-*` agent or `.claude/e2e/config.json` exists, `install` otherwise |
-| Rejected verbs | `uninstall`, `purge`, `upgrade`, `enable`, `disable` — exit 1, no fallback to `install` |
-| Model | opus |
-| Project rules file | `.claude/e2e/e2e-rules.md` (= `config.rulesPath`) |
-
-## When to use
-
-| Goal | Command |
-|------|---------|
-| First time: analyze project, create 5 agents, generate rules | `/brewcode:e2e install` |
-| BDD scenarios + autotests for a new feature | `/brewcode:e2e create "checkout flow with Stripe"` |
-| Sync existing scenarios after code changes | `/brewcode:e2e update "add negative auth scenarios"` |
-| Quorum review of scenario and test quality | `/brewcode:e2e review "focus on assertion quality"` |
-| Refresh E2E rules (framework update, new patterns) | `/brewcode:e2e rules "add async messaging patterns"` |
-| Read-only infrastructure health check | `/brewcode:e2e status` |
+`/brewcode:e2e` writes end-to-end tests for a user flow. You approve the scenarios first; then it writes the tests, runs them and has them reviewed. It works with the framework and test folder your project already has, in any stack, and installs nothing.
 
 ## Example
 
-```
-/brewcode:e2e install
-/brewcode:e2e create "user registration with email verification"
-/brewcode:e2e review
+```text
+/brewcode:e2e card payment with 3D Secure
 ```
 
-`install` writes the agents, `.claude/e2e/e2e-rules.md`, `.claude/e2e/analysis.md` and `.claude/e2e/config.json`. `create` asks you to approve the scenario list, writes the tests, runs them once and ends with a report: Detection, Results, Next Steps.
+It writes one file per scenario and shows you the list. A scenario looks like this, here `.claude/e2e/scenarios/checkout/checkout-3ds.md`:
+
+```markdown
+---
+id: checkout-3ds
+title: Card payment with 3D Secure
+priority: high
+status: draft
+---
+Given: buyer "ann" is signed in, her cart holds 1 "Green tea" for 12.50 EUR
+When: she pays with card 4000 0027 6000 3184 and confirms the 3D Secure step
+Then: the order page shows "Paid" and 12.50 EUR
+And: the payment service holds one captured payment of 12.50 EUR for this order
+```
+
+You answer approve, change or stop. No test is written before you approve.
 
 ## Modes
 
-| Mode | What happens |
-|------|-------------|
-| `install` | Explore agents analyze the project; one question (roster, existing setup, extras); `agent-creator` writes or upgrades the 5 agents in one batch while a researcher drafts project rules; a reviewer validates the merged rules. Existing `e2e-*` agents are never overwritten without your answer |
-| `create` | Define scope (reuses the install analysis), `scenario-analyst` writes one scenario per file, review, you approve, `automation-tester` writes compiling tests, review, `manual-tester` runs them once and triages failures |
-| `update` | Locate artifacts, change scenarios, you re-approve the changed ones, change tests, review, run, summary with diff |
-| `review` | Split scope, 3 parallel reviewers per part, 2/3 quorum, cross-agent re-check, report with fix proposals |
-| `rules` | Load `.claude/e2e/e2e-rules.md`, WebSearch + architect analysis, reviewer validates the diff, rewrite the same file; agents are not re-stamped (stale agents -> `install`, Upgrade in place) |
-| `status` | Read-only: agents (each with its own freshness), config, rules, artifact counts, freshness against the running skill's `CONTENT_VERSION` |
+```text
+/brewcode:e2e [prompt] [create|review]
+```
 
-Those six are the entire mode set. To remove the setup, delete `.claude/agents/e2e-*.md` and `.claude/e2e/` by hand.
+Write the prompt in any language. Without a prompt it asks which flow you mean.
 
-## Flow
+| Mode | Example | What it does |
+|---|---|---|
+| `create` (default) | `/brewcode:e2e checkout flow` | writes scenarios and tests, runs the new tests, reviews them. For a flow that has tests, it changes the scenario and its tests |
+| `review` | `/brewcode:e2e review the auth tests` | lists problems in existing scenarios and tests; fixes them only if you agree |
+
+## What create does
 
 <Steps>
-  <li><div><strong>Parse arguments</strong><p>The prompt goes to `detect-mode.sh -` on stdin; a mode word as the first word wins, else EN/RU keywords decide. A `PLAN` block is printed first. An unsupported verb prints `ERROR:` and stops.</p></div></li>
-  <li><div><strong>Load references</strong><p>Reads <code>references/mode-&#123;MODE&#125;.md</code> plus only what that mode needs (`e2e-rules.md`, `e2e-architecture.md` for create and update). A missing reference is a hard stop.</p></div></li>
-  <li><div><strong>Check prerequisites</strong><p>Every mode except `install` and `status` needs at least 3 `e2e-*` agents, `.claude/e2e/config.json` and the rules file.</p></div></li>
-  <li><div><strong>Discover and build</strong><p>1-2 Explore agents map the target area on top of the cached install analysis; `scenario-analyst` writes Gherkin, `automation-tester` converts approved scenarios to compiling autotests, `manual-tester` runs them.</p></div></li>
-  <li><div><strong>Review, max 3 rounds</strong><p>A reviewer checks every artifact; critical/high findings are re-checked by a different agent before the fix. After the third review, unresolved issues go to you through `AskUserQuestion`.</p></div></li>
+  <li><div><strong>Look around</strong><p>It finds the test folder, the framework and the commands from your existing tests and CI, and asks if there are none.</p></div></li>
+  <li><div><strong>Scenarios</strong><p>One complete user flow per file, with concrete values. You approve them.</p></div></li>
+  <li><div><strong>Tests</strong><p>One agent per domain writes the tests: your own e2e agent if you have one, else a general one. The tests must compile.</p></div></li>
+  <li><div><strong>Run</strong><p>Only the new tests run. Each failure is sorted: test defect, product bug or environment. Test defects get at most two rounds of fixes. A product bug is reported; no test is weakened, skipped or deleted to get green.</p></div></li>
+  <li><div><strong>Review</strong><p>An agent that did not write the tests checks them against the rules. A second one tries to refute every serious finding before it is fixed.</p></div></li>
+  <li><div><strong>Report</strong><p>Which test covers which scenario, what is not covered, the result of the run, open findings.</p></div></li>
 </Steps>
 
-## Delegation
+The `status` in a scenario file is `draft`, then `approved` after your answer, then `automated` once its tests are green. An approved scenario that did not change is not asked about again. If your Git ignores `.claude/`, the report names the `git add -f` command for the scenarios.
 
-Each fan-out is one subagent per bounded unit (one feature's tests or one review part), all spawned in one message with the six-field brief. Full table: [Delegation](/brewcode/skills/#delegation).
+## Rules
 
-<Spoiler id="rules-live-in-your-repo" title="Rules live in your repo">
+Tests follow two files, which you can also cite from your own agents:
 
-`install` step S6 merges the plugin's base rules with the `[WEB]` and `[PROJECT]` findings accepted in S5 and writes **`.claude/e2e/e2e-rules.md`**. `config.rulesPath` points there, every generated `e2e-*` agent loads it before doing anything, and `rules` mode rewrites the same file. Nothing is written back into the plugin.
+- [e2e-rules.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/e2e/references/e2e-rules.md): 30 rules with fixed ids. For example, I1: no mocks, unless a real integration is impossible and you agree. A8: wait for a result with a deadline, never with a sleep.
+- [e2e-architecture.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/e2e/references/e2e-architecture.md): the test layers, with a table for JUnit, pytest, Playwright and NUnit.
 
-A generated `.claude/agents/e2e-*.md` is not plugin-owned, so `${CLAUDE_PLUGIN_ROOT}` is not substituted inside it, and an absolute cache path embeds the plugin version and dies at the next update. A repo-relative file survives updates, uninstall, clone and CI. Agents and `rules` mode stop if it is missing and never fall back to the plugin copy.
+Your own rules go into any `.md` file under `.claude/e2e/`, outside `scenarios/`. A row there that names an id such as `A8` replaces that rule.
 
-</Spoiler>
+There is nothing to uninstall. Scenarios stay in `.claude/e2e/scenarios/`, or where your project keeps them already; delete the folder if you do not need them.
 
-<Spoiler id="technical-details" title="Technical details">
-
-**Mode detection.** `detect-mode.sh` lowercases the prompt (Cyrillic too) and scores whole-word EN/RU keywords, phrases included (`set up`, `add tests`, `sync tests`, `добавь тесты`). A mode name later in the prompt is target prose: `write tests for the order status page` is `create`. A tie resolves to the keyword that comes first. Rejected verbs print `ERROR:e2e has no <verb> mode` and exit 1. `brewcode/skills/e2e/tests/run.sh` pins the routing table.
-
-**Tools.** Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion, Skill, WebSearch, WebFetch, plus a pre-approved `scripts/put.sh` rule. Claude Code denies Write and Edit under `.claude/` even with allow rules, so every file the skill or its agents write there (config, rules, analysis, scenarios, reports, `e2e-*` agents) goes through `put.sh`: stdin to `.claude/e2e/**`, `.claude/rules/e2e-*.md` or `.claude/agents/e2e-*.md` only, refusing `..`, symlinks and empty input. In the single `install` question you may opt in to a `brewtools:text-optimize` pass (`medium --allow-dirty`); it is skipped and reported when brewtools is unavailable. `install` and `rules` can export a condensed copy to `.claude/rules/e2e-conventions.md`.
-
-**Agents created by `install`**
-
-| Agent | Model | Role |
-|-------|-------|------|
-| `e2e-architect` | opus | Defines patterns, creates rules and conventions |
-| `e2e-scenario-analyst` | opus | Writes BDD scenarios from system analysis |
-| `e2e-automation-tester` | opus | Converts approved scenarios to autotests |
-| `e2e-manual-tester` | sonnet | Runs new tests once, triages failures by hand via UI/API (test defect, product bug, environment) |
-| `e2e-reviewer` | opus | READ-ONLY: quality, rule compliance, coverage |
-
-Each agent opens with a Rules Loading Protocol (read `.claude/e2e/e2e-rules.md`, stop if absent) and an Etalon-first line: find the closest well-built existing test in the repo and take its principles. Agents, `config.json`, `analysis.md` and `e2e-rules.md` carry a metadata stamp (`doc_type`, `version`, `content_version`, `generated_by`, `last_updated`); `status` compares `content_version` for staleness, agents separately.
-
-**Test architecture layers:** Test Classes, Steps, Verification, Pages (Page Objects with user-facing locators), Data, Support, Config. Rules include isolated parallel-safe tests (D5) and deadline polling for async state, never sleeps (A8).
-
-**Quorum (review mode):** 2-3 reviewers flag the same issue = confirmed, re-checked by a different agent, fixed only if you pick Fix; 1 reviewer = unconfirmed, reported, not re-checked, never auto-fixed; all 3 clean = clean.
-
-**Error handling**
-
-| Condition | Action |
-|-----------|--------|
-| Unsupported verb | `detect-mode.sh` exits 1; the `ERROR:` line is reported verbatim |
-| Rules file, agents or config missing | Stop: "Run `/brewcode:e2e install` first" |
-| Review limit (3 reviews) reached | `AskUserQuestion`: accept remaining issues as known, or stop |
-| Tests still fail to compile or run after 2 fix rounds | Reported as blockers with the command output; no test is skipped or deleted |
-| `e2e-*` agent type not loaded yet | Runs through `general-purpose` with the agent file inlined |
-| Agent refuses task | Re-assign to a colleague, max 2 retries |
-
-</Spoiler>
+## Related
 
 <CardGrid>
-  <Card title="teams-setup skill" icon="robot" href="/brewcode/skills/teams-setup/">
-    Companion skill for spawning and coordinating multi-agent teams.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/e2e">
-    SKILL.md, mode references, detect-mode.sh, routing tests, architecture reference.
-  </Card>
-  <Card title="brewcode overview" icon="rocket" href="/brewcode/overview/">
-    All 6 skills, agents and hooks in one place.
-  </Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/e2e">The skill, its rules and the test layers.</Card>
+  <Card title="/superreview" icon="search" href="/brewcode/skills/review/">Review the whole change, not only its tests.</Card>
 </CardGrid>
 
 <UpdateNotice />

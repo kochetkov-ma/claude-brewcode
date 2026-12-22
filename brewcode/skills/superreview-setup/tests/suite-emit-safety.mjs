@@ -1,393 +1,397 @@
 #!/usr/bin/env node
-// Emit-ownership suite for superreview-setup generate.sh: a stack switch (A -> B) must not leave A's owned ref installed.
-// Each case runs the real generator, cwd = own mkdtemp root; GENERATE_SH=<path> targets another copy (pre-fix falsification).
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+// generate.sh on scratch projects: install, slot, upgrade, accept, emit-agent, validate. Small fixture templates in two releases.
+// Cases run in parallel, each in its own folder; GENERATE_SH=<path> tests another copy of the script.
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const GEN = process.env.GENERATE_SH || join(HERE, '..', 'scripts', 'generate.sh');
+const SKILL_SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
+const GENERATOR = readFileSync(process.env.GENERATE_SH || join(SKILL_SRC, 'scripts/generate.sh'), 'utf8');
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'superreview-emit-')));
-const SKILL = '.claude/skills/superreview';
-const REFS = `${SKILL}/references`;
+const SR = '.claude/skills/superreview';
+const IG = '.claude/agents/intent-guard.md';
+const TODAY = new Date().toLocaleDateString('sv');
 
-let passed = 0, failed = 0;
-function check(name, actual, expected, message = '') {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected);
-  if (ok) { passed++; console.log(`  ok   ${name}`); return; }
-  failed++;
-  console.log(`  FAIL ${name}${message ? ` (${message})` : ''}\n       expected ${JSON.stringify(expected)}\n       actual   ${JSON.stringify(actual)}`);
+const write = (path, body) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body); };
+const read = path => (existsSync(path) ? readFileSync(path, 'utf8') : '(ABSENT)');
+const run = (cwd, cmd, args, { input = '', env = {} } = {}) => new Promise(done => {
+  const child = execFile(cmd, args, { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } }, (error, stdout, stderr) =>
+    done({ code: error ? error.code ?? `signal ${error.signal}` : 0, stdout, stderr, lines: stdout.split('\n').filter(Boolean) }));
+  child.stdin.on('error', () => {}); // a refusal may close stdin before it is read
+  child.stdin.end(input);
+});
+const tree = root => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter(e => e.isFile() && !e.parentPath.includes('/.git'))
+  .map(e => join(e.parentPath, e.name)).sort().map(p => [p.slice(root.length + 1), readFileSync(p, 'base64')]));
+
+// ── fixture plugin ───────────────────────────────────────────────────────────
+const FM = 'doc_type: llm\nversion: "{{PLUGIN_VERSION}}"\ncontent_version: "{{CONTENT_VERSION}}"\ngenerated_by: "{{GENERATED_BY}}"\nlast_updated: "{{LAST_UPDATED}}"\n---\n';
+const TEMPLATES = {
+  'SKILL.md.template': `---\nname: superreview\ndescription: "Reviews {{PROJECT_NAME}}"\n${FM}
+# Review of {{PROJECT_NAME}}\n\nMode {MODE}, cost \${HOME}.\n\n## Groups\n\n{{FILE_GROUP_MAP}}\n\n## Extras\n\nOptional advice.\n\n## Steps\n\nStep one.\n\n## End\n\nAgent(subagent_type="intent-guard") reads references/agent-prompt.md references/report-template.md references/scope.md references/validator.md scripts/review.sh\n`,
+  'agent-prompt.md': `---\n${FM}\n# Brief\n\nBrief one.\n`,
+  'report-template.md': `---\n${FM}\n# Report\n\nLayout.\n`,
+  'scope.md.template': `---\n${FM}\n# Scope\n\nWhy: {{TEAM_NOTE}}.\n\nRule one.\n`,
+  'validator.md': `---\n${FM}\n# Validator\n\nCheck one.\n`,
+  'review.sh.template': '#!/bin/bash\n# brewcode-meta: version={{PLUGIN_VERSION}} content_version={{CONTENT_VERSION}} generated_by={{GENERATED_BY}} last_updated={{LAST_UPDATED}}\ngates() {\n  :\n  {{GATES}}\n}\n',
+  'intent-guard.md.template': `---\nname: intent-guard\n${FM}\n<!-- TEMPLATE HEADER for authors\n     only -->\n\n# intent-guard ({{PROJECT_NAME}})\n\n{{EVIDENCE_COMMANDS_BASH}}\n\n{{PROJECT_INVARIANTS_TABLE}}\n\n{{DRIFT_EXAMPLES_TABLE}}\n
+<!-- generated_by: brewcode:superreview-setup - version {{PLUGIN_VERSION}} - content_version {{CONTENT_VERSION}} - last_updated {{LAST_UPDATED}} -->\n`,
+};
+const NEXT = { // what release 2.0.0 changes
+  'SKILL.md.template': t => t.replace('Step one.', 'Step one, better: references/new.md.'),
+  'agent-prompt.md': t => t.replace('Brief one.', 'Brief two.'),
+  'scope.md.template': t => t.replace('Rule one.', 'Rule two.'),
+  'validator.md': t => t.replace('Check one.', 'Check {{NEW_FACT}}.'),
+};
+function plugin(name, version, edit = {}, script = GENERATOR) {
+  const skill = join(BASE, name, 'skills/superreview-setup');
+  write(join(BASE, name, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'brewcode', version }, null, 2));
+  write(join(skill, 'SKILL.md'), `<!-- brewcode-meta: version=${version} content_version=${version} generated_by=brewcode:superreview-setup -->\n`);
+  write(join(skill, 'scripts/generate.sh'), script);
+  for (const [file, text] of Object.entries({ ...TEMPLATES, 'new.md': `---\n${FM}\n# New\n` })) write(join(skill, 'references', file), edit[file]?.(text) ?? text);
+  return join(skill, 'scripts/generate.sh');
 }
+const V1 = plugin('v1', '1.0.0');
+const V2 = plugin('v2', '2.0.0', NEXT, GENERATOR.replace('report-template.md|references/report-template.md\n', 'new.md|references/new.md\n'));
+const gen = (root, script, args, options) => run(root, 'bash', [script, ...args.split(' ')], options);
 
-function run(root, mode, env = {}) {
-  const e = { ...process.env };
-  delete e.SUPERREVIEW_FORCE;
-  delete e.STACK_REF;
-  const r = spawnSync('bash', [GEN, mode], { cwd: root, encoding: 'utf8', env: { ...e, ...env } });
-  return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout };
-}
-
+const MAP = '| Group | Paths | Agent |\n|---|---|---|\n| api | `src/a\\|b/**` | `dev` |\n| docs | `docs/**` | DEGRADED -> Explore |';
+const SLOTS = {
+  PROJECT_NAME: 'shop & co \\1', TEAM_NOTE: 'costs $1 & more', FILE_GROUP_MAP: MAP, GATES: 'gate test . package.json npm test\ngate lint . package.json npm run lint',
+  PROJECT_INVARIANTS_TABLE: '| scale | small |', DRIFT_EXAMPLES_TABLE: '| deps | a second client |', EVIDENCE_COMMANDS_BASH: '```bash\ngit status --porcelain\n```',
+};
+const BLOCKS = Object.fromEntries(['PROJECT_INVARIANTS_TABLE', 'DRIFT_EXAMPLES_TABLE', 'EVIDENCE_COMMANDS_BASH'].map(k => [k, SLOTS[k]]));
+const slotText = slots => Object.entries(slots).map(([k, v]) => `@@ ${k}\n${v}\n`).join('\n');
 function project(name) {
-  const root = join(BASE, name);
-  mkdirSync(root, { recursive: true });
+  const root = join(BASE, `project-${name}`);
+  write(join(root, '.claude/agents/team/dev-file.md'), '---\nname: dev\ndescription: owns src/api\n---\n');
   return root;
 }
+const install = (root, slots = SLOTS) => gen(root, V1, 'install', { input: slotText(slots) });
+const change = (path, from, to) => { const text = read(path); if (!text.includes(from)) throw new Error(`${path} lacks ${from}`); write(path, text.replace(from, to)); };
+const stamp = path => /version[:=] ?"?(\d\S*?)"?\s+content_version[:=] ?"?(\d[^"\s]*)/.exec(read(path))?.slice(1).join(' ');
+const statusLines = r => r.lines.filter(l => /^(SAME|UPDATE|MERGE|CONFLICT|NO-BASELINE|NEW|NEEDS-SLOT|ORPHAN|ACCEPTED|STORED) /.test(l));
+const f = name => `${SR}/${name}`;
+const FILES = ['SKILL.md', 'references/agent-prompt.md', 'references/report-template.md', 'references/scope.md', 'references/validator.md', 'scripts/review.sh'].map(f);
 
-const hash = p => (existsSync(p) ? createHash('sha256').update(readFileSync(p)).digest('hex') : 'ABSENT');
-// A file a mode failed to write is a FAILing assertion, never a suite crash that swallows the rest.
-const read = p => (existsSync(p) ? readFileSync(p, 'utf8') : '(ABSENT)');
-const write = (p, body) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); };
+// ── cases: [name, body returning [actual, expected]] ─────────────────────────
+const cases = [
+  ['GIVEN a project WHEN install runs THEN every value lands literally, and a second install is refused, live and disabled', async () => {
+    const root = project('install');
+    const first = await install(root);
+    const before = tree(root);
+    const live = await install(root);
+    const off = await gen(root, V1, 'disable');
+    const parked = await install(root);
+    const on = await gen(root, V1, 'enable');
+    const ig = read(join(root, IG));
+    return [{
+      codes: [first, live, off, parked, on].map(r => r.code), created: first.lines.filter(l => /^(CREATED|INTENT_GUARD)/.test(l)), warnings: first.lines.filter(l => /^(⚠️|❌)/.test(l)),
+      named: [live.stderr.includes(`${SR}/SKILL.md exists`), parked.stderr.includes('SKILL.md.disabled exists')],
+      same: isDeepStrictEqual(tree(root), before),
+      skill: read(join(root, SR, 'SKILL.md')),
+      scope: read(join(root, SR, 'references/scope.md')).split('\n').at(-4),
+      gates: read(join(root, SR, 'scripts/review.sh')).split('\n').slice(3, -2),
+      guard: [ig.includes('TEMPLATE HEADER'), ig.includes('\n\n\n'), ig.split('\n').at(-2)],
+    }, {
+      codes: [0, 1, 0, 1, 0], created: [...FILES.map(p => `CREATED ${p}`), `CREATED ${f('slots.txt')}`, `CREATED ${f('.baseline')}`, `INTENT_GUARD: CREATED ${IG}`], warnings: [],
+      named: [true, true], same: true,
+      skill: TEMPLATES['SKILL.md.template'].replaceAll('{{PROJECT_NAME}}', () => SLOTS.PROJECT_NAME).replace('{{FILE_GROUP_MAP}}', () => MAP)
+        .replace('{{PLUGIN_VERSION}}', '1.0.0').replace('{{CONTENT_VERSION}}', '1.0.0').replace('{{GENERATED_BY}}', 'brewcode:superreview-setup').replace('{{LAST_UPDATED}}', TODAY),
+      scope: 'Why: costs $1 & more.',
+      gates: ['  :', '  gate test . package.json npm test', 'gate lint . package.json npm run lint'],
+      guard: [false, false, `<!-- generated_by: brewcode:superreview-setup - version 1.0.0 - content_version 1.0.0 - last_updated ${TODAY} -->`],
+    }];
+  }],
 
-// ── 1. baseline emit ───────────────────────────────────────────────────────────
-{
-  const root = project('fresh');
-  const r = run(root, 'emit', { STACK_REF: 'python.md' });
-  check('fresh emit exits 0', r.code, 0);
-  check('fresh emit wrote the owned set', [
-    existsSync(join(root, SKILL, 'SKILL.md')),
-    existsSync(join(root, REFS, 'agent-prompt.md')),
-    existsSync(join(root, REFS, 'report-template.md')),
-    existsSync(join(root, REFS, 'scope.md')),
-    existsSync(join(root, REFS, 'validator.md')),
-    existsSync(join(root, REFS, 'python.md')),
-    existsSync(join(root, '.claude/agents/intent-guard.md')),
-  ], [true, true, true, true, true, true, true]);
+  ...[
+    ['misses a slot', ({ GATES, ...rest }) => slotText(rest), '❌ missing slots: GATES '],
+    ['holds an unknown slot', s => slotText({ ...s, GATE: 'x' }), '❌ unknown slots: GATE '],
+    ['holds an empty value', s => slotText({ ...s, GATES: '' }), '❌ empty slot: GATES (write none)'],
+    ['gives a slot twice', s => `${slotText(s)}@@ GATES\nx\n`, '❌ slot given twice: GATES'],
+    ['puts two lines where one fits', s => slotText({ ...s, TEAM_NOTE: 'a\nb' }), '❌ slot TEAM_NOTE must be one line'],
+    ['names an agent that does not exist', s => slotText({ ...s, FILE_GROUP_MAP: MAP.replace('dev', 'ghost') }), '❌ unknown agent: ghost is neither in .claude/agents/ nor built in'],
+  ].map(([what, input, message], i) => [`GIVEN input that ${what} WHEN install runs THEN it says so and writes nothing`, async () => {
+    const root = project(`refuse-${i}`);
+    const before = tree(root);
+    const r = await gen(root, V1, 'install', { input: input(SLOTS) });
+    return [{ code: r.code, message: `${r.stdout}${r.stderr}`.split('\n').includes(message), tree: isDeepStrictEqual(tree(root), before) }, { code: 1, message: true, tree: true }];
+  }]),
+
+  ['GIVEN an install that was committed and cloned WHEN the clone upgrades twice THEN every file has its baseline and the second run changes nothing', async () => {
+    const root = project('origin');
+    const clone = join(BASE, 'clone');
+    await install(root);
+    await run(root, 'bash', ['-c', "git init -q && echo '*' > .git/info/exclude"]);
+    const ignored = await gen(root, V1, 'validate');
+    await run(root, 'bash', ['-c', `: > .git/info/exclude && git add -A && git -c user.name=t -c user.email=t@t commit -qm i && git clone -q . "${clone}"`]);
+    const same = await gen(clone, V1, 'upgrade --apply');
+    const dirty = await run(clone, 'git', ['status', '--porcelain']);
+    const up = await gen(clone, V2, 'upgrade --apply');
+    const after = tree(clone);
+    const again = await gen(clone, V2, 'upgrade --apply');
+    return [{ ignored: ignored.lines, same: same.lines, dirty: dirty.stdout, up: statusLines(up), again: again.lines, stable: isDeepStrictEqual(tree(clone), after) }, {
+      ignored: [`⚠️ git ignores ${f('.baseline')}: 'git add -f ${SR} ${IG}', else a clone has no review or cannot upgrade it`, '✅ valid'],
+      same: [...FILES, IG].map(p => `SAME ${p}`), dirty: '',
+      up: [`UPDATE ${f('SKILL.md')} +1 -1`, `UPDATE ${f('references/agent-prompt.md')} +1 -1`, `NEW ${f('references/new.md')}`, `UPDATE ${f('references/scope.md')} +1 -1`,
+        `NEEDS-SLOT NEW_FACT for ${f('references/validator.md')}`, `SAME ${f('scripts/review.sh')}`, `SAME ${IG}`, `ORPHAN ${f('references/report-template.md')}`],
+      again: [`SAME ${f('SKILL.md')}`, `SAME ${f('references/agent-prompt.md')}`, `SAME ${f('references/new.md')}`, `SAME ${f('references/scope.md')}`, `NEEDS-SLOT NEW_FACT for ${f('references/validator.md')}`,
+        `SAME ${f('scripts/review.sh')}`, `SAME ${IG}`, `ORPHAN ${f('references/report-template.md')}`],
+      stable: true,
+    }];
+  }],
+
+  ['GIVEN an edited line, a removed section, a clash and a deleted file WHEN upgrade runs THEN edits stay, the clash stays stale until it is accepted', async () => {
+    const root = project('merge');
+    await install(root);
+    const skill = join(root, SR, 'SKILL.md'), scope = join(root, SR, 'references/scope.md');
+    change(skill, '## Extras\n\nOptional advice.\n\n', '');
+    change(skill, 'Mode {MODE}', 'Our mode {MODE}');
+    change(scope, 'Rule one.', 'Our rule.');
+    rmSync(join(root, SR, 'scripts/review.sh'));
+    const before = tree(root), edited = read(skill);
+
+    const dry = await gen(root, V2, 'upgrade');
+    const untouched = isDeepStrictEqual(tree(root), before);
+    const up = await gen(root, V2, 'upgrade --apply');
+    const versions = ['SKILL.md', 'references/scope.md', 'references/validator.md', 'scripts/review.sh'].map(p => stamp(join(root, SR, p)));
+    const merged = read(skill), clash = read(scope);
+    const marked = /whole file with markers: (.*)/.exec(up.stdout)[1], text = read(marked);
+    rmSync(dirname(marked), { recursive: true });
+
+    const refused = await gen(root, V2, `accept ${f('references/scope.md')} --stdin`, { input: text });
+    const accepted = await gen(root, V2, `accept ${f('references/scope.md')} --stdin`, { input: clash.replace('Our rule.', 'Our rule two.') });
+    const orphan = await gen(root, V2, `accept ${f('references/report-template.md')}`);
+    const stored = await gen(root, V2, 'slot NEW_FACT', { input: 'two' });
+    const last = await gen(root, V2, 'upgrade --apply');
+    const lines = [`MERGE ${f('SKILL.md')} +1 -1`, `UPDATE ${f('references/agent-prompt.md')} +1 -1`, `NEW ${f('references/new.md')}`, `CONFLICT ${f('references/scope.md')} 1 hunks`,
+      `NEEDS-SLOT NEW_FACT for ${f('references/validator.md')}`, `NEW ${f('scripts/review.sh')}`, `SAME ${IG}`, `ORPHAN ${f('references/report-template.md')}`];
+    return [{
+      dry: statusLines(dry), untouched, up: statusLines(up), versions, merged, clash: clash.includes('Our rule.\n') && !clash.includes('<<<'),
+      hunk: up.stdout.includes('<<<<<<< yours\nOur rule.\n||||||| old template\nRule one.\n=======\nRule two.\n>>>>>>> new template'), marked: text.includes('<<<<<<< yours'),
+      refused: [refused.code, refused.stderr.trim()], accepted: accepted.lines, orphan: orphan.lines, stored: stored.lines, last: statusLines(last),
+      scope: [stamp(scope), read(scope).includes('Our rule two.')], validator: [stamp(join(root, SR, 'references/validator.md')), read(join(root, SR, 'references/validator.md')).includes('Check two.')],
+    }, {
+      dry: lines, untouched: true, up: lines, versions: ['2.0.0 2.0.0', '1.0.0 1.0.0', '1.0.0 1.0.0', '2.0.0 2.0.0'],
+      merged: edited.replace('Step one.', 'Step one, better: references/new.md.').replaceAll('"1.0.0"', '"2.0.0"'), clash: true, hunk: true, marked: true,
+      refused: [1, `❌ conflict markers left in the text, ${f('references/scope.md')} is unchanged`], accepted: [`ACCEPTED ${f('references/scope.md')}`], orphan: [`ACCEPTED ${f('references/report-template.md')}`],
+      stored: [`STORED NEW_FACT in ${f('slots.txt')}`],
+      last: [`SAME ${f('SKILL.md')}`, `SAME ${f('references/agent-prompt.md')}`, `SAME ${f('references/new.md')}`, `SAME ${f('references/scope.md')}`, `UPDATE ${f('references/validator.md')} +1 -1`, `SAME ${f('scripts/review.sh')}`, `SAME ${IG}`],
+      scope: ['2.0.0 2.0.0', true], validator: ['2.0.0 2.0.0', true],
+    }];
+  }],
+
+  ['GIVEN edited files WHEN a slot changes THEN only the files that use it change and versions stay; after the upgrade a clash ends with the new value, the edit and the new template', async () => {
+    const root = project('slot');
+    await install(root);
+    const skill = join(root, SR, 'SKILL.md');
+    change(skill, 'Optional advice.', 'Our advice.');
+    const before = tree(root);
+    const merged = await gen(root, V2, 'slot FILE_GROUP_MAP', { input: MAP.replace('api', 'core') });
+    const after = tree(root), version = stamp(skill);
+    await gen(root, V2, 'upgrade --apply');
+    change(skill, '| core |', '| ours |');
+    const clash = await gen(root, V2, 'slot FILE_GROUP_MAP', { input: MAP.replace('api', 'third') });
+    const live = read(skill), marked = /whole file with markers: (.*)/.exec(clash.stdout)?.[1] ?? '', text = read(marked);
+    if (marked) rmSync(dirname(marked), { recursive: true });
+    const solved = text.replace(/<<<<<<< yours\n[^]*?=======\n([^]*?)>>>>>>> new template\n/, '$1').replace('| third |', '| third, ours |');
+    const accepted = await gen(root, V2, `accept ${f('SKILL.md')} --stdin`, { input: solved });
+    const last = await gen(root, V2, 'upgrade');
+    const unknown = await gen(root, V2, 'slot NO_SUCH', { input: 'x' });
+    const empty = await gen(root, V2, 'slot TEAM_NOTE');
+    const has = body => ['Our advice.', 'Step one, better', '| ours |', '| third, ours |'].filter(t => body.includes(t));
+    return [{
+      merged: statusLines(merged), changed: Object.keys(after).filter(p => after[p] !== before[p]), version, clash: statusLines(clash), live: has(live),
+      accepted: accepted.lines, last: statusLines(last)[0], solved: has(read(skill)), unknown: [unknown.code, unknown.stderr.split(';')[0]], empty: [empty.code, empty.stderr.trim()],
+    }, {
+      merged: [`MERGE ${f('SKILL.md')} +1 -1`, `STORED FILE_GROUP_MAP in ${f('slots.txt')}`], changed: [f('SKILL.md'), f('slots.txt')], version: '1.0.0 1.0.0',
+      clash: [`CONFLICT ${f('SKILL.md')} 1 hunks`, `STORED FILE_GROUP_MAP in ${f('slots.txt')}`], live: ['Our advice.', 'Step one, better', '| ours |'],
+      accepted: [`ACCEPTED ${f('SKILL.md')}`], last: `SAME ${f('SKILL.md')}`, solved: ['Our advice.', 'Step one, better', '| third, ours |'],
+      unknown: [1, '❌ unknown slot NO_SUCH'], empty: [1, '❌ empty slot: TEAM_NOTE (write none)'],
+    }];
+  }],
+
+  ['GIVEN an install of an old release without baseline WHEN upgrade runs THEN nothing is written, and an accepted file merges from then on; files that came later are neither missing nor new', async () => {
+    const root = project('old');
+    await install(root);
+    rmSync(join(root, SR, '.baseline')); rmSync(join(root, SR, 'slots.txt'));
+    const skill = join(root, SR, 'SKILL.md');
+    change(skill, 'content_version: "1.0.0"\n', '');
+    change(skill, ' references/validator.md scripts/review.sh', '');
+    rmSync(join(root, SR, 'references/validator.md')); rmSync(join(root, SR, 'scripts/review.sh'));
+    const before = tree(root);
+    const up = await gen(root, V1, 'upgrade --apply');
+    const untouched = isDeepStrictEqual(tree(root), before);
+    const accepted = await gen(root, V1, `accept ${f('SKILL.md')}`);
+    const stamped = stamp(skill);
+    const valid = await gen(root, V1, 'validate');
+    const later = await gen(root, V2, 'upgrade --apply');
+    return [{ code: up.code, up: statusLines(up), untouched, accepted: accepted.lines, stamped, valid: valid.lines, later: statusLines(later), name: read(skill).includes(`Review of ${SLOTS.PROJECT_NAME}`) }, {
+      code: 0, up: FILES.slice(0, 4).map(p => `NO-BASELINE ${p}`), untouched: true, accepted: [`ACCEPTED ${f('SKILL.md')}`], stamped: '1.0.0 1.0.0', valid: ['✅ valid'],
+      later: [`MERGE ${f('SKILL.md')} +1 -1`, `NO-BASELINE ${f('references/agent-prompt.md')}`, `NEW ${f('references/new.md')}`, `NO-BASELINE ${f('references/scope.md')}`], name: true,
+    }];
+  }],
+
+  ['GIVEN an install with reports WHEN uninstall, install from the kept slots.txt and purge run THEN the agent stays both times and only purge deletes reports', async () => {
+    const root = project('remove');
+    const report = '.claude/reports/20260101-000000_superreview/REPORT.md';
+    await install(root);
+    write(join(root, report), 'r\n');
+    const kept = read(join(root, SR, 'slots.txt'));
+    const un = await gen(root, V1, 'uninstall');
+    const afterUninstall = Object.keys(tree(root));
+    const back = await gen(root, V1, 'install', { input: kept });
+    const slots = read(join(root, SR, 'slots.txt')) === kept;
+    const purge = await gen(root, V1, 'purge');
+    const agents = [IG, '.claude/agents/team/dev-file.md'];
+    return [{ codes: [un.code, back.code, purge.code], afterUninstall, slots, reuse: back.lines.includes(`INTENT_GUARD: REUSE ${IG}`), afterPurge: Object.keys(tree(root)) },
+      { codes: [0, 0, 0], afterUninstall: [...agents, report], slots: true, reuse: true, afterPurge: agents }];
+  }],
+
+  // B1-B7 come from the former teams-setup suite: that skill calls `emit-agent` and reads its one status line.
+  ...[
+    ['b1 a foreign agent with a token', '---\nname: intent-guard\n---\n\nUse {REQUEST_ID}.\n', 'REUSE', '{REQUEST_ID}'],
+    ['b2 a foreign file without our frontmatter', '# somebody else\n\nnotes about {TICKET_ID}\n', 'REUSE', '{TICKET_ID}'],
+    ['b3 a foreign agent without tokens', '---\nname: intent-guard\n---\n\nOurs.\n', 'REUSE', ''],
+    ['b5 an empty file', '', 'CREATED', ''],
+    ['b7 no file', null, 'CREATED', ''],
+  ].map(([what, body, word, reported], i) => [`GIVEN ${what} WHEN emit-agent runs THEN stdout is one ${word} line`, async () => {
+    const root = project(`agent-${i}`);
+    if (body !== null) write(join(root, IG), body);
+    const r = await gen(root, V1, 'emit-agent --slots', { input: slotText(BLOCKS), env: { PROJECT_NAME: 'shop & co' } });
+    const text = read(join(root, IG));
+    return [{ code: r.code, stdout: r.stdout, silent: r.stderr === '', reported: r.stderr.includes(reported), kept: text === body,
+      blocks: Object.values(BLOCKS).every(value => text.includes(value)), title: text.includes('# intent-guard (shop & co)'), tree: Object.keys(tree(root)) }, {
+      code: 0, stdout: `INTENT_GUARD: ${word} ${IG}\n`, silent: reported === '', reported: true, kept: word === 'REUSE',
+      blocks: word === 'CREATED', title: word === 'CREATED', tree: [IG, '.claude/agents/team/dev-file.md'],
+    }];
+  }]),
+
+  ['GIVEN a block is missing WHEN emit-agent runs THEN it names it and writes nothing', async () => {
+    const root = project('agent-block'), { DRIFT_EXAMPLES_TABLE, ...rest } = BLOCKS;
+    const r = await gen(root, V1, 'emit-agent --slots', { input: slotText(rest) });
+    return [[r.code, r.stdout, r.stderr, existsSync(join(root, IG))], [1, '', '❌ missing slots: DRIFT_EXAMPLES_TABLE \n', false]];
+  }],
+
+  // bsdtar stops at the end mark: with a pipe `gzip` died on the rest and a healthy baseline was called unreadable.
+  ['GIVEN a baseline with long padding, and a cut one WHEN upgrade runs THEN the first is read and the second named', async () => {
+    const root = project('baseline'), path = join(root, SR, '.baseline');
+    await install(root);
+    const packed = readFileSync(path);
+    writeFileSync(path, gzipSync(Buffer.concat([gunzipSync(packed), Buffer.alloc(4 << 20)])));
+    const padded = await gen(root, V1, 'upgrade');
+    writeFileSync(path, packed.subarray(0, 200));
+    const cut = await gen(root, V1, 'upgrade');
+    return [{ padded: [padded.code, statusLines(padded)], cut: [cut.code, cut.stdout, cut.stderr.trimEnd().split('\n').at(-1)] },
+      { padded: [0, [...FILES, IG].map(p => `SAME ${p}`)], cut: [1, '', `❌ cannot read ${f('.baseline')}: restore it from git`] }];
+  }],
+
+  ['GIVEN a damaged install WHEN validate runs THEN each defect has its line, and a review without experts only warns', async () => {
+    const root = project('damaged');
+    await install(root, { ...SLOTS, FILE_GROUP_MAP: MAP.replace('`dev`', 'Explore') });
+    const warned = await gen(root, V1, 'validate');
+    const skill = join(root, SR, 'SKILL.md');
+    change(skill, 'Step one.', 'Step {{GATES}} $1.\nsubagent_type="ghost"');
+    change(skill, 'DEGRADED -> Explore', '`phantom`');
+    change(join(root, SR, 'scripts/review.sh'), 'gates() {', 'gates( {');
+    change(join(root, IG), 'name: intent-guard', 'name: guard');
+    rmSync(join(root, SR, 'references/validator.md'));
+    const broken = await gen(root, V1, 'validate');
+    const errors = broken.lines.filter(l => l.startsWith('❌'));
+    return [{ warned: [warned.code, ...warned.lines], code: broken.code, errors: errors.map(l => l.split(': line')[0]) }, {
+      warned: [0, '⚠️ DEGRADED: no project agent owns a file group, every review goes to generic agents', '✅ valid'],
+      code: 1, errors: [`❌ unfilled slots in ./${f('SKILL.md')}: GATES `, `❌ ./${f('SKILL.md')} line 28: Claude Code replaces $0-$9 in a skill, write \${1} or move it to review.sh`,
+        `❌ missing: ./${f('references/validator.md')}`, `❌ ./${f('scripts/review.sh')} is not valid bash: ./${f('scripts/review.sh')}`,
+        `❌ ./${IG} has no 'name: intent-guard', the review cannot start it`, '❌ unknown agent: ghost is neither in .claude/agents/ nor built in', '❌ unknown agent: phantom is neither in .claude/agents/ nor built in'],
+    }];
+  }],
+
+  ['GIVEN an agent that was there before and cites headings WHEN validate runs THEN only the lost ones are named, and upgrade writes the agent of this version after it was deleted', async () => {
+    const root = project('cites');
+    write(join(root, IG), '---\nname: intent-guard\n---\nThe JSON of `references/agent-prompt.md` SS Finding format, nothing after it. Read `references/agent-prompt.md` § Brief, `scope.md` section 2 and `scope.md` section 9 first.\n');
+    await install(root);
+    change(join(root, SR, 'references/scope.md'), 'Rule one.', '## 2. Owners\n\nRule one.');
+    const kept = await gen(root, V1, 'validate');
+    rmSync(join(root, IG));
+    const up = await gen(root, V1, 'upgrade --apply'), after = await gen(root, V1, 'validate');
+    const lost = (heading, file) => `⚠️ ./${IG} cites "${heading}" in ${file}, which has no such heading: correct that line, or delete the agent and run upgrade`;
+    return [{ kept: [kept.code, ...kept.lines], up: statusLines(up).at(-1), after: after.lines }, {
+      kept: [0, lost('Finding format', 'agent-prompt.md'), lost('9 first', 'scope.md'), '✅ valid'], up: `NEW ${IG}`, after: ['✅ valid'],
+    }];
+  }],
+
+  ['GIVEN a review at the top of a repository WHEN status runs in folders below THEN it names the nearest review, live or disabled, also where Git refuses, but not from a repository of its own and not without git', async () => {
+    const root = project('above'), sub = join(root, 'mod/deep'), own = join(root, 'other');
+    await install(root);
+    for (const dir of [sub, own]) mkdirSync(dir, { recursive: true });
+    const plain = await gen(sub, V1, 'status');
+    mkdirSync(join(root, '.git')); // no repository yet: every git call fails here
+    const refused = await gen(sub, V1, 'status');
+    for (const dir of [root, own]) await run(dir, 'git', ['init', '-q']);
+    const all = [plain, await gen(sub, V1, 'status'), await gen(sub, V1, 'scan'), await gen(own, V1, 'status'), await gen(root, V1, 'status'), refused];
+    await gen(root, V1, 'disable');
+    all.push(await gen(sub, V1, 'status'));
+    write(join(root, 'mod', SR, 'SKILL.md'), '# own\n');
+    all.push(await gen(sub, V1, 'status'));
+    const none = 'superreview: not installed', top = [none, `ABOVE=${root}`];
+    return [all.map(r => [r.lines[0], ...r.lines.filter(l => l.startsWith('ABOVE='))]), [[none], top, top, [none], ['superreview: enabled'], top, top, [none, `ABOVE=${root}/mod`]]];
+  }],
+
+  ['GIVEN the shipped templates WHEN install gets exactly the slots of slots.md THEN the review is valid, upgrade finds nothing to do, and an arbiter must exist but owns no group', async () => {
+    const root = project('shipped');
+    const own = { ...SLOTS, ARBITER_AGENT: 'dev', SCOPE_AGENT: 'Explore', TRACKER_LABEL: 'GitHub issues', PATHSPEC: "'*.py' '*Dockerfile*'", BOARD_DIRS: 'none', TASK_ID_RE: 'T-[0-9]+' };
+    const listed = [...read(join(SKILL_SRC, 'references/slots.md')).matchAll(/^- `([A-Z_]+)`: /gm)].map(m => m[1]);
+    const shipped = join(SKILL_SRC, 'scripts/generate.sh');
+    const slots = edit => slotText(Object.fromEntries(listed.map(name => [name, { ...own, ...edit }[name] ?? 'none'])));
+    const ghost = await gen(root, shipped, 'install', { input: slots({ ARBITER_AGENT: 'ghost' }) });
+    const alone = await gen(project('arbiter'), shipped, 'install', { input: slots({ FILE_GROUP_MAP: MAP.replace('`dev`', 'Explore') }) });
+    const first = await gen(root, shipped, 'install', { input: slots() });
+    const valid = await gen(root, shipped, 'validate');
+    const up = await gen(root, shipped, 'upgrade');
+    return [{ ghost: [ghost.code, ghost.lines], alone: [alone.code, alone.lines[0]], first: [first.code, first.stderr], valid: valid.lines, up: statusLines(up), stamps: new Set([...FILES, IG].map(p => typeof stamp(join(root, p)))) },
+      { ghost: [1, ['❌ unknown agent: ghost is neither in .claude/agents/ nor built in']], alone: [0, '⚠️ DEGRADED: no project agent owns a file group, every review goes to generic agents'],
+        first: [0, ''], valid: ['✅ valid'], up: [...FILES, IG].map(p => `SAME ${p}`), stamps: new Set(['string']) }];
+  }],
+
+  ['GIVEN a project with nested agents, rules and packages WHEN scan runs THEN roster, gate candidates and rule table are ready to use', async () => {
+    const root = project('scan');
+    write(join(root, '.claude/rules/avoid.md'), '---\npaths: x\n---\n# Avoid | never\n');
+    write(join(root, 'web/package.json'), '{ "scripts": { "test": "x", "lint": "y" } }\n');
+    write(join(root, 'web/tests/a.test.js'), '');
+    write(join(root, '.github/workflows/ci.yml'), 'on: push\n');
+    const r = await gen(root, V1, 'scan');
+    const part = title => r.stdout.split(`\n--- ${title}`)[1]?.split('\n\n---')[0].split('\n').slice(1).filter(Boolean);
+    return [{ code: r.code, agents: part('Project agents'), folders: part('Folders with files'), ci: part('CI files'), gates: part('GATES candidates'), rules: part('RULE_POINTER_TABLE draft') }, {
+      code: 0, agents: ['.claude/agents/team/dev-file.md :: dev :: owns src/api'], folders: ['1 .github/workflows', '1 web', '1 web/tests'], ci: ['.github/workflows/ci.yml'],
+      gates: ['gate test web - npm run test', 'gate lint web - npm run lint'],
+      rules: ['| File | What it decides |', '|---|---|', '| `.claude/rules/avoid.md` | Avoid / never |'],
+    }];
+  }],
+
+  ['GIVEN npm packages with and without dependencies WHEN scan runs THEN each gate needs the node_modules that npm makes for it, or nothing', async () => {
+    const root = project('npm'), pkg = (dir, script, more = {}) => write(join(root, dir, 'package.json'), JSON.stringify({ scripts: { [script]: 'x' }, ...more }, null, 2));
+    pkg('mono', 'test', { workspaces: ['pkg/*'] });
+    pkg('mono/pkg/own', 'build', { devDependencies: { typescript: '7.0.1' } });
+    pkg('app', 'build', { devDependencies: { typescript: '7.0.1' } });
+    pkg('app/sub', 'lint', { dependencies: {} });
+    pkg('app/web', 'test', { dependencies: { react: '19.2.0' } });
+    pkg('tool', 'test', { dependencies: {}, peerDependenciesMeta: { react: { optional: true } } });
+    const r = await gen(root, V1, 'scan');
+    return [[r.stderr, ...r.lines.filter(l => l.startsWith('gate '))], ['', 'gate build app node_modules npm run build', 'gate lint app/sub ../node_modules npm run lint', 'gate test app/web node_modules npm run test',
+      'gate test mono node_modules npm run test', 'gate build mono/pkg/own ../../node_modules npm run build', 'gate test tool - npm run test']];
+  }],
+];
+
+let failed = 0;
+for (const [name, outcome] of await Promise.all(cases.map(async ([name, body]) => [name, await body().catch(e => [String(e.stack), 'no exception'])]))) {
+  const ok = isDeepStrictEqual(...outcome);
+  if (!ok) failed++;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `\n       expected ${JSON.stringify(outcome[1], null, 1)}\n       actual   ${JSON.stringify(outcome[0], null, 1)}`}`);
 }
-
-// ── 2. emit refuses over a LIVE install; FORCE overrides ───────────────────────
-{
-  const root = project('force');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const skill = join(root, SKILL, 'SKILL.md');
-  write(skill, `${read(skill)}\nHAND EDIT\n`);
-  const edited = hash(skill);
-
-  const plain = run(root, 'emit', { STACK_REF: 'python.md' });
-  check('emit over a live install refuses', plain.code !== 0, true);
-  check('refused emit left the hand-edit alone', hash(skill), edited);
-
-  const forced = run(root, 'emit', { STACK_REF: 'python.md', SUPERREVIEW_FORCE: '1' });
-  check('FORCE emit exits 0', forced.code, 0);
-  check('FORCE emit overwrote the hand-edit', read(skill).includes('HAND EDIT'), false);
-}
-
-// ── 3. a PARKED install is an install - park/enable semantics unchanged ────────
-{
-  const root = project('parked');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const dis = run(root, 'disable');
-  check('disable exits 0', dis.code, 0);
-  const parked = join(root, SKILL, 'SKILL.md.disabled');
-  const before = hash(parked);
-  check('disable parked SKILL.md', before === 'ABSENT', false);
-
-  const em = run(root, 'emit', { STACK_REF: 'python.md' });
-  check('emit over a parked install refuses', em.code !== 0, true);
-  check('refused emit names the parked artifact', em.out.includes('SKILL.md.disabled'), true);
-  check('parked body is byte-identical after the refused emit', hash(parked), before);
-
-  // FORCE is the documented destructive override for the LIVE set; the parked body is not in it.
-  const forced = run(root, 'emit', { STACK_REF: 'python.md', SUPERREVIEW_FORCE: '1' });
-  check('FORCE emit over a parked install exits 0', forced.code, 0);
-  check('parked body is byte-identical after the forced emit', hash(parked), before);
-
-  const en = run(root, 'enable');
-  check('enable exits 0', en.code, 0);
-  check('enable removed the parked marker', existsSync(parked), false);
-}
-
-// ── 4. emit owns only its own paths - foreign files survive ───────────────────
-{
-  const root = project('keeps-foreign');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const note = join(root, SKILL, 'user-note.md');
-  const nested = join(root, REFS, 'user-ref.md');
-  write(note, 'note\n');
-  write(nested, 'a reference the user wrote by hand\n');
-  const [n1, n2] = [hash(note), hash(nested)];
-
-  const forced = run(root, 'emit', { STACK_REF: 'python.md', SUPERREVIEW_FORCE: '1' });
-  check('FORCE emit exits 0 with foreign files present', forced.code, 0);
-  check('FORCE emit kept foreign files byte-identical', [hash(note), hash(nested)], [n1, n2]);
-}
-
-// ── 5. switching stacks sweeps the ref the PREVIOUS emit owned ────────────────
-{
-  const root = project('stack-switch');
-  const a = run(root, 'emit', { STACK_REF: 'python.md' });
-  check('stack A emit exits 0', a.code, 0);
-  check('stack A ref present', existsSync(join(root, REFS, 'python.md')), true);
-
-  const foreign = join(root, REFS, 'user-ref.md');
-  write(foreign, 'a reference the user wrote by hand\n');
-  const f1 = hash(foreign);
-
-  const b = run(root, 'emit', { STACK_REF: 'go.md', SUPERREVIEW_FORCE: '1' });
-  check('stack B emit exits 0', b.code, 0);
-  check('stack B ref present', existsSync(join(root, REFS, 'go.md')), true);
-  check('stack A ref swept', existsSync(join(root, REFS, 'python.md')), false);
-  check('unowned file survived the sweep byte-identical', hash(foreign), f1);
-  check('stack-independent refs still in place', [
-    existsSync(join(root, REFS, 'agent-prompt.md')),
-    existsSync(join(root, REFS, 'report-template.md')),
-    existsSync(join(root, REFS, 'scope.md')),
-    existsSync(join(root, REFS, 'validator.md')),
-  ], [true, true, true, true]);
-
-  // What the install REPORTS as live must agree with the sweep: the refusal lists artifacts.
-  const refused = run(root, 'emit', { STACK_REF: 'go.md' });
-  check('live-artifact report names only the current stack', [
-    refused.out.includes('references/go.md'),
-    refused.out.includes('references/python.md'),
-  ], [true, false]);
-}
-
-// ── 6. uninstall / purge ──────────────────────────────────────────────────────
-{
-  const root = project('remove');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const un = run(root, 'uninstall');
-  check('uninstall exits 0', un.code, 0);
-  check('uninstall removed the skill dir', existsSync(join(root, SKILL)), false);
-  check('uninstall kept intent-guard', existsSync(join(root, '.claude/agents/intent-guard.md')), true);
-
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const pu = run(root, 'purge');
-  check('purge exits 0', pu.code, 0);
-  check('purge removed the skill dir', existsSync(join(root, SKILL)), false);
-}
-
-// ── 7. the marker STRING is not ownership - only the anchored frontmatter key is ─
-// A body mention of `generated_by: "brewcode:superreview-setup"`, or one outside the leading `---` block, used to be swept (head -10 substring).
-{
-  const root = project('marker-mention');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-
-  const mention = join(root, REFS, 'mention-in-body.md');
-  const past = join(root, REFS, 'past-window.md');
-  const unanchored = join(root, REFS, 'not-anchored.md');
-  write(mention, [
-    '---', 'doc_type: notes', '---', '',
-    '# House notes', '',
-    'Emitted refs are stamped `generated_by: "brewcode:superreview-setup"` in their frontmatter.', '',
-  ].join('\n'));
-  write(past, `# Long note\n${'\nfiller\n'.repeat(12)}\ngenerated_by: "brewcode:superreview-setup"\n`);
-  write(unanchored, '---\ndoc_type: notes\n  generated_by: "brewcode:superreview-setup"\nx_generated_by: "brewcode:superreview-setup"\n---\n\n# Indented, so not the key\n');
-  const before = [hash(mention), hash(past), hash(unanchored)];
-
-  const sw = run(root, 'emit', { STACK_REF: 'go.md', SUPERREVIEW_FORCE: '1' });
-  check('sweep emit exits 0 with marker-mentioning files present', sw.code, 0);
-  check('files merely MENTIONING the marker survive byte-identical', [hash(mention), hash(past), hash(unanchored)], before);
-  check('the genuinely owned stale ref is still swept', existsSync(join(root, REFS, 'python.md')), false);
-}
-
-// ── 8. upgrade restamps every live artifact, on every stack ───────────────────
-// Cover for the gap that let `upgrade` abort on references shipped without content_version.
-const SKILL_SRC = join(dirname(GEN), '..');
-const TODAY = spawnSync('date', ['+%F'], { encoding: 'utf8' }).stdout.trim();
-const RELEASE_STAMP = {
-  version: JSON.parse(readFileSync(join(SKILL_SRC, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).version,
-  content_version: /brewcode-meta:.*content_version=(\d+\.\d+\.\d+)/.exec(readFileSync(join(SKILL_SRC, 'SKILL.md'), 'utf8'))[1],
-  generated_by: 'brewcode:superreview-setup',
-  last_updated: TODAY,
-};
-const stamp = p => Object.fromEntries(
-  read(p).split('\n---\n')[0].split('\n')
-    .map(l => /^(version|content_version|generated_by|last_updated): "(.*)"$/.exec(l))
-    .filter(Boolean)
-    .map(m => [m[1], m[2]]));
-
-for (const stack of ['go.md', 'java-kotlin.md', 'python.md', 'typescript-react.md']) {
-  // GIVEN a fresh install on this stack
-  const root = project(`upgrade-${stack}`);
-  run(root, 'emit', { STACK_REF: stack });
-  const live = ['SKILL.md', 'references/agent-prompt.md', 'references/report-template.md', 'references/scope.md',
-    'references/validator.md', `references/${stack}`];
-
-  // WHEN upgrade runs with a bare environment
-  const up = run(root, 'upgrade');
-
-  // THEN it exits 0, restamps each live artifact once, and all six carry one release stamp
-  check(`upgrade exits 0 (${stack})`, up.code, 0);
-  check(`upgrade restamps each live artifact once (${stack})`,
-    up.out.split('\n').filter(l => l.startsWith('RESTAMP: ')).map(l => l.split(' ')[1]),
-    live.map(rel => `${SKILL}/${rel}`));
-  check(`every live artifact carries the release stamp (${stack})`,
-    live.map(rel => stamp(join(root, SKILL, rel))), live.map(() => RELEASE_STAMP));
-}
-
-// ── 9. an install whose references predate content_version still upgrades ─────
-{
-  // GIVEN live and baseline references carrying the old three-key stamp
-  const root = project('upgrade-old-install');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const refs = ['references/agent-prompt.md', 'references/report-template.md', 'references/python.md'];
-  const strip = p => write(p, read(p).replace(/^content_version: .*\n/m, ''));
-  refs.forEach(rel => { strip(join(root, SKILL, rel)); strip(join(root, SKILL, '.template-baseline', rel)); });
-  check('precondition: old references carry no content_version',
-    refs.map(rel => 'content_version' in stamp(join(root, SKILL, rel))), [false, false, false]);
-  const bodies = refs.map(rel => read(join(root, SKILL, rel)).split('\n---\n').slice(1).join('\n---\n'));
-
-  // WHEN upgrade runs
-  const up = run(root, 'upgrade');
-
-  // THEN it exits 0, the old references gain the full stamp, and their bodies are byte-identical
-  check('upgrade of an old install exits 0', up.code, 0);
-  check('old references gain the full release stamp',
-    refs.map(rel => stamp(join(root, SKILL, rel))), refs.map(() => RELEASE_STAMP));
-  check('old reference bodies are byte-identical after the restamp',
-    refs.map(rel => read(join(root, SKILL, rel)).split('\n---\n').slice(1).join('\n---\n')), bodies);
-}
-
-// ── 10. nested agents: Claude Code scans .claude/agents/ recursively ──────────
-{
-  // GIVEN one top-level and one nested agent
-  const root = project('nested-agents');
-  write(join(root, '.claude/agents/top.md'), '---\nname: top\ndescription: top owner\n---\n');
-  write(join(root, '.claude/agents/review/expert.md'), '---\nname: expert\ndescription: nested owner\n---\n');
-  const rows = out => out.split('\n').filter(l => l.startsWith('.claude/agents/')).map(l => l.split(' :: ')[0]);
-
-  // WHEN scan runs
-  const scan = run(root, 'scan');
-
-  // THEN the roster and its count include the nested agent
-  check('scan roster lists the nested agent', rows(scan.out), ['.claude/agents/review/expert.md', '.claude/agents/top.md']);
-  check('scan counts the nested agent', scan.out.split('\n').filter(l => l.startsWith('agents=')), ['agents=2']);
-
-  // WHEN the emitted runtime roster probe runs
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const prompt = read(join(root, REFS, 'agent-prompt.md')).split('\n');
-  const start = prompt.indexOf('# Live roster: name + description of every project agent');
-  write(join(root, 'roster.sh'), `${prompt.slice(start, prompt.indexOf('```', start)).join('\n')}\n`);
-  const probe = spawnSync('bash', [join(root, 'roster.sh')], { cwd: root, encoding: 'utf8' });
-
-  // THEN it lists the nested agent too (intent-guard is written by emit)
-  check('emitted roster probe lists the nested agent', rows(probe.stdout),
-    ['.claude/agents/intent-guard.md', '.claude/agents/review/expert.md', '.claude/agents/top.md']);
-
-  // WHEN validate sees a nested agent and an unknown one referenced
-  const sk = join(root, SKILL, 'SKILL.md');
-  write(sk, `${read(sk)}\nsubagent_type="expert"\nsubagent_type="ghost"\n`);
-  const val = run(root, 'validate');
-
-  // THEN only the unknown one is rejected
-  check('validate allowlist accepts the nested agent only',
-    val.out.split('\n').filter(l => l.startsWith('❌ unknown agent referenced')),
-    ['❌ unknown agent referenced in SKILL.md: ghost (not in target .claude/agents/ nor built-in Explore|Plan|general-purpose)']);
-}
-
-// ── 11. an intent-guard of ours from before content_version is restamped, never left for validate to reject ─
-const IG = '.claude/agents/intent-guard.md';
-const igBody = p => read(p).split('\n---\n').slice(1).join('\n---\n');
-const igErrors = out => out.split('\n').filter(l => l.startsWith('❌') && l.includes(IG));
-for (const mode of ['upgrade', 'emit-agent']) {
-  // GIVEN a live install whose intent-guard carries our current tail stamp but the 5.3.1-era four-key frontmatter
-  const root = project(`ig-pre-cv-${mode}`);
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const ig = join(root, IG);
-  write(ig, read(ig)
-    .replace(/^content_version: .*\n/m, '')
-    .replace(/^version: .*$/m, 'version: "5.3.1"')
-    .replace(/^last_updated: .*$/m, 'last_updated: "2026-08-10"')
-    .replace(/ - content_version [0-9.]+ - last_updated [0-9-]+/, ' - last_updated 2026-08-10'));
-  check(`precondition: pre-cv agent fails the metadata gate (${mode})`, igErrors(run(root, 'validate').out).length, 3,
-    'missing key, unquoted cv, key order');
-  const body = igBody(ig);
-
-  // WHEN the mode runs, then validate
-  const r = run(root, mode);
-  const val = run(root, 'validate', { SUPERREVIEW_ALLOW_NO_EXPERTS: '1' });
-
-  // THEN one MIGRATED line, the release stamp, the body byte-identical and no intent-guard validate error
-  check(`pre-cv intent-guard is restamped in place (${mode})`, {
-    code: r.code,
-    status: r.stdout.split('\n').filter(l => l.startsWith('INTENT_GUARD:')),
-    stamp: stamp(ig),
-    body: igBody(ig),
-    igErrors: igErrors(val.out),
-  }, {
-    code: 0,
-    status: [`INTENT_GUARD: MIGRATED ${IG}`],
-    stamp: RELEASE_STAMP,
-    body,
-    igErrors: [],
-  }, 'the writer must leave intent-guard in a state its own validate accepts');
-}
-
-// ── 12. control: an intent-guard whose metadata already passes the gate is reused byte-untouched ─
-{
-  // GIVEN a fresh install with a tailored, fully stamped intent-guard
-  const root = project('ig-current-reuse');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  const ig = join(root, IG);
-  write(ig, `${read(ig)}\nPROJECT TAILORING\n`);
-  const before = hash(ig);
-
-  // WHEN upgrade runs
-  const r = run(root, 'upgrade');
-
-  // THEN it reports REUSE and the file is byte-identical
-  check('complete intent-guard is reused byte-untouched by upgrade', {
-    code: r.code,
-    status: r.stdout.split('\n').filter(l => l.startsWith('INTENT_GUARD:')),
-    hash: hash(ig),
-  }, {
-    code: 0,
-    status: [`INTENT_GUARD: REUSE ${IG}`],
-    hash: before,
-  }, 'restamp must fire only when the metadata gate fails');
-}
-
-// ── 13. the generator's scratch rule: one private mktemp -d per run, no bare /tmp, no glob-picked dir ─
-{
-  // GIVEN the shipped generator SKILL.md
-  const lines = readFileSync(join(SKILL_SRC, 'SKILL.md'), 'utf8').split('\n');
-
-  // WHEN reading the scratch rule paragraph and the first EXECUTE fence
-  const at = lines.findIndex(l => l.startsWith('**Scratch rule.**'));
-  const rule = at < 0 ? 'NO SCRATCH RULE' : lines.slice(at, lines.indexOf('', at)).join(' ');
-
-  // THEN the rule is pinned verbatim and precedes the first fence that runs anything
-  check('scratch rule exists before the first EXECUTE fence', {
-    rule,
-    beforeFirstFence: at >= 0 && at < lines.findIndex(l => l.startsWith('**EXECUTE**')),
-  }, {
-    rule: '**Scratch rule.** Anything a run saves outside the target tree (logs, diffs, notes) goes into ONE private '
-      + '`mktemp -d` dir made once per run; reuse its printed path for every later write. Never write to `/tmp` directly, '
-      + 'never pick a temp dir by glob (`rm -rf` on the newest `tmp.*`): it may belong to another run.',
-    beforeFirstFence: true,
-  }, 'headless children must not invent world-readable /tmp logs or glob-picked temp dirs');
-}
-
-// ── 14. an install from before validator.md existed: upgrade restores it, no Phase 3, validate stays clean ─
-{
-  // GIVEN a live install whose references and baseline lack validator.md
-  const root = project('upgrade-pre-validator');
-  run(root, 'emit', { STACK_REF: 'python.md' });
-  rmSync(join(root, REFS, 'validator.md'));
-  rmSync(join(root, SKILL, '.template-baseline', 'references', 'validator.md'));
-
-  // WHEN upgrade runs, then validate
-  const up = run(root, 'upgrade');
-  const val = run(root, 'validate', { SUPERREVIEW_ALLOW_NO_EXPERTS: '1' });
-
-  // THEN the asset is restored without a Phase 3 demand, stamped, and validate names no token in it
-  check('pre-validator install upgrades cleanly', {
-    code: up.code,
-    line: up.out.split('\n').filter(l => l.startsWith('UPGRADE: references/validator.md')),
-    stamp: stamp(join(root, REFS, 'validator.md')),
-    valErrors: val.out.split('\n').filter(l => l.startsWith('❌') && l.includes('validator.md')),
-  }, {
-    code: 0,
-    line: ['UPGRADE: references/validator.md MISSING -> restored (no setup-time placeholder in its body — no Phase 3 needed)'],
-    stamp: RELEASE_STAMP,
-    valErrors: [],
-  }, 'a new emitted asset must not strand old installs in NEEDS PHASE 3');
-}
-
 rmSync(BASE, { recursive: true, force: true });
-console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}  passed=${passed} failed=${failed}`);
-process.exit(failed === 0 ? 0 : 1);
+console.log(`\n${failed ? 'FAIL' : 'PASS'}  passed=${cases.length - failed} failed=${failed}`);
+process.exit(failed ? 1 : 0);

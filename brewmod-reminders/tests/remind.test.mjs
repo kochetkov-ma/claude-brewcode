@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { run } from '../hooks/remind.mjs'
-import { bodyOf, buildItem, calendar, classify, closedLabel, editText, expiredIds, formatWhen, itemName, matchId, parseItem, parseWhen, parseWhenNatural, patchBody, patchHeader, rangeOf, reopenPatch, sections, windowOf } from '../hooks/lib/items.mjs'
+import { bodyOf, buildItem, calendar, classify, closedLabel, editText, expiredIds, formatWhen, itemName, matchId, nextDue, parseEvery, parseItem, parseWhen, parseWhenNatural, patchBody, patchHeader, rangeOf, reopenPatch, sections, windowOf } from '../hooks/lib/items.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SCRIPT = join(HERE, '..', 'hooks', 'remind.mjs')
@@ -201,6 +201,29 @@ test('GIVEN today/tomorrow wall times near the Lisbon DST end WHEN parseWhenNatu
   assert.deepEqual(natural.map(([, s, tz]) => parseWhenNatural(s, NAT_NOW, tz)), natural.map((r) => r[3]), 'natural rows')
 })
 
+// [every, now, normalised form, next occurrence]; Lisbon leaves summer time on 2026-10-25 and enters it on 2027-03-28.
+const repeats = [
+  ['Daily 9:00', '2026-10-21T14:00:00Z', 'daily 09:00', '2026-10-22T08:00:00Z'],
+  ['daily 23:30', '2026-10-21T14:00:00Z', 'daily 23:30', '2026-10-21T22:30:00Z'],
+  ['daily 09:00', '2026-10-21T08:00:00Z', 'daily 09:00', '2026-10-22T08:00:00Z'],
+  ['daily 09:00', '2026-10-24T14:00:00Z', 'daily 09:00', '2026-10-25T09:00:00Z'],
+  ['daily 09:00', '2027-03-27T14:00:00Z', 'daily 09:00', '2027-03-28T08:00:00Z'],
+  ['daily 01:30', '2027-03-27T14:00:00Z', 'daily 01:30', '2027-03-28T01:30:00Z'],
+  ['daily 01:30', '2027-03-28T01:30:00Z', 'daily 01:30', '2027-03-29T00:30:00Z'],
+  ['weekdays 09:00', '2026-10-23T14:00:00Z', 'weekdays 09:00', '2026-10-26T09:00:00Z'],
+  ['weekly mon 00:00', '2026-10-21T14:00:00Z', 'weekly mon 00:00', '2026-10-26T00:00:00Z'],
+  ['weekly wed 09:00', '2026-10-21T14:00:00Z', 'weekly wed 09:00', '2026-10-28T09:00:00Z'],
+  ['WEEKLY Wed 16:00', '2026-10-21T14:00:00Z', 'weekly wed 16:00', '2026-10-21T15:00:00Z'],
+]
+test('GIVEN repeat lines and nows around both Lisbon DST changes WHEN parseEvery and nextDue run THEN the wall time holds and unknown forms are refused', () => {
+  const got = repeats.map(([every, now]) => {
+    const rule = parseEvery(every)
+    return [rule.every, new Date(nextDue(rule, Date.parse(now), LIS)).toISOString().replace('.000', '')]
+  })
+  const refused = ['hourly', 'daily', 'daily 25:00', 'weekly 09:00', 'every day 9:00', '', undefined].map(parseEvery)
+  assert.deepEqual({ got, refused }, { got: repeats.map((r) => r.slice(2)), refused: refused.map(() => null) }, 'next occurrences and refused forms')
+})
+
 const cal = (today, next) => `Today is ${today}; next days: ${next}. Use these weekday/date pairs verbatim in options.`
 const calendars = [
   ['a plain Wednesday', '2026-10-21T14:00:00Z', cal('Wed 21 Oct 2026 15:00 Europe/Lisbon', 'Thu 22 Oct, Fri 23 Oct, Sat 24 Oct, Sun 25 Oct, Mon 26 Oct, Tue 27 Oct, Wed 28 Oct, Thu 29 Oct')],
@@ -275,6 +298,7 @@ const parsedRows = [
   ['unknown kind reads as action', 'a.md', 'due: 2026-10-20T08:00:00Z\nstatus: pending\nkind: weird\n\nx\n', { kind: 'action', someday: false, due: Date.parse('2026-10-20T08:00:00Z'), state: 'due' }],
   ['due none is someday', 'someday_x.md', 'due: NONE\nstatus: pending\n\nx\n', { kind: 'action', someday: true, due: null, state: 'someday' }],
   ['naive due stays unparseable', 'a.md', item('2026-10-21T08:00:00', 'pending'), { kind: 'action', someday: false, due: null, state: 'unparseable' }],
+  ['a million spaces inside a value (a quadratic header regex hangs here)', 'a.md', `due: 2026-10-20T08:00:00Z\nstatus: pending\nkind: note${' '.repeat(1e6)}x\n\nx\n`, { kind: 'action', someday: false, due: Date.parse('2026-10-20T08:00:00Z'), state: 'due' }],
   ['done someday is done', 'someday_x.md', 'due: none\nstatus: done\n\nx\n', { kind: 'action', someday: true, due: null, state: 'done' }],
 ]
 test('GIVEN kind and someday headers WHEN parseItem and classify run THEN kind, someday, due and state are exact', () => {
@@ -396,6 +420,19 @@ for (const [name, env, steps] of cooldownRows) {
     assert.deepEqual(got, steps.map(([m, want]) => [m, want]), name)
   })
 }
+
+test('GIVEN a repeating item missed for three days and one with an unreadable repeat WHEN remind.mjs runs THEN each is offered once with its lateness, its repeat, never the raw line, and the by-hand rule', async (t) => {
+  const ctx = newCtx(t)
+  sched(ctx, '20261001-0800_prod.md', item('2026-10-19T08:00:00Z', 'pending\nevery: Daily 9:00', 'Check prod.'))
+  sched(ctx, '20261002-0800_bad.md', item('2026-10-22T08:00:00Z', `pending\nevery: ${'x'.repeat(5000)}`, 'Bad.'))
+  const lines = (await call(ctx, {}, {})).text.split('\n')
+  const got = { rows: lines.filter((l) => l.startsWith('- ')), byHand: lines.filter((l) => l.startsWith('update_reminder unavailable')) }
+  assert.deepEqual(got, {
+    rows: [`- 20261001-0800_prod | due Mon 19 Oct 09:00 Lisbon (08:00 UTC), 3 d ago | OVERDUE by 3 d | every daily 09:00 | ▶ action | Check prod. | ${join(ctx.proj, '.claude', 'scheduled', '20261001-0800_prod.md')}`,
+      `- 20261002-0800_bad | due Thu 22 Oct 09:00 Lisbon (08:00 UTC), 1 h ago | every unreadable | ▶ action | Bad. | ${join(ctx.proj, '.claude', 'scheduled', '20261002-0800_bad.md')}`],
+    byHand: ['update_reminder unavailable -> edit the file header: `status: done` plus `done: <UTC now, YYYY-MM-DDTHH:MM:SSZ>` (cancel: `status: cancelled` plus `cancelled: <UTC>`); an item with an `every:` line keeps `status: pending`: set `due:` to its next time and `last_done: <UTC>`; never touch the body.'],
+  }, 'both rows and the by-hand rule')
+})
 
 test('GIVEN a fired note and a fired action WHEN remind.mjs runs THEN the note text is in full and the model is told to close it', async (t) => {
   const ctx = newCtx(t)

@@ -15,15 +15,15 @@ const OUT_DEFAULT = resolve(HERE, '..');
 const PW_PIN = '1.64.0', WIDTH = 800, MAX_BYTES = 5_000_000, TARGET_BYTES = 2_500_000, MAX_SECONDS = 20.5, SEAM_MIN = 0.985, CAP_FPS = 20;
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const LADDER = [{ colors: 256 }, { colors: 128 }, { colors: 64 }, { colors: 48, lossy: 10 }, { colors: 32, lossy: 30 }];
-// engine literals copied from a real Claude Code 2.1.300 session (cc-strings.capture.txt)
-const CC_LITERALS = ['⏺', '⎿', 'Initializing…', 'Running…', '(ctrl+o to expand)', '(ctrl+b to run in background)', 'Done (', 'tool use', 'tokens)',
-  '· done ', 'Claude Code v', 'Claude Max', '⏸ manual mode on', '(3s · ↓ 131 tokens)', 'Brewed for', '❯ '];
+// engine literals copied from real Claude Code 2.1.354 sessions (cc-strings.capture.txt)
+const CC_LITERALS = ['Claude Code v', '❯ ', '⏺ Agent(', '  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)', ' background agents launched (↓ to manage)', '   ├ ', '   └ ',
+  '" finished · ', '✻ Waiting for ', ' background agents to finish', ' background agent to finish', '  ⏺ main', '  ◯ ', 's · ↓ ', 'k tokens', '… (3s · ↓ 186 tokens)', ' · done '];
 const require = createRequire(import.meta.url);
-const { model, blocks } = require('./engine.js');
+const { model, blocks, plain } = require('./engine.js');
 
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
-// Source hash minus the release stamps bump-version.sh stamp_rewrite rewrites (brewcode-meta, leading-frontmatter keys).
+// Source hash minus the release stamps bump-version.sh rewrites (brewcode-meta, leading-frontmatter keys).
 function srcHash(p) {
   let t = readFileSync(p, 'utf8').replace(/brewcode-meta: version=\d+\.\d+\.\d+ content_version=\d+\.\d+\.\d+ generated_by=\S*/g, 'brewcode-meta');
   const fm = t.match(/^---\n[\s\S]*?\n---\n/);
@@ -35,7 +35,7 @@ function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--check' || a === '--keep') opt[a.slice(2)] = true;
+    if (['--check', '--keep', '--rehash'].includes(a)) opt[a.slice(2)] = true;
     else if (a === '--preview' || a === '--out') { if (i + 1 >= argv.length) die(`missing value for ${a}`, 2); opt[a.slice(2)] = argv[++i]; }
     else if (a.startsWith('--')) die(`unknown option ${a}`, 2);
     else pos.push(a);
@@ -43,7 +43,7 @@ function parseArgs(argv) {
   const dir = join(HERE, 'scenarios');
   const all = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   const names = pos[0] === 'all' ? all : pos;
-  if (!names.length || names.some((n) => !all.includes(n))) die('usage: node record.mjs <name|all> [--check] [--preview <t>] [--out dir] [--keep]\nscenarios: ' + all.join(', '), 2);
+  if (!names.length || names.some((n) => !all.includes(n))) die('usage: node record.mjs <name|all> [--check | --rehash] [--preview <t>] [--out dir] [--keep]\nscenarios: ' + all.join(', '), 2);
   return { names, opt };
 }
 
@@ -57,8 +57,8 @@ function corpus(S) {
   for (let t = 0; t < S.duration; t += 0.05) times.add(Math.round(t * 100) / 100);
   for (const t of times) {
     const M = model(S, t, B);
-    for (const r of M.rows) {
-      const txt = r.segs.map((s) => s[0]).join('');
+    for (const r of [...M.rows, ...M.foot, ...(M.ask || [])]) {
+      const txt = plain(r);
       if (!rowsText.has(txt)) { rowsText.add(txt); lines.push({ t, txt, kind: 'row' }); }
     }
     if (M.card) for (const txt of M.card.text) if (!rowsText.has(txt)) { rowsText.add(txt); lines.push({ t, txt, kind: 'card' }); }
@@ -83,15 +83,14 @@ function checkText(S, gates) {
   gates.push(['banned-claim', bad.length === 0, bad.length ? bad.slice(0, 3).join(' | ') : `${(S.forbid || []).length} patterns, 0 hits`]);
   const cap = readFileSync(join(HERE, 'cc-strings.capture.txt'), 'utf8');
   const miss = CC_LITERALS.filter((s) => !cap.includes(s));
-  gates.push(['source-strings(cc)', miss.length === 0, miss.length ? `not in real capture: ${miss.join(' | ')}` : `${CC_LITERALS.length} engine literals found in the real 2.1.300 capture`]);
+  gates.push(['source-strings(cc)', miss.length === 0, miss.length ? `not in real capture: ${miss.join(' | ')}` : `${CC_LITERALS.length} engine literals found in the real 2.1.354 capture`]);
   const subs = S.events.filter((e) => e.type === 'submit'), keys = S.events.filter((e) => e.type === 'key');
   const bare = subs.filter((u) => !keys.some((k) => k.at <= u.at && u.at - k.at <= 0.4));
   gates.push(['keycap-per-submit', bare.length === 0, bare.length ? `submit at ${bare.map((b) => b.at).join(', ')} s has no key beat within 0.4 s before` : `${subs.length} submits, each with a keycap beat`]);
   const cards = S.events.filter((e) => e.type === 'card');
   gates.push(['summary-card', cards.length === 1 && cards[0].at <= S.duration - 1.6, cards.length === 1 ? `1 card at ${cards[0].at} s, >= 1 s on screen before the end` : `${cards.length} cards (need exactly 1)`]);
-  const stats = S.events.filter((e) => e.type === 'agent').map((e) => e.stats);
-  const badStats = stats.filter((s) => !/^\d+ tool uses? · \d+(\.\d)?k tokens · (\d+m )?\d+s$/.test(s));
-  gates.push(['agent-stats-format', badStats.length === 0, badStats.length ? `bad: ${badStats.join(' | ')}` : `${stats.length} agent stats match the real "N tool uses · Xk tokens · Ys"`]);
+  const team = S.events.filter((e) => e.type === 'agents').flatMap((e) => e.items), badTeam = team.filter((x) => !(x.secs > 0 && x.tokens > 0 && x.doneAt > 0));
+  gates.push(['agent-numbers', badTeam.length === 0, badTeam.length ? `no secs, tokens or doneAt: ${badTeam.map((x) => x.desc).join(' | ')}` : `${team.length} agents with time and tokens`]);
   const facts = S.facts || [], stale = [];
   for (const f of facts) {
     const p = join(ROOT, f.src);
@@ -194,16 +193,22 @@ async function main() {
   const outDir = resolve(opt.out || OUT_DEFAULT);
   mkdirSync(outDir, { recursive: true });
   opt.outAbs = outDir;
-  const pw = opt.check ? null : loadPlaywright();
+  const pw = opt.check || opt.rehash ? null : loadPlaywright();
   const browser = pw ? await pw.chromium.launch({ executablePath: CHROME, headless: true }) : null;
   for (const name of names) {
     const S = loadScenario(name), gates = [];
     const { facts } = checkText(S, gates);
     const hashes = Object.fromEntries([...new Set(facts.map((f) => f.src))].map((s) => [s, existsSync(join(ROOT, s)) ? srcHash(join(ROOT, s)) : null]));
-    const old = manifest.demos[name];
+    const old = manifest.demos[name], scenario = sha(join(HERE, 'scenarios', `${name}.json`)), gifPath = join(OUT_DEFAULT, `${name}.gif`);
+    if (opt.check || opt.rehash) {
+      const same = !!old && old.scenario === scenario && existsSync(gifPath) && old.gif.sha256 === sha(gifPath);
+      gates.push(['recorded', same, same ? 'GIF and scenario are the recorded ones' : 'GIF or scenario differs from the manifest: record again']);
+    }
+    // the lines a GIF shows still stand in the sources (facts gate), so new source hashes need no new recording
+    if (opt.rehash && gates.every((g) => g[1])) old.sources = hashes;
     if (opt.check && old) { const drift = Object.keys(hashes).filter((s) => old.sources[s] !== hashes[s]); gates.push(['manifest-hash', drift.length === 0, drift.length ? `source changed since last record: ${drift.join(', ')}` : 'sources unchanged since last record']); }
     let gif = null;
-    if (!opt.check && gates.every((g) => g[1])) {
+    if (!opt.check && !opt.rehash && gates.every((g) => g[1])) {
       const dir = mkdtempSync(join(tmpdir(), 'bcdemo-'));
       try {
         const cap = await capture(browser, S, dir, opt);
@@ -219,7 +224,7 @@ async function main() {
         gates.push(['page-errors', cap.errors.length === 0, cap.errors.length ? cap.errors.slice(0, 2).join(' | ') : '0']);
         gates.push(['row-overflow', cap.overflow === 0, `${cap.overflow} clipped rows over ${cap.frames} frames`]);
         gif = { file: `${name}.gif`, bytes: enc.bytes, sha256: sha(outFile), width: info.width, seconds: info.seconds };
-        manifest.demos[name] = { gif, sources: hashes, ccVersion: S.meta.version, recorded: new Date().toISOString() };
+        manifest.demos[name] = { gif, scenario, sources: hashes, ccVersion: S.meta.version, recorded: new Date().toISOString() };
       } catch (e) { gates.push(['record', false, e.message]); }
       finally { if (opt.keep) console.log(`${name}: frames kept in ${dir}`); else rmSync(dir, { recursive: true, force: true }); }
     }
@@ -228,7 +233,7 @@ async function main() {
   }
   if (browser) await browser.close();
   if (!opt.check && !opt.preview) {
-    manifest.tools = { playwrightCore: PW_PIN, ffmpeg: ver('ffmpeg', ['-version'], /version (\S+)/), gifsicle: ver('gifsicle', ['--version'], /Gifsicle (\S+)/), node: process.version };
+    if (!opt.rehash) manifest.tools = { playwrightCore: PW_PIN, ffmpeg: ver('ffmpeg', ['-version'], /version (\S+)/), gifsicle: ver('gifsicle', ['--version'], /Gifsicle (\S+)/), node: process.version };
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   }
   process.exit(failed ? 1 : 0);

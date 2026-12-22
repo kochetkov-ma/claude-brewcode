@@ -1,634 +1,267 @@
-#!/usr/bin/env node
+// Behaviour of scripts/deadline.mjs, black box: scratch projects, exact file trees before and after.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const HERE = join(fileURLToPath(import.meta.url), '..');
-const RUNBOOK = join(HERE, '..', 'assets', 'INSTALL.md');
-const SKILL = join(HERE, '..', 'SKILL.md');
-const PORTABLE = '${CLAUDE_PROJECT_DIR}/.claude/hooks/';
+const SKILL = fileURLToPath(new URL('..', import.meta.url));
+const SCRIPT = join(SKILL, 'scripts/deadline.mjs');
+const PARALLEL = { concurrency: 8 };
+const read = (...path) => readFileSync(join(...path), 'utf8');
 
-function fencedBlockAfter(source, marker) {
-  const markerAt = source.indexOf(marker);
-  assert.equal(markerAt >= 0, true, `runbook must contain ${marker}`);
-  const start = source.indexOf('```\n', markerAt);
-  assert.equal(start >= 0, true, `runbook must fence ${marker}`);
-  const end = source.indexOf('\n```', start + 4);
-  assert.equal(end >= 0, true, `runbook must close ${marker}`);
-  return source.slice(start + 4, end);
+// ── worlds: `tree` maps a path below the project to a text or an object (JSON file) ──
+const worlds = [];
+after(() => worlds.forEach((base) => rmSync(base, { recursive: true, force: true })));
+const text = (value) => (typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
+function world(tree = {}) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'deadline-install-')));
+  worlds.push(base);
+  for (const dir of ['p', 'home', 'cfg', 'tmp']) mkdirSync(join(base, dir));
+  for (const [path, value] of Object.entries(tree)) {
+    mkdirSync(dirname(join(base, 'p', path)), { recursive: true });
+    writeFileSync(join(base, 'p', path), text(value).replaceAll('<base>', base));
+  }
+  return base;
+}
+// Every file below the scratch folder with its text.
+function snapshot(base) {
+  const paths = readdirSync(base, { recursive: true, withFileTypes: true }).filter((e) => !e.parentPath.includes('/.git'));
+  return Object.fromEntries(paths.filter((e) => e.isFile()).map((e) => [relative(join(base, 'p'), join(e.parentPath, e.name)), read(e.parentPath, e.name).replaceAll(base, '<base>')]));
+}
+const expected = (tree) => Object.fromEntries(Object.entries(tree).filter(([, value]) => value !== null).map(([path, value]) => [path, text(value)]).sort());
+const sorted = (tree) => Object.fromEntries(Object.entries(tree).sort());
+
+function run(base, args, { root = join(base, 'p'), env = {} } = {}) {
+  const options = { cwd: join(base, 'p'), env: { PATH: process.env.PATH, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg'), TMPDIR: join(base, 'tmp'), GIT_CONFIG_GLOBAL: '/dev/null', ...env } };
+  return new Promise((resolve) => execFile(process.execPath, [SCRIPT, ...args.split(' '), ...(root === null ? [] : ['--root', root])], options, (error, stdout, stderr) => {
+    resolve({ rc: error ? error.code : 0, out: (stdout + stderr).replaceAll(base, '<base>').trim().split('\n') });
+  }));
 }
 
-function fencedBashBlockAfter(source, marker) {
-  const markerAt = source.indexOf(marker);
-  assert.equal(markerAt >= 0, true, `skill must contain ${marker}`);
-  const start = source.indexOf('```bash\n', markerAt);
-  assert.equal(start >= 0, true, `skill must fence ${marker}`);
-  const end = source.indexOf('\n```', start + 8);
-  assert.equal(end >= 0, true, `skill must close ${marker}`);
-  return source.slice(start + 8, end);
-}
+// ── what an install is ──
+const [GUARD, CLEANUP] = ['guard', 'cleanup'].map((name) => `.claude/hooks/agent-deadline-${name}.mjs`);
+const CONFIG = '.claude/agent-deadline.json', SETTINGS = '.claude/settings.json', LOCAL = '.claude/settings.local.json';
+const ASSET = { [GUARD]: read(SKILL, 'assets/agent-deadline-guard.mjs'), [CLEANUP]: read(SKILL, 'assets/agent-deadline-cleanup.mjs') };
+const config = (keys) => ({ enabled: true, defaultMinutes: 20, byAgentType: {}, ...keys });
+const node = (path, timeout, dir = '${CLAUDE_PROJECT_DIR}/') => ({ type: 'command', command: 'node', args: [`${dir}${path}`], timeout });
+const PRE = { matcher: '.*', hooks: [node(GUARD, 5)] }, STOP = { hooks: [node(CLEANUP, 3)] };
+const WIRED = { hooks: { PreToolUse: [PRE], SubagentStop: [STOP] } };
+const NEW = { ...ASSET, [CONFIG]: config(), [SETTINGS]: WIRED };
+const sh = (command) => ({ type: 'command', command });
 
-const base = mkdtempSync(join(tmpdir(), 'deadline-install-'));
-// Global blocks resolve ${CLAUDE_CONFIG_DIR:-$HOME/.claude}: never let the runner's own profile leak in.
-const noProfileEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'CLAUDE_CONFIG_DIR'));
-try {
-  // GIVEN: project settings with a legacy deadline handler sharing an entry with a foreign handler.
-  const project = join(base, 'moved-checkout');
-  const settingsPath = join(project, '.claude', 'settings.json');
-  mkdirSync(join(project, '.claude'), { recursive: true });
-  const foreignHandler = { type: 'command', command: 'node', args: ['/foreign/co-handler.mjs'], timeout: 4 };
-  const foreign = { matcher: 'Read', hooks: [{ type: 'command', command: 'node', args: ['/foreign/keep.mjs'], timeout: 4 }] };
-  writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: [
-    { matcher: '.*', hooks: [
-      { type: 'command', command: 'node', args: ['/old/checkout/.claude/hooks/agent-deadline-guard.mjs'], timeout: 5 },
-      foreignHandler,
-    ] },
-    foreign,
-  ] } }, null, 2));
-  const block = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), '**EXECUTE** merge settings (project)');
-
-  // WHEN: the canonical project merge runs twice.
-  const first = spawnSync('bash', ['-c', block], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const firstBytes = readFileSync(settingsPath, 'utf8');
-  const second = spawnSync('bash', ['-c', block], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const secondBytes = readFileSync(settingsPath, 'utf8');
-  const parsed = JSON.parse(secondBytes);
-  const handlers = Object.values(parsed.hooks).flat().flatMap(entry => entry.hooks || []);
-  const args = handlers.flatMap(handler => handler.args || []);
-
-  // THEN: portable args replace the legacy path, foreign hooks survive, and replay is byte-idempotent.
-  assert.equal(first.status, 0, 'first deadline merge must exit successfully');
-  assert.equal(second.status, 0, 'second deadline merge must exit successfully');
-  assert.equal(args.filter(arg => arg === `${PORTABLE}agent-deadline-guard.mjs`).length, 1, 'guard must use one portable project arg');
-  assert.equal(args.filter(arg => arg === `${PORTABLE}agent-deadline-cleanup.mjs`).length, 1, 'cleanup must use one portable project arg');
-  assert.equal(args.some(arg => arg.startsWith('/old/checkout/')), false, 'legacy absolute checkout arg must be removed');
-  assert.deepEqual(
-    parsed.hooks.PreToolUse.find(entry => (entry.hooks || []).some(handler => (handler.args || []).includes('/foreign/co-handler.mjs')))?.hooks,
-    [foreignHandler],
-    'install must preserve the foreign co-handler inside a mixed matcher entry',
-  );
-  assert.deepEqual(parsed.hooks.PreToolUse.find(entry => entry.matcher === 'Read'), foreign, 'foreign hook entry must remain byte-equivalent as JSON');
-  assert.equal(secondBytes, firstBytes, 'repeated project merge must be byte-idempotent');
-
-  // GIVEN: the installed project has only the two desired portable entries.
-  const skill = readFileSync(SKILL, 'utf8');
-  const statusBlock = fencedBashBlockAfter(skill, '## Step 1 — STATUS FIRST, always');
-  const statusEnv = { ...noProfileEnv, HOME: join(base, 'home'), CLAUDE_PROJECT_DIR: '', CLAUDE_SKILL_DIR: join(HERE, '..'), CLAUDE_PLUGIN_ROOT: join(HERE, '..', '..', '..') };
-  const nested = join(project, 'packages', 'fixture', 'deep');
-  mkdirSync(nested, { recursive: true });
-
-  // WHEN: the canonical status probe runs from a nested cwd against portable settings.
-  const portableStatus = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: it resolves the owning project and recognizes one guard plus one cleanup.
-  assert.equal(portableStatus.status, 0, 'deadline status must exit successfully');
-  assert.equal(portableStatus.stdout.includes(`project_root=${realpathSync(project)} root_resolved=yes`), true, 'deadline status must resolve project state above a nested cwd');
-  assert.equal(portableStatus.stdout.includes('project: guard=no cleanup=no guard_refs=1 cleanup_refs=1 legacy_refs=0 settings_valid=yes'), true, 'deadline status must recognize one exact guard and one exact cleanup');
-
-  // GIVEN: real installed assets and metadata written by the authoritative config producer,
-  // with an older release version but the current runbook content_version.
-  const hooksDir = join(project, '.claude', 'hooks');
-  mkdirSync(hooksDir, { recursive: true });
-  for (const script of ['agent-deadline-guard.mjs', 'agent-deadline-cleanup.mjs']) {
-    writeFileSync(join(hooksDir, script), readFileSync(join(HERE, '..', 'assets', script)));
+// ── install and the registration ──
+const own = sh('echo own'), OWN = { matcher: 'Bash', hooks: [own] };
+const launch = (path) => sh(`"$CLAUDE_PROJECT_DIR/.claude/run.py" exec node -- "$CLAUDE_PROJECT_DIR/${path}"`);
+const settings = {
+  // name: [settings before, settings after]
+  'none': [null, WIRED],
+  'an empty file': ['', WIRED],
+  'own keys and hooks': [{ model: 'opus', hooks: { PreToolUse: [OWN], Stop: [{ hooks: [own] }] } }, { model: 'opus', hooks: { PreToolUse: [OWN, PRE], Stop: [{ hooks: [own] }], SubagentStop: [STOP] } }],
+  'an older install with absolute paths beside own handlers': [
+    { hooks: { PreToolUse: [{ matcher: '.*', hooks: [node(GUARD, 5, '/old/checkout/'), own] }], SubagentStop: [{ hooks: [node(CLEANUP, 3, '/old/checkout/')] }] } },
+    { hooks: { PreToolUse: [{ matcher: '.*', hooks: [own] }, PRE], SubagentStop: [STOP] } }],
+  'duplicates': [{ hooks: { PreToolUse: [PRE, PRE], SubagentStop: [STOP, STOP] } }, WIRED],
+  'one string command, wrong event and timeout': [{ hooks: { PostToolUse: [{ hooks: [node(CLEANUP, 60)] }], PreToolUse: [{ matcher: 'Bash', hooks: [sh(`node "$CLAUDE_PROJECT_DIR/${GUARD}"`)] }] } }, WIRED],
+  'half an install': [{ hooks: { PreToolUse: [PRE, OWN] } }, { hooks: { PreToolUse: [OWN, PRE], SubagentStop: [STOP] } }],
+  'the project launcher': [{ hooks: { PreToolUse: [{ hooks: [launch(GUARD)] }], SubagentStop: [{ hooks: [launch(CLEANUP)] }] } }, 'same'],
+  'the launcher and a second plain copy': [{ hooks: { PreToolUse: [{ hooks: [launch(GUARD)] }, PRE] } }, { hooks: { PreToolUse: [{ hooks: [launch(GUARD)] }], SubagentStop: [STOP] } }],
+  'a hook with a similar name': [{ hooks: { PreToolUse: [{ hooks: [node('.claude/hooks/my-agent-deadline-guard.mjs', 9)] }] } }, { hooks: { PreToolUse: [{ hooks: [node('.claude/hooks/my-agent-deadline-guard.mjs', 9)] }, PRE], SubagentStop: [STOP] } }],
+  'own indent': ['{\n    "model": "opus"\n}\n', `${JSON.stringify({ model: 'opus', ...WIRED }, null, 4)}\n`],
+};
+describe('GIVEN a project WHEN the limit is installed twice', PARALLEL, () => {
+  for (const [name, [before, wanted]] of Object.entries(settings)) {
+    test(`THEN with ${name} both hooks are registered once, the second run changes nothing`, async () => {
+      const base = world(before === null ? {} : { [SETTINGS]: before });
+      const first = await run(base, 'install --minutes 20 --apply'), tree = snapshot(base), second = await run(base, 'install --minutes 20 --apply');
+      assert.deepEqual({ rc: [first.rc, second.rc], second: second.out, tree: sorted(tree), again: sorted(snapshot(base)) },
+        { rc: [0, 0], second: ['project=<base>/p', 'nothing to change'], tree: expected({ ...NEW, [SETTINGS]: wanted === 'same' ? before : wanted }), again: sorted(tree) }, name);
+    });
   }
-  const configPath = join(project, '.claude', 'agent-deadline.json');
-  const configBlock = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), '**EXECUTE** config write');
-  const configWrite = spawnSync('bash', ['-c', configBlock], { encoding: 'utf8', env: { ...statusEnv, ROOT: project, RUNBOOK, MINUTES: '20', OVERRIDES: '{}', PLUGIN_VERSION: '1.0.0' }, timeout: 30000 });
-  assert.equal(configWrite.status, 0, `authoritative deadline producer must write current CV: ${configWrite.stderr}`);
-  const currentConfig = JSON.parse(readFileSync(configPath, 'utf8'));
-  assert.equal(currentConfig.version, '1.0.0', 'fixture release provenance is older than the installed plugin');
-  const settingsBeforeProbe = readFileSync(settingsPath, 'utf8');
+});
 
-  // WHEN: the actual skill probe reads producer-shaped installation metadata.
-  const currentContent = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: matching CVs remain current despite older release provenance; status is read-only.
-  assert.equal(currentContent.status, 0, 'deadline metadata status exits successfully');
-  assert.match(currentContent.stdout, /project:.*config_version=1\.0\.0.*content_state=current/, 'matching installed content must not trigger an upgrade for release drift');
-  assert.equal(readFileSync(settingsPath, 'utf8'), settingsBeforeProbe, 'current status preserves all foreign settings byte-for-byte');
-
-  // GIVEN: the producer-shaped config has a valid but older content version.
-  writeFileSync(configPath, JSON.stringify({ ...currentConfig, content_version: '0.0.1' }));
-  // WHEN: the canonical probe compares content metadata.
-  const staleContent = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-  // THEN: real content drift is stale, without touching settings.
-  assert.equal(staleContent.status, 0, 'stale deadline metadata remains a readable status');
-  assert.match(staleContent.stdout, /project:.*content_state=stale/, 'changed config content version reports stale');
-  assert.equal(readFileSync(settingsPath, 'utf8'), settingsBeforeProbe, 'stale status preserves foreign settings');
-
-  // GIVEN: current config metadata but a changed installed cleanup hook CV.
-  writeFileSync(configPath, JSON.stringify(currentConfig));
-  const cleanupPath = join(hooksDir, 'agent-deadline-cleanup.mjs');
-  const cleanupBytes = readFileSync(cleanupPath, 'utf8');
-  writeFileSync(cleanupPath, cleanupBytes.replace(/content_version=[0-9.]+/, 'content_version=0.0.1'));
-  // WHEN: status compares each installed hook with its own source asset.
-  const staleHook = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-  // THEN: the secondary hook cannot hide behind current config/guard metadata.
-  assert.equal(staleHook.status, 0, 'secondary hook CV remains readable');
-  assert.match(staleHook.stdout, /project:.*content_state=stale/, 'changed cleanup hook CV reports stale');
-  assert.match(staleHook.stdout, /content_findings=agent-deadline-cleanup\.mjs:0\.0\.1->[0-9]+\.[0-9]+\.[0-9]+/, 'status names the stale secondary hook and both CVs');
-  writeFileSync(cleanupPath, cleanupBytes);
-
-  for (const [label, contentVersion] of [['missing', undefined], ['malformed', 'not-a-version']]) {
-    // GIVEN: installed components with missing/malformed config CV.
-    writeFileSync(configPath, JSON.stringify({ ...currentConfig, content_version: contentVersion }));
-    // WHEN: status reads incomplete metadata.
-    const partial = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-    // THEN: no release-version fallback can manufacture a current result.
-    assert.equal(partial.status, 0, `${label} deadline CV is reported without aborting`);
-    assert.match(partial.stdout, /project:.*config_content_version=n\/a.*content_state=partial/, `${label} CV reports partial explicitly`);
-    assert.equal(readFileSync(settingsPath, 'utf8'), settingsBeforeProbe, `${label} metadata probe never changes foreign settings`);
+// ── the other modes ──
+const KEYS = { enabled: false, defaultMinutes: 7, byAgentType: { Explore: 3 }, hardStopRatio: 3, readOnlyAgentTypes: ['x'], note: 'mine' };
+const OLD = read(SKILL, 'tests/fixtures/agent-deadline-cleanup-6.4.0.mjs'); // the released text, byte for byte
+const noHeader = (body) => body.replace(/\/\/ SPDX[^\n]*\n\/\/ Copyright[^\n]*\n\n/, '').replace(/version=\S+/, 'version=0.0.1');
+// An old stamp must not make an edited hook look outdated.
+const kept = `${ASSET[GUARD]}// mine\n`, edited = kept.replace(/content_version=\S+/, 'content_version=1.0.0');
+const KEEP = `KEEP ${GUARD} (edited here, 1 lines differ): to take the shipped file delete it and run upgrade`;
+const MIXED = { model: 'opus', hooks: { PreToolUse: [{ matcher: '.*', hooks: [node(GUARD, 5), own] }], SubagentStop: [{ hooks: [launch(CLEANUP)] }] } };
+const LEFT = { model: 'opus', hooks: { PreToolUse: [{ matcher: '.*', hooks: [own] }] } };
+const MACHINE = { '../cfg/hooks/agent-deadline-guard.mjs': ASSET[GUARD], '../cfg/hooks/agent-deadline-cleanup.mjs': OLD, '../cfg/agent-deadline.json': config(),
+  '../cfg/settings.json': { model: 'opus', hooks: { PreToolUse: [{ matcher: '.*', hooks: [node('agent-deadline-guard.mjs', 5, '<base>/cfg/hooks/')] }],
+    SubagentStop: [{ hooks: [node('agent-deadline-cleanup.mjs', 3, '<base>/cfg/hooks/')] }] } } };
+const modes = {
+  // name: [arguments, tree before, changes afterwards (null = gone), lines]
+  'install on an existing install sets only the minutes': ['install --minutes 45', { ...NEW, [CONFIG]: KEYS }, { [CONFIG]: { ...KEYS, defaultMinutes: 45 } }, [`write ${CONFIG}`]],
+  'upgrade replaces an old hook and leaves the config alone': ['upgrade', { ...NEW, [CLEANUP]: OLD, [CONFIG]: { ...KEYS, version: '1.0.0', doc_type: 'llm' } }, ASSET, [`replace ${CLEANUP} (84 lines differ)`]],
+  'upgrade registers what is missing': ['upgrade', { ...NEW, [CLEANUP]: null, [SETTINGS]: { hooks: { PreToolUse: [PRE] } } }, { ...ASSET, [SETTINGS]: WIRED }, [`copy ${CLEANUP}`, `write ${SETTINGS} (both hooks registered once)`]],
+  'upgrade leaves other stamps and a missing license header alone': ['upgrade', { ...NEW, [CLEANUP]: noHeader(ASSET[CLEANUP]) }, {}, []],
+  'install with the handlers in settings.local.json': ['install --minutes 45', { ...NEW, [SETTINGS]: null, [LOCAL]: WIRED }, { [CONFIG]: config({ defaultMinutes: 45 }) }, [`write ${CONFIG}`]],
+  'upgrade with one handler there and one doubled here': ['upgrade', { ...NEW, [SETTINGS]: { hooks: { SubagentStop: [STOP, STOP] } }, [LOCAL]: { hooks: { PreToolUse: [PRE] } } }, { [SETTINGS]: { hooks: { SubagentStop: [STOP] } } }, [`write ${SETTINGS} (both hooks registered once)`]],
+  'upgrade moves only the version line of an edited hook': ['upgrade', { ...NEW, [GUARD]: edited }, { [GUARD]: kept }, [`stamp ${GUARD} (only its version line)`], [KEEP]],
+  'upgrade adds the version line that releases up to 5.0.0 lack': ['upgrade', { ...NEW, [GUARD]: kept.replace(/\/\/ brewcode-meta.*\n/, '') }, { [GUARD]: kept }, [`stamp ${GUARD} (only its version line)`], [KEEP]],
+  'upgrade leaves an edited hook with today\'s version line alone': ['upgrade', { ...NEW, [GUARD]: kept }, {}, [], [KEEP]],
+  'disable': ['disable', { ...NEW, [CONFIG]: { ...KEYS, enabled: true } }, { [CONFIG]: KEYS }, [`write ${CONFIG}`]],
+  'enable': ['enable', { ...NEW, [CONFIG]: KEYS }, { [CONFIG]: { ...KEYS, enabled: true } }, [`write ${CONFIG}`]],
+  'disable twice': ['disable', { ...NEW, [CONFIG]: KEYS }, {}, []],
+  'uninstall leaves own hooks and the config': ['uninstall', { ...NEW, [SETTINGS]: MIXED, [LOCAL]: { permissions: {}, ...WIRED }, '.claude/hooks/own.mjs': 'x' }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: LEFT, [LOCAL]: { permissions: {} } },
+    [`strip ${SETTINGS} (2 hook entries)`, `strip ${LOCAL} (2 hook entries)`, `delete ${GUARD}`, `delete ${CLEANUP}`]],
+  'uninstall names an edited hook': ['uninstall', { ...NEW, [GUARD]: edited }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null }, [`delete ${SETTINGS}`, `delete ${GUARD} (edited here, 1 lines differ)`, `delete ${CLEANUP}`]],
+  'uninstall ignores a broken config': ['uninstall', { ...NEW, [CONFIG]: '{oops' }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null }, [`delete ${SETTINGS}`, `delete ${GUARD}`, `delete ${CLEANUP}`]],
+  'purge leaves nothing of its own': ['purge', { ...NEW, [LOCAL]: WIRED }, { [GUARD]: null, [CLEANUP]: null, [SETTINGS]: null, [LOCAL]: null, [CONFIG]: null },
+    [`delete ${SETTINGS}`, `delete ${LOCAL}`, `delete ${GUARD}`, `delete ${CLEANUP}`, `delete ${CONFIG}`]],
+  'machine-wide purge touches the profile only': ['purge --profile', { ...NEW, ...MACHINE }, { ...Object.fromEntries(Object.keys(MACHINE).map((path) => [path, null])), '../cfg/settings.json': { model: 'opus' } },
+    ['strip <base>/cfg/settings.json (2 hook entries)', 'delete <base>/cfg/hooks/agent-deadline-guard.mjs', 'delete <base>/cfg/hooks/agent-deadline-cleanup.mjs', 'delete <base>/cfg/agent-deadline.json']],
+};
+describe('GIVEN an install', PARALLEL, () => {
+  for (const [name, [args, before, changes, lines, notes = []]] of Object.entries(modes)) {
+    test(`WHEN ${name} THEN the dry run writes nothing and --apply does exactly what it said`, async () => {
+      const present = Object.fromEntries(Object.entries(before).filter(([, value]) => value !== null)), base = world(present), start = sorted(snapshot(base));
+      const dry = await run(base, args), untouched = sorted(snapshot(base)), done = await run(base, `${args} --apply`);
+      const head = args.includes('--profile') ? 'profile=<base>/cfg' : 'project=<base>/p';
+      const told = (word) => ({ rc: 0, out: [head, ...lines.map((line) => `${word} ${line}`), ...notes, ...(lines.length ? [] : ['nothing to change'])] });
+      assert.deepEqual({ dry, untouched, done, tree: sorted(snapshot(base)) }, { dry: told('WILL'), untouched: start, done: told('DID'), tree: expected({ ...present, ...changes }) }, name);
+    });
   }
+  test('WHEN purged THEN the emptied folders go, foreign ones stay', async () => {
+    const [bare, shared] = [world(NEW), world({ ...NEW, '.claude/rules/own.md': 'x' })];
+    await Promise.all([bare, shared].map((base) => run(base, 'purge --apply')));
+    assert.deepEqual([existsSync(join(bare, 'p/.claude')), readdirSync(join(shared, 'p/.claude'))], [false, ['rules']], 'folders after purge');
+  });
+});
 
-  // GIVEN: current content that was deliberately disabled.
-  writeFileSync(configPath, JSON.stringify({ ...currentConfig, enabled: false }));
-  const disabledBytes = readFileSync(configPath, 'utf8');
-  // WHEN: the canonical status probe runs.
-  const disabledContent = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-  // THEN: content freshness and enabled state stay independent, and neither file changes.
-  assert.equal(disabledContent.status, 0, 'disabled deadline status succeeds');
-  assert.match(disabledContent.stdout, /project:.*enabled=false.*content_state=current/, 'disabled setup stays disabled with current content');
-  assert.equal(readFileSync(configPath, 'utf8'), disabledBytes, 'status does not re-enable or rewrite the disabled config');
-  assert.equal(readFileSync(settingsPath, 'utf8'), settingsBeforeProbe, 'disabled status leaves foreign settings untouched');
+// ── refusals ──
+const refusals = {
+  // name: [arguments, tree, rc, what the message says, options]
+  'settings are not JSON': ['install --minutes 20 --apply', { [SETTINGS]: '{oops' }, 1, /settings\.json is not valid JSON .*Nothing written/],
+  'settings are an array': ['uninstall --apply', { ...NEW, [SETTINGS]: '[]' }, 1, /settings\.json is not a JSON object.*Nothing written/],
+  'an event is no list': ['install --minutes 20 --apply', { [SETTINGS]: { hooks: { SubagentStop: {} } } }, 1, /not iterable.*Nothing written/],
+  'a foreign entry with a list as matcher': ['install --minutes 20 --apply', { [SETTINGS]: { hooks: { PreToolUse: [OWN, { ...OWN, matcher: ['Bash'] }] } } }, 1, /\.claude\/settings\.json: hooks\.PreToolUse\[1\] needs .*Nothing written/],
+  'a foreign entry without a hooks list': ['upgrade --apply', { ...NEW, [LOCAL]: { hooks: { PreToolUse: [own] } } }, 1, /\.claude\/settings\.local\.json: hooks\.PreToolUse\[0\] needs .*Nothing written/],
+  'the config is not JSON': ['install --minutes 20 --apply', { [CONFIG]: '{oops' }, 1, /agent-deadline\.json is not valid JSON .*Nothing written/],
+  'upgrade without a config': ['upgrade --apply', { ...NEW, [CONFIG]: null }, 1, /there is no \.claude\/agent-deadline\.json: run install <minutes>\. Nothing written/],
+  'upgrade after uninstall': ['upgrade --apply', { [CONFIG]: config() }, 1, /only the config is left here: run install <minutes>\. Nothing written/],
+  'enable without a config': ['enable --apply', {}, 1, /run install <minutes>\. Nothing written/],
+  'machine-wide install': ['install --profile --minutes 20 --apply', {}, 1, /no longer offered.*Nothing written/],
+  'the project is a profile': ['install --minutes 20 --apply', {}, 1, /is a Claude Code profile, not a project.*Nothing written/, (base) => ({ root: join(base, 'home') })],
+  'the project does not exist': ['install --minutes 20 --apply', {}, 1, /is not a folder\. Nothing written/, (base) => ({ root: join(base, 'none') })],
+  'no --root': ['install --minutes 20 --apply', {}, 2, /--root <dir> is missing/, () => ({ root: null })],
+  'another installer holds the lock': ['install --minutes 20 --apply', { [`${SETTINGS}.lock/x`]: '' }, 1, /settings\.json\.lock is held by another installer\. Nothing written/],
+  'no minutes': ['install --apply', {}, 2, /install needs --minutes 1-600/],
+  '0 minutes': ['install --minutes 0 --apply', {}, 2, /install needs --minutes 1-600/],
+  '601 minutes': ['install --minutes 601 --apply', {}, 2, /install needs --minutes 1-600/],
+  'minutes for another mode': ['upgrade --minutes 5 --apply', NEW, 2, /no other mode takes it/],
+  'two modes': ['enable disable', NEW, 2, /one mode expected, got "enable disable"/],
+  'unknown option': ['status --global', NEW, 2, /Unknown option '--global'/],
+};
+describe('GIVEN something is wrong', PARALLEL, () => {
+  for (const [name, [args, tree, rc, says, options = () => ({})]] of Object.entries(refusals)) {
+    test(`WHEN ${name} THEN rc ${rc} and nothing is written`, async () => {
+      const base = world(Object.fromEntries(Object.entries(tree).filter(([, value]) => value !== null))), before = snapshot(base);
+      const result = await run(base, args, options(base));
+      assert.deepEqual({ rc: result.rc, says: says.test(result.out.join(' ')), tree: snapshot(base) }, { rc, says: true, tree: before }, `${name}: ${result.out.join(' ')}`);
+    });
+  }
+  test('WHEN a write fails half way THEN rc 1 and the message says how far it came', async () => {
+    const { rc, out } = await run(world({ '.claude/hooks': 'a file' }), 'install --minutes 20 --apply');
+    assert.deepEqual([rc, out.slice(0, -1), /^FAIL .*\. 1 of 4 steps done, run status$/.test(out.at(-1))], [1, ['project=<base>/p', `DID write ${CONFIG}`], true], out.at(-1));
+  });
+  test('WHEN the lock belongs to a dead installer THEN it is taken over', async () => {
+    const base = world({ 'x.md': '' }), lock = join(base, 'p', `${SETTINGS}.lock`), then = new Date(Date.now() - 60_000);
+    mkdirSync(lock, { recursive: true });
+    utimesSync(lock, then, then);
+    const { rc } = await run(base, 'install --minutes 20 --apply');
+    assert.deepEqual([rc, existsSync(lock), sorted(snapshot(base))], [0, false, expected({ ...NEW, 'x.md': '' })], 'stale lock');
+  });
+});
 
-  // GIVEN: a malformed installed hook marker containing a valid-looking prefix.
-  writeFileSync(cleanupPath, cleanupBytes.replace(/content_version=([0-9.]+)/, 'content_version=$1broken'));
-  // WHEN: the canonical status reads its CV token.
-  const malformedHook = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-  // THEN: malformed metadata is partial, with no prefix-based freshness guess.
-  assert.equal(malformedHook.status, 0, 'malformed hook metadata is reported without aborting');
-  assert.match(malformedHook.stdout, /project:.*enabled=false.*content_state=partial/, 'malformed hook CV remains partial without re-enabling');
-  writeFileSync(cleanupPath, cleanupBytes);
+// ── status ──
+const line = (hooks, wired, state, enabled = true, minutes = 20) => `scope=project hooks=${hooks} wired=${wired} config=${state} enabled=${enabled} minutes=${minutes}`;
+const next = (mode) => `next: /brewtools:agent-deadline-setup ${mode}`;
+const reports = {
+  'nothing': [{}, [line('missing', 'no', 'missing', '-', '-'), next('install <minutes>')]],
+  'fresh install': [NEW, [line('current', 'yes', 'ok'), 'next: nothing to do']],
+  'config lost': [{ ...NEW, [CONFIG]: null }, [line('current', 'yes', 'missing', '-', '-'), next('install <minutes>')]],
+  'config broken': [{ ...NEW, [CONFIG]: '{' }, [line('current', 'yes', 'invalid', '-', '-'), `next: fix or delete ${CONFIG}: it is not a JSON object`]],
+  'settings broken': [{ ...NEW, [SETTINGS]: '{' }, [line('current', 'invalid', 'ok'), `next: fix ${SETTINGS}: it is not a JSON object`]],
+  'settings that Claude Code does not load': [{ ...NEW, [SETTINGS]: { hooks: { ...WIRED.hooks, PreToolUse: [{ ...OWN, matcher: ['Bash'] }, PRE] } } },
+    [line('current', 'invalid', 'ok'), `next: fix ${SETTINGS}: hooks.PreToolUse[0] needs a "hooks" list and, if any, a text "matcher"; until then Claude Code loads nothing from this file`]],
+  'switched off': [{ ...NEW, [CONFIG]: KEYS }, [line('current', 'yes', 'ok', false, 7), next('enable')]],
+  'old hook': [{ ...NEW, [CLEANUP]: OLD }, [line('stale', 'yes', 'ok'), next('upgrade')]],
+  'edited hook': [{ ...NEW, [GUARD]: kept }, [line('edited', 'yes', 'ok'), 'next: nothing to do']],
+  'edited hook with an old version line': [{ ...NEW, [GUARD]: edited }, [line('edited', 'yes', 'ok'), next('upgrade')]],
+  'hook file lost': [{ ...NEW, [CLEANUP]: null }, [line('missing', 'yes', 'ok'), next('upgrade')]],
+  'not registered': [{ ...NEW, [SETTINGS]: null }, [line('current', 'no', 'ok'), next('upgrade')]],
+  'registered in settings.local.json': [{ ...NEW, [SETTINGS]: null, [LOCAL]: WIRED }, [line('current', 'local', 'ok'), 'next: nothing to do']],
+  'registered twice': [{ ...NEW, [SETTINGS]: { hooks: { PreToolUse: [PRE, PRE], SubagentStop: [STOP] } } }, [line('current', 'legacy', 'ok'), next('upgrade')]],
+  'project launcher': [{ ...NEW, [SETTINGS]: settings['the project launcher'][0] }, [line('current', 'custom', 'ok'), 'next: nothing to do']],
+  'uninstalled': [{ [CONFIG]: config({ defaultMinutes: 45 }) }, [line('missing', 'no', 'ok', true, 45), next('install 45')]],
+  'old machine-wide install': [MACHINE, [line('missing', 'no', 'missing', '-', '-'), line('stale', 'yes', 'ok').replace('project', 'profile'),
+    next('install <minutes>'), 'next, machine-wide: /brewtools:agent-deadline-setup uninstall, and say "machine-wide" (an old machine-wide install, it still works)']],
+};
+describe('GIVEN a project WHEN asked for status', PARALLEL, () => {
+  for (const [name, [tree, lines]] of Object.entries(reports)) {
+    test(`THEN ${name}: state and next command`, async () => {
+      const base = world(Object.fromEntries(Object.entries(tree).filter(([, value]) => value !== null)));
+      assert.deepEqual(await run(base, 'status'), { rc: 0, out: ['project=<base>/p', ...lines] }, name);
+    });
+  }
+  const above = {
+    // name: [tree, is the folder above named, options]
+    'an install at the Git top': [{ ...NEW, '.git/HEAD': '' }, true],
+    'only the config left there': [{ [CONFIG]: config(), '.git/HEAD': '' }, false],
+    'no Git': [NEW, false],
+    'a Git top that is a profile': [{ ...NEW, '.git/HEAD': '' }, false, (base) => ({ env: { HOME: join(base, 'p') } })],
+  };
+  for (const [name, [tree, named, options = () => ({})]] of Object.entries(above)) {
+    test(`THEN in a subfolder with ${name} the folder above is ${named ? '' : 'not '}named`, async () => {
+      const base = world({ ...tree, 'src/api/a.txt': '' });
+      const lines = ['project=<base>/p/src/api', line('missing', 'no', 'missing', '-', '-'), ...(named ? ['ABOVE=<base>/p'] : []), next('install <minutes>')];
+      assert.deepEqual(await run(base, 'status', { root: join(base, 'p/src/api'), ...options(base) }), { rc: 0, out: lines }, name);
+    });
+  }
+  test('THEN a config that git ignores while the settings are shared is a warning', async () => {
+    const shared = '.claude/*\n!.claude/settings.json\n!.claude/hooks/\n';
+    const outs = await Promise.all([shared, '.claude/\n', ''].map(async (ignore) => {
+      const base = world({ ...NEW, '.gitignore': ignore });
+      execFileSync('git', ['-C', join(base, 'p'), 'init', '-q']);
+      return (await run(base, 'status')).out.slice(1);
+    }));
+    const warning = `WARN git ignores ${CONFIG} but not ${SETTINGS}: clones get the hook without it. Fix: git add -f ${CONFIG}`;
+    assert.deepEqual(outs, [[line('current', 'yes', 'git-ignored'), warning, 'next: nothing to do'], [line('current', 'yes', 'ok'), 'next: nothing to do'], [line('current', 'yes', 'ok'), 'next: nothing to do']], 'only half of the install is shared');
+  });
+});
 
-  // GIVEN: a current install, probed against plugin copies with one asset CV bumped (runbook only, or the config-reading guard).
-  writeFileSync(configPath, JSON.stringify(currentConfig));
-  const bumpedPlugin = (label, bumped) => {
-    const assets = join(base, `plugin-${label}`, 'skills', 'agent-deadline-setup', 'assets');
-    mkdirSync(assets, { recursive: true });
-    for (const name of ['INSTALL.md', 'agent-deadline-guard.mjs', 'agent-deadline-cleanup.mjs']) {
-      const bytes = readFileSync(join(HERE, '..', 'assets', name), 'utf8');
-      writeFileSync(join(assets, name), name === bumped ? bytes.replace(/content_version=[0-9.]+/, 'content_version=99.0.0') : bytes);
+const STATUS = join(SKILL, '../../../brewcode/skills/setup-status/scripts/setup-status.mjs');
+test('GIVEN an edited hook with an old version line WHEN upgraded THEN setup-status calls it modified and offers nothing more', { skip: !existsSync(STATUS) && 'brewcode is not beside this plugin' }, async () => {
+  const base = world({ ...NEW, [GUARD]: edited }), env = { PATH: process.env.PATH, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg') };
+  const row = () => execFileSync(process.execPath, [STATUS, '--project', join(base, 'p'), 'agent-deadline-setup'], { env, encoding: 'utf8' }).split('\n').find((l) => l.startsWith('| agent-deadline')).split('|').map((c) => c.trim());
+  const before = row(), { rc } = await run(base, 'upgrade --apply'), after = row();
+  assert.deepEqual([before[2], before[6], rc, after[2], after[6]], ['🔵 stale', '`/brewtools:agent-deadline-setup upgrade`', 0, '⚪ modified', ''], after.join(' | '));
+});
+
+test('GIVEN every hook text ever released WHEN asked for status THEN none counts as edited', async (t) => {
+  const git = (args, input) => execFileSync('git', ['-C', SKILL, ...args], { input, stdio: 'pipe', maxBuffer: 1e9 });
+  let tags = [];
+  try { tags = git(['tag', '--list', 'v*']).toString().trim().split('\n').filter(Boolean); } catch { /* not a repository */ }
+  if (!tags.length) return t.skip('no release tag here');
+  const released = (path) => {
+    const names = tags.flatMap((tag) => ['agent-deadline', 'agent-deadline-setup'].map((dir) => `${tag}:brewtools/skills/${dir}/assets/${path.split('/').at(-1)}\n`));
+    const texts = new Map();
+    for (let rest = git(['cat-file', '--batch'], names.join('')); rest.length;) {
+      const start = rest.indexOf('\n') + 1, [, type, size] = rest.subarray(0, start - 1).toString().split(' ');
+      const end = type === 'blob' ? start + Number(size) : start - 1, body = rest.subarray(start, end).toString();
+      if (type === 'blob') texts.set(body.replace(/^\/\/ brewcode-meta.*$/m, ''), body);
+      rest = rest.subarray(end + 1);
     }
-    return join(base, `plugin-${label}`);
+    return [...texts.values()];
   };
-  const contentAgainst = pluginRoot => {
-    const r = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: { ...statusEnv, CLAUDE_PLUGIN_ROOT: pluginRoot }, timeout: 30000 });
-    const line = r.stdout.split('\n').find(l => l.startsWith('project:')) ?? `NO project: LINE ${r.stderr}`;
-    const keys = ['config_content_version', 'contract_content_version', 'content_state', 'content_findings'];
-    return { rc: r.status, ...Object.fromEntries(keys.map(k => [k, line.match(new RegExp(` ${k}=(\\S+)`))?.[1] ?? 'absent'])) };
-  };
-  const contractCV = readFileSync(join(HERE, '..', 'assets', 'agent-deadline-guard.mjs'), 'utf8').match(/content_version=([0-9]+\.[0-9]+\.[0-9]+)/)[1];
-  // WHEN: status probes a runbook-only CV bump, then a CV bump of the guard that parses the config.
-  const runbookOnly = contentAgainst(bumpedPlugin('runbook', 'INSTALL.md'));
-  const guardBump = contentAgainst(bumpedPlugin('guard', 'agent-deadline-guard.mjs'));
-  // THEN: runbook prose never stales the config; a contract change stales the config and the guard.
-  assert.deepEqual([runbookOnly, guardBump], [
-    { rc: 0, config_content_version: contractCV, contract_content_version: contractCV, content_state: 'current', content_findings: 'none' },
-    { rc: 0, config_content_version: contractCV, contract_content_version: '99.0.0', content_state: 'stale',
-      content_findings: `agent-deadline.json:${contractCV}->99.0.0,agent-deadline-guard.mjs:${contractCV}->99.0.0` },
-  ], 'config staleness follows the config-reading guard CV, never the INSTALL.md header');
-
-  // GIVEN: a legacy absolute guard entry appears beside the portable entries.
-  parsed.hooks.PreToolUse.unshift({ matcher: '.*', hooks: [{ type: 'command', command: 'node', args: ['/legacy/.claude/hooks/agent-deadline-guard.mjs'], timeout: 5 }] });
-  writeFileSync(settingsPath, JSON.stringify(parsed, null, 2));
-
-  // WHEN: status runs again.
-  const legacyStatus = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: it keeps the portable count and exposes the legacy entry separately.
-  assert.equal(legacyStatus.status, 0, 'deadline status with a legacy path must exit successfully');
-  assert.equal(legacyStatus.stdout.includes('guard_refs=1 cleanup_refs=1 legacy_refs=1 settings_valid=yes'), true, 'deadline status must recognize a legacy absolute project arg');
-
-  // GIVEN: both portable handlers are present under the wrong events and matchers.
-  writeFileSync(settingsPath, JSON.stringify({ hooks: {
-    PreToolUse: [{ hooks: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-cleanup.mjs`], timeout: 3 }] }],
-    SubagentStop: [{ matcher: 'Read', hooks: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-guard.mjs`], timeout: 5 }] }],
-  } }, null, 2));
-
-  // WHEN: status validates the full registration tuples.
-  const miswiredStatus = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: portable strings alone do not make swapped registrations effective.
-  assert.equal(miswiredStatus.status, 0, 'deadline status with swapped registrations must exit successfully');
-  assert.equal(miswiredStatus.stdout.includes('guard_refs=0 cleanup_refs=0 legacy_refs=2 settings_valid=yes'), true, 'deadline status must reject swapped events and wrong matchers');
-
-  // GIVEN: two exact guards exist but the cleanup registration is missing.
-  const exactGuard = { type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-guard.mjs`], timeout: 5 };
-  writeFileSync(settingsPath, JSON.stringify({ hooks: {
-    PreToolUse: [
-      { matcher: '.*', hooks: [exactGuard] },
-      { matcher: '.*', hooks: [exactGuard] },
-    ],
-  } }, null, 2));
-
-  // WHEN: status counts each script independently.
-  const duplicateGuardStatus = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: two guards never aggregate into a false fully-wired result.
-  assert.equal(duplicateGuardStatus.status, 0, 'deadline status with duplicate guards must exit successfully');
-  assert.equal(duplicateGuardStatus.stdout.includes('guard_refs=2 cleanup_refs=0 legacy_refs=0 settings_valid=yes'), true, 'deadline status must expose duplicate-one/missing-other registrations');
-
-  // GIVEN: both owned handlers have the correct identity except for their required timeouts.
-  writeFileSync(settingsPath, JSON.stringify({ hooks: {
-    PreToolUse: [{ matcher: '.*', hooks: [{ ...exactGuard, timeout: 4 }] }],
-    SubagentStop: [{ hooks: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-cleanup.mjs`], timeout: 5 }] }],
-  } }, null, 2));
-
-  // WHEN: status validates the timeout fields.
-  const wrongTimeoutStatus = spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: neither malformed owned handler is effective.
-  assert.equal(wrongTimeoutStatus.status, 0, 'deadline status with wrong timeouts must exit successfully');
-  assert.equal(wrongTimeoutStatus.stdout.includes('guard_refs=0 cleanup_refs=0 legacy_refs=2 settings_valid=yes'), true, 'deadline status must reject guard/cleanup timeouts other than 5/3');
-
-  // GIVEN: uninstall sees an owned handler and a foreign handler in the same entry.
-  writeFileSync(settingsPath, JSON.stringify({ hooks: {
-    PreToolUse: [{ matcher: '.*', hooks: [
-      { type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-guard.mjs`], timeout: 5 },
-      foreignHandler,
-    ] }],
-    SubagentStop: [{ hooks: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-cleanup.mjs`], timeout: 3 }] }],
-  } }, null, 2));
-  const uninstallBlock = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), "## UNINSTALL  (settings entries + hook files + this scope's state; config kept)");
-
-  // WHEN: the canonical uninstall block runs.
-  const uninstall = spawnSync('bash', ['-c', uninstallBlock], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const uninstalled = JSON.parse(readFileSync(settingsPath, 'utf8'));
-
-  // THEN: only owned handlers disappear and the foreign co-handler keeps its matcher entry.
-  assert.equal(uninstall.status, 0, 'deadline uninstall must exit successfully');
-  assert.deepEqual(uninstalled, { hooks: { PreToolUse: [{ matcher: '.*', hooks: [foreignHandler] }] } }, 'deadline uninstall must preserve a mixed entry foreign co-handler exactly');
-
-  // GIVEN: global settings also contain a legacy owned handler beside a foreign co-handler.
-  const globalHome = join(base, 'global-home');
-  const globalSettings = join(globalHome, '.claude', 'settings.json');
-  mkdirSync(join(globalHome, '.claude'), { recursive: true });
-  writeFileSync(globalSettings, JSON.stringify({ hooks: { PreToolUse: [{ matcher: '.*', hooks: [
-    { type: 'command', command: 'node', args: ['/old/global/hooks/agent-deadline-guard.mjs'], timeout: 5 },
-    foreignHandler,
-  ] }] } }, null, 2));
-  const globalBlock = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), '**EXECUTE** merge settings (global');
-
-  // WHEN: the canonical global merge runs with CLAUDE_CONFIG_DIR unset.
-  const globalInstall = spawnSync('bash', ['-c', globalBlock], { encoding: 'utf8', env: { ...noProfileEnv, HOME: globalHome }, timeout: 30000 });
-  const globalParsed = JSON.parse(readFileSync(globalSettings, 'utf8'));
-  const globalArgs = Object.values(globalParsed.hooks).flat().flatMap(entry => entry.hooks || []).flatMap(handler => handler.args || []);
-
-  // THEN: global exact args are emitted and the mixed-entry foreign handler survives.
-  assert.equal(globalInstall.status, 0, 'global deadline merge must exit successfully');
-  assert.equal(globalArgs.filter(arg => arg === join(globalHome, '.claude', 'hooks', 'agent-deadline-guard.mjs')).length, 1, 'global guard must use one expanded scope arg');
-  assert.equal(globalArgs.filter(arg => arg === join(globalHome, '.claude', 'hooks', 'agent-deadline-cleanup.mjs')).length, 1, 'global cleanup must use one expanded scope arg');
-  assert.deepEqual(
-    globalParsed.hooks.PreToolUse.find(entry => (entry.hooks || []).some(handler => (handler.args || []).includes('/foreign/co-handler.mjs')))?.hooks,
-    [foreignHandler],
-    'global install must preserve the foreign co-handler inside a mixed matcher entry',
-  );
-
-  // GIVEN: a session running under a profile dir (CLAUDE_CONFIG_DIR) with no settings yet.
-  const profileDir = join(base, 'profile-a');
-  const homeSettingsBefore = readFileSync(globalSettings, 'utf8');
-
-  // WHEN: the canonical global merge runs with CLAUDE_CONFIG_DIR set.
-  const profileInstall = spawnSync('bash', ['-c', globalBlock], { encoding: 'utf8', env: { ...noProfileEnv, HOME: globalHome, CLAUDE_CONFIG_DIR: profileDir }, timeout: 30000 });
-
-  // THEN: the profile dir is the global scope and $HOME/.claude is not touched.
-  assert.equal(profileInstall.status, 0, 'global deadline merge under CLAUDE_CONFIG_DIR must exit successfully');
-  assert.deepEqual(JSON.parse(readFileSync(join(profileDir, 'settings.json'), 'utf8')), { hooks: {
-    PreToolUse: [{ hooks: [{ type: 'command', command: 'node', args: [join(profileDir, 'hooks', 'agent-deadline-guard.mjs')], timeout: 5 }], matcher: '.*' }],
-    SubagentStop: [{ hooks: [{ type: 'command', command: 'node', args: [join(profileDir, 'hooks', 'agent-deadline-cleanup.mjs')], timeout: 3 }] }],
-  } }, 'global install under CLAUDE_CONFIG_DIR must wire the profile settings with profile hook paths');
-  assert.equal(readFileSync(globalSettings, 'utf8'), homeSettingsBefore, 'global install under CLAUDE_CONFIG_DIR must leave $HOME/.claude/settings.json untouched');
-
-  // GIVEN: state of project A, project B and the profile's global config in one shared tmp root,
-  // plus one pre-6.5 state file that names no config.
-  const stateTmp = join(base, 'state-tmp');
-  const stateRoot = join(stateTmp, 'brewtools-agent-deadline');
-  const projectA = join(base, 'project-a');
-  const projectB = join(base, 'project-b');
-  for (const dir of [join(projectA, '.claude'), join(projectB, '.claude'), join(stateRoot, 'S1'), join(stateRoot, 'S2'), join(stateRoot, 'S3')]) {
-    mkdirSync(dir, { recursive: true });
-  }
-  const configOf = dir => join(realpathSync(dir), 'agent-deadline.json');
-  const stateOf = config => JSON.stringify({ start: 1700000000000, warned: false, expired: false, config });
-  writeFileSync(join(stateRoot, 'S1', 'a1.json'), stateOf(configOf(join(projectA, '.claude'))));
-  writeFileSync(join(stateRoot, 'S1', 'b1.json'), stateOf(configOf(join(projectB, '.claude'))));
-  writeFileSync(join(stateRoot, 'S2', 'a2.json'), stateOf(configOf(join(projectA, '.claude'))));
-  writeFileSync(join(stateRoot, 'S3', 'g1.json'), stateOf(configOf(profileDir)));
-  writeFileSync(join(stateRoot, 'S3', 'legacy.json'), JSON.stringify({ start: 1700000000000, warned: false, expired: false }));
-  const stateBlock = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), '**EXECUTE** state removal');
-  const stateTree = () => Object.fromEntries(readdirSync(stateRoot).sort().map(session => [session, readdirSync(join(stateRoot, session)).sort()]));
-
-  // WHEN: state removal runs for project A (its config file does not even exist any more).
-  const removeA = spawnSync('bash', ['-c', stateBlock], { encoding: 'utf8', env: { ...noProfileEnv, TMPDIR: stateTmp, ROOT: projectA }, timeout: 30000 });
-
-  // THEN: only project A's files and its emptied session dir go; B, global and legacy state stay.
-  assert.equal(removeA.status, 0, `project state removal must exit successfully: ${removeA.stderr}`);
-  assert.deepEqual(stateTree(), { S1: ['b1.json'], S3: ['g1.json', 'legacy.json'] }, 'project A state removal must leave project B, global and unowned state intact');
-
-  // WHEN: the same block text runs for the global scope under CLAUDE_CONFIG_DIR.
-  const globalStateBlock = stateBlock.replace('CFG="$ROOT/.claude/agent-deadline.json" node', 'CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-deadline.json" node');
-  const removeGlobal = spawnSync('bash', ['-c', globalStateBlock], { encoding: 'utf8', env: { ...noProfileEnv, TMPDIR: stateTmp, HOME: globalHome, CLAUDE_CONFIG_DIR: profileDir }, timeout: 30000 });
-
-  // THEN: only the profile's global state goes.
-  assert.equal(removeGlobal.status, 0, `global state removal must exit successfully: ${removeGlobal.stderr}`);
-  assert.deepEqual(stateTree(), { S1: ['b1.json'], S3: ['legacy.json'] }, 'global state removal must take only the state governed by the profile config');
-
-  // WHEN: project B and then the day-old leftover are removed too.
-  const dayOld = new Date(Date.now() - 25 * 60 * 60 * 1000);
-  utimesSync(join(stateRoot, 'S3', 'legacy.json'), dayOld, dayOld);
-  const removeB = spawnSync('bash', ['-c', stateBlock], { encoding: 'utf8', env: { ...noProfileEnv, TMPDIR: stateTmp, ROOT: projectB }, timeout: 30000 });
-
-  // THEN: nothing is left behind, the shared root included.
-  assert.equal(removeB.status, 0, `last state removal must exit successfully: ${removeB.stderr}`);
-  assert.equal(existsSync(stateRoot), false, 'the shared state root is removed once the last scope leaves it empty');
-
-  // GIVEN: a git repo whose session started in a subdirectory; the skill text is substituted
-  // at load, so the braced CLAUDE_PROJECT_DIR token carries that start dir into the fence.
-  const repo = join(base, 'git-repo');
-  const startDir = join(repo, 'sub');
-  mkdirSync(join(startDir, '.claude'), { recursive: true });
-  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0, 'fixture git init must succeed');
-  // Token -> env ref: the start dir reaches bash via env, never spliced into the command text.
-  const loaded = statusBlock.replaceAll('${CLAUDE_PROJECT_DIR}', '${SUBST_PROJECT_DIR}');
-
-  // WHEN: status runs as loaded, and as raw text with the variable absent from the Bash env.
-  const loadedStatus = spawnSync('bash', ['-c', loaded], { cwd: startDir, encoding: 'utf8', env: { ...statusEnv, SUBST_PROJECT_DIR: realpathSync(startDir) }, timeout: 30000 });
-  const rawStatus = spawnSync('bash', ['-c', statusBlock], { cwd: startDir, encoding: 'utf8', env: statusEnv, timeout: 30000 });
-
-  // THEN: the substituted start dir wins over the git toplevel; unsubstituted, the toplevel is the fallback.
-  assert.equal(loadedStatus.status, 0, `loaded status must exit successfully: ${loadedStatus.stderr}`);
-  assert.equal(loadedStatus.stdout.includes(`project_root=${realpathSync(startDir)} root_resolved=yes`), true, 'substituted CLAUDE_PROJECT_DIR must be the project root, as hooks see it');
-  assert.equal(rawStatus.stdout.includes(`project_root=${realpathSync(repo)} root_resolved=yes`), true, 'without substitution the git toplevel is the fallback root');
-
-  // GIVEN: a project with no .claude/ at all before install.
-  const fresh = join(base, 'fresh-project');
-  mkdirSync(fresh, { recursive: true });
-  const runbookText = readFileSync(RUNBOOK, 'utf8');
-  const freshTmp = join(base, 'fresh-tmp');
-  mkdirSync(freshTmp, { recursive: true });
-  const freshEnv = { ...noProfileEnv, ROOT: fresh, RUNBOOK, MINUTES: '20', OVERRIDES: '{}', PLUGIN_VERSION: '1.0.0', TMPDIR: freshTmp };
-  const steps = ['**EXECUTE** copy (project', '**EXECUTE** config write', '**EXECUTE** merge settings (project)',
-    "## UNINSTALL  (settings entries + hook files + this scope's state; config kept)", '**EXECUTE** state removal', '## PURGE  (uninstall + config'];
-
-  // WHEN: install, uninstall, state removal and purge run in runbook order.
-  const results = steps.map(marker => [marker, spawnSync('bash', ['-c', fencedBlockAfter(runbookText, marker)], { encoding: 'utf8', env: freshEnv, timeout: 30000 })]);
-
-  // THEN: every block succeeds and nothing install created is left behind.
-  assert.deepEqual(results.map(([marker, r]) => [marker, r.status, r.stdout.includes('❌')]), steps.map(marker => [marker, 0, false]), 'every lifecycle block must succeed');
-  assert.equal(existsSync(join(fresh, '.claude')), false, 'uninstall + purge must leave no .claude/ in a project that had none');
-
-  // GIVEN: a global install, and the uninstall block with its path line swapped for the GLOBAL line or its unexported form.
-  const uninstallLines = fencedBlockAfter(runbookText, "## UNINSTALL  (settings entries + hook files + this scope's state; config kept)").split('\n');
-  const globalLine = uninstallLines.find(line => line.startsWith('# GLOBAL:')).replace(/^# GLOBAL:\s+/, '');
-  const withPaths = pathLine => uninstallLines.map(line => (line.startsWith('export ') ? pathLine : line)).join('\n');
-  const deadlineRegistrations = file => Object.values(JSON.parse(readFileSync(file, 'utf8')).hooks || {}).flat()
-    .flatMap(entry => entry.hooks || []).filter(handler => (handler.args || []).some(arg => /agent-deadline-(guard|cleanup)\.mjs$/.test(arg))).length;
-  const installGlobal = dir => {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [foreign] } }));
-    const env = { ...noProfileEnv, HOME: join(base, 'unused-home'), CLAUDE_CONFIG_DIR: dir, RUNBOOK };
-    const copy = spawnSync('bash', ['-c', fencedBlockAfter(runbookText, '**EXECUTE** copy (global')], { encoding: 'utf8', env, timeout: 30000 });
-    const merge = spawnSync('bash', ['-c', globalBlock], { encoding: 'utf8', env, timeout: 30000 });
-    return { env, wired: [copy.status, merge.status, deadlineRegistrations(join(dir, 'settings.json'))] };
-  };
-  assert.equal(uninstallLines.filter(line => line.startsWith('export ')).length, 1, 'uninstall block must hold exactly one active path line');
-
-  // WHEN: the GLOBAL line runs as written.
-  const exported = installGlobal(join(base, 'uninstall-global'));
-  const globalUninstall = spawnSync('bash', ['-c', withPaths(globalLine)], { encoding: 'utf8', env: exported.env, timeout: 30000 });
-
-  // THEN: zero registrations and no hook files remain; the foreign entry stays.
-  assert.deepEqual(
-    [exported.wired, globalUninstall.status, globalUninstall.stdout.trim().split('\n').pop(), deadlineRegistrations(join(base, 'uninstall-global', 'settings.json')),
-      JSON.parse(readFileSync(join(base, 'uninstall-global', 'settings.json'), 'utf8')), existsSync(join(base, 'uninstall-global', 'hooks'))],
-    [[0, 0, 2], 0, `✅ uninstalled from ${join(base, 'uninstall-global', 'hooks')}`, 0, { hooks: { PreToolUse: [foreign] } }, false],
-    `GLOBAL uninstall line must export SETTINGS so registrations go with the files: ${globalUninstall.stderr}`,
-  );
-
-  // WHEN: SETTINGS is assigned but not exported.
-  const unexported = installGlobal(join(base, 'uninstall-unexported'));
-  const abortedUninstall = spawnSync('bash', ['-c', withPaths(globalLine.replace('export ', ''))], { encoding: 'utf8', env: unexported.env, timeout: 30000 });
-
-  // THEN: the block aborts before any hook file is deleted; both registrations stay.
-  assert.deepEqual(
-    [unexported.wired, abortedUninstall.stdout.trim(), abortedUninstall.stderr.trim(), deadlineRegistrations(join(base, 'uninstall-unexported', 'settings.json')),
-      readdirSync(join(base, 'uninstall-unexported', 'hooks')).sort()],
-    [[0, 0, 2], '❌ FAILED', 'ABORT: SETTINGS unset - export it (the GLOBAL/PROJECT line); nothing was removed', 2,
-      ['agent-deadline-cleanup.mjs', 'agent-deadline-guard.mjs']],
-    'unexported SETTINGS must abort uninstall without leaving registrations that point at deleted files',
-  );
-
-  // GIVEN: global hooks wired in a profile (config 30 min) and a project install with a 7-minute config.
-  const orphan = join(base, 'orphan');
-  const profile = join(orphan, 'profile');
-  const proj = join(orphan, 'project');
-  const orphanTmp = join(orphan, 'tmp');
-  for (const dir of [join(proj, '.claude'), profile, orphanTmp]) mkdirSync(dir, { recursive: true });
-  const oEnv = { ...noProfileEnv, HOME: join(orphan, 'home'), CLAUDE_CONFIG_DIR: profile, CLAUDE_PROJECT_DIR: proj, ROOT: proj, RUNBOOK,
-    MINUTES: '7', OVERRIDES: '{}', PLUGIN_VERSION: '1.0.0', TMPDIR: orphanTmp, CLAUDE_PLUGIN_ROOT: join(HERE, '..', '..', '..') };
-  // PWD keeps the logical cwd, as the Bash tool does: status climbs from $PWD like the guard from payload cwd.
-  const run = (block, extra) => spawnSync('bash', ['-c', block], { cwd: proj, env: { ...oEnv, PWD: proj, ...(extra || {}) }, encoding: 'utf8', timeout: 30000 });
-  const step = (marker, extra) => run(fencedBlockAfter(runbookText, marker), extra);
-  const orphanWiring = ['**EXECUTE** copy (global', '**EXECUTE** merge settings (global', '**EXECUTE** copy (project',
-    '**EXECUTE** config write', '**EXECUTE** merge settings (project)'].map(marker => [marker, step(marker).status]);
-  writeFileSync(join(profile, 'agent-deadline.json'), JSON.stringify({ enabled: true, defaultMinutes: 30 }));
-  const projCfg = join(proj, '.claude', 'agent-deadline.json');
-  const orphanStatus = fencedBashBlockAfter(readFileSync(SKILL, 'utf8'), '## Step 1 — STATUS FIRST, always');
-  const statusOf = () => {
-    const r = run(orphanStatus);
-    const pick = prefix => r.stdout.split('\n').find(line => line.startsWith(prefix)) ?? `NO ${prefix} LINE`;
-    return [r.status, pick('project:').match(/guard_refs=\d cleanup_refs=\d legacy_refs=\d/)?.[0],
-      pick('global:').match(/guard_refs=\d cleanup_refs=\d legacy_refs=\d/)?.[0], pick('governing_config=')];
-  };
-  let agentSeq = 0;
-  const guardRecords = () => {
-    agentSeq += 1;
-    const payload = JSON.stringify({ session_id: 'ORPHAN', cwd: proj, hook_event_name: 'PreToolUse', agent_id: `O${agentSeq}`, agent_type: 'developer', tool_name: 'Bash', tool_input: {} });
-    const r = spawnSync('node', [join(profile, 'hooks', 'agent-deadline-guard.mjs')], { input: payload, env: oEnv, encoding: 'utf8', timeout: 30000 });
-    try { return JSON.parse(readFileSync(join(orphanTmp, 'brewtools-agent-deadline', 'ORPHAN', `O${agentSeq}.json`), 'utf8')).config; }
-    catch { return `NO STATE: ${r.stdout}${r.stderr}`; }
-  };
-  const realCfg = file => join(realpathSync(join(file, '..')), 'agent-deadline.json');
-  const wiredRefs = 'guard_refs=1 cleanup_refs=1 legacy_refs=0';
-  const noRefs = 'guard_refs=0 cleanup_refs=0 legacy_refs=0';
-  // WHEN: status probes both scopes wired.
-  const bothWired = statusOf();
-  // THEN: the project config governs, but it is no orphan while project hooks are registered.
-  assert.deepEqual([orphanWiring, bothWired], [
-    [['**EXECUTE** copy (global', 0], ['**EXECUTE** merge settings (global', 0], ['**EXECUTE** copy (project', 0],
-      ['**EXECUTE** config write', 0], ['**EXECUTE** merge settings (project)', 0]],
-    [0, wiredRefs, wiredRefs, `governing_config=${projCfg} governing_scope=project orphan_config=no`],
-  ], 'wired project config governs without an orphan finding');
-
-  // WHEN: the project scope is uninstalled while the global hooks stay wired.
-  const orphanUninstall = step("## UNINSTALL  (settings entries + hook files + this scope's state; config kept)");
-  // THEN: the kept config is named as governing, and the global guard really records it.
-  assert.deepEqual([orphanUninstall.status, orphanUninstall.stdout.trim().split('\n').slice(-2), existsSync(projCfg), statusOf(), guardRecords()], [
-    0,
-    [`WARNING: kept ${projCfg} still GOVERNS: the global agent-deadline guard (${join(profile, 'settings.json')}) reads the nearest project config first, so enabled=true defaultMinutes=7 override ${join(profile, 'agent-deadline.json')}. Hand control to the global config: /brewtools:agent-deadline-setup purge project. Keeping it on purpose is valid.`,
-      `✅ uninstalled from ${join(proj, '.claude', 'hooks')}`],
-    true,
-    [0, noRefs, wiredRefs, `governing_config=${projCfg} governing_scope=project orphan_config=yes`],
-    realCfg(projCfg),
-  ], `project uninstall under a global install warns and status flags the orphan: ${orphanUninstall.stderr}`);
-
-  // WHEN: the project scope is purged.
-  const orphanPurge = step('## PURGE  (uninstall + config');
-  // THEN: the global config governs again and no orphan is reported.
-  assert.deepEqual([orphanPurge.status, existsSync(projCfg), statusOf(), guardRecords()], [
-    0, false, [0, noRefs, wiredRefs, `governing_config=${join(profile, 'agent-deadline.json')} governing_scope=global orphan_config=no`],
-    realCfg(join(profile, 'agent-deadline.json')),
-  ], `purge project hands control to the global config: ${orphanPurge.stderr}`);
-
-  // GIVEN: a project install and an empty profile with no global hooks.
-  const lone = join(orphan, 'lone');
-  const emptyProfile = join(orphan, 'empty-profile');
-  mkdirSync(join(lone, '.claude'), { recursive: true });
-  mkdirSync(emptyProfile, { recursive: true });
-  const loneEnv = { ROOT: lone, CLAUDE_PROJECT_DIR: lone, CLAUDE_CONFIG_DIR: emptyProfile };
-  const loneWiring = ['**EXECUTE** copy (project', '**EXECUTE** config write', '**EXECUTE** merge settings (project)'].map(marker => step(marker, loneEnv).status);
-  // WHEN: the project scope is uninstalled.
-  const loneUninstall = step("## UNINSTALL  (settings entries + hook files + this scope's state; config kept)", loneEnv);
-  // THEN: nothing shadows a global config, so no warning is printed.
-  assert.deepEqual([loneWiring, loneUninstall.status, loneUninstall.stdout.split('\n').filter(line => line.startsWith('WARNING:')),
-    loneUninstall.stdout.trim().split('\n').pop(), existsSync(join(lone, '.claude', 'agent-deadline.json'))],
-  [[0, 0, 0], 0, [], `✅ uninstalled from ${join(lone, '.claude', 'hooks')}`, true],
-  `no global install: uninstall keeps the config silently: ${loneUninstall.stderr}`);
-
-  // GIVEN: session dir `top`, shell cwd drifted to top/a/sub, the only project config in its parent top/a.
-  const climb = join(realpathSync(base), 'climb');
-  const top = join(climb, 'top');
-  const parentDir = join(top, 'a');
-  const cwdSub = join(parentDir, 'sub');
-  const climbProfile = join(climb, 'profile');
-  const climbTmp = join(climb, 'tmp');
-  for (const dir of [join(top, '.claude'), join(parentDir, '.claude'), cwdSub, climbProfile, climbTmp]) mkdirSync(dir, { recursive: true });
-  const parentCfg = join(parentDir, '.claude', 'agent-deadline.json');
-  writeFileSync(parentCfg, JSON.stringify({ enabled: true, defaultMinutes: 9 }));
-  writeFileSync(join(climbProfile, 'agent-deadline.json'), JSON.stringify({ enabled: true, defaultMinutes: 30 }));
-  const climbEnv = { ...noProfileEnv, HOME: join(climb, 'home'), CLAUDE_CONFIG_DIR: climbProfile, TMPDIR: climbTmp, CLAUDE_PLUGIN_ROOT: join(HERE, '..', '..', '..') };
-  // WHEN: status runs from that cwd with the session dir substituted, and the guard gets the same payload cwd.
-  const climbStatus = spawnSync('bash', ['-c', fencedBashBlockAfter(readFileSync(SKILL, 'utf8'), '## Step 1 — STATUS FIRST, always').replaceAll('${CLAUDE_PROJECT_DIR}', '${SUBST_PROJECT_DIR}')],
-    { cwd: cwdSub, env: { ...climbEnv, PWD: cwdSub, SUBST_PROJECT_DIR: top }, encoding: 'utf8', timeout: 30000 });
-  const climbPayload = JSON.stringify({ session_id: 'CLIMB', cwd: cwdSub, hook_event_name: 'PreToolUse', agent_id: 'C1', agent_type: 'developer', tool_name: 'Bash', tool_input: {} });
-  const climbGuard = spawnSync('node', [join(HERE, '..', 'assets', 'agent-deadline-guard.mjs')], { input: climbPayload, env: { ...climbEnv, CLAUDE_PROJECT_DIR: top }, encoding: 'utf8', timeout: 30000 });
-  const guardConfig = (() => {
-    try { return JSON.parse(readFileSync(join(climbTmp, 'brewtools-agent-deadline', 'CLIMB', 'C1.json'), 'utf8')).config; }
-    catch { return `NO STATE: ${climbGuard.stdout}${climbGuard.stderr}`; }
-  })();
-  // THEN: status names the parent config the guard loads, not the global one seen from the session dir.
-  assert.deepEqual([climbStatus.status, climbStatus.stdout.split('\n').find(line => line.startsWith('governing_config=')) ?? 'NO governing_config= LINE', guardConfig], [
-    0, `governing_config=${parentCfg} governing_scope=project orphan_config=no`, parentCfg,
-  ], `status climbs from the payload cwd like the guard's loadConfig(cwd): ${climbStatus.stderr}`);
-
-  // GIVEN outer/.git > h/.claude > h/notes/misc WHEN h is HOME, the config-dir parent, or plain
-  // THEN status and the runbook root block skip h as a profile; plain h stays a root
-  const outer = join(realpathSync(base), 'profile-walk');
-  const h = join(outer, 'h');
-  const cwdMisc = join(h, 'notes', 'misc');
-  mkdirSync(join(outer, '.git'), { recursive: true });
-  mkdirSync(join(h, '.claude'), { recursive: true });
-  mkdirSync(cwdMisc, { recursive: true });
-  const rootBlock = fencedBlockAfter(readFileSync(RUNBOOK, 'utf8'), 'Resolve it once, in the SAME Bash call');
-  const rootsAs = (envOver) => {
-    const walkEnv = { ...statusEnv, HOME: join(outer, 'elsewhere'), ...envOver };
-    const status = spawnSync('bash', ['-c', statusBlock], { cwd: cwdMisc, encoding: 'utf8', env: walkEnv, timeout: 30000 });
-    const runbook = spawnSync('bash', ['-c', rootBlock], { cwd: cwdMisc, encoding: 'utf8', env: walkEnv, timeout: 30000 });
-    return [status.stdout.split('\n').find(line => line.startsWith('project_root=')) ?? `NO project_root= LINE: ${status.stderr}`, runbook.stdout.trim()];
-  };
-  assert.deepEqual(
-    [rootsAs({ HOME: h }), rootsAs({ CLAUDE_CONFIG_DIR: join(h, '.claude') }), rootsAs({})],
-    [
-      [`project_root=${outer} root_resolved=yes`, `✅ ROOT=${outer}`],
-      [`project_root=${outer} root_resolved=yes`, `✅ ROOT=${outer}`],
-      [`project_root=${h} root_resolved=yes`, `✅ ROOT=${h}`],
-    ],
-    'a HOME or config-dir-parent .claude is the profile: status and installer must never resolve it as the project root',
-  );
-
-  // GIVEN: the project-dusk shape, both scripts registered command-only through the project's own launcher.
-  const wrap = script => ({ type: 'command', command: `"$CLAUDE_PROJECT_DIR/.claude/scripts/toolchain_preflight.py" exec node -- "$CLAUDE_PROJECT_DIR/.claude/hooks/${script}"`, timeout: 5 });
-  const wrappedSettings = { hooks: {
-    PreToolUse: [{ matcher: '.*', hooks: [wrap('agent-deadline-guard.mjs')] }, foreign],
-    SubagentStop: [{ hooks: [wrap('agent-deadline-cleanup.mjs')] }],
-  } };
-  const statusLine = () => spawnSync('bash', ['-c', statusBlock], { cwd: nested, encoding: 'utf8', env: statusEnv, timeout: 30000 })
-    .stdout.split('\n').find(line => line.startsWith('project: '))?.match(/guard_refs=\S+ cleanup_refs=\S+ legacy_refs=\S+ settings_valid=\S+ guard_wrapped=\S+ cleanup_wrapped=\S+/)?.[0];
-  writeFileSync(settingsPath, JSON.stringify(wrappedSettings, null, 2));
-
-  // WHEN: status reads it, then the project merge (install/upgrade) runs over it.
-  const wrappedStatus = statusLine();
-  const wrappedMerge = spawnSync('bash', ['-c', block], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const afterWrappedMerge = JSON.parse(readFileSync(settingsPath, 'utf8'));
-
-  // THEN: both wrappers are detected as wrapped, never legacy, and the merge adds no unwrapped copy.
-  assert.deepEqual(
-    { wrappedStatus, merge: wrappedMerge.status, afterWrappedMerge },
-    { wrappedStatus: 'guard_refs=0 cleanup_refs=0 legacy_refs=0 settings_valid=yes guard_wrapped=1 cleanup_wrapped=1', merge: 0, afterWrappedMerge: wrappedSettings },
-    'a wrapped registration must be detected and kept byte-equal, never duplicated',
-  );
-
-  // GIVEN: the guard wrapped, the cleanup registered nowhere.
-  writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: [{ matcher: '.*', hooks: [wrap('agent-deadline-guard.mjs')] }] } }, null, 2));
-
-  // WHEN: status reads it, then the merge runs.
-  const halfStatus = statusLine();
-  const halfMerge = spawnSync('bash', ['-c', block], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const afterHalfMerge = JSON.parse(readFileSync(settingsPath, 'utf8'));
-
-  // THEN: the missing cleanup still reads missing and is the only entry the merge adds.
-  assert.deepEqual(
-    { halfStatus, merge: halfMerge.status, afterHalfMerge },
-    {
-      halfStatus: 'guard_refs=0 cleanup_refs=0 legacy_refs=0 settings_valid=yes guard_wrapped=1 cleanup_wrapped=0',
-      merge: 0,
-      afterHalfMerge: { hooks: {
-        PreToolUse: [{ matcher: '.*', hooks: [wrap('agent-deadline-guard.mjs')] }],
-        SubagentStop: [{ hooks: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-cleanup.mjs`], timeout: 3 }] }],
-      } },
-    },
-    'a missing script must still read missing beside a wrapped one, and only it is added',
-  );
-
-  // GIVEN: a hand-written direct shell form of the guard.
-  writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: [{ matcher: '.*', hooks: [
-    { type: 'command', command: `node "$CLAUDE_PROJECT_DIR/.claude/hooks/agent-deadline-guard.mjs"`, timeout: 5 },
-  ] }] } }, null, 2));
-
-  // WHEN: status reads it, then the merge runs.
-  const shellStatus = statusLine();
-  const shellMerge = spawnSync('bash', ['-c', block], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-  const shellGuards = JSON.parse(readFileSync(settingsPath, 'utf8')).hooks.PreToolUse.flatMap(entry => entry.hooks);
-
-  // THEN: the shell form is legacy and migrated into one exec-form guard, not duplicated.
-  assert.deepEqual(
-    { shellStatus, merge: shellMerge.status, shellGuards },
-    {
-      shellStatus: 'guard_refs=0 cleanup_refs=0 legacy_refs=1 settings_valid=yes guard_wrapped=0 cleanup_wrapped=0',
-      merge: 0,
-      shellGuards: [{ type: 'command', command: 'node', args: [`${PORTABLE}agent-deadline-guard.mjs`], timeout: 5 }],
-    },
-    'a direct shell-form command must be migrated, never left beside a new copy',
-  );
-
-  // GIVEN: the wrapped registration again.
-  writeFileSync(settingsPath, JSON.stringify(wrappedSettings, null, 2));
-
-  // WHEN: the canonical uninstall block runs.
-  const wrappedUninstall = spawnSync('bash', ['-c', uninstallBlock], { encoding: 'utf8', env: { ...process.env, ROOT: project }, timeout: 30000 });
-
-  // THEN: the wrapped handlers go with the files they launch; the foreign entry stays.
-  assert.deepEqual(
-    { rc: wrappedUninstall.status, settings: JSON.parse(readFileSync(settingsPath, 'utf8')) },
-    { rc: 0, settings: { hooks: { PreToolUse: [foreign] } } },
-    'uninstall must remove wrapped registrations, whose target files it deletes',
-  );
-} finally {
-  rmSync(base, { recursive: true, force: true });
-}
-
-process.stdout.write('agent-deadline installer tests passed\n');
+  const found = [GUARD, CLEANUP].map((path) => [path, released(path)]);
+  assert.deepEqual(found.map(([, texts]) => texts.length >= 2), [true, true], 'the tags hold both hooks, in more than one version');
+  const states = await Promise.all(found.flatMap(([path, texts]) => texts.map(async (body) => /hooks=(\w+)/.exec((await run(world({ ...NEW, [path]: body }), 'status')).out[1])[1])));
+  assert.deepEqual(states.filter((state) => !['stale', 'current'].includes(state)), [], 'add the digest of the last release to RELEASED');
+});
