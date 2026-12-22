@@ -10,7 +10,7 @@ export type PrefixCheck = { prefix: string; warning: string | null }
 export type NameKind = 'word' | 'symbol'
 
 export type Matcher = { name: string; kind: NameKind; scan: RegExp }
-// words = word names that may stand in a combination, longest first; run = prefix, an optional symbol name, a word run.
+// words = word names that may stand in a combination, longest first; run = prefix, an optional symbol name, a word run; group 2 = set when a combination may end there.
 export type Matchers = { prefix: string; byName: ReadonlyMap<string, Matcher>; words: readonly string[]; run: RegExp; escape: RegExp }
 
 const PREFIX_FIX = '/config -> Placeholder prefix'
@@ -59,18 +59,25 @@ export function compileMatchers(prefix: string, names: Iterable<string>, single:
     byName.set(name, build(prefix, name, kind))
   }
   const joint = [...byName.values()].filter((m) => !single.has(m.name)).sort((a, b) => b.name.length - a.name.length)
-  const heads = joint.filter((m) => m.kind === 'symbol').map((m) => `(?<!${glue(prefix + m.name)})${escRe(prefix + m.name)}`)
-  const run = new RegExp(`(?:${[`(?<![\\w${escClass(prefix)}])${escRe(prefix)}`, ...heads].join('|')})(\\w+)`, 'gu')
+  // A symbol name that ends with the prefix never combines: `++!++c` keeps its own `++c`.
+  const heads = joint.filter((m) => m.kind === 'symbol' && !m.name.endsWith(prefix)).map((m) => `(?<!${glue(prefix + m.name)})${escRe(prefix + m.name)}`)
+  const run = new RegExp(`(?:${[`(?<![\\w${escClass(prefix)}])${escRe(prefix)}`, ...heads].join('|')})(\\w+)${COMBO_END}`, 'gu')
   return { prefix, byName, words: joint.filter((m) => m.kind === 'word').map((m) => m.name), run, escape: escapeScan(prefix) }
 }
 
-// A word run cut into names without a rest, each at most once, the longest tried first; null = no such cut. Never deeper than the names.
-function splitRun(words: readonly string[], run: string, from = 0, used: string[] = []): string[] | null {
+// What may follow a combination: the end, a space, or closing punctuation before one. Code (`++arr[i]`, `+++c;`) starts none.
+const COMBO_END = '(?=([.,!?:)"\'\u201c\u201d\u2019\u00bb]*(?:\\s|$))|)'
+// Tries per codeword: names that overlap (`r`, `rr`, `rrr`) make the search factorial.
+const SPLIT_STEPS = 200
+
+// A word run cut into names without a rest, each at most once, the longest tried first; null = no such cut, or none within the steps.
+function splitRun(words: readonly string[], run: string, steps = { left: SPLIT_STEPS }, from = 0, used: string[] = []): string[] | null {
   if (from === run.length) return used
+  if (steps.left-- <= 0) return null
   for (const w of words) {
     if (!run.startsWith(w, from) || used.includes(w)) continue
     used.push(w)
-    if (splitRun(words, run, from + w.length, used) !== null) return used
+    if (splitRun(words, run, steps, from + w.length, used) !== null) return used
     used.pop()
   }
   return null
@@ -107,7 +114,7 @@ export function scanDraft(ms: Matchers, text: string): PlaceholderView {
     const name = (hit[1] ?? '').toLowerCase()
     const symbol = hit[0].slice(ms.prefix.length, hit[0].length - name.length)
     if (symbol === '' && ms.byName.has(name)) continue
-    const words = ms.byName.has(name) && !ms.words.includes(name) ? null : splitRun(ms.words, name)
+    const words = hit[2] === undefined || (ms.byName.has(name) && !ms.words.includes(name)) ? null : splitRun(ms.words, name)
     if (words === null) {
       if (symbol === '') tokens.push({ text: hit[0], name, isKnown: false, start, end })
       continue

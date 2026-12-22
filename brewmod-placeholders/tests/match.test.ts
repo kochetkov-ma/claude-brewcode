@@ -174,7 +174,8 @@ function scanDraftOracle(ms: Matchers, text: string): PlaceholderToken[] {
     const symbol = text.charAt(at) === '+' && !/[\p{L}+]/u.test(text.charAt(start - 1)) ? '+' : ''
     const word = /^\w+/.exec(text.slice(at + symbol.length))?.[0] ?? ''
     if (word === '' || (symbol === '' && ms.byName.has(word.toLowerCase()))) continue
-    const names = cuts(words, word.toLowerCase()).find((c) => new Set(c).size === c.length)
+    const isOpen = /^(?:$|\s|[.,!?:)]+(?:$|\s))/.test(text.slice(at + symbol.length + word.length))
+    const names = isOpen ? cuts(words, word.toLowerCase()).find((c) => new Set(c).size === c.length) : undefined
     if (names === undefined && symbol === '') out.push({ text: ms.prefix + word, name: word.toLowerCase(), isKnown: false, start, end: at + word.length })
     let from = start
     for (const name of names === undefined ? [] : [...(symbol === '' ? [] : [symbol]), ...names]) {
@@ -215,7 +216,7 @@ test('GIVEN 600 seeded random drafts over three prefixes WHEN scanned THEN every
   }
   const flat = expected.flat()
 
-  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([404, 363])
+  expect([flat.filter((t) => t.isKnown).length, flat.filter((t) => !t.isKnown).length], 'corpus covers known and unknown spans [known, unknown]').toEqual([317, 381])
   expect(actual, 'scanDraft vs oracle, seed 20261014').toEqual(expected)
 })
 

@@ -136,6 +136,11 @@ test('completion uses shared language boundaries and preserves surrounding punct
     [`${astral}++`, 4, '+', `${astral}++`, 4, ['r', 'rr']],
     [`+++${astral}`, 3, '+', `+++${astral}`, 3, []],
     ['++r!', 3, '+', '++r!', 3, ['r', 'rr']],
+    // Inside a combination nothing is offered; before code the word is none.
+    ['++rrr!', 3, 'r', '++rrr!', 3, []],
+    ['++rrr!', 4, 'rr', '++rrr!', 4, []],
+    ['+++rr', 4, 'r', '+++rr', 4, []],
+    ['++rrr;', 4, 'rr', '++rr;', 4, ['rr']],
   ]
   const attempts = rows.map(([text, caret, name]) => ({
     candidates: completionAt(registry, text, caret)?.candidates ?? [], result: insertCompletion(registry, text, caret, name),

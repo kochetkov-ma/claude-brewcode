@@ -21,6 +21,6 @@ without code:
 - the full TaskGraph: each task's subject, acceptance, owner agent and scope;
   dependencies, parallel branches, critical path
 - its last tasks, after step 5, before delivery and clean-up, run by you:
-  `/superreview` as the final review, then `/memory-sync`, each only if the
-  project has it; without memory-sync, a task that updates docs and instruction
-  files
+  `/superreview` on the whole change as final review, then `/memory-sync`, each
+  only if the project has it; without memory-sync, a task that updates docs and
+  instruction files

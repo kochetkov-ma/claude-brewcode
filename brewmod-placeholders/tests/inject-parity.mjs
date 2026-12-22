@@ -311,7 +311,13 @@ const COMBOS = [
   ['c++arm i+++arm x_++arm 1++arm', []],
   ['\u00e9++arm', ['a', 'r', 'm']],
   ['\u00e9+++arm', []],
-  ['++arm\u00e9', ['a', 'r', 'm']],
+  // what follows: the end, a space or closing punctuation before one; else as before the feature
+  ['++arm. (++arm) ++arm, "++arm" ++arm?! ++arm: ++arm).', ['a', 'r', 'm', 'a', 'r', 'm', 'a', 'r', 'm', 'a', 'r', 'm', 'a', 'r', 'm', 'a', 'r', 'm', 'a', 'r', 'm']],
+  ['+++arm, then\n+++c\nend', ['+', 'a', 'r', 'm', '+', 'c']],
+  ['++cargo; ++arr[i] ++mac(x) ++arm=1 ++arm.x ++arm-1 ++arm,x ++arm\u00e9 `++arm`', ['?cargo', '?arr', '?mac', '?arm', '?arm', '?arm', '?arm', '?arm', '?arm']],
+  ['+++c; +++arr[i] +++a.b +++m)x', []],
+  // single names keep their own bounds
+  ['++c; ++a[i] ++r.x ++go(1) ++m-1 ++m\u00e9 +++;', ['c', 'a', 'r', 'go', 'm', 'm', '+']],
   ['++++arm +++++arm ++ arm', []],
   ['++r++m ++a+++m', ['r', 'a']],
 ];
@@ -337,6 +343,13 @@ job('combination: the band, the editor, the hook and Codex pick the same names f
     return [prompt, names(all[0])];
   });
   assert.deepEqual(got, COMBOS, 'names per prompt');
+});
+
+// Names that overlap: `r` to `r`x11 and 66 r plus x took 13 s; the search stops and the word is unknown in both scanners.
+job('combination: overlapping names end in unknown after a fixed number of steps', async () => {
+  const defs = Array.from({ length: 11 }, (_, i) => ({ name: 'r'.repeat(i + 1), insert: 'context', isPlan: false, body: 'B' }));
+  const all = (text) => [tsMatch.scanDraft(compiled.compileDefs(defs).matchers, text).tokens, inject.scanTokens(inject.compileMatchers('++', defs), text)].map((tokens) => tokens.map((t) => [t.name.length, t.isKnown]));
+  assert.deepEqual([all(`++${'r'.repeat(66)}x`), all(`++${'r'.repeat(21)}`)], [[[[67, false]], [[67, false]]], [[[11, true], [10, true]], [[11, true], [10, true]]]], 'an uneven word is unknown, a short one is still cut');
 });
 
 // A combination sends what its names send one by one; order of the letters and case change nothing. null = nothing is sent.

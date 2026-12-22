@@ -97,7 +97,7 @@ This is `+++ ++a ++r ++m`. Without the timer it is `++arm`. The order of the let
 | `++go`, `++take` | One placeholder: a name that exists always wins |
 | `++armx`, `++mm` | Nothing: no name fits the `x`, and a name counts only once, so the whole word is unknown |
 
-Only placeholders that send their text next to the prompt combine, those with `insert: inline` do not.
+Only placeholders that send their text next to the prompt combine, those with `insert: inline` do not. After the word comes a space, the end or closing punctuation, so pasted code such as `++arr[i]` or `+++c;` starts none.
 
 ## Built-in placeholders
 
@@ -165,7 +165,7 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Manager mode
 
-[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
+[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the whole change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
 
 ### Architecture-first
 
@@ -304,7 +304,7 @@ Read the answer: Claude can still ask back and save nothing, and without those w
 |---|---|
 | `hooks are off, no Node.js >=14.13.1 found` | Install Node.js; until then Claude does not get the texts. See [Node runtime](/mods/overview/#node-runtime) |
 | `plugin files removed (updated?) · run /reload-plugins` | The mod was updated while the session was open. Run `/reload-plugins` |
-| Code in the prompt sets one off: `for (;;++a)` sends the `++a` text, `++arr[i]` those of `++a` and `++rr` | Put `++/` in the message, or change the prefix. `a++` and `c++` are never matched |
+| Code in the prompt sets one off: `for (;;++a)` sends the `++a` text | Put `++/` in the message, or change the prefix. `a++` and `c++` are never matched |
 | Nothing above the prompt on a very long draft | Over 20,000 characters the rows and the underline are off; the texts are still sent |
 | Team or Enterprise account: no extra part with a plan in the sidebar | Claude Code skips that step of an installed mod there. Plan with `claude --permission-mode plan` |
 | The rows never show plan mode | Claude Code is older than 2.1.333. The text Claude gets is still right |
