@@ -1,123 +1,70 @@
 ---
 title: "Mod Creator"
-description: "Create, test, ship and maintain Claude Code mods (hooks-module plugins) and keep the agent's reference pack in sync with each Claude Code build."
+description: "Agent that builds, tests and ships a Claude Code mod: a plugin that changes the prompt bar, commands or behavior from inside Claude Code"
 order: 1209
 ---
-import { Badge, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # Mod Creator
 
-<Badge text="inherit" /> <Badge text="CC 2.1.287+ · verified 2.1.340" />
+Builds a mod: a plugin whose TypeScript module runs inside Claude Code. A mod can draw above the prompt, complete what you type, add commands, change the effort level or refuse a tool call. The three [brewcode mods](/mods/overview/) are examples.
+
+Mods are an early feature of Claude Code, and their interface changes from release to release. So every run starts with a comparison of the agent's notes with the version you have installed.
 
 <SourceLink path="brewcode/agents/mod-creator.md" kind="file" label="View agent file on GitHub" />
 
-## Quick reference
+## Example
 
-| Field | Value |
+```text
+Use brewcode:mod-creator: create a mod in ./my-mod that shows one dim line
+above the prompt while plan mode is on. Nothing else, no git.
+Done when all four checks pass.
+```
+
+You get the mod folder with `plugin.json`, `hooks/hooks.json`, `hooks/register.ts` and tests, and this report:
+
+```text
+=== MOD ===  Path | Role (one line) | CC version
+Step 0: verdict line of mods-ref-check (rc) | DRIFT rows, each loud (first 10 inline; rest + count in report file) | `NOT RUN (<reason>)`
+Gates (rc, unpiped): validate --strict | tsc | plugin test | live (-p, stderr has no `hooks module did not load`)
+Assumptions | gates not run, with reason
+```
+
+Try the mod with `claude --plugin-dir ./my-mod`. An interactive session reloads it when you save.
+
+## Other things to ask for
+
+- "My mod does not load, find out why."
+- "Does ./my-mod still fit the installed Claude Code? List every difference."
+- "Add tests for the mod in ./my-mod."
+- "Add the mod to our marketplace." It publishes only what the brief asks for.
+
+One mod per run ([scope guard](/brewcode/agents/#scope-guard)).
+
+## The four checks
+
+| Check | Finds |
 |-------|-------|
-| Agent | `brewcode:mod-creator` |
-| Triggers | create mod, hooks module, mod API |
-| Model | inherit: uses the session model |
-| Tools | Read, Write, Edit, Bash, Skill, WebFetch, WebSearch |
-| Output | Mod files, gate exit codes, drift verdict |
+| `claude plugin validate --strict <dir>` | code the engine refuses, wrong types |
+| TypeScript compiler | what the first check lets through, for example an import that ends in `.ts` |
+| `claude plugin test <dir>` | behavior: one test for each thing you asked for |
+| a live `claude -p` run | a module that does not load. Claude Code ends with exit code 0 even then, so the agent reads the error output |
 
-Mod Creator builds Claude Code mods: hooks-module plugins whose TypeScript `register.ts` registers handlers on engine events and `$` nouns. Mods are early access, on by default from Claude Code 2.1.287 in the terminal and 2.1.286 in the Desktop app. See [Brewcode mods](/mods/overview/); [prompt placeholders](/mods/placeholders/), [plan-mode effort](/mods/plan-effort/) and [reminders](/mods/reminders/) were built with this agent.
+<Spoiler id="limits" title="Good to know">
 
-The installed engine decides what the API accepts, not memory: every run starts with a drift check against the live types file, and a symbol missing there does not exist for the agent. Every interactive control a mod ships carries its key hint, proven live key by key (reference `mods-patterns.md` section 12).
+- On a Team or Enterprise login Claude Code skips some events for mods that a person installed. `validate` does not tell you; the agent checks it when your mod needs such an event.
+- Every control a mod draws must show its keys, and the agent presses each key in a live session before it writes the hint.
+- The agent needs the `plugin-authoring` skill that ships with Claude Code. If it cannot load it, it stops and says so.
 
-## When to use
-
-| Scenario | Prompt |
-|----------|--------|
-| New mod from an idea | `Create a mod that ...` with events and behavior |
-| Pick events and nouns | `Which mod events cover X?` |
-| Mod does not load | `Mod does not load, debug it` |
-| Tests for an existing mod | `Add plugin tests for the mod in <dir>` |
-| Port to a new build | `Re-verify the mod against the installed build` |
-| Ship | `Add the mod to the marketplace and check the install` |
-
-## Examples
-
-```text
-Create a mod that adds a one-line effort hint to the prompt bar in plan mode.
-Own the new mod directory only. Fail open in every hook, write plugin tests,
-and report the gate results. Do not touch git.
-```
-
-```text
-Check whether the mod in ./my-mod still matches the installed Claude Code build
-and list every drifted symbol.
-```
-
-Call it directly: ask Claude to use `brewcode:mod-creator` with one of these briefs. No slash command wraps it.
-
-## How it works
-
-<Steps>
-  <li><div><strong>Self-check</strong><p>Drift check of the reference pack against the live types file.</p></div></li>
-  <li><div><strong>Clarify and pick</strong><p>Events, nouns, behavior, fail-open policy, ship target; missing decisions return to the caller.</p></div></li>
-  <li><div><strong>Scaffold</strong><p>Write <code>plugin.json</code>, <code>hooks/hooks.json</code>, <code>hooks/register.ts</code> and tests by hand.</p></div></li>
-  <li><div><strong>Run the gates</strong><p>Strict validation, type check, plugin tests, then a live headless run, with unpiped exit codes.</p></div></li>
-  <li><div><strong>Ship and report</strong><p>Ship only as briefed; no git writes unless authorized.</p></div></li>
-</Steps>
-
-One bounded deliverable per run; oversized briefs return a split proposal ([scope guard](/brewcode/agents/#scope-guard)). The agent refuses to write under `~/.claude/dev-mods/` unless asked.
-
-<Spoiler id="step-0" title="Step 0 and self-update">
-
-| # | Action | Pass |
-|---|--------|------|
-| 1 | `claude --version` | Hint only; the build is X in the last line of the drift check |
-| 2 | Load the `plugin-authoring` skill, derive the types file path | Derived each run, never stored |
-| 3 | `mods-ref-check.mjs` with types file and references dir | Exit 0 + first line `CLEAN`; exit 1 + `DRIFT`; anything else is an error, not drift. Last line `VERSION types X references Y` |
-
-On drift the agent works from the live types and reports every DRIFT row. The maintainer update (refresh references, add a changes entry, bump `verified_on` in all five files, re-run to exit 0) happens only when the brief asks and both markers exist at the git root: `brewcode/.claude-plugin/plugin.json` and `.claude/scripts/bump-version.sh`. Offline tests: `brewcode/scripts/tests/run.sh`; set `MODS_TYPES` for the live check.
-
-</Spoiler>
-
-<Spoiler id="key-rules" title="Key rules">
-
-Full list in the agent file; each rule is sourced from `validate` output or a live probe.
-
-| Rule | Else |
-|------|------|
-| Static `import` only: no `import()`, JSON or `.md` import, `require` | Module does not load |
-| Never pass or alias `$`; spell `$.noun.event(...)` at each call site | Validate refuses |
-| Fail open: no blanket try/catch; refusing guards get `.catch`. Since 2.1.299 a module hook that fails or cannot be handed an action refuses it; a plugin command hook failure stays non-blocking | Refusal lost, or the mod blocks the prompt |
-| No I/O in `prompt.edit` | Per-keystroke lag |
-| `hooks/hooks.json` carries `{ "modules": ["./register.ts"] }`; a classic `"hooks"` sibling is allowed | Second `modules` entry refused |
-| Never commit `.claude-plugin/types/` or the engine-written `tsconfig.json` | Engine files land in git |
-| A broken module still exits `claude -p` with rc 0: grep stderr for `hooks module did not load` | Red gate read as green |
-| Behavior that must survive Team/Enterprise orgs ships a bundled command hook in exec form (`command: node` plus `args`, floor 2.1.139) | Module `classic.*` hooks are bypassed: silent no-op |
-| Team orgs: `tool.check` can only tighten; `tool.register` is refused under `allowedMcpServers` | Mod verdict reverted, or mod tool missing |
-| `ui.render`: from 2.1.307 a tree that fails validation skips only its own hook | Older builds refuse the whole tree |
-| Every interactive control shows its key sequence (label or dim row) | Undiscoverable control |
-
-</Spoiler>
-
-<Spoiler id="reference-pack" title="Reference pack and return contract">
-
-Five files under `brewcode/references/`, each stamped `verified_on`. The drift check is `brewcode/scripts/mods-ref-check.mjs`.
-
-| File | Read when |
-|------|-----------|
-| `mods-lifecycle.md` | Always before building: hard rules, scaffold, validate, test, ship |
-| `mods-api.md` | Choosing events or `$` nouns; holds the symbol index |
-| `mods-patterns.md` | Building behavior: command hooks, state files, `turn.step`, band, slash commands |
-| `mods-testing.md` | Tests: kit, stubs, `ui.mount`, CI, headless and tmux checks |
-| `mods-changes.md` | New build or older mod: per-version changes |
-
-Return: verdict first, at most 30 lines. Per mod: path and role, Step 0 verdict plus DRIFT rows, gate exit codes (validate, tsc, test, live run), gaps. Logs go to a timestamped `.claude/reports/` folder, path only.
+Its notes are the `mods-*.md` files in [brewcode/references](https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references).
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">Agents, skills, and project setup tools.</Card>
-  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">The three mods built with this agent.</Card>
-  <Card title="Hook Creator" icon="wrench" href="/brewcode/agents/hook-creator/">Lifecycle hooks in settings or plugin hooks.json.</Card>
-  <Card title="Mod references" icon="library" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references">The five mods-*.md files; the drift check lives in brewcode/scripts/.</Card>
+  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">Three finished mods to try and to copy from.</Card>
+  <Card title="Hook Creator" icon="link" href="/brewcode/agents/hook-creator/">When a plain hook is enough.</Card>
 </CardGrid>
 
 <UpdateNotice />

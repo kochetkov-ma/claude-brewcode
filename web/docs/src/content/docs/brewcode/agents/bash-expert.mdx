@@ -1,104 +1,59 @@
 ---
 title: "Bash Expert"
-description: "Creates production-quality sh/bash scripts for Mac/Linux. Triggers: create script, bash script, shell script."
+description: "Agent that writes one bash or sh script for macOS and Linux, with strict mode, a usage line, cleanup and a clean ShellCheck run"
 order: 1208
 ---
-import { Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, SourceLink, UpdateNotice } from '../../../../components/mdx';
 
 # Bash Expert
 
-## Quick reference
+Writes a shell script that runs unchanged on macOS, whose `/bin/bash` is version 3.2, and on Linux: installers, CI helpers, maintenance scripts.
 
-| Field | Value |
-|-------|-------|
-| Model | `inherit`: runs on the session's model |
-| Tools | Read, Write, Edit, Bash, WebFetch |
-| Triggers | "create script", "bash script", "shell script" |
-| Output | `.sh` file + `bash -n` + ShellCheck report |
-
-Bash Expert writes and validates one bounded script. It matches repository conventions, adds error handling and quoting, and checks syntax and ShellCheck findings before handing the file back.
-
-## When to use
-
-- Plugin lifecycle scripts: setup, install, teardown, version bump.
-- CI helpers: health checks, environment bootstrap.
-- Scripts that must run on macOS (ARM and Intel) and Linux unchanged.
-- Idempotent installers and scripts printing markdown tables for skills.
+<SourceLink path="brewcode/agents/bash-expert.md" kind="file" label="View agent file on GitHub" />
 
 ## Example
 
 ```text
-write an install script that works on macOS and Linux
+Use brewcode:bash-expert: write scripts/backup-db.sh that dumps the shop
+database to a folder given as argument. macOS and Linux, with --dry-run.
+Done when ShellCheck is clean and a second run changes nothing.
 ```
 
-Expected result: an executable `.sh` with strict mode, usage header, `--help` and `--dry-run`, plus a report of `bash -n` and ShellCheck results.
+You get an executable script built on this frame, and a report with each check and its exit code:
 
-## How it works
+```bash
+#!/usr/bin/env bash
+# script.sh [--dry-run] <target> - one-line purpose. Exit 0 ok, 1 failure, 2 usage.
+set -euo pipefail
+usage() { echo "Usage: ${0##*/} [--dry-run] <target>"; }
+main() {
+  local dry=0
+  case "${1:-}" in
+    -h|--help) usage; return 0 ;;
+    --dry-run) dry=1; shift ;;
+  esac
+  [ -n "${1:-}" ] || { usage >&2; return 2; }
+  TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+  if [ "$dry" -eq 1 ]; then echo "would process: $1"; return 0; fi
+  echo "processed: $1"
+}
+main "$@"
+```
 
-<Steps>
-  <li><div><strong>Analyze</strong><p>Reads existing repo scripts to match conventions; fixes platform, commands and output format.</p></div></li>
-  <li><div><strong>Choose a template</strong><p>Minimal (single purpose) or multi-mode dispatch with a <code>case</code> block; plugin scripts self-locate via <code>SCRIPT_DIR</code>.</p></div></li>
-  <li><div><strong>Implement and validate</strong><p>Strict mode, quoted variables, cleanup trap; then <code>bash -n</code> and <code>shellcheck</code>, all warnings fixed.</p></div></li>
-  <li><div><strong>Report</strong><p>File path, purpose, platform and a checklist of verified properties.</p></div></li>
-</Steps>
+## What it takes care of
 
-It refuses batches such as "write the whole CI toolchain" and returns a split proposal instead. A brief missing consumer or acceptance gets a stated assumption or the question back. Generic rules: [scope guard](/brewcode/agents/#scope-guard). The agent has no `Agent` tool and records each script's status in `.claude/reports/YYYYMMDD-HHMMSS_bash-expert/report.md`. If it exhausts `maxTurns` (80), the caller resumes it with `SendMessage`.
+- **Checks:** `bash -n`, `shellcheck -x`, a run under the old `/bin/bash` on macOS, `--help`, one wrong input that must end with exit code 2, and a second run. A tool that is not installed is named in the report.
+- **Platforms:** `sed -i`, `timeout`, `readlink -f` and the Homebrew folder differ between the two systems. JSON is read with `jq` or Python, not with regular expressions.
+- **Silent failures:** an exit code read through a pipe, `local x=$(cmd)`, an empty array under `set -u`, an unquoted pattern in zsh.
+- **Secrets:** from a prompt, a file or stdin, never as an argument.
 
-<Spoiler id="internals" title="Conventions, templates and platform handling">
-
-| Pattern | Example | Use |
-|---------|---------|-----|
-| Strict mode | `set -euo pipefail` | Every script |
-| Cleanup trap | `trap cleanup EXIT` | Temp files, locks |
-| Required var | `${VAR:?error msg}` | Mandatory input |
-| Soft failure | `cmd \|\| echo "Warning: optional step failed" >&2` | Optional steps |
-
-Brewcode setup scripts take the canonical modes `status|install|upgrade|enable|disable|uninstall|purge`, lowercased with `tr`; an unknown mode goes to stderr with exit 2. Secrets come from `read -rs`, a file or stdin, never argv, `echo` or `set -x`.
-
-| bash 3.2 / strict-mode trap | Fix |
-|------|-----|
-| `"${arr[@]}"` on an empty array under `set -u` dies on bash before 4.4 | `${arr[@]+"${arr[@]}"}` |
-| `$(...)` does not inherit `errexit` | `x=$(a && b)` |
-| `local x=$(cmd)` hides the failure | `local x; x=$(cmd)` |
-
-| Feature | macOS | Linux |
-|---------|-------|-------|
-| Brew prefix | `/opt/homebrew` (ARM), `/usr/local` (Intel) | `/home/linuxbrew/.linuxbrew` |
-| `/bin/bash` | 3.2: no `${v,,}`, `mapfile`, `declare -A` | 4+ |
-| timeout | `/usr/bin/timeout` on recent releases; older: coreutils `gtimeout` | `timeout` |
-| sed in-place | `sed -i ''` | `sed -i` |
-| readlink | `-f` since macOS 12.3; older `greadlink -f` | `readlink -f` |
-
-Derive the prefix via `$(brew --prefix)`, never hardcode. For JSON use `jq`, fall back to `python3`; never regex or `grep -P` on macOS.
-
-| Avoid | Prefer |
-|-------|--------|
-| `[ $VAR ]` | `[[ -n "$VAR" ]]` |
-| `cat file \| grep` | `grep X file` |
-| `ls \| while read` | `find -exec` or glob |
-| `cd dir; cmd; cd -` | `(cd dir && cmd)` |
-| `if [ $? -eq 0 ]` | `if cmd; then` |
-
-`${CLAUDE_PLUGIN_ROOT}` is substituted in plugin skill/agent text and hook/MCP commands, not in ordinary scripts: they receive or derive the root. Status symbols: `🟢` success, `🔴` error, `⚪` skipped, `🔵` active; warnings use `Warning:`.
-
-Delivery checklist: shebang, strict mode, usage header, `shellcheck -x` clean, `chmod +x`, `bash -n`, a run under macOS `/bin/bash` 3.2, `--help` works, bad usage exits 2, idempotent re-run.
-
-Bash blocks in a skill's `SKILL.md` run in the Bash tool's shell, not under a script's shebang: zsh on macOS, bash or zsh elsewhere. They must work in both, so multi-word arguments go in an array (`A=(all --json)`, then `"${A[@]}"`) and string tests use `=`, not `==`.
-
-</Spoiler>
-
-<Spoiler id="return-contract" title="Return contract">
-
-Verdict first, at most 30 lines with `path:line`, one block per script. Failures name the failed check and `path:line`; long logs go to `.claude/reports/<YYYYMMDD-HHMMSS>_bash-expert/`, path only.
-
-</Spoiler>
+Ask for one script per run, with its tests ([scope guard](/brewcode/agents/#scope-guard)).
 
 ## Related
 
 <CardGrid>
-  <Card title="Hook Creator" icon="link" href="/brewcode/agents/hook-creator/">Builds hooks; pairs with Bash Expert when a hook shells out.</Card>
-  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All brewcode skills and agents in one place.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/bash-expert.md">Agent definition, system prompt, and tool configuration.</Card>
+  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
+  <Card title="Hook Creator" icon="link" href="/brewcode/agents/hook-creator/">For a script that Claude Code runs on an event.</Card>
 </CardGrid>
 
 <UpdateNotice />

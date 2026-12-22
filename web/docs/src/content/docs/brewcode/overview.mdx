@@ -1,135 +1,81 @@
 ---
 title: "Brewcode Overview"
-description: "Brewcode toolkit overview: 6 skills, 5 agents and 2 hooks for authoring, search, conventions, review, teams and post-compaction recovery"
+description: "What the brewcode plugin adds to Claude Code: 6 skills, 5 agents and 2 hooks for code search, conventions, agent teams, review and E2E tests"
 order: 10
 ---
 
-import { Card, CardGrid, Callout, Steps, Badge, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
 
 # Brewcode Overview
 
-Brewcode is a Claude Code authoring toolkit: skills (recipes) define what to brew, agents (brewers) do the work, hooks (processes) handle session start and recovery after compaction.
+Brewcode prepares a repository for work with Claude Code. Its skills write files into your project: code search, conventions, domain agents, a review command. Its agents build your own skills, agents, hooks, mods and scripts. The files are normal project files: commit them, and your team has the same setup.
 
 ## Install
 
 <InstallPrompt plugin="brewcode" mode="install" />
 
+`setup-status`, `semble-setup`, `teams-setup` and the start hook need Node.js on your `PATH`.
+
 ## What you get
 
-| Part | What it does | Page |
-|------|--------------|------|
-| `setup-status` | Dashboard of 9 setups and 17 stamp carriers across brewcode, brewtools, brewdoc; `upgrade` brings the stale ones current | [Skill](/brewcode/skills/setup-status/) |
-| `semble-setup` | Semantic code-search MCP: install, audit, reindex | [Skill](/brewcode/skills/semble-setup/) |
-| `convention-setup` | Coding, testing and architecture conventions with reversible loading | [Skill](/brewcode/skills/convention-setup/) |
-| `teams-setup` | Dynamic project agent teams (5-20) with tracing and tuning | [Skill](/brewcode/skills/teams-setup/) |
-| `superreview-setup` | Generates a project-tailored deep-review skill | [Skill](/brewcode/skills/superreview-setup/) |
-| `e2e` | Recurring tool: E2E tests | [All skills](/brewcode/skills/) |
-| 5 agents | skill-, agent-, hook-, mod-creator, bash-expert | [Agents](/brewcode/agents/) |
-| 2 hooks | `session-start` and `compact-recall` (plan, intent, task graph after compaction) | [Hooks](/brewcode/hooks/) |
+| Part | What it does |
+|------|--------------|
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | shows what is installed here, what is broken or outdated, and the command that fixes it |
+| [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | search by meaning: "where do we retry failed webhooks" |
+| [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three short documents on how code is written in this project |
+| [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | a team of project agents, one per domain of your code |
+| [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | a `/superreview` command made for this project |
+| [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
+| [5 agents](/brewcode/agents/) | skill-creator, agent-creator, hook-creator, mod-creator, bash-expert |
+| [2 hooks](/brewcode/hooks/) | update and repair notices at the start of a session, a reminder after a compaction |
 
 <ModPromo variant="strip" />
 
-## How it fits
-
-Brewcode layers on top of Claude Code with no external runtime. Skills spawn agents, agents write rules and project files, and the two SessionStart hooks keep sessions anchored. Generic implementation and review roles are generated per project into `.claude/agents/` by [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/). The [brewcode mods](/mods/overview/) add prompt placeholders and plan-mode effort.
-
 ## Quick start
 
-<Steps>
-  <li>
-    <div>
-      <strong>See what is already here</strong> <Badge variant="primary" text="/brewcode:setup-status" />
-      <p>One table of every setup skill: current, stale, partial, missing, plus the exact command per row.</p>
-    </div>
-  </li>
-  <li>
-    <div>
-      <strong>Convention foundation</strong> <Badge variant="primary" text="/brewcode:convention-setup install" />
-      <p>Extract coding, testing and architecture patterns into <code>.claude/convention/</code> before teams and review.</p>
-    </div>
-  </li>
-  <li>
-    <div>
-      <strong>Team install</strong> <Badge variant="secondary" text="/brewcode:teams-setup install" />
-      <p>Create project agents that use those conventions.</p>
-    </div>
-  </li>
-  <li>
-    <div>
-      <strong>Deep review</strong> <Badge variant="primary" text="/brewcode:superreview-setup install" />
-      <p>Generate a review skill wired to your agents, gates and conventions.</p>
-    </div>
-  </li>
-</Steps>
+Run these in your project, one per session, in this order: the agents follow the conventions, the review uses the agents.
 
-<Callout type="caution" title="One setup per session">
-  Interactive `-setup` runs (install, interviews) fan out subagents and ask questions, so run them one at a time, ideally in a fresh session. [`setup-status upgrade`](/brewcode/skills/setup-status/) refreshes the stale setups itself, one agent after another.
-</Callout>
-
-## Technical details
-
-<Spoiler id="naming" title="Naming: -setup vs bare">
-
-A **`-setup`** skill installs a mechanism (agents, hooks, a rule, a generated skill) that you then use. Run it once, `upgrade` it later. Bare-named skills are recurring tools. Every setup answers `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`, `purge`. A bare call means status when installed and install when absent; [`semble-setup`](/brewcode/skills/semble-setup/) and the two brewtools guard setups (agent-deadline, agent-router) always default to status, [`convention-setup`](/brewcode/skills/convention-setup/) to install. Full rule: [Skills](/brewcode/skills/).
-
-</Spoiler>
-
-<Spoiler id="artifact-metadata" title="Artifact metadata">
-
-Every artifact a `-setup` skill installs carries the same stamp across brewcode, brewtools and brewdoc. The version always comes from `.claude-plugin/plugin.json`, never hardcoded and never the literal `unknown`: a writer that cannot resolve it refuses to write.
-
-| Field | Values | Where |
-|-------|--------|-------|
-| `doc_type` | `llm` \| `user` \| `skip`, unquoted | `.md` frontmatter only, never JSON |
-| `version` | quoted `"X.Y.Z"`, plugin version at install | every carrier |
-| `content_version` | quoted `"X.Y.Z"`, last release that changed the content | every carrier |
-| `generated_by` | quoted `"<plugin>:<skill>"` | every carrier |
-| `last_updated` | quoted `"YYYY-MM-DD"` | every carrier except a byte-copied `.mjs`/`.sh`/`.md` (the date would churn the drift check) |
-
-| Carrier | Applies to |
-|---------|-----------|
-| JSON top-level keys | JSON artifacts |
-| `.md` frontmatter | generated `.md` skills and docs |
-| `// brewcode-meta:` one-liner, line 2 | byte-copied `.mjs`/`.sh` |
-| header table (`\| Version \|`, `\| Generated by \|`, `\| Last update \|`) | `team.md` |
-| `<!-- brewcode-meta: ... -->`, line 1 | byte-copied `.md` |
-
-[`/brewcode:setup-status`](/brewcode/skills/setup-status/) reads the stamps back and flags any artifact whose `content_version` is behind the plugin. One skill's full contract: [`superreview-setup`](/brewcode/skills/superreview-setup/#version-and-ownership).
-
-</Spoiler>
-
-<Spoiler id="plugin-structure" title="Plugin structure">
-
-```
-brewcode/
-├── .claude-plugin/plugin.json   # manifest
-├── hooks/                       # hooks.json, session-start.mjs, compact-recall.mjs, lib/utils.mjs
-├── agents/                      # 5 agents
-├── skills/                      # 6 skills
-└── templates/                   # rule templates
+```text
+/brewcode:setup-status                what is here, and what to run next
+/brewcode:semble-setup install        search by meaning
+/brewcode:convention-setup install    how code is written here
+/brewcode:teams-setup install         agents that follow these conventions
+/brewcode:superreview-setup install   a review that uses these agents
 ```
 
-Full tree: [file-tree.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/docs/file-tree.md).
+Every step is optional. How the skills read a prompt, and which modes they share: [Skills](/brewcode/skills/).
 
-</Spoiler>
+## Remove
 
-<Spoiler id="agents-and-contracts" title="Agent contracts and tests">
+Run `uninstall` of each setup while the plugin is still installed, then `claude plugin uninstall brewcode@claude-brewcode`. What a setup wrote stays in the project until its own `uninstall` removes it.
 
-Creator agents and their on-demand references follow Claude Code authoring contracts checked through 2.1.340. They distinguish ordinary agents, conversation forks and skill forks, and return unresolved decisions to the main caller. Local regression suites cover creator contracts, hooks, team lifecycle, convention lifecycle and semantic search; each prints current pass/fail totals, and none replaces a live evaluation.
+<Spoiler id="artifact-metadata" title="Artifact metadata: the version lines in installed files">
+
+Most files that a setup writes carry a few lines that say where they come from. [`setup-status`](/brewcode/skills/setup-status/) reads them, so leave them as they are.
+
+| Field | Meaning |
+|-------|---------|
+| `content_version` | the last release that changed the text of this file; `setup-status` compares it with your plugin |
+| `version` | the plugin release that last wrote the file |
+| `generated_by` | the setup it belongs to, for example `brewcode:teams-setup` |
+| `last_updated` | the date of the last write; missing in files that are copied unchanged |
+| `doc_type` | Markdown only: `llm` marks a text written for the model |
+
+They stand in the frontmatter of Markdown files, or in one `brewcode-meta:` comment at the top of a file, in the table of a team's `team.md`, and as keys of `.claude/features/.kit.json` for a task board.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="Installation" icon="book" href="/installation/">
-    Full setup, update and troubleshooting.
+  <Card title="Full setup" icon="settings" href="/full-setup/">
+    All setups of all three plugins, in order.
   </Card>
   <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">
-    Prompt placeholders and plan-mode effort.
+    Prompt placeholders, plan-mode effort, reminders.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/">
-    Source code, README and configuration.
+    Source code of the plugin.
   </Card>
 </CardGrid>
 

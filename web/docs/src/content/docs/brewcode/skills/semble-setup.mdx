@@ -1,267 +1,106 @@
 ---
 title: "semble-setup"
-description: "Installs, audits, repairs and removes the semble_code semantic code-search MCP server for a project — pinned version, user-scope registration, known limits."
+description: "Gives Claude Code a search by meaning for this project: one command sets up the semble_code server for you and for everyone who clones the repo"
 order: 1117
 ---
 
-import { Badge, Callout, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Callout, Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# semble-setup — semantic search with isolated content variants
+# semble-setup
 
-<Badge text="opus" />
-<Badge text="mcp" />
-<Badge text="human-invoked" />
+Claude finds code by exact words. Ask "where do we retry failed webhooks" and the word may not occur in the code at all. [semble](https://pypi.org/project/semble/) searches by meaning, on your machine. This skill connects it to a project as the MCP server `semble_code` and tells Claude when to use it.
 
-Wires the `semble_code` MCP server into a project so Claude finds code by intent, not by exact string: pinned install, project rule, hooks, permissions and agent migration. It reports state before every change and delegates every mutation to a script.
+<SourceLink path="brewcode/skills/semble-setup/README.md" />
 
-<p align="center"><img src="/demos/semble.gif" alt="Terminal animation of semble-setup: one install command, a reload and resume, then a behaviour question answered by a semble_code search with ranked file hits, ending on a status card." width="720" loading="lazy" /><br /><small>Illustrative animation: install wires the server, resume warms the index, a behaviour question runs a semantic search, a status card closes. File names, scores and timings are invented.</small></p>
+## Example
 
-<SourceLink path="brewcode/skills/semble-setup/README.md" anchor="semble" />
+```text
+/brewcode:semble-setup install
+```
 
-## Quick reference
+A script checks everything, writes, then runs one real search. Claude reports its lines in your language. The first install on a machine, in a project with one agent of its own:
 
-| Field | Value |
-|-------|-------|
-| Command | `/brewcode:semble-setup [status\|install\|upgrade\|enable\|disable\|uninstall\|purge\|reindex\|optimize\|resume] [--unattended]` |
-| Arguments | a mode keyword, or free text in RU/EN |
-| No-arg default | always `status` (read-only) |
-| Model | opus |
-| Output | six-section report: Detection, Before, Actions, Verification, Current Status, Next Step |
+```text
+DID add .claude/settings.json (semble_code in enabledMcpjsonServers, permissions)
+DID add .mcp.json (server semble_code with semble 0.9.2, shared with everyone who uses this repository)
+DID add .claude/rules/semble-first.md (search rule)
+DID add .sembleignore (files that search skips)
+DID update .claude/agents/api.md (semble tools)
+DID download the semble packages (about 400 MB, once per machine)
+NOTE semble_code answered a real search, ready after 10 s
+STATE ready: semble[mcp]==0.9.2
+TODO start a new session in this project; if Claude Code asks about semble_code, approve it; /mcp shows the server
+```
 
-<Callout type="caution" title="A bare call never installs">
-Unlike most `-setup` skills, `semble-setup` never falls back to `install`: it runs `brew install uv`, a machine-level change outside the project. Empty input is always read-only `status`; type the verb to install.
+Then commit these files, open a new session and ask your question. Claude calls the search by itself.
+
+<Callout type="note" title="Before the first install">
+The server needs `uv`; if it is missing, the skill offers `brew install uv`. On Windows use WSL.
 </Callout>
 
 ## Modes
 
-| Mode | Does | Mutates |
-|------|------|---------|
-| `status` | full report: prereqs, MCP, cache, guidance, agents, coverage, state | no |
-| `install` | install `uv`, register `semble_code`, wire rule, hooks, permissions, agents; stop at reload | yes |
-| `upgrade` | repair to the pin (`SEMBLE_PIN_VERSION`, currently `0.9.0`), re-sync wiring, delete retired hooks | yes |
-| `enable` / `disable` | back on (verify, warm) / hooks go silent, nothing deleted | yes |
-| `uninstall` | `integration`, `mcp`, `cli` or `purge` flavour | yes |
-| `purge` | everything of this project, typed confirmation | yes |
-| `reindex` | stage and swap only this repo's `index-code-config-docs` | yes |
-| `optimize` | read-only audit with concrete recommendations | no |
-| `resume` | after the reload: smoke query, self-repairing re-run, `phase=ready` | yes |
+| Mode | What it does |
+|------|--------------|
+| `status` (default) | says whether the search works here and which command fixes it |
+| `install` | adds what is missing and runs one real search |
+| `upgrade` | repairs the server entry, updates files nobody edited, removes parts of older versions. It adds nothing you took out |
+| `enable`, `disable` | switches the server and the rule on or off for this project; all files stay |
+| `uninstall` | removes everything below and the search index of this project |
 
-The first six rows hold the seven modes shared by every `-setup` skill; `reindex`, `optimize` and `resume` are semble-specific. `setup`, `update` and `remove` stay accepted as free-text synonyms.
+## What it writes
 
-Under `--unattended`, `upgrade` never repairs the MCP pin (drift is reported as pending) and skips when `uv` or `uvx` is absent; see [how the flag works](/brewcode/skills/setup-status/#the-unattended-flag).
+| Where | What |
+|-------|------|
+| `.mcp.json` | the server, with an exact semble version |
+| `.claude/settings.json` | the approval of the server and permission for its two search tools |
+| `.claude/rules/semble-first.md` | when Claude should use this search, language server or `rg` |
+| `.sembleignore` | what the search skips, on top of `.gitignore`; add your own lines |
+| `.claude/agents/*.md` | the two tool names, only in agents that have a `tools:` list |
 
-## When to use
+All of it is meant to be committed: a clone or a worktree then has the search too, and a teammate needs only `uv`. If one of the files is ignored by Git, the report says so and gives the `git add -f` command.
 
-| Situation | Command |
-|-----------|---------|
-| First time on a project | `/brewcode:semble-setup install` |
-| Just reloaded after `install` | `/brewcode:semble-setup resume` |
-| Check state, no changes | `/brewcode:semble-setup` |
-| Index looks stale | `/brewcode:semble-setup reindex` |
-| Remove wiring or everything | `/brewcode:semble-setup uninstall` / `purge` |
-
-## Example
-
-```
-/brewcode:semble-setup install
-```
-
-The skill probes `uv`, asks once before `brew install uv`, registers the server at user scope, wires the project, then stops at the reload checkpoint:
-
-```text
-## Actions
-changed:   brew install uv, semble_code registered @ user, rule installed, CLAUDE.md block installed, 3 hooks wired, permissions merged, 2 agents patched
-
-## Current Status
-reload required — MCP registered, waiting for a new session
-
-## Next Step
-Reload Claude Code (new session), then run: /brewcode:semble-setup resume
-```
-
-After the reload, `/brewcode:semble-setup resume` runs the pinned smoke query and closes at `phase=ready`. Searches then take `{"query": "how sessions are persisted", "repo": "/abs/project/root", "top_k": 5}`.
-
-## How it works
-
-<Steps>
-  <li><div><strong>Status first</strong><p>Runs the read-only status script and prints the Before snapshot in every mode.</p></div></li>
-  <li><div><strong>Resolve the mode</strong><p>Empty input is `status`; a pending reload routes to `resume`; otherwise the most matched keywords win. The mode and reason are stated before acting.</p></div></li>
-  <li><div><strong>Prerequisite gate</strong><p>`uv` is required and asked for once; `coreutils` is an optional offer.</p></div></li>
-  <li><div><strong>Register and wire</strong><p>Registers the pinned server, wires rule, `.sembleignore`, `CLAUDE.md` block, hooks, permissions and agents, then writes the reload checkpoint.</p></div></li>
-  <li><div><strong>Resume</strong><p>Verifies in the new session (up to 600 s on a cold model download) and self-repairs drift.</p></div></li>
-  <li><div><strong>Report</strong><p>Re-runs status after the last write and prints the six sections with every command run.</p></div></li>
-</Steps>
+A file you edited stays as it is. The report names it as `KEPT` with a `diff` command. An edited rule is not deleted by `uninstall` but renamed to `semble-first.md.bak.<time>`.
 
 ## Good to know
 
-- The first query on a cold cache downloads hundreds of MB; allow up to 600 s. Offline with a cold cache, every call errors.
-- `.json`, `.csv`, `.mdx` and `.txt` are never indexed; use `rg` for those, exact identifiers and exhaustive counts.
-- Both tools require `repo` (absolute root or `https://` git URL); optional `content=code|docs|config|all`.
-- `disable` is the reversible off switch; `purge` is the only wipe.
+- Not searchable: `.json`, `.json5`, `.csv`, `.tsv`, `.mdx`, `.txt`, files without an ending, and all that `.gitignore` or `.sembleignore` excludes. For exact names and for "all places where" Claude uses `rg`: search by meaning returns the best hits, not a complete list.
+- The index follows your code by itself; there is nothing to rebuild.
+- You added an agent with a `tools:` list later? Run `install` again. It adds the search tools and leaves the rest alone.
+- If the search cannot run at the start of a session, [brewcode's start hook](/brewcode/hooks/) tells you.
 
-## Technical details
+## When something is wrong
 
-<Spoiler id="when-to-use-more" title="More situations">
+Run `/brewcode:semble-setup`. The first line is the state, `TODO` lines are your next steps.
 
-Free text works too: `/brewcode:semble-setup rebuild the index`. `warm the cache` routes to `reindex` and its no-delete `warm` branch.
+| State | Meaning |
+|-------|---------|
+| `ready` | all parts are in place |
+| `absent` | not set up here: `install` |
+| `disabled` | switched off in the project (`enable`) or in `/mcp` (switch it on there) |
+| `outdated` | files of an older version: `upgrade` |
+| `broken` | the server entry or `uvx` is missing: `upgrade` |
 
-</Spoiler>
+<Spoiler id="problems" title="Special cases">
 
-<Spoiler id="what-install-installs" title="What install installs, and where">
-
-| Surface | Location |
-|---------|----------|
-| MCP server | profile `.claude.json` `.mcpServers.semble_code`, user scope (`-s user`; CLI default is `local`), `alwaysLoad: true`. Default profile: `~/.claude.json` |
-| Command | `uvx --from 'semble[mcp]==0.9.0' semble --content <SEMBLE_CONTENT_ARGS>` (default `code docs config`) |
-| Shared cache | macOS `~/Library/Caches/semble-code`, Linux `${XDG_CACHE_HOME:-$HOME/.cache}/semble-code`; per repo `index` (code-only) and `index-<sorted-content>` siblings |
-| State | `<repo>/.claude/semble/state.json`, gitignored unless a repo rule already covers it |
-| Rule | `<repo>/.claude/rules/semble-first.md` |
-| Ignore file | `<repo>/.sembleignore`, gitignore syntax; managed like the rule (edits reported, `--force` backs up) |
-| CLAUDE.md | marked `<!-- BEGIN brewcode:semble -->` block, replaced in place, never duplicated; only `uninstall` removes it |
-| Hooks | `semble-session.mjs`, `semble-stats.mjs`, `semble-subagent.mjs` in `.claude/hooks/`; four settings rows, `timeout: 5`, portable `${CLAUDE_PROJECT_DIR}` path |
-| Permissions | exactly `mcp__semble_code__search` and `mcp__semble_code__find_related`, never a wildcard; written only if no layer grants them |
-| Agents | project `.claude/agents/**/*.md` get the two tool names; agents without `tools:` inherit; global agents untouched. Patching records which tool names it added; `uninstall` and `--revert` strip only those recorded names, never a user-authored tool name, and decline when no record exists |
-
-The project root is `CLAUDE_PROJECT_DIR` (else the git toplevel): a session started in a subdirectory wires that subdirectory. The MCP registration is per profile, the rest per project, so another profile reports `version: not registered` until `install` runs there. Installation is uvx-ephemeral: no `semble` on `PATH`.
-
-Prerequisites: `uv`/`uvx` (`brew install uv`) is required and asked first; the fallback `curl -LsSf https://astral.sh/uv/install.sh | sh` is printed, never run. `coreutils` (`gtimeout`) is optional; without it a pure-bash watchdog keeps every shell-out time-bounded.
-
-</Spoiler>
-
-<Spoiler id="claudemd-conflict-scan" title="CLAUDE.md conflict scan">
-
-`install --part claudemd` scans the root `CLAUDE.md` outside the marked block. These lines are user-written, so by default it only reports them (`would remove on approval L<n>: ...`). The skill asks once before removing anything; on approval it runs `--prune-claudemd`, which backs the file up to a timestamped `.bak` first and removes whole lines only, echoed verbatim. Under `--unattended` the lines stay and count as pending.
-
-| Line | Result |
-|------|--------|
-| denies semantic search (`Grep/Glob are no-ops`, `never use semble`) | removal candidate, even if it also scopes the tool |
-| puts grep/Bash/rg first (`grep-first`, `search via the Bash tool`) | removal candidate unless it scopes the tool to exact identifiers, regexes, paths or enumeration |
-| merely mentions a search tool | reported, untouched |
-
-An unpaired or duplicated marker is `malformed`: exit `3`, nothing changes. `SEMBLE_DRY_RUN=1` previews. A controlled A/B found no conversion effect (36% with the line vs 22% without, p = 0.45, n = 32), so this is hygiene for false statements, not an adoption fix.
-
-</Spoiler>
-
-<Spoiler id="state-file-and-phases" title="State file and phases">
-
-`state.json` is what `semble-session.mjs` reads; its `phase` follows a transition machine.
-
-```text
-absent -> prereq_ready -> awaiting_reload -> verifying -> ready
-                                  \                        |
-                                   +-> disabled <----------+
-```
-
-`ready` is reachable only from `verifying`, so a run that dies half-way leaves an accurate record. Re-registration parks the phase at `awaiting_reload`; `disable` reaches `disabled` from any set-up state. Installer-owned fields (`resumePrompt`, `cacheRoot`, `repoHash`, `approvedVersion`, `projectRoot`, `schema`, metadata) are recomputed on every write; `enabled`, `phase`, `completed` and `notes` are never reset as a side effect.
-
-</Spoiler>
-
-<Spoiler id="hooks-and-delivery" title="Hooks and measured delivery">
-
-Retired and deleted by `install`/`upgrade`/`uninstall` with their settings rows and markers (`.reminder-ts`, `.prefetch-ts`, `reminder.json`): `semble-explore.mjs` (5.0.0, replaced by `semble-subagent.mjs`), `semble-reminder.mjs` and `semble-prefetch.mjs` (6.5.0, no gain in a same-profile A/B: 42% vs 42% semble share, one repetition per cell).
-
-Measured on CC 2.1.226: `SubagentStart` text reached 8/8 subagents when installed, 0/6 removed. That proves delivery, not routing: first-tool semble was 14/14 with and without the hook because the spawn prompts already said to start with `mcp__semble_code__search`. Never quote a conversion percentage for a nudge. Status reports conversion per source; `0/0` means never delivered, `0/N` delivered and ignored.
-
-</Spoiler>
-
-<Spoiler id="version-tracking" title="Version tracking and upgrade verdicts">
-
-`status` compares the installed rule's frontmatter `content_version` with the shipped template's; `version:` is informational only. An older or missing stamp drops `ready` to `partial` with Next Step `upgrade` (a hand-edited rule gets the user's review instead). Hook files are checked for presence and wiring only, not by stamp.
-
-Rule and `.sembleignore` are compared with the stamp stripped: identical is `unchanged`; metadata-only is re-synced; a byte-pristine v4.5.0-v6.4.0 copy is `upgraded (pristine prior-release copy)` without `--force` or backup; anything else is `user_modified`, skipped with a diff, replaced only by `--force` after a backup. Absolute-path hook rows (`<= 6.5.0` shape) are `drifted`; `upgrade` and `install` rewrite them to `${CLAUDE_PROJECT_DIR}/.claude/hooks/...`. Leftover retired hooks print `retired: <names> - stale (remove via upgrade)`.
-
-Skipped is not failed: `SEMBLE_NO_NETWORK=1`, `SEMBLE_DRY_RUN=1` or a missing `uvx` skip smoke, warm and staged rebuilds with exit `3` and `"status":"skipped"`; `phase` stays `verifying` and `status` reports `partial`. A guidance section that errored always downgrades `ready` to `partial`; a null measurement (section not requested) never does.
-
-| Gap in a `partial` project | Next Step |
-|----------------------------|-----------|
-| warm/smoke unrecorded, index variant missing | `resume` |
-| hand-edited rule at an old stamp | review `diff -u`, or `upgrade --force` (backup first) |
-| pin moved, retired hooks, prior-release copy, agents need patching, absolute-path rows | `upgrade` |
-| any install step missing | `install` |
-
-</Spoiler>
-
-<Spoiler id="tool-contract-and-corpus" title="Tool contract and corpus">
-
-Both tools require `repo`, never inferred, and accept optional `content=code|docs|config|all`. Results carry `file_path`, `start_line`, `end_line`, `score` and optional `content`; there is no `line` field. Defaults: `top_k=5`, `max_snippet_lines=10`. Routing: intent to semble; symbols to LSP; literals, regexes, paths and counts to `rg`.
-
-The registered corpus is `code docs config` in `index-code-config-docs`; `all` reuses it, `docs` and `config` resolve narrower siblings. `docs` is what includes Markdown and `.html`. `.json`, `.json5`, `.csv`, `.tsv`, `.psv` are unreachable at any setting; `.mdx` and `.txt` are absent from semble's extension table. A `!` un-ignore ending in an extension bypasses the extension filter; `.sembleignore` re-ignores win.
-
-</Spoiler>
-
-<Spoiler id="limits--read-before-trusting-it" title="Limits: read before trusting it">
-
-| Fact | Consequence |
-|------|-------------|
-| No watcher, no daemon | staleness is re-checked per call behind a `3x last-build-duration` cooldown; nothing runs in the background |
-| Cold cache | first query downloads the embedding model, up to 600 s; offline fails |
-| Retrieval split (0.5.4, 16 questions, not rerun on the current pin) | semble won 8 of 9 behaviour questions, lost 2 of 5 exhaustive ones |
-| `semble clear index` wipes every index under the shared root | `reindex` stages and proves a replacement, then swaps only `index-code-config-docs`; siblings stay live |
-| New MCP server invisible to the running session | `install` stops at a reload checkpoint; `resume` finishes |
-| Staleness detection approximates semble's own | reported as likely stale, offers `reindex`, never acts alone |
-| Upstream server named `semble` (from `semble install`) | reported as a conflict, never removed automatically |
-| Windows | unsupported and untested: no script detects it; use WSL, which runs as Linux |
-| Config backups `<file>.bak.<epoch>` | mode `0600`, newest 3 kept, each pruned one named on stderr |
-
-</Spoiler>
-
-<Spoiler id="removal" title="Removal flavours">
-
-| Flavour | Rule / hooks / CLAUDE.md | MCP | Agent frontmatter | Cache | uv tool |
-|---------|--------------------------|-----|-------------------|-------|---------|
-| `integration` | removed | kept | entries removed | kept | kept |
-| `mcp` | kept | removed | kept | kept | kept |
-| `cli` | kept | kept | kept | kept | uninstalled |
-| `purge` | removed | removed | removed | this project's entry (shared root kept unless empty) | uninstalled |
-
-MCP removal covers the active profile only. `purge` prints every path first and needs the typed confirmation `purge semble code cache`. Settings are unwired before any hook file is deleted; if unwiring fails, nothing is deleted. A pre-0.5.5 `semble-docs` directory is removed only when its sole entry is `RESERVED-FOR-DOCS.txt`.
-
-</Spoiler>
-
-<Spoiler id="troubleshooting" title="Troubleshooting">
-
-| Symptom | Fix |
-|---------|-----|
-| Tools missing after `install` | reload Claude Code, then `/brewcode:semble-setup resume` |
-| First search hangs for minutes | the model is downloading; wait up to 600 s, once per model |
-| Every call errors offline | run once online, or set `SEMBLE_NO_NETWORK=1` to skip warm steps |
-| `search` rejects the call | pass the absolute `repo` |
-| `.json`/`.csv`/`.mdx`/`.txt` never found | not in the corpus by design; use `rg` |
-| `partial`, `retired: ... stale` or `portable: N absolute-path hook entries` | `upgrade` |
-| `partial`, `nextStep` is `resume` | warm/smoke unrecorded or index variant missing: `resume` |
-| `partial`, rule hand-edited at an old stamp | review the diff yourself, or `upgrade --force` |
-| `partial`, `hooks N/4 wired` | a drifted or duplicated hook row: re-run `install`, the merge repairs it |
-| `malformed` | the profile `.claude.json` or project `.mcp.json` is invalid JSON: fix by hand, re-run |
-| `ready` but tools missing in this profile | `version: not registered`: run `install` from this profile; `scripts/semble-status.sh --versions --all-profiles` lists them |
-
-</Spoiler>
-
-<Spoiler id="reference-files" title="Reference files">
-
-| Path | What |
-|------|------|
-| `SKILL.md` | the router: status first, mode selection, delegation |
-| `scripts/semble-{status,install,mcp,cache,state,project,remove,guidance,agents}.sh` | one script per concern; status is read-only (`--json`, `--section`, `--versions`) |
-| `references/intent-routing.md` | routing table, 5-step resolution, worked examples |
-| `references/output-contract.md` | the report template |
-| `references/mcp-and-cache.md`, `language-coverage.md`, `project-agent-migration.md`, `engine-landscape.md` | registration and cache layout, indexed suffixes, agent migration, engine decision record |
-| `assets/INSTALL.md` | file -> target -> event map and the contracts other tools must keep; the scripts are the source of truth |
-
-Every script takes `--json`. Exit codes: `0` ok, `1` hard failure, `2` bad usage, `3` recoverable precondition or skipped verification, `4` confirmation required.
+| You see | What to do |
+|---------|-----------|
+| the server failed in the first session on a new machine | the download takes longer than Claude Code waits. Run `upgrade`, or start with `MCP_TIMEOUT=60000` |
+| `permissions.deny blocks the search` | take the named entries out of `permissions.deny` |
+| `disabled`, but the search still runs | the server is also registered in your Claude Code profile. Switch it off for this project in `/mcp`, or remove it with the `claude mcp remove` command from the report |
+| `KEPT .mcp.json: semble_code is the project's own server` | the project starts the server with its own command. The skill leaves that entry alone in every mode |
+| your `CLAUDE.md` demands `grep` for every search | the skill quotes the line and proposes a change; it does not edit the file |
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
-  <Card title="brewcode overview" icon="rocket" href="/brewcode/overview/">
-    All skills, agents and hooks in one place.
-  </Card>
-  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">
-    Creates and improves the agents whose `tools:` lists `install` patches.
-  </Card>
   <Card title="setup-status" icon="clipboard" href="/brewcode/skills/setup-status/">
-    Dashboard that flags stale semble wiring; `upgrade` refreshes it.
+    The state of all setups in one table.
+  </Card>
+  <Card title="convention-setup" icon="book" href="/brewcode/skills/convention-setup/">
+    The usual next step.
   </Card>
 </CardGrid>
 

@@ -1,134 +1,43 @@
 # Brewcode
 
-<p align="center"><img src="../assets/demos/superreview.gif" width="800" alt="Terminal animation: generating a review skill for a repo, then running /superreview on a refund flow and getting a read-only QUICK review report."><br><sub>Illustrative animation: generate the skill with superreview-setup → run /superreview on a scope → QUICK review → read-only report.</sub></p>
+Prepares a repository for work with Claude Code: code search by meaning, conventions, a team of project agents, a review command, end-to-end tests. Plus agents that build your own skills, agents, hooks, mods and shell scripts.
 
-> Claude Code authoring toolkit -- skill, agent, hook and mod creator agents, semantic code search, project conventions, E2E tests, generated review and team skills, setup dashboard with one-step upgrades, post-compact plan re-anchor.
-
-| Field | Value |
-|-------|-------|
 | Version | 6.16.1 |
-| Skills | 6 |
-| Agents | 5 |
-| Hooks | 2 |
-| Model | opus |
+|---|---|
 
 ## Install
 
-Paste this into a Claude Code session:
-
-```
-Execute these commands in this session, one by one, show full output for each, do not skip any:
-
-1. claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-2. claude plugin install brewcode@claude-brewcode
-
-After install, run `/reload-plugins` (or `exit` + `claude`).
-```
-
-<details>
-<summary>Or install the whole suite (plugins and mods)</summary>
-
-❗ **Update Claude Code first:** mods need Claude Code 2.1.301 or newer. Check with `claude --version`; below that, run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
-
-```
-First run `claude --version`. The mods need Claude Code 2.1.301 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.
-
-Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:
-
-1. claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
-2. claude plugin install brewmod-placeholders@claude-brewcode
-3. claude plugin install brewmod-plan-effort@claude-brewcode
-4. claude plugin install brewmod-reminders@claude-brewcode
-5. claude plugin install brewcode@claude-brewcode
-6. claude plugin install brewdoc@claude-brewcode
-7. claude plugin install brewtools@claude-brewcode
-
-After all commands succeed, run `/reload-plugins`. If `/reload-plugins` is unavailable, tell me to type `exit` and run `claude` again. Run the commands now.
-```
-</details>
-
-Update anytime with `/brewtools:plugin-update`, or by hand:
-
 ```bash
-claude plugin marketplace update claude-brewcode
-claude plugin update brewcode@claude-brewcode
+claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
+claude plugin install brewcode@claude-brewcode
 ```
 
-After an update, run `/reload-plugins`, then `/brewcode:setup-status upgrade` in each project to bring stale setups current. The `/brewtools:plugin-update` report lists the same next steps.
-
-Dev mode (no install): `claude --plugin-dir ./brewcode`
-
-## Claude Code mods
-
-Brewcode mods from the same marketplace: [overview](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/), [plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/), [reminders](https://doc-claude.brewcode.app/mods/reminders/) (durable reminders that survive sessions, `/remind`).
-
-❗ **Update Claude Code first:** mods need Claude Code 2.1.301 or newer. Check with `claude --version`; below that, run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
-
-```bash
-claude plugin install brewmod-placeholders@claude-brewcode
-claude plugin install brewmod-plan-effort@claude-brewcode
-claude plugin install brewmod-reminders@claude-brewcode
-```
-
-`claude plugin install` takes one name per call. Run `/reload-plugins` afterwards.
-
-## Overview
-
-After a Claude Code compaction, the `compact-recall` hook re-anchors the plan, intent and task graph, so the session continues from recorded state. Skills cover semantic code search, multi-agent review, conventions, e2e, teams and the setup dashboard; the creator agents build skills, agents, hooks and mods. The shipped agents are specialists only; `/brewcode:teams-setup` generates the implementation, testing and review roles per project.
-
-## Quick Start
-
-```bash
-/brewcode:setup-status        # What is installed in this project, and what to run next
-/brewcode:setup-status upgrade  # Upgrade stale setups; any question is declined and listed as pending
-/brewcode:convention-setup    # Establish project patterns before teams and review setup
-/brewcode:teams-setup         # Create agents that follow those conventions
-/brewcode:superreview-setup   # Generate a project-tailored deep-review skill
-```
+In an open session run `/reload-plugins`, then start with `/brewcode:setup-status`: it shows what your project has and what to run next.
 
 ## Skills
 
-A `-setup` suffix marks a skill that installs a mechanism you use afterwards; bare names (`e2e`, `setup-status`) are recurring tools. Every `-setup` skill takes `status | install | upgrade | enable | disable | uninstall | purge`, in that order; extras come after (`semble-setup`: `reindex | optimize | resume`; `teams-setup`: `[name]`). Bare call: `status` when installed, else `install`; `semble-setup` and the two brewtools guard setups (agent-deadline, agent-router) always `status`, `convention-setup` `install`.
+You start them yourself; write the prompt in any language.
 
-| Skill | Purpose |
-|-------|---------|
-| [`/brewcode:setup-status`](skills/setup-status/README.md) | Dashboard of 9 setups and 17 stamp carriers, with the next command (`report` \| `upgrade`). `upgrade` runs every stale setup whose fix is the setup's own `upgrade`, one `general-purpose` subagent per setup running the skill's upgrade worker prompt: quick ones on sonnet, long ones on the owner's model with their questions declined and reported as pending. `convention-setup` and rows that are modified, custom, parked or need `--force` stay with you |
-| [`/brewcode:superreview-setup`](skills/superreview-setup/README.md) | Generate a project-tailored deep-review skill: `QUICK` (default) or `EXTENDED` |
-| [`/brewcode:teams-setup`](skills/teams-setup/README.md) | Create, manage and track dynamic agent teams; one review-only `intent-guard` |
-| [`/brewcode:semble-setup`](skills/semble-setup/README.md) | Pinned semble_code MCP, semble-first rule + hooks, agent migration |
-| [`/brewcode:convention-setup`](skills/convention-setup/README.md) | Coding, testing and architecture conventions with reversible loading |
-| [`/brewcode:e2e`](skills/e2e/README.md) | E2E orchestration, BDD scenarios; modes `status \| install \| create \| update \| review \| rules` |
+| Skill | What you get |
+|---|---|
+| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | the state of all setups in this project, with the next command |
+| [`/brewcode:semble-setup`](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) | code search by meaning |
+| [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three documents on how code is written here |
+| [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain |
+| [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the review command `/superreview` for this project |
+| [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
 
-> **Run setups one at a time.** Installs and interview upgrades ask questions and fan out subagents; two in a session degrade each other. `/brewcode:setup-status` prints the command for each; the `setup-status` row above lists what `upgrade` runs for you. Run the rest yourself, one per session.
+## Agents and hooks
 
-## Agents
+| Part | What it does |
+|---|---|
+| [skill-creator](https://doc-claude.brewcode.app/brewcode/agents/skill-creator/), [agent-creator](https://doc-claude.brewcode.app/brewcode/agents/agent-creator/), [hook-creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/), [mod-creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/), [bash-expert](https://doc-claude.brewcode.app/brewcode/agents/bash-expert/) | each builds and checks one thing: a skill, an agent, a hook, a mod, a script |
+| [two hooks](https://doc-claude.brewcode.app/brewcode/hooks/) | tell you about an update or a broken code search, and keep Claude on the task after a compaction |
 
-| Agent | Model | Purpose |
-|-------|-------|---------|
-| [skill-creator](agents/skill-creator.md) | inherit | Creates and improves skills |
-| [agent-creator](agents/agent-creator.md) | inherit | Creates and improves agents |
-| [hook-creator](agents/hook-creator.md) | inherit | Creates and debugs hooks |
-| [bash-expert](agents/bash-expert.md) | inherit | Creates sh/bash scripts for Mac/Linux |
-| [mod-creator](agents/mod-creator.md) | inherit | Creates, tests and ships Claude Code mods |
+## More
 
-No generic agents ship: generate them with `/brewcode:teams-setup install`. `convention-setup` and `setup-status` keep their worker prompts in their own `agents/` folder and run them as `general-purpose` subagents.
+- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewcode@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status` in each project.
+- Run from a clone: `claude --plugin-dir ./brewcode`
+- [Documentation](https://doc-claude.brewcode.app/brewcode/overview/), [all setups in order](https://doc-claude.brewcode.app/full-setup/), [mods](https://doc-claude.brewcode.app/mods/overview/), [release notes](../RELEASE-NOTES.md)
 
-## Hooks
-
-| Hook | Event | Purpose |
-|------|-------|---------|
-| session-start | SessionStart | Version check, plan symlink, `permission_mode` tag |
-| compact-recall | SessionStart (matcher `compact`) | Re-anchors plan/intent and task graph from this session's transcript only |
-
-## Documentation
-
-Full docs: [doc-claude.brewcode.app/brewcode/overview](https://doc-claude.brewcode.app/brewcode/overview/)
-
-| Resource | Link |
-|----------|------|
-| Skills, agents, hooks | [Skills](https://doc-claude.brewcode.app/brewcode/skills/) \| [Agents](https://doc-claude.brewcode.app/brewcode/agents/) \| [Hooks](https://doc-claude.brewcode.app/brewcode/hooks/) |
-| Setup workflow | [Full Setup](https://doc-claude.brewcode.app/full-setup/) |
-| Mods | [Mods overview](https://doc-claude.brewcode.app/mods/overview/) \| [placeholders](https://doc-claude.brewcode.app/mods/placeholders/) \| [plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/) \| [reminders](https://doc-claude.brewcode.app/mods/reminders/) |
-| Release Notes | [RELEASE-NOTES.md](../RELEASE-NOTES.md) |
-
-Author: Maksim Kochetkov | License: MIT
+Author: Maksim Kochetkov. License: MIT.
