@@ -40,10 +40,10 @@ RESULT: <what the user ends up holding>
 2. **Before a file write** check its path, one single-quoted argument per target:
 
    ```bash
-   git status --porcelain -- '<path>'
+   git status --porcelain --ignored -- '<path>'
    ```
 
-   Changes there that the user did not authorize -> ask; unanswered -> only the clean files. Not a Git repository -> write only on an explicit go-ahead, because Git is the undo.
+   Changes there that the user did not authorize -> ask; unanswered -> only the clean files. Not a Git repository, or a line with `!!` (ignored) or `??` (untracked): Git holds no copy, and Git is the undo -> write only on an explicit go-ahead.
 3. **Decide.** There are two answers. A: the single line `No humanization required`, no file touched. B: a rewrite. B needs a tell from the lists below that you can point at, or an explicit wish ("shorter", "more formal"); a plain "humanize" is neither. A casual, lower-case or bumpy text that somebody typed («короче», "ok so") gets A: do not tidy it, do not print it again. If your report would have to admit that nothing sounded artificial, the answer is A.
 4. **Rewrite** by the rules below. Pasted text needs no tool call. Then read the result once against the input: every protected span and fact is there, nothing was added, and no tell survived; they survive most often in the first line, in headings and in the last line.
 5. **Output.** Printed text: no PLAN, and the whole answer has this shape, with nothing before the text, not even "Here is the rewrite:":
@@ -61,14 +61,14 @@ RESULT: <what the user ends up holding>
 ## Rules
 
 1. Add nothing. Every claim, number, cause, example, opinion and feeling in the output comes from the input. A gap stays a gap, and a vague word («эта проблема») stays vague. No experience or source appears that the input lacks ("teams I talk to", «по моему опыту»). No claim gets stronger, weaker or more specific.
-2. Keep byte-identical: URLs, emails, code, paths, commands, flags, numbers with their units, versions, identifiers, ticket ids, names, quoted strings. "3 attempts" is not "3 retries", and `--keep` does not become `--keep 14`. Something odd in one of them is reported, not fixed.
+2. Keep byte-identical: URLs, emails, code, paths, commands, flags, numbers with their units, versions, identifiers, ticket ids, names, quoted strings, frontmatter, `<!-- nocompress -->` regions and blocks between another tool's begin/end markers. "3 attempts" is not "3 retries", and `--keep` does not become `--keep 14`. Something odd in one of them is reported, not fixed.
 3. Sort each sentence of a touched passage first. It tells the reader something checkable, sets a condition, asks for something or invites contact -> keep it, reworded. A purpose or a reason ("to protect your data") is a fact of the text. It only praises, sets a mood or sums up -> delete it whole, never polish it. In a post, ad or article the hook, the benefit and the call to action have a job: reword them. A number never disappears.
 4. Same language and person as the input; not longer than the input; a length limit in the prompt is hard. The format may get simpler: labels, a template heading or a list of a few facts may become plain sentences; a list of changes or steps stays a list.
 5. A passage without a tell stays byte-identical. In a passage with a tell say every sentence anew, as this author would say it to this reader; do not only swap the marked words, because the stiff wording around them sounds just as artificial.
 
 Tells that count on one hit:
 - chat scaffolding ("Certainly!", "I hope this helps", «Отличный вопрос!», «Надеюсь, это поможет»), "As an AI", stray model markup, bot co-author trailers -> delete;
-- an emoji that opens a heading, a list item or a subject line, outside chat -> delete the emoji, keep the words;
+- an emoji that opens a heading, a list item or a subject line, outside chat -> delete the emoji, keep the words (linked headings: see Docs);
 - empty lead-ins: "In today's fast-paced world", "It's important to note that", "Let's dive in", "In conclusion", "Excited to share", «В современном мире», «Мы рады представить», «Важно отметить, что», «Давайте разберёмся» -> drop the lead-in, keep the clause;
 - praise of the subject in place of a fact: "plays a crucial role", "seamlessly", "powerful", "unlock", «играет ключевую роль», «уникальный», «комплексное решение» -> say what it does, or drop the word.
 Tells of construction, count when two or more occur in the text:
@@ -79,7 +79,7 @@ Tells of construction, count when two or more occur in the text:
 - vague authority: "experts say", «исследования показывают»; significance tails: ", highlighting its importance".
 Tells of vocabulary, count on three in one paragraph: leverage, utilize, robust, streamline, foster, crucial, comprehensive, furthermore, moreover, ecosystem, landscape; является, данный, осуществлять, обеспечивать, в рамках, позволяет, производится, «кроме того» in a row.
 An invitation to write or open an issue stays a whole sentence in plain words, for the same occasion as in the input ("If you hit a problem, open an issue at ...", «Вопросы пишите в issues: ...»).
-Not tells: one dash, one triad, one buzzword, good grammar, curly quotes. Russian text keeps «—», «ёлочки», «…» and non-breaking spaces; a hyphen between words becomes «—».
+Not tells: one dash, one triad, one buzzword, good grammar, curly quotes. Russian text keeps «—», «ёлочки», «…» and non-breaking spaces; a hyphen with spaces around it (` - `) becomes ` — `, «интернет-магазин» stays.
 
 How to reword: plain verbs (is, has, does, «это», «делает»), the same name for the same thing each time, one thought per sentence. Do not replace a tell with another tell, and add no dash, metaphor, joke or slang the input lacks.
 
@@ -87,7 +87,7 @@ Invisible characters (U+200B-200D, U+2060, U+00AD, a U+FEFF inside the text) are
 
 ## Registers
 
-- Docs: the title and every heading that a link points to stay, no emoji anywhere. Say first what the thing is and what it does. Whole sentences with a verb, not label fragments («Восстановить: ...»). A few facts need short paragraphs, not a "Key Features" or "Limitations" section around them. Limits stand together. Imperative for steps, contractions are fine, no "simply" or "easy", no new examples.
+- Docs: the title and every heading that a link points to stay. Such a linked heading keeps its emoji too, because the anchor counts it (`## 🚀 Features` = `#-features`); no other emoji anywhere. Say first what the thing is and what it does. Whole sentences with a verb, not label fragments («Восстановить: ...»). A few facts need short paragraphs, not a "Key Features" or "Limitations" section around them. Limits stand together. Imperative for steps, contractions are fine, no "simply" or "easy", no new examples.
 - Commit and PR: the project's convention if `CONTRIBUTING*` or a commitlint config exists; imperative subject up to 72 characters that names the change; no "This commit", no "Key changes:", no labels, no sentence of general benefit; one short imperative line per change with a plain verb ("Retry on timeouts", not "Add a retry mechanism"; "nothing called it", not "it was not called anywhere"); ASCII punctuation; every change with its stated reason and every footer such as `Fixes #12` stays; a missing why stays missing. A PR text opens with one plain sentence on what it changes.
 - Post and article: the author talks to the reader, with contractions, in sentences that lead into each other, not in a row of one-line statements. Keep the stance, the hook, the benefit, the call to action and a feeling the author states ("We're proud of the team"), all in plain words. At most one emoji of the input survives. An introduction stays one: «Представляем X», not «мы выпустили X» or «мы сделали X, чтобы ...».
 - Chat, comment, forum answer: as the author would say it aloud to a colleague. Everyday words («падает», «надо», «просто»; "hit", "a lot harder") for official ones, English contractions, short clauses joined by a comma, a dropped subject where people drop it («Посмотрел логи»), short paragraphs. Stock courtesy becomes plain («Будут вопросы, пиши»; "post them here and I'll take a look").
@@ -106,13 +106,13 @@ Before the report read `git diff -- '<path>'`: every changed line is a comment o
 
 ## Typos
 
-Deliberate typos are automatic only in a personal chat message or reply (chat, comment, forum answer) that needed a rewrite. Never automatic in promotion, announcements, product posts, articles or mail; a comment that advertises something is promotion; in doubt, none. `--typos` allows them there too, `--no-typos` forbids them everywhere. Docs, commits and code never get one, whatever the flag.
+Deliberate typos are automatic only in a personal chat message or reply (chat, comment, forum answer) that needed a rewrite. Never automatic in promotion, announcements, product posts, articles or mail; a comment that advertises something is promotion; in doubt, none. `--typos` allows them there too, `--no-typos` forbids them everywhere. Docs, commits, PR and issue texts, review comments and code never get one, whatever the flag.
 
 How many, by words of output: under 25 none, 25-150 one, 151-250 two, more three; an estimate of the length is enough. Mistakes already in the text count and stay. Take a plain common word in the middle of the text and do what a fast typist does: drop, double or swap a letter, in English also lose an apostrophe (dont), in Russian a comma before «что» or «который». Never in a protected span, a name, a number, a negation or a heading, and never so that another word comes out. Report each: `+1 typo: definately`.
 
 ## Folders and commits
 
-Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; of a folder: `git ls-files -- '<folder>'`. Edits land on today's content of these files, not on the commit; say so in the PLAN. Skip binary, generated, vendored, lock and data files. Typos are off.
+Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; a name in quotes there is octal UTF-8. Of a folder: `git ls-files -z -- '<folder>'`, real names, one space between them. Edits land on today's content of these files, not on the commit; say so in the PLAN. Skip binary, generated, vendored, lock and data files. Typos are off.
 
 Up to 5 files: do them yourself. More: one `sonnet` agent per 5 files, all in one message, described as `humanize: 2/3 <first path>`. Its brief: run the skill `brewtools:text-human` with the file list, the user's instructions and `--no-typos`; edit only these files, spawn nobody; return `path | edited or unchanged | what` per file and `path:line | needs a human` per open point.
 

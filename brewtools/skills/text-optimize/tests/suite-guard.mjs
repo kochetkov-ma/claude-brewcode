@@ -34,9 +34,9 @@ function check(name, actual, expected, message) {
     : `  FAIL  ${name}  (${message} | actual=${JSON.stringify(actual)} expected=${JSON.stringify(expected)})`);
 }
 
-function guard(args, cwd = ELSEWHERE) {
+function guard(args, cwd = ELSEWHERE, env = {}) {
   const r = spawnSync('bash', [GUARD, ...args],
-    { encoding: 'utf8', cwd, timeout: 120000, env: { ...process.env, CLAUDE_PROJECT_DIR: ELSEWHERE } });
+    { encoding: 'utf8', cwd, timeout: 120000, env: { ...process.env, CLAUDE_PROJECT_DIR: ELSEWHERE, ...env } });
   return { out: r.stdout, err: r.stderr, status: r.status };
 }
 const git = (repo, ...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com',
@@ -47,6 +47,10 @@ const lines = (out, re) => out.split('\n').filter((l) => re.test(l));
 const field = (out, key) => lines(out, new RegExp(`^${key}: `)).map((l) => l.slice(key.length + 2)).join('\n');
 const findings = (out) => lines(out, /^ {2}- /).map((l) => l.slice(4)).sort();
 const mode = (file) => statSync(file).mode & 0o777;
+/** Path of REL inside orig/, draft/, pins/, diff/ and commit/. */
+const kept = (rel) => `/${rel}`.replaceAll('/.claude/', '/_claude/').replace(/\/([^/]*)$/, '/_$1').slice(1);
+const tree = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => join(e.parentPath ?? e.path, e.name).slice(dir.length + 1)).sort();
 
 function write(dir, files) {
   for (const [rel, body] of Object.entries(files)) {
@@ -74,25 +78,28 @@ function snapped(files) {
   const dir = folder(files);
   const res = guard(['snapshot', '--allow-dirty', ...Object.keys(files).map((f) => join(dir, f))]);
   const run = field(res.out, 'RUN_DIR');
-  return { dir, run, files: Object.keys(files), target: (f = 'rules.md') => join(dir, f), draft: (f = 'rules.md') => join(run, 'draft', f) };
+  return { dir, run, files: Object.keys(files), target: (f = 'rules.md') => join(dir, f), draft: (f = 'rules.md') => join(run, 'draft', kept(f)) };
 }
 
 // ── 1. snapshot: contents, privacy, and a Git status that stays clean ───────
 {
   const dir = repo();
-  chmodSync(join(dir, 'rules.md'), 0o444);
-  const res = guard(['snapshot', join(dir, 'rules.md'), join(dir, 'docs/b.md'), join(dir, 'rules.md')]);
+  const names = ['rules.md', 'docs/b.md', '.claude/rules/r.md', 'CLAUDE.md', 'AGENTS.md'];
+  write(dir, Object.fromEntries(names.slice(2).map((f) => [f, ORIG])));
+  const res = guard(['snapshot', '--allow-dirty', ...names.map((f) => join(dir, f)), join(dir, 'rules.md')]);
   const run = field(res.out, 'RUN_DIR');
+  const copies = ['_AGENTS.md', '_CLAUDE.md', '_claude/rules/_r.md', '_rules.md', 'docs/_b.md'];
   check('snapshot', {
-    exit: res.status, root: [field(res.out, 'ROOT'), read(join(run, 'root'))], files: lines(res.out, /^SNAPSHOT|^ {2}/),
-    run: run.slice(dir.length).replace(/\d{8}-\d{6}-[A-Za-z0-9]{6}$/, 'ID'), pins: [field(res.out, 'PINS'), read(join(run, 'pins/rules.md'))],
-    copies: ['orig/rules.md', 'draft/rules.md', 'orig/docs/b.md', 'draft/docs/b.md'].map((f) => read(join(run, f)) === ORIG),
-    modes: ['', 'orig', 'draft', 'pins', 'draft/docs', 'orig/rules.md', 'draft/rules.md'].map((f) => mode(join(run, f))),
+    exit: res.status, root: [field(res.out, 'ROOT'), read(join(run, 'root'))], files: lines(res.out, /^(SNAPSHOT|FILE|DRAFT)/),
+    run: run.slice(dir.length).replace(/\d{8}-\d{6}-[A-Za-z0-9]{6}$/, 'ID'), pins: [field(res.out, 'PINS'), read(join(run, 'pins/_rules.md'))],
+    tree: tree(run), same: copies.map((f) => ['orig', 'draft'].every((d) => read(join(run, d, f)) === ORIG)),
+    modes: ['', 'orig', 'draft', 'pins', 'draft/docs', 'orig/_rules.md', 'draft/_rules.md'].map((f) => mode(join(run, f))),
   }, {
-    exit: 0, root: [dir, `${dir}\n`], files: ['SNAPSHOT: 2 files', '  rules.md', '  docs/b.md'],
-    run: '/.text-optimize/ID', pins: ['2 lines', `${PIN}\n`], copies: [true, true, true, true],
+    exit: 0, root: [dir, `${[dir, ...names].join('\n')}\n`], files: ['SNAPSHOT: 5 files', ...names.flatMap((f) => [`FILE: ${f}`, `DRAFT: ${join(run, 'draft', kept(f))}`])],
+    run: '/.text-optimize/ID', pins: ['5 lines', `${PIN}\n`],
+    tree: [...['draft', 'orig', 'pins'].flatMap((d) => copies.map((f) => `${d}/${f}`)), 'root'], same: copies.map(() => true),
     modes: [0o700, 0o700, 0o700, 0o700, 0o700, 0o600, 0o600],
-  }, 'GIVEN a read-only target named twice WHEN snapshotting from a foreign cwd THEN drafts are private writable copies under its own Git root');
+  }, 'GIVEN targets that Claude Code loads by name WHEN snapshotting from a foreign cwd THEN private copies whose names it does not load, one DRAFT path each');
 }
 const STATUS = [
   { name: 'nothing-ignored', prepare: () => {} },
@@ -104,27 +111,30 @@ const STATUS = [
 for (const row of STATUS) {
   const dir = repo();
   row.prepare(dir);
-  const tree = readdirSync(dir).sort();
+  const before = readdirSync(dir).sort();
   const codes = [1, 2].map(() => guard(['snapshot', join(dir, 'rules.md')]).status);
   check(`status.${row.name}`, { codes, status: git(dir, 'status', '--porcelain', '-uall'), tree: readdirSync(dir).sort(), runs: readdirSync(join(dir, '.text-optimize')).length },
-    { codes: [0, 0], status: '', tree: ['.text-optimize', ...tree].sort(), runs: 3 },
+    { codes: [0, 0], status: '', tree: ['.text-optimize', ...before].sort(), runs: 3 },
     `GIVEN ${row.name} WHEN snapshotting twice THEN git status stays empty and only .text-optimize/ is new`);
 }
 
 // ── 2. preconditions: Git must hold the pre-state unless --allow-dirty ─────
+// A read-only file is writable for root, so in a root container that row expects no refusal.
+const ROOT_USER = process.getuid() === 0;
 const PRE = [
   { name: 'dirty', make: () => { const d = repo(); appendFileSync(join(d, 'rules.md'), 'stray\n'); return d; }, says: ' M rules.md' },
   { name: 'untracked', make: () => write(repo(), { 'loose.md': ORIG }), file: 'loose.md', says: 'untracked or ignored' },
   { name: 'ignored', make: () => write(repo(), { 'loose.md': ORIG, '.gitignore': 'loose.md\n' }), file: 'loose.md', says: 'untracked or ignored' },
   { name: 'no-git', make: () => folder({ 'rules.md': ORIG }), says: 'not a git repository' },
+  { name: 'read-only', make: () => { const d = repo(); chmodSync(join(d, 'rules.md'), 0o444); return d; }, says: 'target not writable', codes: ROOT_USER ? [0, 0] : [2, 2] },
 ];
-for (const { name, make, file = 'rules.md', says } of PRE) {
+for (const { name, make, file = 'rules.md', says, codes = [3, 0] } of PRE) {
   const dir = make();
   const refused = guard(['snapshot', join(dir, file)]);
   const before = existsSync(join(dir, '.text-optimize'));
   const forced = guard(['snapshot', '--allow-dirty', join(dir, file)]);
-  check(`pre.${name}`, { exit: refused.status, says: refused.err.includes(says), before, forced: forced.status },
-    { exit: 3, says: true, before: false, forced: 0 }, `GIVEN a ${name} target WHEN snapshotting THEN exit 3, nothing written, --allow-dirty overrides`);
+  check(`pre.${name}`, { codes: [refused.status, forced.status], says: refused.err.includes(says), before },
+    { codes, says: codes[0] > 0, before: codes[0] === 0 }, `GIVEN a ${name} target WHEN snapshotting without and with --allow-dirty THEN exit ${codes}, a refusal writes nothing`);
 }
 
 // ── 3. root: from the targets, never from cwd or CLAUDE_PROJECT_DIR ────────
@@ -132,16 +142,33 @@ for (const { name, make, file = 'rules.md', says } of PRE) {
   const plain = folder({ 'x/one.md': ORIG, 'x/deep/two.md': ORIG });
   const pair = join(BASE, `d${seq++}`);
   for (const r of ['p', 'q']) cpSync(TEMPLATE, join(pair, r), { recursive: true });
+  const wt = join(BASE, `d${seq++}`, 'repo/.claude/worktrees/w1');
+  cpSync(TEMPLATE, wt, { recursive: true });
+  write(wt, { '.claude/rules/r.md': ORIG });
+  const home = folder({ '.claude/rules/r.md': ORIG, '.claude/agents/a.md': ORIG, 'work/rules/r.md': ORIG });
+  const own = join(BASE, `d${seq++}`, '.claude');
+  cpSync(TEMPLATE, own, { recursive: true });
   const ROOTS = [
+    { name: 'claude-rules-without-git', args: ['--allow-dirty', join(home, '.claude/rules/r.md')], exit: 0, root: home },
+    { name: 'repo-named-claude', args: [join(own, 'rules.md')], exit: 0, root: dirname(own) },
+    { name: 'profile-folder', env: { CLAUDE_CONFIG_DIR: join(home, 'work') }, args: ['--allow-dirty', join(home, 'work/rules/r.md')], exit: 0, root: home },
+    { name: 'worktree-session', cwd: wt, args: ['rules.md'], exit: 0, root: wt },
+    { name: 'worktree-own-rules', cwd: wt, args: ['--allow-dirty', '.claude/rules/r.md'], exit: 0, root: wt },
     { name: 'common-folder', args: ['--allow-dirty', join(plain, 'x/deep/two.md'), join(plain, 'x/one.md')], exit: 0, root: join(plain, 'x') },
     { name: 'two-clean-repos', args: [join(pair, 'p/rules.md'), join(pair, 'q/rules.md')], exit: 0, root: pair },
     { name: 'relative-path', cwd: join(pair, 'p/docs'), args: ['../rules.md'], exit: 0, root: join(pair, 'p') },
   ];
   for (const row of ROOTS) {
-    const res = guard(['snapshot', ...row.args], row.cwd);
-    check(`root.${row.name}`, { exit: res.status, root: field(res.out, 'ROOT') }, { exit: row.exit, root: row.root },
-      `GIVEN ${row.name} WHEN snapshotting THEN ROOT is the Git toplevel, else the deepest common folder`);
+    const res = guard(['snapshot', ...row.args], row.cwd, row.env);
+    check(`root.${row.name}`, { exit: res.status, root: field(res.out, 'ROOT'), run: dirname(field(res.out, 'RUN_DIR')) }, { exit: row.exit, root: row.root, run: join(row.root, '.text-optimize') },
+      `GIVEN ${row.name} WHEN snapshotting THEN ROOT is the Git toplevel or deepest common folder, never where Claude Code loads rules`);
   }
+  const q = write(join(pair, 'q'), { 'own.md': 'This sentence is pinned in q alone.\n', 'tests/y.mjs': "x('This sentence is pinned in q alone.');\n" });
+  git(q, 'add', '-A');
+  git(q, 'commit', '-q', '-m', 'own pin');
+  const both = guard(['snapshot', join(pair, 'p/rules.md'), join(q, 'own.md')]).out;
+  check('pins.two-repos', ['p/_rules.md', 'q/_own.md'].map((f) => read(join(field(both, 'RUN_DIR'), 'pins', f))), [`${PIN}\n`, 'This sentence is pinned in q alone.\n'],
+    'GIVEN targets in two repositories that pin a line each WHEN snapshotting THEN both pins are found');
   const slash = guard(['scan', realpathSync('/etc/hosts'), realpathSync(process.execPath)]);
   check('root.slash', { exit: slash.status, says: slash.err.includes('share no folder below /') }, { exit: 2, says: true },
     'GIVEN targets that share only / WHEN scanning THEN refused');
@@ -159,10 +186,16 @@ const TABLES = {
   'steps.md': '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n',
   'nocol.md': '| No. | Do |\n|---|---|\n| 10 | build |\n| 20 | ship |\n',
   'nul.md': 'port 8443 \u0000 NEVER edit docs/a.md !=stable\n',
+  'ru.md': 'Не трогай базу. Это «нельзя». НИКОГДА не\u00a0пушь без спроса. Don\u2019t rush.\n',
+  'nested.md': '- step\n\n      ```sh\n      rm -r tmp\n      ```\n\n> ```sh\n> curl -X PUT x\n> ```\n\n```text\n> ```\nkept\n```\n',
+  'units.md': 'Stop at 5% load, wait 30s.\n',
+  'inline.md': '```x``` is the marker.\n\nSome text that can be cut.\n',
 };
 const CASES = [
   { name: 'num', edit: ['port 8443 only', 'port only'], findings: ['num:8443'] },
   { name: 'num+', edit: ['capped at 3.', 'capped at 3. Budget 9000.'], findings: ['num+:9000'] },
+  { name: 'num.unit', edit: ['30 seconds. Retries capped at 3.', '30 seconds. Retries capped at 3ms.'], findings: ['num+:3ms', 'num:3'] },
+  { name: 'num.percent', file: 'units.md', edit: ['5%', '5'], findings: ['num+:5', 'num:5%'] },
   { name: 'num.date', edit: ['Policy added on 2025-03-14.\n', ''], findings: ['num:2025-03-14'] },
   { name: 'url', edit: ['mode=fast', 'mode=slow'], findings: ['url:https://example.com/runbook?mode=fast'] },
   { name: 'url.longer', edit: ['mode=fast', 'mode=faster'], findings: ['url:https://example.com/runbook?mode=fast'] },
@@ -172,6 +205,17 @@ const CASES = [
   { name: 'kw', edit: ['REQUIRED before', 'needed before'], findings: ['kw:required'] },
   { name: 'neg', edit: [', !=stable', ''], findings: ['neg:!=stable'] },
   { name: 'negcount', edit: ['Do not delete the', 'Delete the'], findings: ['negcount:4->3'] },
+  { name: 'negcount.ru', file: 'ru.md', edit: ['Не трогай', 'Трогай'], findings: ['negcount:6->5'] },
+  { name: 'negcount.ru-quoted', file: 'ru.md', edit: ['«нельзя»', '«можно»'], findings: ['negcount:6->5'] },
+  { name: 'negcount.ru-nbsp', file: 'ru.md', edit: ['не\u00a0пушь', 'пушь'], findings: ['negcount:6->5'] },
+  { name: 'negcount.curly', file: 'ru.md', edit: ['Don\u2019t rush', 'Rush'], findings: ['negcount:6->5'] },
+  { name: 'code.in-list', file: 'nested.md', edit: ['rm -r tmp', 'rm -r .'], accept: false,
+    findings: [`code+:${sha12('      rm -r .\n')}@L3`, `code:${sha12('      rm -r tmp\n')}@L3`] },
+  { name: 'code.in-quote', file: 'nested.md', edit: ['PUT', 'GET'], accept: false,
+    findings: [`code+:${sha12('> curl -X GET x\n')}@L7`, `code:${sha12('> curl -X PUT x\n')}@L7`] },
+  { name: 'code.holds-quoted-fence', file: 'nested.md', edit: ['kept', 'lost'], accept: false,
+    findings: [`code+:${sha12('> ```\nlost\n')}@L11`, `code:${sha12('> ```\nkept\n')}@L11`] },
+  { name: 'ok.inline-backticks', file: 'inline.md', edit: ['Some text that can be cut.\n', ''] },
   { name: 'code.gone', edit: ['```bash\nmake deploy ENV=prod\n```\n', ''], findings: [GONE] },
   { name: 'code.altered', edit: ['make deploy ENV', 'make  deploy ENV'], accept: false,
     findings: [`code+:${sha12('make  deploy ENV=prod\n')}@L${fence + 1}`, GONE] },
@@ -179,8 +223,8 @@ const CASES = [
   { name: 'blk.nocompress', edit: ['stays as written', 'stays as typed'], accept: false, findings: [region('blk', nc, nc + 3)] },
   { name: 'blk.owned', edit: ['owns these lines', 'owns this block'], accept: false, findings: [region('blk', bg, bg + 3)] },
   { name: 'pin', edit: ['short and readable', 'brief and readable'], accept: false, findings: [`pin:${PIN}`] },
-  { name: 'index.data-cell', file: 'ports.md', edit: ['| 5432 | postgres primary |\n', ''], findings: ['num:5432'] },
-  { name: 'ok.index-1..n', file: 'steps.md', edit: ['| 2 | test |\n| 3 |', '| 2 |'] },
+  { name: 'index.data-cell', file: 'ports.md', edit: ['| 5432 | postgres primary |\n', ''], findings: ['num:5432'], warn: ['WARN: table rows 4->3'] },
+  { name: 'ok.index-1..n', file: 'steps.md', edit: ['| 2 | test |\n| 3 |', '| 2 |'], warn: ['WARN: table rows 5->4'] },
   { name: 'ok.index-no-column', file: 'nocol.md', edit: ['| 10 | build |\n| 20 |', '| 1 | build |\n| 2 |'] },
   { name: 'nul', file: 'nul.md', edit: [' !=stable', ''], findings: ['neg:!=stable'] },
   { name: 'ok.word-slash-word', edit: ['and/or canary; the site is built from apps/web', 'or canary'] },
@@ -188,7 +232,7 @@ const CASES = [
   { name: 'ok.kw-casefold', edit: ['NEVER open', 'never open'] },
   { name: 'ok.renumber', edit: [/^(\| |)(\d)( \||\.) /gm, (_, a, n, z) => `${a}${Number(n) + 5}${z} `] },
   { name: 'ok.heading-warn', edit: ['## Steps\n\n', ''], warn: ['WARN: headings 2->1'] },
-  { name: 'ok.lossless', edit: [ORIG, () => LOSSLESS] },
+  { name: 'ok.lossless', edit: [ORIG, () => LOSSLESS], warn: ['WARN: table rows 6->0'] },
   { name: 'lossy', edit: [ORIG, () => LOSSY],
     findings: ['inl:scripts/rollback.sh', 'kw:never', 'neg:!=stable', 'negcount:4->3', 'num:22', 'path:scripts/rollback.sh'] },
 ];
@@ -199,17 +243,18 @@ const CASES = [
   const run = field(guard(['snapshot', '--allow-dirty', ...Object.keys(all).map((f) => join(dir, f))]).out, 'RUN_DIR');
   for (const { name, file = 'rules.md', edit, accept = true, findings: want = [], warn = [] } of CASES) {
     const draft = all[file].replace(edit[0], edit[1]);
-    writeFileSync(join(run, 'draft', file), draft);
+    writeFileSync(join(run, 'draft', kept(file)), draft);
     const { out, status } = guard(['verify', '--run-dir', run, file]);
     const [a, b] = [all[file], draft].map((t) => Buffer.byteLength(t));
     check(`gate.${name}`, {
       changed: draft !== all[file], exit: status, size: field(out, 'SIZE'), missing: field(out, 'MISSING'), findings: findings(out),
       accept: field(out, 'ACCEPT').replace(/=[0-9a-f]{12}$/, '=HEX'), warn: lines(out, /^WARN/), gate: field(out, 'GATE'),
-      removed: lines(read(join(run, 'diff', `${file}.diff`)), /^-(?!--)/).length > 0, target: read(join(dir, file)) === all[file],
+      paths: [field(out, 'DRAFT'), field(out, 'DIFF').replace(/ \(\d+ bytes\)$/, '')],
+      removed: lines(read(join(run, 'diff', `${kept(file)}.diff`)), /^-(?!--)/).length > 0, target: read(join(dir, file)) === all[file],
     }, {
       changed: true, exit: want.length ? 1 : 0, size: `${a} -> ${b} bytes (${b > a ? '+' : '-'}${Math.floor((Math.abs(a - b) * 100) / a)}%)`,
       missing: String(want.length), findings: want, accept: want.length && accept ? `${file}=HEX` : '', warn,
-      gate: want.length ? 'FAIL' : 'PASS', removed: true, target: true,
+      gate: want.length ? 'FAIL' : 'PASS', paths: [join(run, 'draft', kept(file)), join(run, 'diff', `${kept(file)}.diff`)], removed: true, target: true,
     }, `GIVEN a draft with "${name}" WHEN verified THEN exactly these findings, a diff file, target untouched`);
   }
 }
@@ -242,12 +287,21 @@ const restore = (ctx) => guard(['restore', '--run-dir', ctx.run, ctx.target()]);
 const hexOf = (accept) => accept.slice(accept.lastIndexOf('=') + 1);
 const NOTHING = 'FILES_COMMITTED: 0 (nothing written)';
 const TWO = { 'rules.md': ORIG, 'docs/b.md': ORIG };
+const TOKENS = { 'rules.md': '# A\nRollback: `scripts/x.sh`.\n', 'docs/b.md': '# B\nSee `scripts/x.sh`.\n' };
 const COMMIT = [
   { name: 'success', run: (c) => { put(c, LOSSLESS); return commit(c); }, exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['lossless'] },
   { name: 'gate-fail', run: (c) => { put(c, LOSSY); return commit(c); },
     exit: 1, events: ['COMMIT_REFUSED: rules.md (gate failed)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
   { name: 'untouched-draft', run: (c) => commit(c),
-    exit: 1, events: [`NO_GAIN: rules.md (draft ${Buffer.byteLength(ORIG)} bytes >= original ${Buffer.byteLength(ORIG)})`, 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+    exit: 1, events: ['NO_GAIN: rules.md (draft unchanged)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'two-percent-longer', run: (c) => { put(c, ORIG.replace('is written', 'x').replace('capped at', 'are capped at')); return commit(c); },
+    exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['other'] },
+  { name: 'far-longer', run: (c) => { put(c, `${ORIG}${'Spelled out. '.repeat(9)}\n`); return commit(c); },
+    exit: 1, events: [`NO_GAIN: rules.md (${Buffer.byteLength(ORIG)} -> ${Buffer.byteLength(ORIG) + 118} bytes, over +2%)`, 'FILES_REFUSED: 1', NOTHING], targets: ['orig'] },
+  { name: 'token-left-over', files: TOKENS, run: (c) => { put(c, '# A\n'); put(c, '# B\n', 'docs/b.md'); const t = verify(c); return guard(['commit', '--run-dir', c.run, '--accept', t.find((a) => a.startsWith('rules.md')), 'rules.md']); },
+    exit: 0, events: ['COMMITTED: rules.md', 'FILES_COMMITTED: 1'], targets: ['other', 'other'] },
+  { name: 'dash-name', files: { '-dash.md': ORIG }, target: '-dash.md', run: (c) => { put(c, LOSSLESS, '-dash.md'); return commit(c); },
+    exit: 0, events: ['COMMITTED: -dash.md', 'FILES_COMMITTED: 1'], targets: ['lossless'] },
   { name: 'target-edited', run: (c) => { put(c, LOSSLESS); appendFileSync(c.target(), 'other\n'); return commit(c); },
     exit: 1, events: ['COMMIT_REFUSED: rules.md (target changed since snapshot)', 'FILES_REFUSED: 1', NOTHING], targets: ['orig+edit'] },
   { name: 'one-of-two-fails', files: TWO, run: (c) => { put(c, LOSSLESS); put(c, NO_FENCE, 'docs/b.md'); return commit(c); },
@@ -271,11 +325,26 @@ const COMMIT = [
 ];
 for (const row of COMMIT) {
   const ctx = snapped(row.files || { 'rules.md': ORIG });
-  chmodSync(ctx.target(), 0o640);
+  chmodSync(ctx.target(row.target), 0o640);
   const res = row.run(ctx);
   check(`commit.${row.name}`, { exit: res.status, events: lines(res.out + res.err, /^(ACCEPTED|COMMIT|NO_GAIN|FILES_|REST)/),
-    targets: ctx.files.map((f) => LABEL[read(ctx.target(f))] || 'other'), mode: mode(ctx.target()) },
+    targets: ctx.files.map((f) => LABEL[read(ctx.target(f))] || 'other'), mode: mode(ctx.target(row.target)) },
   { exit: row.exit, events: row.events, targets: row.targets, mode: 0o640 }, `GIVEN ${row.name} WHEN committing or restoring THEN exact events, target bytes and mode`);
+}
+
+// A commit killed at its worst moments leaves nothing beside the target and can be repeated.
+for (const [tool, match] of [['mv', '*b.md'], ['rm', '*draft/docs/_b.md']]) {
+  const ctx = snapped(TWO);
+  put(ctx, LOSSLESS); put(ctx, LOSSLESS, 'docs/b.md');
+  const shim = folder({ [tool]: `#!/bin/bash\ncase "$*" in ${match}) kill -TERM $PPID; sleep 0.2; exit 1 ;; esac\nexec /bin/${tool} "$@"\n` });
+  chmodSync(join(shim, tool), 0o755);
+  const args = ['commit', '--run-dir', ctx.run, 'rules.md', 'docs/b.md'];
+  const killed = guard(args, ELSEWHERE, { PATH: `${shim}:${process.env.PATH}` });
+  const beside = tree(join(ctx.dir, 'docs'));
+  const again = guard(args);
+  check(`killed.${tool}`, { killed: killed.status, beside, exit: again.status, events: lines(again.out, /^(COMMIT|FILES)/), targets: ctx.files.map((f) => LABEL[read(ctx.target(f))]), drafts: tree(join(ctx.run, 'draft')) },
+    { killed: null, beside: ['b.md'], exit: 0, events: ['COMMITTED: rules.md', 'COMMITTED: docs/b.md', 'FILES_COMMITTED: 2'], targets: ['lossless', 'lossless'], drafts: [] },
+    `GIVEN a commit killed at its ${tool} WHEN repeated THEN no temp file is left and both files count as committed`);
 }
 
 // ── 7. scan ────────────────────────────────────────────────────────────────
@@ -311,6 +380,26 @@ for (const row of COMMIT) {
     later: [`FILE: rules.md ${grown} bytes | run ${id}, ${Math.floor((100 * (size(body) + 400)) / (grown + 1))}% new since`,
       `FILE: small.md 7 bytes | run ${id}, 0% new since | SEEN`, `TOTAL: 1 files ${grown} bytes`],
   }, 'GIVEN a file whose every line the last run rewrote WHEN scanning THEN SEEN, until enough new text arrives; SEEN files leave TOTAL');
+  const states = {
+    unfinished: (c) => put(c, LOSSLESS),
+    undone: (c) => { put(c, LOSSLESS); commit(c); restore(c); },
+    'untouched draft': () => {},
+    'edited after an unfinished run': (c) => { put(c, LOSSLESS); appendFileSync(c.target(), `${'x'.repeat(Buffer.byteLength(ORIG) - 1)}\n`); },
+  };
+  check('scan.states', Object.fromEntries(Object.entries(states).map(([name, act]) => {
+    const c = snapped({ 'rules.md': ORIG }); act(c);
+    return [name, lines(guard(['scan', c.target()]).out, /^FILE/)[0].replace(/^FILE: rules.md \d+ bytes/, '').replace(c.run, 'RUN_DIR').replace(basename(c.run), 'ID')];
+  })), { unfinished: ' | unfinished RUN_DIR', undone: ' | run ID, undone', 'untouched draft': ' | run ID, 0% new since | SEEN', 'edited after an unfinished run': ' | run ID, 49% new since' },
+  'GIVEN a run that was not committed or was undone WHEN scanning THEN the file is not called processed');
+
+  const old = folder({ '.claude/rules/r.md': ORIG, '.text-optimize/20260101-000000-aaaaaa/orig/.claude/rules/r.md': ORIG });
+  check('scan.old-run', lines(guard(['scan', join(old, '.claude/rules/r.md')]).out, /^FILE/), [`FILE: .claude/rules/r.md ${size(ORIG)} bytes | run 20260101-000000-aaaaaa, 0% new since | SEEN`],
+    'GIVEN a run folder of 6.16 with real names WHEN scanning THEN it is still found');
+
+  const linked = folder({ 'a.md': '# A\n> Draft; `docs/main.md` wins on any difference.\nSee c.md.\n', 'docs/main.md': '# Main\n', 'c.md': 'Этот файл заменён на main.md.\nold-main.md is replaced.\n' });
+  check('scan.link', lines(guard(['scan', ...['a.md', 'docs/main.md', 'c.md'].map((f) => join(linked, f))]).out, /^LINK/),
+    ['LINK a.md:2 -> docs/main.md | > Draft; `docs/main.md` wins on any difference.', 'LINK c.md:1 -> docs/main.md | Этот файл заменён на main.md.'],
+    'GIVEN banners that name another target as the valid one WHEN scanning THEN one LINK row each, none for a plain mention');
   const fresh = folder({ 'one.md': 'Short.\n' });
   check('scan.small', guard(['scan', join(fresh, 'one.md')]).out, 'FILE: one.md 7 bytes\nTOTAL: 1 files 7 bytes | SMALL\n',
     'GIVEN one new tiny file WHEN scanning THEN SMALL');
