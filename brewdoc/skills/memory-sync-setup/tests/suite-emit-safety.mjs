@@ -79,6 +79,13 @@ test('GIVEN shell syntax and a quote in the scalars WHEN the install fence of SK
   const emit = await exec('bash', ['-c', fence], p.root, p.env);
   return [[emit.code, lines(emit.out, /^ {2}(LANGUAGE|FOCUS)/), p.has('PWNED')], [0, [`  LANGUAGE_POLICY = ${text}`, `  FOCUS_EMPHASIS = ${text}`], false]];
 });
+test('GIVEN the memory dir given as a path and texts that end in a full stop WHEN emit THEN the committed skill holds neither the path nor two stops', async () => {
+  const p = project({ 'CLAUDE.md': '# P\n' }), dir = join(p.home, '.claude/projects', p.root.replace(/\//g, '-'), 'memory');
+  mkdirSync(dir, { recursive: true });
+  const emit = await p.run('emit', { ...blocks(p), MEMORY_DIR: dir, LANGUAGE_POLICY: 'English only.', FOCUS_EMPHASIS: 'rulings first.' }), body = p.read(SKILL);
+  return [[emit.code, body.includes(dir), lines(body, /the memory dir \(/).map((l) => /the memory dir \(.*?\)/.exec(l)[0]), lines(body, /^(Standing emphasis|- Language):/).map((l) => l.split('. ')[0]), (await p.run('validate')).code],
+    [0, false, ['the memory dir (in scope: the `MEMORY=` row of Phase 1)'], ['Standing emphasis: rulings first', '- Language: English only'], 0]];
+});
 test('GIVEN no file for one block WHEN emit and validate THEN both name the open slot', async () => {
   const p = project({ 'CLAUDE.md': '# P\n' });
   const emit = await p.run('emit', blocks(p, ['FACT_CATALOGUE'])), validate = await p.run('validate');
@@ -164,6 +171,15 @@ test('GIVEN an old install WHEN section is inserted and restamp runs THEN only s
     [['CONTRACT_MISSING=one-writer'], true, true, [], 0, `${OLD_BODY}\n${section.out}no newline at the end`,
       ['---', 'name', 'disable-model-invocation', 'doc_type', 'version', 'content_version', 'generated_by', 'last_updated', 'surface_files', 'refs_cksum'], true, false, [false, false, false],
       ['NOTE=no one-writer section here: two batches can each delete their copy of one fact'], ['VERDICT=IN SYNC']]];
+});
+test("GIVEN an install with the memory dir as a path of another machine WHEN status, the named lines are replaced, validate THEN our three lines are asked for and the owner's stay", async () => {
+  const p = await install(), old = '/Users/x/.claude/projects/-Users-x-repo/memory', note = `Never open \`${old}/old.md\`; \`${old}\` is backed up.`;
+  p.edit(SKILL, (s) => `${s}\n${note}\nthe session memory dir\n\`${old}\` and every per-agent store.\nMemory dir: \`${old}\` (\`none\` = its batch dropped).\n\`\`\`bash\nfind "$HOME${old.slice(8)}" -name '*.md'\n\`\`\`\n`);
+  const at = (text) => p.read(SKILL).split('\n').findIndex((l) => l.startsWith(text)) + 1, named = [at(`\`${old}`), at('Memory dir:'), at('find "$HOME')].join(' ');
+  const status = await p.run('status'), validate = await p.run('validate');
+  p.edit(SKILL, (s) => s.split('\n').map((l, i) => (named.split(' ').includes(`${i + 1}`) ? l.replace(`$HOME${old.slice(8)}`, '$MEMORY_DIR').replace(`\`${old}\``, "(of the session's profile)") : l)).join('\n'));
+  return [[lines(status.out, /^DRIFT/), validate.code, lines(validate.out, /^❌/).map((l) => /lines [\d ]+/.exec(l)?.[0]), (await p.run('validate')).code, lines((await p.run('status')).out, /^(DRIFT|VERDICT)/), p.read(SKILL).includes(`\n${note}\n`)],
+    [[`DRIFT=the memory dir is a path of one machine and profile, lines ${named}`], 1, [`lines ${named}`], 0, ['VERDICT=IN SYNC'], true]];
 });
 test('GIVEN an install stamped by a newer plugin WHEN status and validate THEN neither asks for a step back', async () => {
   const p = await install();

@@ -88,6 +88,8 @@ and resumes from there; a short read-only agent needs only its Return Contract.
 
 ## Read on demand
 
+Reading one was refused -> go on without it and name the file in the return.
+
 | File | Read when |
 |---|---|
 | `${CLAUDE_PLUGIN_ROOT}/references/agent-template.md` | every agent: description, sections, Guardrails, checklist |

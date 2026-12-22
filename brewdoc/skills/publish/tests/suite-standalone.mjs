@@ -55,6 +55,14 @@ for (const copy of COPIES) {
       updates: [true] }, 'no operator, quote or expansion outside a single-quoted slot');
   });
 
+  test(`${copy.name}: GIVEN a first page without an account WHEN the steps are followed in order THEN the question about the owner key comes before anything is sent`, () => {
+    const steps = [...read('SKILL.md').split('## Perform the requested work\n')[1].split('\n## ')[0].matchAll(/^\d\. \*\*(.+?):\*\* (.*)$/gm)];
+    const key = steps[1]?.[2] ?? '';
+    assert.deepEqual({ steps: steps.map(step => step[1]), step: ['references/ownership.md', 'publish only after the answer', 'No answer → publish nothing'].filter(part => !key.includes(part)),
+      question: read('references/ownership.md').includes('“Save the new brewpage.app owner key') },
+    { steps: ['Draft', 'Owner key first', 'Publish or compose and publish', 'Update'], step: [], question: true }, 'a key is never stored before the owner agreed');
+  });
+
   test(`${copy.name}: GIVEN every curl line in scripts and docs WHEN collected THEN each sends exactly this copy's User-Agent`, () => {
     const code = ['scripts/brewpage-run.sh', 'scripts/brewpage-lib.sh'].flatMap(file => read(file).split('\n')).filter(line => /^\s*[^#\s>].*\bcurl -/.test(line));
     const docs = ['SKILL.md', 'README.md', ...copy.docs].map(read);

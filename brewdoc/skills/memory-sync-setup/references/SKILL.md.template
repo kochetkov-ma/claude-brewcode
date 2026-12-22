@@ -19,11 +19,11 @@ Every brief names them, the report names the layers they skip. The rest is `{FOC
 
 `{SCOPE}`, the source of the change facts:
 - `session` (default): you list what this conversation did: modules, env vars, migrations, commands, behaviour.
-- `branch`: `git diff $(git merge-base HEAD "$MAIN")..HEAD`; `$MAIN` = `git symbolic-ref --short refs/remotes/origin/HEAD`, else `{DEFAULT_BRANCH}`.
+- `branch`: `git diff <main>...HEAD`; `<main>` = the output of `git symbolic-ref --short refs/remotes/origin/HEAD`, else `{DEFAULT_BRANCH}`.
 - `commit <sha>` or `commit <a>..<b>`: `git show` or `git diff`. `recent[:N]`: `git diff HEAD~N..HEAD`, default 10.
 - `all`: no change facts, every checkable fact is verified again.
 
-`{LEVEL}`: `quick` (default) takes the files that changed since the last sync or name a change fact, `full` every file not in sync at its current bytes. Scope `all` and depth `HARD` mean `full`.
+`{LEVEL}`: `quick` (default) takes the files that changed since the last sync or name a change fact, `full` every file not in sync at its current bytes, after a quick run every file. Scope `all` and depth `HARD` mean `full`.
 
 `{DEPTH}`: `NORMAL`, or `HARD` (`hard`, "too much context"): also both passes of `references/hard-sync.md`.
 
@@ -35,7 +35,7 @@ Start the final report with one line in the user's language: the first line of t
 
 ## Surface
 
-Every file that enters a model's context by itself, tracked by Git or not: the CLAUDE.md and AGENTS.md families at any depth, rules, conventions, agents, skills with their references, the memory dir `{MEMORY_DIR}` (`none`: say so in the report) and every per-agent store. At generation: {SURFACE_COUNTS}; only the Phase 1 enumeration counts. Task state is not memory: {TRACKER_NOTE}.
+Every file that enters a model's context by itself, tracked by Git or not: the CLAUDE.md and AGENTS.md families at any depth, rules, conventions, agents, skills with their references, the memory dir ({MEMORY_DIR}) and every per-agent store. At generation: {SURFACE_COUNTS}; only the Phase 1 enumeration counts. Task state is not memory: {TRACKER_NOTE}.
 
 {EXCLUDED_TABLE}
 
@@ -64,9 +64,10 @@ ENUM
 - At `REFS` each cited outside file joins the batch of its first citing file in path order.
 - The block leaves out this skill (Phase 4 owns it), `.claude/reports/**`, `.codex/reports/**`, `.claude/worktrees/**` and a nested `CLAUDE.md` or `AGENTS.md` in a git-ignored folder: copies, not memory.
 
-Shell state does not last between calls: write the printed `RUN=` path and `V="${CLAUDE_SKILL_DIR}/scripts/verify.sh"` literally into every later command. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
+Below, `$RUN` stands for the printed `RUN=` path and `$V` for `${CLAUDE_SKILL_DIR}/scripts/verify.sh`. Write both out in every later command: shell state does not last between calls, and a variable makes Claude Code ask the user. One `verify.sh` call is one Bash call, with nothing before or after it. No `RUN=` line, or rc 2 from any `verify.sh` call: stop and report, never guess a path.
 
-- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. Start your own later commands with `cd "<ROOT>" &&` and each brief with `Paths count from <ROOT>.`
+- `ROOT=`: the session runs below the project folder, and every path counts from `ROOT`. `verify.sh` goes there by itself. Your other commands start with `cd "<ROOT>" &&`, Git with `git -C "<ROOT>"`, each brief with `Paths count from <ROOT>.`
+- `MEMORY=`: the memory dir of this session's profile and repository. `none`: this profile has none here, say so in the report.
 - `DUP`: one file in two batches; correct the block, run again. `GONE`: correct the block in Phase 4.
 - `BROKEN`: an unresolved reference, for that batch's brief. `LINK`: a dangling link in a rules folder, report only; before 2.1.345 one disables all user rules.
 - `OVER`: a `MEMORY.md` above 200 lines or 25,000 bytes, where Claude Code warns at start-up; compress that home first.
@@ -83,6 +84,8 @@ Then:
 One subagent per `SPAWN` row, all spawned in one message: the batch's owner if a `name:` under `.claude/agents/` matches and its `tools:`, if it has the key, include `Edit`; else `general-purpose`. Fill the brief: `{FACT_ROWS}` = the checkable facts that name something in these files or a change fact (all at `full`), `{INVARIANT_ROWS}` = the whole table, `{ONE_WRITER_LINE}` = the brief line and JSON field of "One writer for cross-batch duplicates". Its rules bind you too.
 
 Do not read a subagent's report from the `Agent` result: in a default interactive session the call returns `Async agent launched successfully` and the report arrives later as a completion notification. After the spawn end the turn, and start the dependent step from the notification. Close each such turn with `[memory-sync] RUN=<path>; waiting for: <batch ids>`. If the call did return the report, go on at once. An agent that failed or returned no JSON is spawned once more; then its files are unresolved.
+
+With the first notification this skill's own `model` and tool approval end. So every `Agent` call, in every phase, carries `model: "opus"`, unless the agent's own file sets a model other than `inherit`.
 
 ```
 ## memory-sync batch {BATCH} (scope {SCOPE}, level {LEVEL}, depth {DEPTH}, reach {REACH})
@@ -115,6 +118,8 @@ Rules:
   key exists, `[DICT: ...]` headers kept, numbered rule ids never renumbered or reordered; append a new id.
 - Language: {LANGUAGE_POLICY}. Never strip an intentional trigger alias.
 - Read-only Git. No build, test suite or migration.
+- One plain command per Bash call, every value written out: no variable, loop, brace expansion, inline script or `cd` before
+  `git`. Claude Code asks the user about each of these.
 - A block delimited by another tool's begin/end markers (e.g. `<!-- BEGIN brewcode:semble -->` ..
   `<!-- END brewcode:semble -->`) is owned by that setup, which re-creates it on upgrade: never compress, move,
   dedup or delete it, both marker lines included. Dedup from the other copy; report it as `managed by <setup>`.
@@ -135,7 +140,8 @@ As each report arrives, without waiting for the others:
 ```
 ## memory-sync VERIFY {BATCH} (scope {SCOPE}, depth {DEPTH}, reach {REACH})
 GOAL: prove or disprove every claim in the batch JSON against the code, never against the file just written.
-ROLE: independent and read-only. verify.sh already ran checks c-f and j.
+ROLE: independent and read-only. verify.sh already ran checks c-f and j. One plain command per Bash call, every value
+written out: no variable, loop, brace expansion, inline script or `cd` before `git`, else the user is asked.
 SCOPE: {FILE_LIST}, the baseline copies in $RUN/base/, and what they cite. No secrets; report evidence you cannot reach.
 CONTEXT: the batch JSON; {FACT_ROWS}; ${CLAUDE_SKILL_DIR}/references/ holds the files named below.
 a. Verify every ADDED and FIXED fact in the code.
@@ -162,12 +168,16 @@ JSON field: `"dedup_cross": [{"fact": "", "mine": "<file:line>", "other": "<file
 After the LAST spawn is checked, the coordinator alone, no sibling running:
 1. Per `dedup_cross` row re-read both places now. In both -> keep the home (memory-guide Dedup), replace the other copy.
    In one -> leave it. In none -> restore the line from `$RUN/base/<file>`.
-2. `bash "$V" bounds "$RUN"`, then `bash "$V" lost "$RUN"`.
-3. `LOST<TAB>token<TAB>file:line` = a backticked token of the baseline that no surface file holds now. It needs a
+2. `bash "$V" copies "$RUN" '<old value>' '<old value>'` with the old value of every `fixed` and `removed` entry of all
+   JSONs (none: skip this step), each as the shortest text that only this fact has.
+   `COPY<TAB>value<TAB>file:line<TAB>text` = it still stands in the surface: correct or remove it there too. It means
+   something else, or you may not edit the file: name it in the report. No report with an unanswered COPY row.
+3. `bash "$V" bounds "$RUN"`, then `bash "$V" lost "$RUN"`.
+4. `LOST<TAB>token<TAB>file:line` = a backticked token of the baseline that no surface file holds now. It needs a
    `removed` entry saying the fact is gone from reality; else restore the line. No report with an unanswered LOST row.
 <!-- END one-writer -->
 
-In step 3 these count as a `removed` entry: the old value of a `fixed` entry, a line of `obvious_deleted` that the checker confirmed generic, a memory row deleted as an event. A `dedup` entry never does. `OUTSIDE` from `bounds` is a violation. Without its closing `LOST-CHECK` line `lost` has crashed: stop. Then `check` every file you edited here and run the commands the House invariants name for after an edit.
+In step 4 these count as a `removed` entry: the old value of a `fixed` entry, a line of `obvious_deleted` that the checker confirmed generic, a memory row deleted as an event. A `dedup` entry never does. `OUTSIDE` from `bounds` is a violation. Without the closing line, `COPIES-CHECK` or `LOST-CHECK`, `copies` or `lost` has crashed: stop. Then `check` every file you edited here and run the commands the House invariants name for after an edit.
 
 ## Phase 4 - Self-sync
 
@@ -185,6 +195,6 @@ In chat, no file. A positive total comes right after the first line, justified l
 | Layer | Lines before | Lines after | Delta |   last row TOTAL {K} from bounds
 ```
 
-Then, `none` where empty: skipped batches and why; the 5 longest files, before and after; open violations; cross-batch duplicates and LOST rows; broken references, rule links, outside files edited; uncertain facts; stale documents; audit counts and seat contradictions; prompt rewrites; per memory home rows kept, merged, promoted, deleted; stores by verdict, removed, salvaged; self-sync; proposal.
+Then, `none` where empty: skipped batches and why; the 5 longest files, before and after; open violations; cross-batch duplicates, COPY and LOST rows; broken references, rule links, outside files edited; uncertain facts; stale documents; audit counts and seat contradictions; prompt rewrites; per memory home rows kept, merged, promoted, deleted; stores by verdict, removed, salvaged; self-sync; proposal.
 
 Then `bash "$V" mark "$RUN" {LEVEL} {DEPTH}` records the sync and removes `$RUN`. With unresolved violations, or layers the user limited out, run `bash "$V" drop "$RUN"` instead: the next run selects those files again. Nothing changed: after the first line say only `memory already in sync for {SCOPE} (level {LEVEL})`.

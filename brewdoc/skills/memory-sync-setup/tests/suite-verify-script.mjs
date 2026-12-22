@@ -192,17 +192,34 @@ for (const c of LOST) {
   check(c.name, [passed, r.code, r.lines], [[0, 0], ...c.want]);
 }
 
+// ── 5b. a corrected claim that other files repeat (`dedup_cross` names two places only) ──
+for (const c of [
+  { name: 'one of three copies and the skill itself still hold the old value', values: ['max 5 MB', '`old.sh`'], edit: {},
+    want: [1, ['COPY\tmax 5 MB\t.claude/rules/b.md:2\tUploads: Max 5 MB, 5 files.', 'COPY\tmax 5 MB\t.claude/skills/memory-sync/SKILL.md:1\t| limit | max 5 MB |', 'COPIES-CHECK\tvalues=2\tcopies=2']] },
+  { name: 'every copy is corrected and one file is deleted', values: ['max 5 MB'], edit: { '.claude/rules/b.md': null, '.claude/skills/memory-sync/SKILL.md': '| limit | max 8 MB |\n' },
+    want: [0, ['COPIES-CHECK\tvalues=1\tcopies=0']] },
+  { name: 'no value is given', values: [], edit: {}, want: [2, ['❌ FAILED: copies takes the old values as arguments']] },
+]) {
+  const { root, run } = fixture({ 'CLAUDE.md': '# Root\nmax 5 MB\n', '.claude/rules/b.md': '# B\nUploads: Max 5 MB, 5 files.\n', '.claude/skills/memory-sync/SKILL.md': '| limit | max 5 MB |\n' },
+    [['root', 'CLAUDE.md'], ['rules', '.claude/rules/b.md']]);
+  v(root, ['snapshot', run]);
+  Object.entries({ 'CLAUDE.md': '# Root\nmax 8 MB\n', ...c.edit }).forEach(([p, body]) => place(join(root, p), body));
+  const r = v(root, ['copies', run, ...c.values]);
+  check(`GIVEN a fact corrected in one file WHEN copies and ${c.name} THEN exactly the lines that are left`, [r.code, r.lines], c.want);
+}
+
 // ── 6. last-sync state: when a run may stop early, which files `full` reads ────
 const SURFACE = { 'CLAUDE.md': 'a\nb\n', '.claude/rules/a.md': 'cites `src/x.ts`\n', '.claude/rules/b.md': 'plain\n' };
 const ENUM = "find CLAUDE.md .claude/rules -name '*.md' | sort | sed 's/^/all\t/'\n";
 const STATE = '.git/memory-sync.state';
 const editState = (root, re, to) => write(join(root, STATE), readFileSync(join(root, STATE), 'utf8').replace(re, to));
 // A first run that edits one surface file, is marked, then committed together with its own edits.
-function synced(mark = ['full', 'NORMAL'], env = {}) {
+function synced(mark = ['full', 'NORMAL'], drop = null) {
   const { root } = fixture({ ...SURFACE, 'src/x.ts': 'x\n', 'src/y.ts': 'y\n' }, []);
-  const run = v(root, ['inventory', ...mark], env, ENUM).lines[0].slice(4);
+  const run = v(root, ['inventory', ...mark], {}, ENUM).lines[0].slice(4);
   v(root, ['select', run, '--full']);
   write(join(root, 'CLAUDE.md'), 'a\n');
+  if (drop) rmSync(join(root, drop));
   const marked = v(root, ['mark', run, ...mark]);
   commit(root);
   return { root, run, marked };
@@ -222,6 +239,10 @@ const RUNS = [
     state: ['AUDIT-DUE'], full: whole },
   { name: 'the recorded commit is gone', then: r => editState(r, /commit=.*/, `commit=${'0'.repeat(40)}`), ask: ['quick', 'NORMAL'],
     state: ['NO-STATE'], full: whole },
+  { name: 'the sync deleted a file', drop: '.claude/rules/b.md', ask: ['quick', 'NORMAL'], state: [FRESH], full: skip('.claude/rules/a.md', 'CLAUDE.md') },
+  { name: 'a file that the sync deleted is back', drop: '.claude/rules/b.md', then: r => write(join(r, '.claude/rules/b.md'), 'plain\n'), ask: ['quick', 'NORMAL'],
+    state: ['CHANGED\t.claude/rules/b.md'],
+    full: ['HIT\tall\t.claude/rules/b.md\tchanged', ...skip('.claude/rules/a.md', 'CLAUDE.md'), 'SPAWN\tall#1\t1\t.claude/rules/b.md'] },
   { name: 'a rule changed', then: r => write(join(r, '.claude/rules/b.md'), 'other\n'), ask: ['quick', 'NORMAL'],
     state: ['CHANGED\t.claude/rules/b.md'],
     full: ['HIT\tall\t.claude/rules/b.md\tchanged', ...skip('.claude/rules/a.md', 'CLAUDE.md'), 'SPAWN\tall#1\t1\t.claude/rules/b.md'] },
@@ -230,7 +251,7 @@ const RUNS = [
     full: ['HIT\tall\t.claude/rules/a.md\tterm: src/x.ts', ...skip('.claude/rules/b.md', 'CLAUDE.md'), 'SPAWN\tall#1\t1\t.claude/rules/a.md'] },
 ];
 for (const c of RUNS) {
-  const { root } = synced(c.mark);
+  const { root } = synced(c.mark, c.drop);
   c.then?.(root);
   const inv = v(root, ['inventory', ...c.ask], {}, ENUM);
   const sel = v(root, ['select', inv.lines[0].slice(4), '--full']);
@@ -288,6 +309,24 @@ for (const c of [
       [`MARKED\t${c.state}\tlevel=full\tdepth=NORMAL`], [...where, size(5), FRESH]]);
 }
 
+// ── 7b. the memory dir of the session, never a stored path ─────────────────────
+{
+  const { root } = fixture({ 'CLAUDE.md': 'a\n' }, []), linked = join(BASE, 'linked tree');
+  git(root, 'worktree', 'add', '-q', '--detach', linked);
+  const profile = name => join(BASE, `profile-${name}`), slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
+  const dir = name => join(profile(name), 'projects', slug(root), 'memory');
+  for (const name of ['a', 'b']) write(join(dir(name), `${name}.md`), 'fact\n');
+  const block = `ls CLAUDE.md | sed 's/^/root\t/'\nfind "$MEMORY_DIR" -name '*.md' | sed 's/^/memory\t/'\n`;
+  const seen = (cwd, name) => {
+    const r = v(cwd, ['inventory'], { CLAUDE_CONFIG_DIR: profile(name) }, block), run = r.lines[0].slice(4);
+    return [r.lines.slice(1).filter(l => l !== 'NO-STATE'), readFileSync(join(run, 'batches.tsv'), 'utf8'), spawnSync('bash', [join(run, 'enum.sh')], { cwd, encoding: 'utf8' }).stdout];
+  };
+  const want = (name) => { const list = `root\tCLAUDE.md\n${name ? `memory\t${dir(name)}/${name}.md\n` : ''}`;
+    return [[`MEMORY=${name ? dir(name) : 'none'}`, `SNAPSHOT\tfiles=${name ? 2 : 1}\tlines=${name ? 2 : 1}\tbatches=${name ? 2 : 1}`], list, list]; };
+  check('GIVEN one committed block with $MEMORY_DIR WHEN inventory runs in two profiles, a linked worktree and a profile without memory THEN each lists its own files, also when enum.sh runs again',
+    [seen(root, 'a'), seen(root, 'b'), seen(linked, 'a'), seen(root, 'c')], [want('a'), want('b'), want('a'), want(null)]);
+}
+
 // ── 8. stale documents, MEMORY.md size, dangling rule links ───────────────────
 {
   const dated = (day, body) => `---\nlast_updated: "${day}"\n---\n${body}\n`;
@@ -340,7 +379,7 @@ for (const c of [
   const modes = [...readFileSync(VERIFY, 'utf8').split('case "$MODE" in')[1].matchAll(/^ {2}([a-z]+)\)/gm)].map(m => m[1]);
   const used = [...new Set([...template.matchAll(/(?:bash "\$V"|scripts\/verify\.sh") ([a-z]+)/g)].map(m => m[1]))].sort();
   check('GIVEN the emitted template WHEN its verify.sh calls are read THEN each is a mode of the script',
-    [used, used.filter(m => !modes.includes(m))], [['bounds', 'check', 'docs', 'drop', 'inventory', 'lost', 'mark', 'select'], []]);
+    [used, used.filter(m => !modes.includes(m))], [['bounds', 'check', 'copies', 'docs', 'drop', 'inventory', 'lost', 'mark', 'select'], []]);
 }
 
 // ── 11. RUN is an absolute existing dir; inventory owns Phase 1 in one call ─────

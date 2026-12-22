@@ -80,6 +80,8 @@ call a fix done without both results of step 7.
 
 ## Read on demand
 
+Reading one was refused -> go on without it and name the file in the return.
+
 | File | Read when |
 |---|---|
 | `${CLAUDE_PLUGIN_ROOT}/references/prompt-contract.md` | every skill, step 2 |

@@ -34,7 +34,12 @@ Purpose: Brief description
 Routing: additionalContext -> Claude sees as <system-reminder>
 Config: .claude/settings.json
 Test fire: exit code, malformed-input policy, event-specific decision verified
+Size: <lines> | Gap: <calls it does not catch, or none>
 ```
+
+Read the `Gap` line. A hook on shell commands compares the text of the command with a pattern: it stops the usual ways, not every way that can be thought of.
+
+The agent reads reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
 
 ## Say these two things in the brief
 

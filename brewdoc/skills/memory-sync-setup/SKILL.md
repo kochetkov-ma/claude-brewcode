@@ -60,7 +60,7 @@ Report the verdict and each `DRIFT=` row with the mode that fixes it. Write noth
 
 ## install
 
-**1. Scan.** Run `generate.sh scan`. Then read `CLAUDE.md`, the rules and what else the table below needs; search with `rg` and `find`. Above about 100 surface files let read-only `Explore` agents, one per area, collect checkable facts. Their reports arrive as completion notifications, not in the `Agent` result: end the turn after the spawn and go on from the notifications.
+**1. Scan.** Run `generate.sh scan`. Then read `CLAUDE.md`, the rules and what else the table below needs; search with `rg` and `find`. Above about 100 surface files let read-only `Explore` agents (`model: "opus"`), one per area, collect checkable facts. Their reports arrive as completion notifications, not in the `Agent` result: end the turn after the spawn and go on from the notifications. This skill's own `model` and tool approval end with that turn.
 
 **2. Decide.** Four tables and up to four scalars; everything else the script derives.
 
@@ -72,7 +72,7 @@ Report the verdict and each `DRIFT=` row with the mode that fixes it. Write noth
 | Exclusions, each with its reason | `docs/**`, source code, secrets, `.claude/features/**` and other task state, build output, reports, worktrees | `EXCLUDED_TABLE` |
 | Checkable facts | what the instruction files claim: paths, scripts, build aliases, lint rules, version pins, env-var names (never values), routes, migrations, test tiers, CI gates | `FACT_CATALOGUE` |
 | House invariants | list below | `INVARIANTS_TABLE` |
-| Memory dir | `MEMORY_DIR=` of the scan, in scope only if the user agrees; per-agent stores are a separate question | scalar `MEMORY_DIR` |
+| Memory dir | `MEMORY_DIR=` of the scan, in scope only if the user agrees; per-agent stores are a separate question | scalar `MEMORY_DIR`: `session` or `none`, never the path |
 | Languages | which files may carry non-English trigger words; removing an intended one is a regression | scalar `LANGUAGE_POLICY` |
 | Default branch | only when the scan says `UNDERIVABLE`: ask, never assume `main` | scalar `DEFAULT_BRANCH` |
 | Emphasis | the rest of the prompt | scalar `FOCUS_EMPHASIS` |
@@ -91,6 +91,8 @@ Every row names a real path, command and agent. Leave out a fact whose command d
 
 **4. Write** in one Bash call, because shell state does not last. `ENUMERATION_BASH` is plain shell without a fence that prints `batch<TAB>path<TAB>flag`; list files with `ls` and `find`, so that a new file is found by the next run, and spell arguments `${1}`, because a skill load replaces a bare one. The other three hold a whole table with its header line.
 
+The skill is committed and runs in other clones and profiles, so no block holds a path of this machine. `verify.sh` sets `$MEMORY_DIR` for the enumeration to the memory dir of the session that runs it; a store in the profile is `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/agent-memory/<agent>"`.
+
 ```bash
 B=$(mktemp -d) && echo "BLOCKS=$B" &&
 cat > "$B/ENUMERATION_BASH.md" <<'BLOCK' &&
@@ -103,7 +105,7 @@ find .claude/rules -name 'api-*.md' | sort | row rules-api
 # rules-rest: owner=general-purpose
 find .claude/rules -name '*.md' -not -name 'api-*.md' | sort | row rules-rest
 # memory: owner=general-purpose
-find "/abs/memory/dir" -name '*.md' | sort | row memory nosplit
+find "$MEMORY_DIR" -name '*.md' | sort | row memory nosplit
 BLOCK
 cat > "$B/EXCLUDED_TABLE.md" <<'BLOCK' &&
 | Excluded | Reason |
@@ -117,23 +119,23 @@ cat > "$B/INVARIANTS_TABLE.md" <<'BLOCK' &&
 | Invariant | Rule |
 |---|---|
 BLOCK
-export LANGUAGE_POLICY='...' FOCUS_EMPHASIS='...' MEMORY_DIR='...' MEMORY_SYNC_BLOCKS="$B" &&
+export LANGUAGE_POLICY='...' FOCUS_EMPHASIS='...' MEMORY_DIR='none' MEMORY_SYNC_BLOCKS="$B" &&
 CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash "${CLAUDE_SKILL_DIR}/scripts/generate.sh" emit
 ```
 
 Keep the single quotes, so that nothing in a value runs, and write a `'` inside it as `'\''`. Leave out a scalar you have no value for: `emit` prints each value it used. An `OPEN:` row is a slot without a block file: replace it in the written `SKILL.md` with Edit.
 
-**5. Check.** Run `generate.sh validate`, then the batch list with the new script. `DUP`, `GONE` or no `SNAPSHOT` line: correct the block in the written `SKILL.md` and in the block file, run again.
+**5. Check.** Run `generate.sh validate`, then the batch list with the new script. `DUP`, `GONE`, no `SNAPSHOT` line, or `MEMORY=none` with memory in scope: correct the block in the written `SKILL.md` and in the block file, run again.
 
 ```bash
 B="<the BLOCKS path>"; V=.claude/skills/memory-sync/scripts/verify.sh
-cd "${CLAUDE_PROJECT_DIR}" && OUT=$(bash "$V" inventory < "$B/ENUMERATION_BASH.md"); printf '%s\n' "$OUT" | grep -E '^(DUP|GONE|SNAPSHOT)'
+cd "${CLAUDE_PROJECT_DIR}" && OUT=$(bash "$V" inventory < "$B/ENUMERATION_BASH.md"); printf '%s\n' "$OUT" | grep -E '^(MEMORY=|DUP|GONE|SNAPSHOT)'
 bash "$V" drop "$(printf '%s\n' "$OUT" | sed -n 's/^RUN=//p')"
 ```
 
 Check by reading that every `owner=` is `general-purpose` or a `name:` from the scan's agent list: an invented agent breaks the first run.
 
-**6. Report:** files, lines and batches from the `SNAPSHOT` row; owners; verify-only files and exclusions with reasons, `docs/**` first, because people expect it to be synced; number of facts and invariants; facts that cannot be checked; branch, memory dir, stores, languages, emphasis. Then how to run it: `/memory-sync` (facts of this conversation), `/memory-sync full`, `/memory-sync all "only rules"`, `/memory-sync branch`, `/memory-sync all hard`. `/memory-sync` works now. If `.claude/skills/` did not exist before, the user runs `/reload-skills` first (per the changelog, not probed).
+**6. Report:** files, lines and batches from the `SNAPSHOT` row; owners; verify-only files and exclusions with reasons, `docs/**` first, because people expect it to be synced; number of facts and invariants; facts that cannot be checked; branch, memory dir, stores, languages, emphasis. Then how to run it: `/memory-sync` (facts of this conversation), `/memory-sync full`, `/memory-sync all "only rules"`, `/memory-sync branch`, `/memory-sync all hard`. Auto mode asks almost nothing during a sync; in acceptEdits choose "allow Claude to edit files in this project's .claude folder" at the first question. `/memory-sync` works now. If `.claude/skills/` did not exist before, the user runs `/reload-skills` first (per the changelog, not probed).
 
 ## upgrade
 
@@ -146,7 +148,8 @@ Check by reading that every `owner=` is `general-purpose` or a `name:` from the 
    ```
 3. Edit only what a drift row names. Never re-add other template text the project lacks.
    - `surface`: run `generate.sh scan` and correct the rows of the skill's own tables that name files which are gone or miss a new group of files. An older install has more than four tables; keep its layout.
-   - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 2 and 3 and the text after the END marker, and let step 1 restore the fact from the `dedup_cross` row. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief.
+   - `CONTRACT_MISSING=one-writer`: insert the output of `generate.sh section one-writer` after the verify phase, and change a sentence that contradicts it (an agent may delete its copy because the home is in another batch). In a body that does not use `verify.sh`, leave out steps 3 and 4 and the text after the END marker, let step 1 restore the fact from the `dedup_cross` row, and in step 2 search with `rg -nF`. A body that already leaves such duplicates to one writer needs only the `dedup_cross` field in its brief and step 2.
+   - `the memory dir is a path of one machine`: in the lines it names replace that path, in the shell block with `$MEMORY_DIR`, in the sentence with "(of the session's profile)". A body that does not call `verify.sh inventory` sets it first in that block: `MEMORY_DIR=$(bash .claude/skills/memory-sync/scripts/verify.sh memory-dir)`. The same path anywhere else is the owner's text and stays. Name the old path in the report.
 4. For files that are `edited` while `content_version` is behind, ask once and name the files in the question: keep yours (default), take the shipped file, or see the diff (then ask again with it in the preview). Say there that an old `memory-guide.md` lacks the one-writer rule: two batches can each delete their copy of one fact. Only for "take the shipped file" copy it over.
 5. Run `generate.sh restamp`, then `generate.sh validate`, then the check. A ❌ or an `OUTSIDE` row: stop and report it as a defect of this run.
    ```bash

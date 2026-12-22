@@ -129,32 +129,7 @@ derive_git_visibility() {
   else echo "mixed ($_yes tracked, $_no untracked)"; fi
 }
 
-json_string() {
-  _m=$(sed -n 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n 1)
-  printf '%s\n' "$_m"
-}
-
-# autoMemoryDirectory (local, project, profile settings), else the first existing folder named after the repository or this checkout.
-derive_memory_dir() {
-  _cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-  for _f in .claude/settings.local.json .claude/settings.json "$_cfg/settings.json"; do
-    [ -f "$_f" ] || continue
-    _m=$(json_string "$_f" autoMemoryDirectory)
-    case "$_m" in '') continue ;; [~]/*) _m="$HOME/${_m#??}" ;; esac
-    printf '%s\n' "$_m"; return 0
-  done
-  # Memory is shared per repository: a linked worktree uses the folder of the main checkout.
-  _common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-  case "$_common" in /*/.git) set -- "${_common%/.git}" "$ROOT" ;; *) set -- "$ROOT" ;; esac
-  for _b in "$@"; do
-    # The exact encoding is not documented: each known spelling is tried, none is asserted.
-    for _e in 's|/|-|g' 's|[/.]|-|g' 's|[^A-Za-z0-9]|-|g'; do
-      _m="$_cfg/projects/$(printf '%s\n' "$_b" | sed "$_e")/memory"
-      if [ -d "$_m" ]; then printf '%s\n' "$_m"; return 0; fi
-    done
-  done
-  echo none
-}
+memory_dir() { bash "$REFS/verify.sh" memory-dir; }
 
 derive_tracker_note() {
   if [ -d .claude/features ]; then echo ".claude/features/** is operational task state, owned by the task board"
@@ -234,7 +209,7 @@ scan_target() {
   hdr "Hook files (never edited; some may react to memory edits)"
   walk .claude/hooks -maxdepth 1 "${FILES[@]}" -print | LC_ALL=C sort | or_none
   hdr "Derived values (emit uses them unless you export another value; MEMORY_DIR only when exported)"
-  printf 'PROJECT_NAME=%s\nDEFAULT_BRANCH=%s\nMEMORY_DIR=%s\n' "$(basename "$ROOT")" "$(derive_branch)" "$(derive_memory_dir)"
+  printf 'PROJECT_NAME=%s\nDEFAULT_BRANCH=%s\nMEMORY_DIR=%s\n' "$(basename "$ROOT")" "$(derive_branch)" "$(memory_dir)"
   printf 'GIT_VISIBILITY=%s\nTRACKER_NOTE=%s\nSURFACE_COUNTS=%s\n' "$(derive_git_visibility)" "$(derive_tracker_note)" "$COUNTS"
 }
 
@@ -341,6 +316,11 @@ export_scalars() {
   for _k in $SCALAR_KEYS; do
     _v=${!_k:-}
     if [ -z "$_v" ]; then _v=$(default_of "$_k"); fi
+    # The skill is committed: never a path of this machine. The other three end in a full stop of the template.
+    case "$_k" in
+      MEMORY_DIR) if [ "$_v" = none ]; then _v='out of scope: say so in the report'; else _v='in scope: the `MEMORY=` row of Phase 1'; fi ;;
+      LANGUAGE_POLICY|FOCUS_EMPHASIS|TRACKER_NOTE) _v=${_v%.} ;;
+    esac
     export "$_k=$(printf '%s' "$_v" | tr '\n\r' '  ')"
   done
   [ "$DEFAULT_BRANCH" != UNDERIVABLE ] || die "several branches and no remote HEAD: ask for the default branch, export DEFAULT_BRANCH=<name>"
@@ -376,6 +356,19 @@ open_slots() {
   _rc=0; _hits=$(grep -nxE "\\{(${BLOCK_KEYS// /|})\\}" "$1") || _rc=$?
   [ "$_rc" -le 1 ] || die "grep cannot read $1"
   if [ -n "$_hits" ]; then printf '%s\n' "$_hits"; fi
+}
+
+# Lines of $1 where this setup wrote the memory dir as a path of one machine: its sentence and the shell blocks. Other text is the owner's.
+fixed_memory() {
+  _a=$(sed -n 's/.*[Mm]emory dir:\{0,1\} `\([/~][^`]*\)`.*/\1/p' "$1" | head -n 1); _b=$(memory_dir)
+  if [ "$_b" = none ]; then _b=; fi
+  # Without the profile part, so that `$HOME/...` and `~/...` count too.
+  A="${_a##*/projects/}" B="${_b##*/projects/}" awk '
+    /^[[:space:]]*```/ { code = !code; next }
+    (ENVIRON["A"] != "" && index($0, ENVIRON["A"])) || (ENVIRON["B"] != "" && index($0, ENVIRON["B"])) {
+      if (code || /[Mm]emory dir:? `[\/~]/ || /^`[\/~][^`]*` and every per-agent/) out = out " " NR
+    }
+    END { print substr(out, 2) }' "$1" || die "awk cannot read $1"
 }
 
 # The marked block plus the text after it up to the next heading: that text says how the block is answered.
@@ -422,6 +415,8 @@ validate_skill() {
   done
   _open=$(open_slots "$BODY")
   if [ -n "$_open" ]; then echo "❌ unfilled slots in $BODY, replace each with Edit:"; printf '%s\n' "$_open"; _bad=1; fi
+  _at=$(fixed_memory "$BODY")
+  if [ -n "$_at" ]; then echo "❌ $BODY holds the memory dir as a path of this machine, lines $_at: write \$MEMORY_DIR in the block, verify.sh sets it"; _bad=1; fi
   for _k in $STAMP_KEYS; do
     _v=$(fm "$BODY" "$_k")
     # refs_cksum is empty when no reference of ours is left.
@@ -462,6 +457,8 @@ status_report() {
   done
   _open=$(open_slots "$body")
   if [ -n "$_open" ]; then drift "unfilled slots: ${_open//$'\n'/ }"; fi
+  _at=$(fixed_memory "$body")
+  if [ -n "$_at" ]; then drift "the memory dir is a path of one machine and profile, lines $_at"; fi
   if ! grep -qF dedup_cross "$body"; then
     # The refs_cksum key came with the section: a body with the key had the offer, so its absence is the owner's choice.
     if grep -q '^refs_cksum:' "$body"; then echo "NOTE=no one-writer section here: two batches can each delete their copy of one fact"

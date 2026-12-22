@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # /memory-sync mechanical checks; paths count from the project folder. Known limit: `lost` sees backticked tokens only; the one-writer rule covers plain prose.
-# Modes: inventory [quick|full] [NORMAL|HARD] < enum-block | init | snapshot RUN | changed RUN [LEVEL] [DEPTH] | docs RUN | select RUN [--full|--all] | check RUN FILE... | bounds RUN | lost RUN | mark RUN [LEVEL] [DEPTH] | drop RUN
+# Modes: inventory [quick|full] [NORMAL|HARD] < enum-block | init | snapshot RUN | changed RUN [LEVEL] [DEPTH] | docs RUN | select RUN [--full|--all] | check RUN FILE... | copies RUN OLD-VALUE... | bounds RUN | lost RUN | mark RUN [LEVEL] [DEPTH] | drop RUN | memory-dir
 set -euo pipefail
 export LC_ALL=C
 
@@ -44,6 +44,13 @@ sums() {
     | awk 'NF > 2 { c = $1 ":" $2; sub(/^[0-9]+ [0-9]+ /, ""); print c "\t" $0 }'
 }
 
+# The same, and GONE<TAB>path for a missing one: a file that the last sync deleted is in sync while it stays away.
+sums_or_gone() {
+  names=$(cat)
+  printf '%s\n' "$names" | sums
+  printf '%s\n' "$names" | while IFS= read -r p; do if [ -n "$p" ] && [ ! -e "$p" ]; then printf 'GONE\t%s\n' "$p"; fi; done
+}
+
 # path<TAB>cksum of every dirty or untracked (non-ignored) file: the edit-boundary fingerprint.
 dirty() {
   in_git || return 0
@@ -72,11 +79,37 @@ do_init() {
   printf '%s\n' "$_r"
 }
 
+# Memory dir of this session's profile: autoMemoryDirectory (local, project, profile settings), else the first existing folder
+# named after the main checkout (linked worktrees share its memory) or this one; `none`.
+memory_dir() {
+  cfg="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
+  for f in .claude/settings.local.json .claude/settings.json "$cfg/settings.json"; do
+    [ -f "$f" ] || continue
+    m=$(sed -n 's/.*"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -n 1)
+    case "$m" in '') continue ;; [~]/*) m="${HOME:-}/${m#??}" ;; esac
+    printf '%s\n' "$m"; return 0
+  done
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  case "$common" in /*/.git) set -- "${common%/.git}" "$PWD" ;; *) set -- "$PWD" ;; esac
+  for b in "$@"; do
+    # The exact encoding is not documented: each known spelling is tried, none is asserted.
+    for e in 's|/|-|g' 's|[/.]|-|g' 's|[^A-Za-z0-9]|-|g'; do
+      m="$cfg/projects/$(printf '%s\n' "$b" | sed "$e")/memory"
+      if [ -d "$m" ]; then printf '%s\n' "$m"; return 0; fi
+    done
+  done
+  echo none
+}
+
 # Phase 1 in one call: RUN, the enumeration block (stdin, fence lines dropped) -> batches.tsv, snapshot, changed. Prints RUN= first, then ROOT= if set.
 do_inventory() {
   run=$(do_init) || exit 2
-  sed '/^```/d' > "$run/enum.sh" || die "cannot write $run/enum.sh"
+  block=$(sed '/^```/d') || die "cannot read the enumeration block"
+  # No memory dir here -> /dev/null, on which `find` and `ls` list no file.
+  mem=$(memory_dir); [ -d "$mem" ] || mem=/dev/null
+  printf 'MEMORY_DIR=%q\n%s\n' "$mem" "$block" > "$run/enum.sh" || die "cannot write $run/enum.sh"
   echo "RUN=$run"; [ -z "$ROOT" ] || echo "ROOT=$ROOT"
+  case "$block" in *MEMORY_DIR*) if [ "$mem" = /dev/null ]; then mem=none; fi; echo "MEMORY=$mem" ;; esac
   # `find .` prints ./x, Git prints x.
   bash "$run/enum.sh" | sed "s|^\([^$TAB]*$TAB\)\./|\1|" > "$run/batches.tsv" || die "Inventory block failed (rc $?) - see $run/enum.sh"
   rc=0; do_snapshot "$run" || rc=$?
@@ -124,7 +157,7 @@ do_changed() {
   paths "$run" | sort -u > "$run/paths.txt" || die "cannot read $run/batches.tsv"
   while IFS= read -r p; do if [ -f "$p" ] && [ "$p" -nt "$sf" ]; then echo "$p"; fi; done < "$run/paths.txt" >> "$run/moved.txt"
   if [ -f "$sf.files" ]; then sort "$sf.files"; fi > "$run/was.tsv"
-  cut -f2- "$run/was.tsv" | sums | sort > "$run/is.tsv" || die "cannot checksum the synced files"
+  cut -f2- "$run/was.tsv" | sums_or_gone | sort > "$run/is.tsv" || die "cannot checksum the synced files"
   comm -12 "$run/was.tsv" "$run/is.tsv" > "$run/same.tsv"
   for t in was same; do cut -f2- "$run/$t.tsv" | sort > "$run/$t.txt"; done
   # Recorded with other bytes = moved; after a full mark so is a surface file nobody recorded.
@@ -309,6 +342,26 @@ do_bounds() {
   return "$rc"
 }
 
+# Lines of the surface, this skill included, that still hold an old value (any case). The closing line proves it finished.
+do_copies() {
+  run="$1"; need_run "$run"; shift; [ "$#" -gt 0 ] || die "copies takes the old values as arguments"
+  printf '%s\n' "$@" | awk 'NF' > "$run/old.txt"
+  { cut -f1 "$run/baseline.tsv"; echo "${SELF}SKILL.md"; } | while IFS= read -r p; do if [ -f "$p" ]; then printf '%s\n' "$p"; fi; done > "$run/surface.txt"
+  awk '
+    FILENAME == ARGV[1] { old[++n] = $0; low[n] = tolower($0); next }
+    {
+      f = $0; nr = 0
+      while ((got = (getline s < f)) > 0) {
+        nr++; l = tolower(s)
+        for (i = 1; i <= n; i++) if (index(l, low[i])) { left++; print "COPY\t" old[i] "\t" f ":" nr "\t" s }
+      }
+      if (got < 0) { bad = 1; exit }
+      close(f)
+    }
+    END { if (bad) exit 3; printf "COPIES-CHECK\tvalues=%d\tcopies=%d\n", n, left; exit left > 0 }
+  ' "$run/old.txt" "$run/surface.txt" || { rc=$?; [ "$rc" -eq 1 ] || die "old-value search failed (rc $rc)"; return 1; }
+}
+
 # Backticked baseline tokens that no surface file holds any more; run after `bounds` (new.txt). The closing line proves it finished.
 do_lost() {
   run="$1"; need_run "$run"
@@ -339,7 +392,7 @@ do_lost() {
   ' "$run/after.txt" "$run/baseline.tsv" || { rc=$?; [ "$rc" -eq 1 ] || die "lost-fact scan failed (rc $rc)"; return 1; }
 }
 
-# State + <state>.files = crc:size<TAB>path of files synced at these bytes: what this run spawned, plus older entries that still matched.
+# State + <state>.files = crc:size<TAB>path (GONE<TAB>path = deleted) of files synced at these bytes: what this run spawned, plus older entries that still matched.
 do_mark() {
   run="${1:-}"; need_run "$run"; lvl="${2:-quick}"; dep="${3:-NORMAL}"; sf=$(state_file); now=$(date +%s)
   case "$lvl/$dep" in quick/NORMAL|quick/HARD|full/NORMAL|full/HARD) ;; *) die "mark takes quick|full and NORMAL|HARD: '$lvl' '$dep'" ;; esac
@@ -349,7 +402,7 @@ do_mark() {
   commit=$(git rev-parse -q --verify HEAD 2>/dev/null || echo none)
   mkdir -p "$(dirname "$sf")"
   { if [ -f "$run/spawns.tsv" ]; then sed -n 's/^SPAWN//p' "$run/spawns.tsv" | cut -f4- | tr '\t' '\n'; elif [ "$lvl" = full ]; then paths "$run"; fi
-    if [ -d "$SELF" ]; then find "$SELF" -type f ! -name '.sync-state*'; fi; } | sums > "$run/new.tsv"
+    if [ -d "$SELF" ]; then find "$SELF" -type f ! -name '.sync-state*'; fi; } | sums_or_gone > "$run/new.tsv"
   if [ -f "$run/same.tsv" ]; then cat "$run/same.tsv"; fi | awk -F'\t' '!seen[$2]++' "$run/new.tsv" - > "$run/files.tsv"
   cp "$run/files.tsv" "$sf.files"
   printf 'commit=%s\nsync_epoch=%s\nlevel=%s\ndepth=%s\nfull_audit_epoch=%s\n' "$commit" "$now" "$lvl" "$dep" "$fa" > "$sf"
@@ -366,9 +419,11 @@ case "$MODE" in
   docs)     do_docs "${1:-}" ;;
   select)   do_select "${1:-}" "${2:-}" ;;
   check)    do_check "$@" ;;
+  copies)   do_copies "$@" ;;
   bounds)   do_bounds "${1:-}" ;;
   lost)     do_lost "${1:-}" ;;
   mark)     do_mark "${1:-}" "${2:-}" "${3:-}" ;;
   drop)     drop_run "${1:-}" ;;
+  memory-dir) memory_dir ;;
   *) sed -n '2,3p' "$0" | sed 's/^# //'; exit 2 ;;
 esac

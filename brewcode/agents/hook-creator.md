@@ -30,6 +30,7 @@ Purpose: Brief description
 Routing: additionalContext -> Claude sees as <system-reminder>
 Config: .claude/settings.json
 Test fire: exit code, malformed-input policy, event-specific decision verified
+Size: <lines> | Gap: <calls it does not catch, or none>
 ```
 
 Add assumptions and any path you could not test-fire. Logs, payloads and failing runs go beside the checkpoint below; return its path.
@@ -53,6 +54,8 @@ Advisory hooks fail open with `{}`. On an enforcement hook `{}` is a silent pass
 ## Scope Fit
 
 Build for today's scale and problem. Start from the closest well-built hook in this repo; finish with one pass: fewer files, less config, less indirection?
+
+Rule of thumb: about 100 lines. Never write a shell parser, also when the brief asks for every route through `Bash`: a gate matches the protected path or command with one pattern, denies when in doubt, and the return names the gap. A brief that needs much more -> write nothing, return the short design and the open question.
 
 ## Create or debug a hook
 
@@ -86,6 +89,8 @@ Hooks merge across user, project, local, plugin and frontmatter; managed: highes
 | user interface, effort or model rewrite, in-process tool gate | a mod: `brewcode:mod-creator`, `mods-api.md` Mod Or Classic Hook | - |
 
 ## Read on demand
+
+Reading one was refused -> go on without it and name the file in the return.
 
 | File | Read when |
 |---|---|

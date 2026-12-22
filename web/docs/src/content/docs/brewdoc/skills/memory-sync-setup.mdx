@@ -26,7 +26,9 @@ Claude reads your instruction files, asks at most once what it cannot find out (
 /memory-sync all "only rules"    check every fact again, edit only rules
 ```
 
-Commit the folder: your team can use `/memory-sync` without the plugin.
+Commit the folder: your team can use `/memory-sync` without the plugin. The memory folder is looked up on each run, in the Claude profile of whoever runs it.
+
+A sync edits files in `.claude/` with several agents. In auto mode it asks almost nothing. In acceptEdits mode choose "Yes, and allow Claude to edit files in this project's .claude folder for this session" at the first question.
 
 ## Modes of the setup
 
@@ -40,12 +42,10 @@ Write the prompt in any language and put the mode anywhere in it. Without a prom
 |---|---|
 | `status` | says what is installed and what is behind; changes nothing |
 | `install` | writes the command. The rest of your prompt becomes its emphasis: `install, stale facts matter more than length` |
-| `upgrade` | updates only what `status` calls behind. Text that you edited or removed stays that way; for an edited guide that is out of date you are asked: keep yours, take the new one, or see the difference |
+| `upgrade` | updates only what `status` calls behind, also a memory folder that an older version wrote down as a path of one machine. Text that you edited or removed stays that way; for an edited guide that is out of date you are asked: keep yours, take the new one, or see the difference |
 | `disable`, `enable` | hides `/memory-sync` and brings it back by renaming `SKILL.md`; no text changes |
 | `uninstall` | after one question deletes the six files and the record of the last sync; files that you added stay |
 | `purge` | after one question deletes the whole folder |
-
-Removed aliases: `init`, `on`, `off`, `reset`, `create`, `cleanup`. Use the modes above.
 
 Run `upgrade` after you add a rule, an agent or a nested `CLAUDE.md`. `status` notices it by itself. From its output after one new rule:
 
@@ -66,7 +66,7 @@ Everything is optional and may stand in any order, in any language.
 | `branch`, `commit <sha>`, `commit <a>..<b>`, `recent:N` | starts from the changes in Git; `recent` alone means the last 10 commits |
 | `all` | checks every fact again; always `full` |
 | `quick` | the default: files that changed since the last sync, and files that name something that changed |
-| `full` | every file that changed since it was last synced. The first run is always `full`, and so is the next run once 30 days have passed since the last complete one |
+| `full` | every file that changed since it was last synced; after a `quick` run every file. The first run is always `full`, and so is the next run once 30 days have passed since the last complete one |
 | `hard` | for "too much context": also narrows the `paths:` of rules and deletes what every model knows anyway; always `full` |
 | `refs` | also edits files outside this set that `CLAUDE.md`, a rule without `paths:`, an agent or a skill tells its reader to open |
 | `only rules`, `do not touch agents`, … | limits what may be edited |
@@ -77,7 +77,7 @@ Claude can also start `/memory-sync` itself when you ask it to sync the memory. 
 
 <Steps>
   <li><div><strong>Select</strong><p>A script lists the instruction files, finds references to files that do not exist, and picks the files to work on.</p></div></li>
-  <li><div><strong>Sync</strong><p>Several agents work at once, each on its own files: first the facts, then duplicates, then length. A fact that stands in the files of two agents is settled at the end by one writer, so it cannot disappear from both.</p></div></li>
+  <li><div><strong>Sync</strong><p>Several agents work at once, each on its own files: first the facts, then duplicates, then length. A fact that stands in the files of two agents is settled at the end by one writer, so it cannot disappear from both. Then the script searches all files for the old value of every corrected fact, and the copies it finds are corrected too.</p></div></li>
   <li><div><strong>Check</strong><p>The script compares every edited file with its copy from the start. Another agent, never the writer, checks each changed fact in the code.</p></div></li>
 </Steps>
 
