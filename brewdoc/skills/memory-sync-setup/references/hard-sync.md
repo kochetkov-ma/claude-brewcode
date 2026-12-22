@@ -1,4 +1,4 @@
-<!-- brewcode-meta: version=6.16.1 content_version=6.5.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=7.0.0 content_version=7.0.0 generated_by=brewdoc:memory-sync-setup -->
 # Hard Sync
 
 Two deletion passes for depth `HARD`. Run A before B: a narrower glob changes which files a reader loads at all. Neither pass widens the write limits of the user.

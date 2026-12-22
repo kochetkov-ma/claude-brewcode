@@ -4,7 +4,7 @@
 
 | Field | Value |
 |-------|-------|
-| Version | 6.16.1 |
+| Version | 7.0.0 |
 | Skills | 2 |
 | Agents, hooks | none |
 

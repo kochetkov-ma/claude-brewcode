@@ -7,7 +7,7 @@ allowed-tools: [Read, Write, Edit, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=6.16.1 content_version=6.16.0 generated_by=brewcode:teams-setup -->
+<!-- brewcode-meta: version=7.0.0 content_version=7.0.0 generated_by=brewcode:teams-setup -->
 
 # Teams
 

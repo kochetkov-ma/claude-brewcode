@@ -7,7 +7,7 @@ allowed-tools: [Read, Write, Edit, Bash, Agent, AskUserQuestion, CronList, CronD
 model: sonnet
 license: MIT
 ---
-<!-- brewcode-meta: version=6.16.1 content_version=6.16.1 generated_by=brewtools:task-board-setup -->
+<!-- brewcode-meta: version=7.0.0 content_version=7.0.0 generated_by=brewtools:task-board-setup -->
 
 # Task board setup
 

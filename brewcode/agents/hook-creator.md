@@ -6,10 +6,10 @@ maxTurns: 80
 color: yellow
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "6.16.1"
-content_version: "6.16.0"
+version: "7.0.0"
+content_version: "7.0.0"
 generated_by: "brewcode"
-last_updated: "2026-12-10"
+last_updated: "2026-12-22"
 ---
 
 # Hook Creator
