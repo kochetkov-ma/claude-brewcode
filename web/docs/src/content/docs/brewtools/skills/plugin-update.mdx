@@ -1,138 +1,69 @@
 ---
 title: "Plugin Update"
-description: "Update every installed claude-brewcode plugin in one run without questions, and get a report in your language: before and after, what changed, next steps and marketplace changes."
+description: "Update every installed claude-brewcode plugin with one command and read what changed, what to run next and what is new in the marketplace"
 order: 3119
 ---
-import { Badge, Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# plugin-update
-
-<Badge text="sonnet" /> <Badge text="autonomous" /> <Badge text="user-invoked" />
-
-Brings every installed claude-brewcode plugin up to date in one run, each at the scope it is installed in. The skill never asks a question: no mode to pick, no offer to confirm.
-
-The run ends with one report in your language: versions before and after, what changed between your old and new versions (summarized from the release notes), numbered next steps, and a last section with the plugins you could add and the plugins that left the marketplace. The skill cannot reload plugins, so `/reload-plugins` is the first next step after any update.
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewtools:plugin-update` |
-| Arguments | `[prompt]` — optional; it only sets the report language |
-| Model | sonnet |
-| Tools | Read, Bash |
-| Output | Versions before → after, What changed, Next steps, marketplace changes |
-
-The report language is the language of the prompt. With no prompt, the usual case, it follows the language of your recent messages in the session, else English. Commands, plugin names, versions and paths stay as they are.
+# Plugin Update
 
 {/* Stable deep link, shared outside the docs: /brewtools/skills/plugin-update/#demo. Keep the id. */}
 <span id="demo"></span>
-
-## Example
 
 ```text
 /brewtools:plugin-update
 ```
 
+One command brings every installed plugin and mod of the `claude-brewcode` marketplace up to date, each in the scope where it is installed. It asks nothing. Text after the command only sets the language of the report.
+
+## The report
+
+It has these parts, in this order; a part with nothing to say is left out.
+
+| Part | What it tells |
+|---|---|
+| Plugins | one line per install: version before and after, and `updated`, `current`, `unknown`, `failed` or `orphan` (its project folder is gone) |
+| What changed | from the release notes between your old and new version: steps you have to take, what was removed, the main changes |
+| Problems | each command that failed, with its error; the others still ran |
+| Next steps | `/reload-plugins`, then the setups of this project that need work, with the command for each |
+| Marketplace | plugins you do not have yet, and installed ones that left the marketplace, each with its command |
+
+It never installs or removes a plugin and never edits your settings: those commands are yours to run.
+
+## After the update
+
 ```text
-## 🟢 2 plugins updated
-
-| Plugin | Before → After | |
-|---|---|---|
-| brewcode | 6.13.12 → 6.14.0 | 🟢 |
-| brewtools | 6.13.12 → 6.14.0 | 🟢 |
-| <plugin> | 6.14.0 → 6.14.0 | ⚪ already current |
-
-### What changed (6.13.12 → 6.14.0: brewcode, brewtools)
-
-- <migration step from the release notes, if any>
-- <2-6 bullets summarized from "What changed for you">
-
-### Next steps
-
-1. 🔵 /reload-plugins
-2. 🔵 /brewcode:setup-status upgrade
-
-### Marketplace
-
-Also available:
-claude plugin install <name>@claude-brewcode
-
-No longer in the marketplace:
-claude plugin uninstall <name>@claude-brewcode
+/reload-plugins
 ```
 
-Versions, names and bullet text are illustrative; the wording follows your language. The skill never installs or uninstalls: the commands in the last section are yours to run.
+An update does not touch files that a setup wrote into your projects. In each project with such files run [`/brewcode:setup-status`](/brewcode/skills/setup-status/) and the commands it prints, `broken` rows before `stale` ones.
 
-## How it works
+To let Claude Code update the plugins by itself: `/plugin`, then Marketplaces, `claude-brewcode`, Enable auto-update.
 
-<Steps>
-  <li><div><strong>Inventory</strong><p>Lists installed plugins with `claude plugin list --json` (Claude Code 2.1.163 or newer) into a private temporary directory, created only after the list succeeds. If the list fails, the run stops before any change and leaves nothing behind.</p></div></li>
-  <li><div><strong>Refresh</strong><p>Runs `claude plugin marketplace update claude-brewcode`. If the refresh fails (offline), the run continues: the updates then find nothing new, and the report says the refresh failed.</p></div></li>
-  <li><div><strong>Plan</strong><p>A script compares each installed claude-brewcode plugin with the refreshed marketplace copy and lists the ones that are behind. A plugin that left the marketplace, or one from another marketplace, is never updated.</p></div></li>
-  <li><div><strong>Update</strong><p>One `claude plugin update <id> --scope <scope>` per listed install. A project or local install runs from its own project directory; one whose directory is gone runs nothing. A failed command is recorded and the run continues.</p></div></li>
-  <li><div><strong>After</strong><p>Lists the plugins again for the after versions.</p></div></li>
-  <li><div><strong>Report</strong><p>The script turns both lists and the release notes into facts; the skill writes the report from them in your language, then removes the temporary directory.</p></div></li>
-</Steps>
-
-## Technical details
-
-<Spoiler id="internals" title="Internals: update chain, scopes, orphans">
-
-**Inventory.** `claude plugin list --json` returns `id`, `version`, `scope` and `projectPath` on project and local rows. Ids ending `@inline`, `@skills-dir` or `@synced`, and rows of other marketplaces, are never touched.
-
-**Update chain.** `--scope` is always passed from the install's own row, because CLIs before 2.1.281 read an omitted scope as `user` and update the wrong instance:
+## By hand
 
 ```bash
 claude plugin marketplace update claude-brewcode
-claude plugin update <id> --scope <scope>
-(cd "<projectPath>" && claude plugin update <id> --scope <scope>)
+claude plugin update brewtools@claude-brewcode --scope user
 ```
 
-An install whose project directory is gone is an orphan: it shows as `⚪ orphan install` with the removal command the script builds for it (the same form as for a plugin that left the marketplace, recreating the directory first), never as a failure.
+One name per call. A plugin installed with the scope `project` or `local` is updated from the folder of its project, with that scope.
 
-**Catalog.** The plugin list of the marketplace comes from `.claude-plugin/marketplace.json` in the local marketplace copy. If it cannot be read, every installed claude-brewcode plugin is updated (a no-op when current) and the last section lists nothing rather than guessing.
+## If something goes wrong
 
-**No delegation.** The skill spawns nothing; every command runs in the main conversation so you see it.
-
-</Spoiler>
-
-<Spoiler id="report" title="Report: statuses, release notes, next steps, marketplace">
-
-**Statuses.** Each install gets one: updated, already current, latest unknown (never called current), failed (still behind the latest after the update, with the latest version shown), or orphan install. If the plugin list after the update cannot be read, the report says so and shows the versions from before.
-
-**What changed.** The text comes from `RELEASE-NOTES.md` in the refreshed local marketplace copy, never from the network. Plugins that moved over the same version range share one summary. For each range the report lists the migration steps first, then removed items, then 2-6 bullets summarized from the **What changed for you** blocks of the versions in that range (your old version excluded, the new one included). The script passes at most 5 bullets per version and 40 in total; when more exist, or the local copy is older than the new version, the report links the [full release notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md).
-
-**Next steps.**
-
-| Step | Appears when |
-|------|--------------|
-| `/reload-plugins` | Something was updated, or the after list could not be read |
-| `/brewcode:setup-status upgrade` | brewcode is installed and the project has `.claude/`; other project and local brewcode installs are listed for you to repeat it in |
-
-A plugin update does not replace files a setup already copied into a project, so the upgrade step runs in each project; [Setup Status](/brewcode/skills/setup-status/) explains it. When auto-update is off for the marketplace, one line says how to switch it on in `/plugin` → Marketplaces; the skill never edits settings files.
-
-**Problems.** One line per failed marketplace refresh or update command, with its first error line.
-
-**Marketplace.** The last section. Also available: every marketplace plugin you have installed in no scope, with its `claude plugin install <name>@claude-brewcode` command. No longer in the marketplace: every installed claude-brewcode plugin the marketplace no longer lists, with one `claude plugin uninstall` command per place it is installed (a project or local install runs from its project with `--scope`).
-
-</Spoiler>
+| The report says | Meaning |
+|---|---|
+| nothing was updated | the list of installed plugins could not be read; this needs Claude Code 2.1.163 or newer |
+| the marketplace refresh failed | `current` only means "as of the last refresh"; run the command again when you are online |
+| `failed` | the install is still below the newest version; the error stands under Problems |
+| `orphan` | the project folder of this install no longer exists; the report has the command that removes it |
 
 ## Related
 
 <CardGrid>
-  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">
-    The next step: upgrade the stale setups of each project.
-  </Card>
-  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">
-    The add-ons this skill updates with the rest of the suite.
-  </Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/plugin-update">
-    Source, the facts script and update references.
-  </Card>
-  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
-    Commands, models and arguments for every brewtools skill.
-  </Card>
+  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">The next step after an update, once per project.</Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/plugin-update">The skill and its script.</Card>
 </CardGrid>
 
 <UpdateNotice />

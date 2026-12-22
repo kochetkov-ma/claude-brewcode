@@ -1,55 +1,47 @@
 ---
 title: "Codewords"
-description: "The codewords ++m ++a ++r ++rr +++ are provided by the brewmod-placeholders mod. Install the mod to use them in any prompt."
+description: "Where the text of the codewords ++m ++a ++r ++rr +++ comes from, and which older override files in your project still change it"
 order: 3100
 ---
-import { Badge, Card, CardGrid, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 # Codewords
 
-<Badge variant="primary" text="brewmod-placeholders" />
+The codewords `++m`, `++a`, `++r`, `++rr` and `+++` come with the [placeholders mod](/mods/placeholders/), not with brewtools. Type one in a prompt, and the mod adds its instruction block. [Install the mod](/mods/placeholders/#install) to use them.
 
-The codewords `++m`, `++a`, `++r`, `++rr` and `+++` come from the [brewmod-placeholders](/mods/placeholders/) mod. Type one in any prompt and the mod adds its instruction block; your prompt still reaches the model as typed.
+## Change the text of a codeword
 
-Install the mod from its [install section](/mods/placeholders/#install); it needs Claude Code 2.1.301 or newer, so run `claude update`, then restart Claude Code (type `exit`, then run `claude`).
+```text
+/placeholders make ++r shorter
+```
 
-## Quick reference
+Claude drafts the new text, asks once and saves it as your own file: in `.claude/placeholders/` of the project, or in `~/.claude/placeholders/` for all projects.
 
-| Item | Value |
-|------|-------|
-| Provided by | `brewmod-placeholders` mod, [Prompt placeholders](/mods/placeholders/) |
+## Override files of brewtools
 
-## Override files
+The mod also reads these two folders. A file there replaces the text of its codeword.
 
-The mod reads codeword override files from these brewtools folders:
+| For | Folder |
+|---|---|
+| one project | `.claude/brewtools/manager/prompts/` |
+| all projects | `~/.claude/manager/prompts/` |
 
-| Scope | File location |
-|-------|---------------|
-| Project | `.claude/brewtools/manager/prompts/<mode>.md` |
-| Global | `<config dir>/manager/prompts/<mode>.md` |
-
-Each codeword reads one file name in those folders:
-
-| Override file | Codeword |
-|---------------|----------|
+| File | Codeword |
+|---|---|
 | `full.md` | `++m` |
-| `planmode.md` | `++m` plan-mode addition |
+| `planmode.md` | `++m`, the part added in plan mode |
 | `architect.md` | `++a` |
 | `review-double.md` | `++r` |
 | `review-regression.md` | `++rr` |
-| `cron-plan.md` | `+++` plan-mode addition |
+| `cron-plan.md` | `+++`, the part added in plan mode |
 
-To change codeword text, describe the change, for example `/placeholders make ++r shorter`. Claude shows one confirm dialog and saves your own file; it does not edit the override files above. Without a scope word the dialog asks where to save (Global recommended: `~/.claude/placeholders/<name>.md`, all projects; Project: `.claude/placeholders/<name>.md`); start with `global` or `project` to skip the question. A project save outranks both brewtools override folders, a global save only the global one. Full rules: [Prompt placeholders](/mods/placeholders/).
-
-## Codex
-
-On Codex, use the mod's Codex CLI adapter (`brewmod-placeholders/codex/`).
+If several files change the same codeword, the first of these wins: `.claude/placeholders/` of the project, the project folder above, `~/.claude/placeholders/`, the folder for all projects. An empty file switches its codeword off.
 
 ## Related
 
 <CardGrid>
-  <Card title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">Install, layers and custom placeholders.</Card>
-  <Card title="Mods overview" icon="package" href="/mods/overview/">All brewcode mods.</Card>
+  <Card title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">All codewords, their full text, and how to write your own.</Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">What this plugin does.</Card>
 </CardGrid>
 
 <UpdateNotice />

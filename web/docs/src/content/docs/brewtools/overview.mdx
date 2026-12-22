@@ -1,102 +1,59 @@
 ---
 title: "Brewtools Overview"
-description: "Universal utilities plugin for Claude Code: token optimization, AI artifact removal, plugin updates, subagent guards, SSH and deploy agents"
+description: "What the brewtools plugin adds to Claude Code: shorter and more natural texts, a task board, a time limit for subagents, updates, a deploy agent"
 order: 30
 ---
 
-import { Card, CardGrid, InstallPrompt, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, InstallPrompt, ModPromo, UpdateNotice } from '../../../components/mdx';
 
 # Brewtools Overview
 
-Brewtools is a utility plugin for Claude Code: token-efficient text optimization, AI-artifact removal, plugin updates, opt-in guards for subagents, and agents for SSH server administration and GitHub Actions deployment. The utility skills work with no setup; the `-setup` skills install their mechanism first.
-
-**6 skills · 2 agents · no registered hooks.**
+Brewtools is a set of everyday tools for Claude Code. Each works on its own, and none needs the other plugins.
 
 ## Install
 
 <InstallPrompt plugin="brewtools" mode="install" />
 
+`plugin-update`, `agent-deadline-setup` and `task-board-setup` need Node.js on your `PATH`.
+
 ## What you get
 
-- Text: `text-optimize`, `text-human`.
-- Ops: `plugin-update`; the `ssh-admin` and `deploy-admin` agents.
-- Opt-in guards: `agent-deadline-setup`, `agent-router-setup` (experimental).
-- Task board: `task-board-setup`, a file-based Kanban with anti-drift timers.
+| Part | What it does |
+|------|--------------|
+| [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | makes instructions and documents shorter without losing a fact |
+| [`/brewtools:text-human`](/brewtools/skills/text-human/) | makes text that sounds like a machine or an advertisement read naturally |
+| [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | a task board in plain files inside your repository |
+| [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | a time limit for subagents |
+| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | updates all plugins of this marketplace and tells what changed |
+| [deploy-admin](/brewtools/agents/deploy-admin/) | an agent for releases, CI/CD, containers and Linux servers |
 
-Per-skill detail: [Skills](/brewtools/skills/). Agents: `ssh-admin`, `deploy-admin` ([Agents](/brewtools/agents/)).
+The plugin itself runs no hooks. `agent-deadline-setup` adds two to a project when you install it there.
 
-## Example
+## Quick start
 
-```
-/brewtools:text-optimize -s docs/
-/brewtools:agent-deadline-setup install project 20
+```text
+/brewtools:text-optimize CLAUDE.md
+/brewtools:task-board-setup install
+/brewtools:agent-deadline-setup install 20
 ```
 
 <ModPromo variant="strip" />
 
-## How it fits
+## Remove
 
-Each skill is self-contained and needs no Brewcode or Brewdoc. Brewtools covers text, ops and subagent control; [Brewcode](/brewcode/overview/) covers skill and agent authoring, semantic search and the setup dashboard. Both install from the same `claude-brewcode` marketplace. The prompt codewords `++m ++a ++rr ++r +++` come from the [placeholders mod](/mods/placeholders/), not this plugin.
-
-## Technical details
-
-<Spoiler id="commands" title="Commands, models and arguments">
-
-| Command | Model | Arguments |
-|---------|-------|-----------|
-| [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | sonnet | `[prompt] [-m\|-s\|-d] [--to-en] [file\|folder\|path1,path2]` |
-| [`/brewtools:text-human`](/brewtools/skills/text-human/) | sonnet | `[prompt] [path\|commit\|folder\|text] [custom instructions]` |
-| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | sonnet | `[prompt]` |
-| [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [project\|global] [minutes]` |
-| [`/brewtools:agent-router-setup`](/brewtools/skills/agent-router-setup/) | sonnet | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [level fast\|strict]` |
-| [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | opus | `[prompt] [status\|install\|upgrade\|enable\|disable\|uninstall\|purge] [repo path] [free-text directive]` |
-
-</Spoiler>
-
-<Spoiler id="naming-rules" title="Naming and invocation rules">
-
-A `-setup` suffix marks a skill that installs a mechanism you afterwards use instead of the skill. Every `-setup` skill shares one mode set, in this order: `status | install | upgrade | enable | disable | uninstall | purge`; `task-board-setup` defaults to `install` when absent, the others to read-only `status`. `text-optimize` and `text-human` are model-invocable; the rest run only when you type them (see the [FAQ](/faq/#auto-invoke)).
-
-</Spoiler>
-
-<Spoiler id="task-methodology" title="Task methodology and anti-drift">
-
-Shared methodology, hourly anti-drift timers and the `+++` plan hook are described on [Task Board Setup](/brewtools/skills/task-board-setup/).
-
-</Spoiler>
-
-<Spoiler id="artifact-metadata-note" title="Artifact metadata">
-
-Every `-setup` skill stamps what it writes with `version`, `content_version` and `generated_by`; the five fields and five carriers are documented once in [Brewcode: Artifact metadata](/brewcode/overview/#artifact-metadata). `/brewcode:setup-status` reads the stamps back across all nine `-setup` skills and reports installs running on an older brewtools version; the fix is that skill's own `upgrade` mode.
-
-</Spoiler>
-
-<Spoiler id="plugin-variable" title="Plugin variables">
-
-`${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SKILL_DIR}` are text substitutions Claude Code performs on the prompt, not environment variables. Skills use `${CLAUDE_SKILL_DIR}` for their own files; agent definitions get `${CLAUDE_PLUGIN_ROOT}` substituted at spawn and cannot read it as a shell variable.
-
-</Spoiler>
-
-<Spoiler id="plugin-structure" title="Plugin structure and hooks">
-
-`brewtools/` holds `skills/` (6) and `agents/` (2). It registers no hooks: the opt-in guard setups copy their hooks into a project or profile.
-
-</Spoiler>
+Run `uninstall` of `task-board-setup` and `agent-deadline-setup` in each project that uses them, then `claude plugin uninstall brewtools@claude-brewcode`. What a setup wrote stays in the project until its own `uninstall` removes it.
 
 ## Related
 
 <CardGrid>
   <Card title="Skills" icon="book" href="/brewtools/skills/">
-    All 6 brewtools skills.
+    How to start them, and which ones Claude starts itself.
   </Card>
-  <Card title="Agents" icon="user" href="/brewtools/agents/">
-    The two specialist agents and the shared scope guard.
-  </Card>
-  <Card title="brewcode mods" icon="puzzle" href="/mods/overview/">
-    Prompt placeholders and plan-mode effort.
+  <Card title="Brewcode" icon="document" href="/brewcode/overview/">
+    Code search, conventions, agent teams and review.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/">
-    Source, README and configuration.
+    Source code of the plugin.
   </Card>
 </CardGrid>
 

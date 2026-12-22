@@ -1,115 +1,106 @@
 ---
 title: "Text Optimize"
-description: "Compress files in place with protected facts, original snapshots, gated drafts, an all-or-nothing commit and measured results."
+description: "Makes instructions and documents cheaper to load without losing a fact: works on copies, checks every removed line, keeps the originals"
 order: 3101
 ---
-import { Badge, Card, CardGrid, SourceLink, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
 # Text Optimize
 
-<Badge text="sonnet" /> <Badge text="3 modes" /> <Badge text="model-invocable" />
-
-<p align="center"><img src="/demos/text-optimize.gif" alt="Terminal animation: /brewtools:text-optimize -s README.md, docs/guide.md prints a PLAN, snapshots both files, runs one optimizer worker per file, then shows before and after metrics and a summary card." width="720" loading="lazy" /><br /><small>Illustrative animation: prompt, snapshot then one optimizer worker per file, measured before/after report, summary card.</small></p>
-
-<SourceLink path="brewtools/skills/text-optimize/README.md" anchor="text-optimizer" />
-
-## Quick reference
-
-| Field | Value |
-|-------|-------|
-| Command | `/brewtools:text-optimize` |
-| Input | Free-text prompt, optional depth flag, file/folder/comma-separated targets |
-| Invocation | Model-invocable (`disable-model-invocation: false`): type the command or ask Claude ("compress this prompt", "optimize CLAUDE.md"). Claude-started runs must name targets: empty arguments stop with "no target"; `--allow-dirty` authorizes uncommitted targets |
-| Mutation | Every mode edits files in place after a pre-edit snapshot |
-| Output | Edited targets, measured size changes, acceptance verdicts, evidence paths |
-
-## What it does
-
-The skill cuts repetition and wording overhead in instructions and documents while keeping their behavior. It compresses by deleting first; medium and standard keep full sentences, while deep writes for strong models only. One worker per file writes a draft; the skill gates each draft mechanically and semantically and alone replaces the target. A shorter file is not accepted just because it is shorter.
-
-Numbers, names, examples, negations, scope, paths, versions, flags and conditions stay protected.
-
-## When to use
-
-| Scenario | Command |
-|----------|---------|
-| Tighten a rule, agent or skill file, same behavior | `/brewtools:text-optimize -d .claude/agents/domain-expert.md` |
-| Shorten a README or guide, keep it readable | `/brewtools:text-optimize -s README.md` |
-| Careful cleanup of a sensitive production prompt | `/brewtools:text-optimize -m .claude/rules/project.md` |
-| Deduplicate CLAUDE.md against its auto-loaded rules | `/brewtools:text-optimize -d CLAUDE.md .claude/rules/` |
-| Several files in one run | `/brewtools:text-optimize -s README.md,docs/guide.md` |
-
-## Modes
-
-| Mode | Flag | Transformation | Required review | Repair rounds |
-|------|------|----------------|-----------------|---------------|
-| Medium | `-m` | Wording cleanup, then restructuring with zero fact loss; for sensitive text | Guard, worker self-check, skill review | 1 |
-| Standard | Default, `-s` | Human-readable compression; docs keep their prose | Guard plus a fresh independent verifier; at least 98% kept/merged | 1 |
-| Deep | `-d` | For files only strong models read: drops default-behavior lines, extra examples, stale dates and cross-file duplicates, factors shared conditions, writes key: value and telegraph lines | Guard plus verifier: at least 95% of (total - `removed-default` - `stale-date`) and a behavior probe | 2 |
-
-Light and max are retired: `-l` runs medium and the PLAN block prints `light retired -> medium`; `-x` and `--max` run deep and print `max retired -> deep`. In deep, safety and ask-first rules keep one line each with their exact modal word. `--to-en` translates Russian instructions to English only for the run that passes it; quoted Russian strings stay. Every mode runs the mechanical guard; standard and deep also need **100% of numbers, names, negations, scope qualifiers, modal strength and reason clauses**. Confirmed loss refuses the file instead of warning.
-
-Without a flag, LLM-only files (`CLAUDE.md`, rules, agent and skill files, system prompts) get deep, a README or `docs/` gets standard, and unknown or mixed content gets one question. With no hint at all the default is standard; unanswered or headless runs use standard on the named targets only.
-
-Prompt hints pick a mode without a flag: "compress for LLM", "super compress" and "maximum" select deep, "safe compress" selects standard.
-
-## Good to know
-
-- Deep deletes whole sections from LLM-only files (`CLAUDE.md`, system prompts, agent and skill files). For a README, user-facing docs or API references use standard, or medium for sensitive text.
-- Review the diff after every deep run. Optimize only files you maintain: third-party files are overwritten on update.
+Claude loads your `CLAUDE.md`, rules, agents and skills again and again, and every line costs tokens. `/brewtools:text-optimize` finds what can go: repeats, dead history, advice that changes nothing. It works on copies, checks each removed line, and only then replaces your file.
 
 ## Example
 
 ```text
-/brewtools:text-optimize -s README.md,docs/guide.md
+/brewtools:text-optimize standard brewcode/README.md
 ```
 
-The skill prints a PLAN block, snapshots both files, compresses each in place and reports lines, tokens and semantic match per file. Explicit depth flags win; ambiguous scope gets one question.
+A real run on the README of this repository took 51 seconds and one subagent. From its report:
 
-## How it works
+```text
+brewcode/README.md went from 8,406 to 7,926 bytes (-480, about 6%), with no
+facts lost.
 
-<Steps>
-  <li><div><strong>Resolve and snapshot</strong><p>Parse the prompt, print the PLAN block, then `text-guard.sh snapshot` copies each clean target (or one you authorized with `--allow-dirty`) into a private run directory.</p></div></li>
-  <li><div><strong>Analyze</strong><p>One read-only `Explore` agent per file (a single small file: the skill itself) maps block classes, contradictions and cross-file repeats; deep adds a section weight table and date classes.</p></div></li>
-  <li><div><strong>Draft</strong><p>One `general-purpose` worker per file, in parallel, follows the skill's worker prompt (`agents/text-optimizer.md` inside the skill) and writes only a draft and a ledger, on sonnet (opus for deep).</p></div></li>
-  <li><div><strong>Verify</strong><p>`text-guard.sh verify` checks the draft mechanically; the skill (medium) or a fresh verifier (standard, deep) checks the meaning.</p></div></li>
-  <li><div><strong>Repair or refuse</strong><p>A fresh worker patches only the findings, then the checks rerun. Still failing: the draft stays uncommitted and the target is untouched.</p></div></li>
-  <li><div><strong>Commit</strong><p>`text-guard.sh commit` replaces every passing target at once, or none: a target changed since the snapshot (`COMMIT_REFUSED`) or a draft that is not smaller (`NO_GAIN`) writes nothing.</p></div></li>
-</Steps>
+Dropped, all repeats:
+- "Mods" row in the Documentation table: the same four links are in the
+  "Claude Code mods" section.
+- "Skills cover…" sentence in Overview: the intro line and the Skills and
+  Agents tables already say it.
 
-<Spoiler id="original-snapshots-and-safe-recovery" title="Snapshots and recovery">
+To save more: the two largest sections are Skills (2,091 bytes) and Install
+(1,974 bytes). [...] That is your call.
+```
 
-Originals live under `<RUN_DIR>/orig/<repo-relative-path>`, beside `draft/` and `pins/`, created private (`umask 077`). Lines that tracked tests or scripts match literally are pinned and stay byte-identical. The report names the run directory; keep it for diffing or delete it.
+Nothing is committed to Git: read `git diff`, then commit.
 
-Workers write only `<RUN_DIR>/draft/`; only `text-guard.sh commit` replaces a target, and only the skill calls the guard. A mechanical pass alone never proves equivalence; a missing snapshot or draft stops the run.
+## Modes
 
-Undoing a commit needs your authorization: `text-guard.sh restore` runs only while the target still matches the commit record, otherwise it answers `RESTORE_REFUSED` and keeps the file. After an outside repair of a committed file, `checkpoint` re-records its bytes so a later restore stays allowed; it never covers someone else's edit.
+```text
+/brewtools:text-optimize [prompt] [standard|deep] [--to-en] [files or folder]
+```
 
-</Spoiler>
+Write the prompt in any language. You can also just ask Claude: "compress this rule file".
 
-<Spoiler id="deduplication-and-measured-results" title="Deduplication and measured results">
+| Mode | For | What it does |
+|---|---|---|
+| `standard` | README, documentation: people read it | keeps headings, reading flow and examples that teach |
+| `deep` | `CLAUDE.md`, rules, agents, skills, prompts: only models read it | keeps a heading or an example only where something needs it |
 
-- Same-file dedup keeps each distinct fact once; different numbers, conditions or scope are different facts. Cross-file dedup belongs to the main coordinator, which names the canonical owner. In deep batches a duplicate may become a reference such as `avoid#4`, but only when the referenced file is always loaded together with the referring one (a CLAUDE.md and its auto-loaded rules); the verifier checks that each reference resolves.
-- A stale "added on" date that nothing depends on may go as `stale-date`; tracking dates, deadlines and future dates stay.
-- Faithful fusions and paraphrases count as kept/merged. Known-fact elisions count against the deep loss gate; word drops that distort meaning fail the fact check.
-- Rule C.2 deletes "think step by step" phrasing as `removed-default`; the verifier confirms each such line or relabels it `lost`.
-- Reports give words, bytes and characters as separate measurements with the counting method. Token counts need a named tokenizer; characters divided by four is a rough proxy, never proven savings.
+Without a mode it looks at who reads the files. `--to-en` also translates Russian instructions to English; Russian phrases in quotes stay. A folder means its `.md` files. Without a file it shows what your project has and asks.
 
-</Spoiler>
+## What goes and what stays
 
-<Spoiler id="permissions" title="Permissions and marker blocks">
+| Goes | Stays, word for word |
+|---|---|
+| a fact that is said twice | code, commands, flags, paths, links, numbers, versions, names, error messages |
+| "since version X", old plans, rejected options | every condition and exception, and the strength of each must, should and never |
+| advice that a model follows anyway | the reason of a prohibition |
+| an example that only repeats its rule | who decided a rule, and when |
+| heavy wording | blocks marked `<!-- nocompress -->`, and blocks that belong to another tool |
 
-Pre-approved tools: `Read, Bash(bash ${CLAUDE_SKILL_DIR}/scripts/text-guard.sh *), Grep, Glob, Agent, AskUserQuestion`. The guard, including its commit, runs without a prompt; draft and ledger writes into the run directory follow your permission mode. When Claude starts the skill, Claude Code asks once for the `Skill` call in default mode; headless and `dontAsk` runs need `Skill(brewtools:text-optimize *)` in settings.
+If two places contradict each other, both stay and the report names them. The report lists everything that was dropped, so you can object.
 
-A block between another tool's begin/end markers (for example `<!-- BEGIN brewcode:semble -->` ... `<!-- END brewcode:semble -->`) belongs to the setup that wrote it. The skill and its workers never compress, move or delete it, and report it as `managed by <setup>`.
+## What to expect
 
-</Spoiler>
+Well-kept files give little. In a test on four sets of instruction files and documents, 81 KB in all, the skill saved 3.5% of the Claude tokens; the single sets gave between 1% and 11%. The `CLAUDE.md` of a private project gave 8%, nine linked design documents of 622 KB gave 4%. More comes only from files with many repeats or much history, or from moving a section to a file that is read on demand. The report names the largest sections, and the decision is yours.
+
+One subagent works per group of related files. A run on 8 to 34 KB took one to four minutes and 6,000 to 30,000 output tokens.
+
+## When it does nothing
+
+Before any subagent starts, a script looks at the files. That takes seconds and may stop the run:
+
+```text
+Nothing to gain: 1,997 bytes in total; under 4,000 an agent costs more than it saves.
+```
+
+The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway.
+
+A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back.
+
+## Undo
+
+The originals lie in `.text-optimize/<date>-<id>/orig/` at the top of the repository, each with a `_` before its name so that Claude Code does not load them. Ask Claude to restore a file from there; if you have changed it since, it stays as it is. The folder is invisible to Git. Delete it when you no longer need it.
+
+If a run was interrupted, the same folder holds the finished copies:
+
+```text
+/brewtools:text-optimize continue .text-optimize/<date>-<id>
+```
+
+## Permissions
+
+- Claude Code may ask before a subagent edits a copy; allow edits for the session, or you confirm each one.
+- The check and the final replacement run after the subagents have reported. Then Claude Code may ask once more. If you decline, your files stay as they are.
+- In a headless run (`claude -p`) add `--permission-mode acceptEdits`; otherwise the copies cannot be edited, and your files stay as they are. Claude starts the skill by itself there only with `--allowedTools 'Skill(brewtools:text-optimize)'`.
+- For files outside your project run `/add-dir` with their folder first.
 
 ## Related
 
 <CardGrid>
-  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">Text utilities and workflow tools.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-optimize">Skill, worker prompt, references and the text-guard script.</Card>
+  <Card title="Text Human" icon="sparkle" href="/brewtools/skills/text-human/">For text that is not too long but sounds artificial.</Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
+  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-optimize">The skill, the instructions of its subagents and the script.</Card>
 </CardGrid>
 
 <UpdateNotice />
