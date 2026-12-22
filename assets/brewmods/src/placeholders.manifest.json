@@ -1,25 +1,25 @@
 {
   "gif": {
     "file": "placeholders.gif",
-    "bytes": 3333429,
-    "sha256": "a2bc94ec22e3cf0505df305675ede75ea63621dcb6bdd1cb220227cfa35c88d3",
+    "bytes": 3454887,
+    "sha256": "105712d6c0965989506d4a1e144fca446e46a497fe8c0e0a272d0b338036b56a",
     "width": 1152,
     "height": 1024,
-    "seconds": 35.4,
-    "colors": 64,
+    "seconds": 36.4,
+    "colors": 96,
     "lossy": 20
   },
   "still": {
     "file": "placeholders-still.png",
-    "sha256": "aa94a4fc36035b237d862c3b15e0cde08b5b02aa95198cd987019ccf542957f0",
+    "sha256": "d3f56e015c3bee2dff16d7df132d91ac7f3853f75a7d617fe09a073461ffaaed",
     "width": 1152,
     "height": 1024,
-    "t": 5.6
+    "t": 6.6
   },
   "bottle": {
     "file": "placeholders-bottle.gif",
-    "bytes": 432734,
-    "sha256": "dc86187ba4ce4f0a10f810f253957519cb442a67711db6cad86c7072323bed10",
+    "bytes": 438923,
+    "sha256": "930752db4506d561b61d47c60fd0650f9d0de9d4bdd45f2a3be779b20b75e1ec",
     "width": 420,
     "height": 628,
     "seconds": 5,
@@ -27,16 +27,16 @@
   },
   "sources": {
     "render.html": "0042136b38cdd12bc06b7590461d71dfa22b5489e6934f37a1719647e16cd107",
-    "placeholders.story.js": "94b8e274f27855ff09abb1044a2ba000969a804dae0023fbc6a24b1571ee8752",
-    "placeholders.data.js": "179340fef2ca1f25ec7034df82b5f16913c4a66871eeaad24c70da0b5db32b71",
-    "record-gifs.mjs": "3bfa14c1d6a00cbf0adb6f2458171a7334c8183b7503065da18cbe44511714bd"
+    "placeholders.story.js": "d8e386ce23f87c58bcd212929b77a22fc16e5cd7f5235337f9d4ed750c98f77f",
+    "placeholders.data.js": "8a497bde5a50f6a818e8608db782fe716455025ae472f9385990a07d56e8150e",
+    "record-gifs.mjs": "474008a1813b4d4cf425f0039dd718da53e44f1505cab7721009d3b888e0b055"
   },
-  "ccVersion": "2.1.301",
+  "ccVersion": "2.1.355",
   "tools": {
     "playwrightCore": "1.64.0",
     "ffmpeg": "9.0.2",
-    "gifsicle": "1.96",
-    "node": "v24.19.0"
+    "gifsicle": "1.98",
+    "node": "v24.15.0"
   },
-  "recorded": "2026-10-17T00:28:22.278Z"
+  "recorded": "2026-12-22T14:15:45.601Z"
 }

@@ -9,9 +9,11 @@ Writes a team of project agents, one per domain your code really has, and keeps 
 | Mode | What it does |
 |---|---|
 | `status` | checks list, agents and contract; default if a team exists |
-| `install` | reads the project, shows the agents, asks once, writes them, has them reviewed; default without a team |
+| `install` | reads the project, shows the agents, asks once, writes them, has them reviewed; finishes an install that stopped, but never brings back an agent that Git knows and you deleted; default without a team |
 | `upgrade` | shows and applies changes of the shared contract; your lines and all agents stay |
 | `enable`, `disable` | brings the agents back or parks them, deletes nothing |
 | `uninstall` | lists what goes, asks once, deletes the team |
+
+`install auto` asks nothing and reports what it decided. `fast` writes at most four agents and skips the review, `max` writes one per domain, up to twelve, and reviews twice.
 
 Full documentation: [teams-setup](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/).

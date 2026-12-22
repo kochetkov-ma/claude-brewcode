@@ -1,7 +1,7 @@
 import { test, expect } from 'claude-code/testing'
 import { compileMatchers, nameKind, scanDraft, validatePrefix, type Matchers, type PlaceholderToken } from '../hooks/lib/match'
 
-const NAMES = ['m', 'a', 'r', 'rr', '+', 'c']
+const NAMES = ['m', 'a', 'r', 'rr', '+', 'c', 'take']
 const tokens = (text: string, prefix = '++') => scanDraft(compileMatchers(prefix, NAMES), text).tokens
 
 test('GIVEN a draft with known and unknown tokens WHEN scanned THEN spans carry exact offsets in order', async () => {

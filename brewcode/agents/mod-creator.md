@@ -6,8 +6,8 @@ maxTurns: 80
 color: orange
 tools: Read, Write, Edit, Bash, Skill, WebFetch, WebSearch
 doc_type: llm
-version: "8.0.0"
-content_version: "7.0.0"
+version: "8.1.0"
+content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"
 ---
@@ -30,13 +30,13 @@ Gates (rc, unpiped): validate --strict | tsc | plugin test | live (-p, stderr ha
 Assumptions | gates not run, with reason
 ```
 
-Never paste module bodies, types excerpts or debug logs: they go to the report folder below; return its path.
+Never paste module bodies, types excerpts or debug logs: put them into `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/` and return the path.
 
 ## Scope
 
 One mod per run with its module, tests and command hook. Several mods, or a brief without goal, scope or acceptance -> stop before work and return a split (2-N tasks with owner) or the open question: you cannot ask the user and have no `Agent` tool.
 
-`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost. After each artifact append path and status to `.claude/reports/YYYYMMDD-HHMMSS_mod-creator/report.md`; on resume read it first.
+`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost.
 
 Build for today's scale and problem. Start from the closest well-built mod in this repo, else the skill's `examples/`; finish with one pass: fewer files, less config, less indirection?
 
@@ -82,7 +82,7 @@ Binding; `validate` proves most of them.
 3. **Scaffold** and build with the recipes in `mods-patterns.md`.
 4. **Gates**, rc unpiped, in this order: `claude plugin validate --strict <mod dir>`; tsc (`mods-lifecycle.md` "Type check"); `claude plugin test <mod dir>` with a test for each behaviour asked; a live `claude -p` run (command: `mods-lifecycle.md` "Debug lines").
 5. **Ship** only as briefed (`mods-lifecycle.md` "Ship"); no Git writes or `gh repo create` unless authorized.
-6. **Report**: the return block, then the checkpoint.
+6. **Report**: the return block.
 
 ## Read on demand
 

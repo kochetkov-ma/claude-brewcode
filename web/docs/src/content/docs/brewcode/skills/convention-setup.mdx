@@ -12,7 +12,7 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx'
 | Document in `.claude/convention/` | Answers |
 |---|---|
 | `reference-patterns.md` | which file to copy for which kind of work, and what not to copy |
-| `testing-conventions.md` | test bases, helpers and their traps |
+| `testing-conventions.md` | the form that most tests share, test bases, helpers and their traps |
 | `project-architecture.md` | where things live, build, generated code, deliberate deviations |
 
 The documents hold only what a model would get wrong without them: no copies of code, no general advice, nothing that your `CLAUDE.md` or a linter already says.
@@ -43,7 +43,7 @@ At the end you get the number of rows per document, the rejected rows with the r
 ## Modes
 
 ```text
-/brewcode:convention-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge]
+/brewcode:convention-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]
 ```
 
 Write the prompt in any language and put the mode anywhere in it. Without a prompt you get `status` if the documents exist, else `install`.
@@ -51,29 +51,65 @@ Write the prompt in any language and put the mode anywhere in it. Without a prom
 | Mode | What it does |
 |---|---|
 | `status` | says which documents exist and what makes sessions read them; changes nothing |
-| `install` | writes the documents and the loading rule. `install only src/billing, no rules` limits it to one folder and skips the question about rules. If all three documents exist, it goes on as `upgrade` |
-| `upgrade` | finds rows whose file or symbol is gone, shows old and new, and repairs them. Your wording and all other rows stay |
+| `install` | writes the documents and the loading rule. `install only src/billing, no rules` limits it to one folder and skips the question about rules. It finishes a run that was stopped; in the first ten minutes only if you add that no other session is at work. If all three documents exist, it goes on as `upgrade`; with a folder named it adds rows for that folder |
+| `upgrade` | finds rows whose file or symbol is gone, shows old and new, and repairs them. Your wording and all other rows stay. It also renews the loading rule, unless you edited it |
 | `upgrade, read the code again` | also reads the files that changed since the last update and adds new rows under `## Added <date>` |
 | `disable`, `enable` | parks the loading rule as `convention.md.disabled` and restores it |
 | `uninstall` | removes the loading rule and keeps the documents |
 | `purge` | also deletes the three documents, after one question. To start over, run `purge`, then `install` |
 
+After `uninstall` or `purge`, [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) leaves this setup out unless you name it: a line in `.claude/setup-skip.txt` says so, and `install` takes it out again.
+
+## Without questions, faster or more thorough
+
+```text
+/brewcode:convention-setup install auto fast
+```
+
+`auto`, or "ask me nothing" in any language, means no question. Rules it would propose are then listed in the report and not written. The size is a second word:
+
+| Size | Who writes | Who checks the rows |
+|---|---|---|
+| `fast` | one agent on Sonnet writes all three documents from a smaller selection of files | only the script |
+| no word | one to three agents on Opus | the script and an agent on Sonnet |
+| `max` | one to three agents on Opus | the script and an agent on Opus |
+
 ## What install does
 
 <Steps>
-  <li><div><strong>Pick files</strong><p>A script ranks your source files by commits in the last 12 months and by how many files import them. It leaves out dependencies and generated code.</p></div></li>
+  <li><div><strong>Pick files</strong><p>A script ranks your source files by commits in the last 12 months and by how many files seem to import them, judged by the name. It leaves out folders named vendor, third_party, target, build, dist or generated, and languages it does not know.</p></div></li>
   <li><div><strong>Write</strong><p>One to three agents, depending on the size of the project, read the best files and write the rows.</p></div></li>
   <li><div><strong>Check</strong><p>The script looks up every path and symbol. Then another agent opens each cited line and rejects a row that is false or that your rules already state.</p></div></li>
   <li><div><strong>Offer rules</strong><p>If something must hold even when nobody opens the documents, you are asked which of these rules to keep. They go into the file in `.claude/rules/` that fits, else into `avoid.md`.</p></div></li>
-  <li><div><strong>Load</strong><p>`.claude/rules/convention.md` tells sessions when to read which document. It is not written if your `CLAUDE.md` or `AGENTS.md` already names `.claude/convention/`.</p></div></li>
+  <li><div><strong>Load</strong><p>`.claude/rules/convention.md` tells sessions when to open which document, see below. It is not written if your `CLAUDE.md` already names `.claude/convention/` and all three documents. A mention in `AGENTS.md` does not count.</p></div></li>
 </Steps>
+
+## The loading rule
+
+New sessions load this table from `.claude/rules/convention.md`. It costs a few lines of context; the documents themselves are opened only when they are needed:
+
+```markdown
+| Document | Open it when |
+|---|---|
+| `.claude/convention/reference-patterns.md` | you add or change code |
+| `.claude/convention/testing-conventions.md` | you add or change a test |
+| `.claude/convention/project-architecture.md` | you add a file, a setting or a migration |
+
+Open it before the first edit. On a conflict the project rule wins; say so.
+```
+
+Installs from before 8.1 have an older text. `upgrade` replaces it; a rule you edited stays, and the report says where our text is.
+
+## The form of a test
+
+If most tests of the project share a form that no rule and no linter states, for example the name pattern or GIVEN/WHEN/THEN comments, it becomes the first row of `testing-conventions.md`: `Form of every test`, a clean example file, and the form with its count.
 
 ## Good to know
 
-- While it works, Claude Code asks for permission to run the script, unless you use auto mode. The text before the first question names the rule that ends them.
+- While it works, Claude Code asks for permission to run the script, unless you use auto mode. Claude names the rules that end these questions; they hold until the next plugin update.
 - In a subfolder of a repository whose top folder has the documents, `status` prints `ABOVE=<that folder>`. Nothing is installed a second time without a question.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
-- Rules that you accepted stay in every mode, `purge` included. A line in `CLAUDE.md` that names the folder stays too, and keeps the documents loaded after `disable`.
+- Rules that you accepted stay in every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.
 
 ## Related

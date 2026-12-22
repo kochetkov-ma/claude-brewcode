@@ -2,7 +2,7 @@
 
 Everyday tools for Claude Code: shorter and more natural texts, a task board in plain files, a time limit for subagents, plugin updates, and an agent for releases and servers.
 
-| Version | 8.0.0 |
+| Version | 8.1.0 |
 |---|---|
 
 ## Install
@@ -32,7 +32,7 @@ Write the prompt in any language. `text-optimize` and `text-human` Claude may al
 
 ## More
 
-- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewtools@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status` in each project.
+- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewtools@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status apply` in each project.
 - Run from a clone: `claude --plugin-dir ./brewtools`
 - [Documentation](https://doc-claude.brewcode.app/brewtools/overview/), [mods](https://doc-claude.brewcode.app/mods/overview/), [release notes](../RELEASE-NOTES.md)
 

@@ -1,29 +1,29 @@
-[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude[0m [1mCode[0m [38;5;246mv2.1.301[39m
-[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus[39m [38;5;246m5.5[39m [38;5;246m·[39m [38;5;246mClaude[39m [38;5;246mMax[39m
-[38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;246m~/brewery[39m
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude[0m [1mCode[0m [38;5;248mv2.1.355[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus[39m [38;5;248m5.6[39m [38;5;248mwith[39m [38;5;248mmedium[39m [38;5;248meffort[39m [38;5;248m·[39m [38;5;248mClaude[39m [38;5;248mUltra[39m
+[38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;248m~/brewery[39m
 
-[1m[38;5;153m++m[0m[38;5;246m · Claude receives these lines now:[39m                                              [38;5;246m[-][39m
-  [1m[38;5;231mUser typed `++m` — Manager mode is active for this turn:[0m
+[1m[38;5;153m++m[0m[38;5;248m ·[39m [38;5;248mClaude[39m [38;5;248mreceives[39m [38;5;248mthese[39m [38;5;248mlines[39m [38;5;248mnow:[39m                                              [38;5;248m[-][39m
+  [1m[38;5;231mUser[0m [1m[38;5;231mtyped[0m [1m[38;5;231m`++m`[0m [1m[38;5;231m—[0m [1m[38;5;231mManager[0m [1m[38;5;231mmode[0m [1m[38;5;231mis[0m [1m[38;5;231mactive[0m [1m[38;5;231mfor[0m [1m[38;5;231mthis[0m [1m[38;5;231mturn:[0m
   [1m[38;5;231m [0m
-  [1m[38;5;231m[ROLE: MANAGER][0m
+  [1m[38;5;231m[ROLE:[0m [1m[38;5;231mMANAGER][0m
   [1m[38;5;231m [0m
-  [1m[38;5;231mManage; never code/build/test/hand-debug: the main context is for orchestration.[0m
+  [1m[38;5;231mYou[0m [1m[38;5;231morchestrate.[0m [1m[38;5;231mNever[0m [1m[38;5;231mcode,[0m [1m[38;5;231mbuild,[0m [1m[38;5;231mtest[0m [1m[38;5;231mor[0m [1m[38;5;231mdebug[0m [1m[38;5;231min[0m [1m[38;5;231mthe[0m [1m[38;5;231mmain[0m [1m[38;5;231mcontext:[0m [1m[38;5;231magents[0m [1m[38;5;231mdo[0m
+  [1m[38;5;231mthat.[0m
   [1m[38;5;231m [0m
-  [1m[38;5;231mProtocol: 1) TaskList; graph exists -> reuse it, else TaskCreate the full graph[0m
-  [1m[38;5;231mbefore any work. 2) addBlockedBy/addBlocks only for real data-handoffs, else[0m
-  [1m[38;5;231mparallel. 3) TaskUpdate owner, then launch. 4) Validate reports, integrate;[0m
-  [1m[38;5;231mcompleted only when truly done; failure -> follow-up task + re-delegate. 5) all[0m
-  [1m[38;5;231mcode written -> final task: simplify, strip over-engineering.[0m
-  [1m[38;5;231mNo Task tools (CLAUDE_CODE_ENABLE_TODO_TOOLS=1 unset) -> same numbered graph[0m
-  [1m[38;5;231min the plan or .claude/features/<task>.md.[0m
-  [38;5;246m... 16 more lines · whole text: [4m[38;5;231m/placeholders show ++m[0m[38;5;246m or [4m[38;5;231m++m?[0m[38;5;246m alone [38;5;231m[Enter][39m
-  [38;5;73mnot sent now · plan mode adds 18 lines[39m
-[38;5;246mclose: [4m[38;5;231mmove the caret off ++m[0m[38;5;246m · send as typed: [4m[38;5;231m++/[0m
+  [1m[38;5;231m1. Call TaskList. Reuse an existing graph, else create the whole graph with[0m
+  [1m[38;5;231m   TaskCreate before any work.[0m
+  [1m[38;5;231m2. Use addBlockedBy/addBlocks only for a real data handoff; everything else runs[0m
+  [1m[38;5;231m   in parallel.[0m
+  [1m[38;5;231m3. Set the owner with TaskUpdate, then launch the best-matching expert for each[0m
+  [1m[38;5;231m   task, else general-purpose.[0m
+  [38;5;248m...[39m [38;5;248m22[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
+  [38;5;73mnot[39m [38;5;73msent[39m [38;5;73mnow[39m [38;5;73m·[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds[39m [38;5;73m17[39m [38;5;73mlines[39m
+[38;5;248mclose:[39m [4m[38;5;231mmove the caret off ++m[0m[38;5;248m ·[39m [38;5;248msend[39m [38;5;248mas[39m [38;5;248mtyped:[39m [4m[38;5;231m++/[0m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
 [39m❯ [4m[38;5;153m++m[0m?
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[39m  [38;5;246m⏸[39m [38;5;246mmanual[39m [38;5;246mmode[39m [38;5;246mon[39m
+[39m  [38;5;248m⏸[39m [38;5;248mmanual[39m [38;5;248mmode[39m [38;5;248mon[39m
 
 
 

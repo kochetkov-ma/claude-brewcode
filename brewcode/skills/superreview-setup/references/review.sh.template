@@ -6,6 +6,23 @@ set -uo pipefail
 PATHSPEC=({{PATHSPEC}} ':(exclude).claude/reports/*_superreview/*')
 BOARD=({{BOARD_DIRS}})
 ID_RE='{{TASK_ID_RE}}'
+# Never reviewed, whatever a pattern says: run data of Claude Code, keys of the owner, the task board, this review unless it is the target.
+SKIP=() self='skills/superreview/**'
+case ${2:-} in *.claude/skills/superreview | *.claude/skills/superreview/*) self=skills/superreview/.baseline ;; esac
+for p in 'reports/**' 'worktrees/**' 'scheduled*' 'scheduled/**' reminders.json 'agent-memory*/**' 'features/**' brewpage-history.md "$self"; do
+  SKIP+=(":(exclude,glob)**/.claude/$p")
+done
+for b in ${BOARD[@]+"${BOARD[@]}"}; do
+  case $b in none | . | /* | *..*) ;; *) SKIP+=(":(exclude)$b") ;; esac # git dies on a path outside the project
+done
+for p in "${PATHSPEC[@]}"; do # what the project excludes is no text either
+  case ${p%%)*} in ':!'* | ':^'* | ':('*exclude*) SKIP+=("$p") ;; esac
+done
+PATHSPEC+=("${SKIP[@]}")
+# Texts that a model or a person reads are always in the review; a whole project gives only the INSTRUCTION files of them.
+TEXTS=(':(glob)**/*.md' ':(glob)**/*.mdx' ':(glob)**/.claude/**' .mcp.json "${SKIP[@]}"
+  ':(exclude,glob,icase)**/CHANGELOG*' ':(exclude,glob,icase)**/RELEASE-NOTES*' ':(exclude,glob,icase)**/LICENSE*')
+INSTRUCTION='(^|/)(CLAUDE|CLAUDE\.local|AGENTS|REVIEW)\.md$|(^|/)\.claude/|^\.mcp\.json$'
 
 die() { printf 'ERROR %s\n' "$*" >&2; exit 1; }
 g() { git -c core.quotePath=false "$@"; }
@@ -18,16 +35,25 @@ ROOT=${SKILL%/.claude/skills/superreview}
 case $ROOT/ in "$TOP"/*) ;; *) ROOT=$TOP ;; esac
 cd "$ROOT" || exit 1
 
-# Git-ignored files are out, everything else is in.
-untracked() { g ls-files --others --exclude-standard -- "${PATHSPEC[@]}"; }
-corpus() { { g ls-files -- "${PATHSPEC[@]}"; untracked; } | sort -u; }
-changed() { g diff --relative --name-only "$@" -- "${PATHSPEC[@]}"; }
+bytewise() { LC_ALL=C sort -u; }
+fresh() { g ls-files --others --exclude-standard -- "$@"; }
+# Files of the scope that the pathspecs take. SEE = `tree` (all files), HEAD (working tree against it) or a range; UNDER = a folder.
+pick() {
+  case $SEE in
+    tree) g ls-files -- "$@"; fresh "$@" ;;
+    HEAD) g diff --relative --name-only HEAD -- "$@"; fresh "$@" ;;
+    *) g diff --relative --name-only "$SEE" -- "$@" ;;
+  esac | P="$UNDER" awk 'substr($0, 1, length(ENVIRON["P"])) == ENVIRON["P"]' | bytewise
+}
+# FILES = what is reviewed; OUT collects what the scope holds and no pattern takes.
+take() {
+  only=''; [ "$MODE" != FULL_PROJECT ] || only=$INSTRUCTION
+  FILES=$({ pick "${PATHSPEC[@]}"; pick "${TEXTS[@]}" | grep -E "$only"; } | bytewise)
+  OUT=$({ printf '%s\n' "$OUT"; pick . "${SKIP[@]}"; } | bytewise | LC_ALL=C comm -23 - <(printf '%s\n' "$FILES"))
+}
 
 # First parent, so a merge commit shows what it brought in; a root commit is compared with the empty tree.
-commit_range() {
-  if has "$1^"; then RANGE="$1^..$1"; else RANGE="$(git hash-object -t tree /dev/null)..$1"; fi
-  FILES=$(changed "$RANGE")
-}
+commit_range() { if has "$1^"; then RANGE="$1^..$1"; else RANGE="$(git hash-object -t tree /dev/null)..$1"; fi; }
 
 base_ref() {
   main=$(git symbolic-ref -q --short refs/remotes/origin/HEAD) || main=origin/main
@@ -41,24 +67,30 @@ base_ref() {
 explicit() {
   p=${1#"$ROOT"/}; p=${p#./}; p=${p%/}; ref=''
   if [ -d "$p" ]; then
-    [ "$p" = . ] && p='' || p="$p/"
-    FILES=$(corpus | P="$p" awk 'substr($0, 1, length(ENVIRON["P"])) == ENVIRON["P"]')
+    [ "$p" = . ] || UNDER="$p/"
+    take
   elif [ -f "$p" ]; then
-    if git check-ignore -q -- "$p"; then echo "WARN $p is git-ignored and never reviewed"; FILES=''; else FILES=$p; fi
+    FILES=$(pick ":(literal)$p" "${SKIP[@]}" 2>/dev/null)
   else
     for r in "refs/heads/$1" "refs/remotes/$1" "refs/remotes/origin/$1"; do
       if git show-ref -q --verify "$r"; then ref=${r#refs/*/}; break; fi
     done
     if [ -n "$ref" ]; then
       base=$(base_ref) || die "no base branch (origin/HEAD, main, master) to compare $1 with"
-      REF=${ref#origin/} RANGE="$base...$ref"; FILES=$(changed "$RANGE")
+      # A branch cut from `develop` and not merged there yet is compared with it.
+      case $ref in *develop) ;; *) for d in origin/develop develop; do
+        ! has "$d" || git merge-base --is-ancestor "$ref" "$d" || ! git merge-base --is-ancestor "$(git merge-base "$base" "$ref")" "$d" 2>/dev/null || base=$d
+      done ;; esac
+      REF=${ref#origin/} RANGE="$base...$ref"
     elif has "$1"; then
       commit_range "$1"
       # A commit that is already in the base branch does not belong to the branch checked out now.
       if base=$(base_ref) && git merge-base --is-ancestor "$1" "$base"; then REF=none; fi
     else return 1; fi
+    SEE=$RANGE; take
   fi
   MODE=EXPLICIT
+  [ -n "$FILES$OUT" ] || echo "WARN $1 holds nothing to review: ignored by git, outside the project, a submodule, a link, task board, run data or this review itself"
 }
 
 preflight() {
@@ -68,26 +100,29 @@ preflight() {
   grep -qs '^name:[[:space:]]*"\{0,1\}intent-guard"\{0,1\}[[:space:]]*$' "$SKILL/../../agents/intent-guard.md" ||
     echo "WARN no usable .claude/agents/intent-guard.md: intent pass not run, repair with /brewcode:superreview-setup"
   sed -n '/^## Project rules/,/^## /p' "$SKILL/SKILL.md" | awk -F'|' '/^\|/ { print $2 }' |
-    grep -oE '[A-Za-z0-9_./-]+\.md' | sort -u | while IFS= read -r f; do
+    grep -oE '[^] `,;|(){}<>[]+\.md' | grep -vF '*' | sort -u | while IFS= read -r f; do
       [ -e "$f" ] || echo "WARN missing rule file $f"
     done
 }
 
 cmd_scope() {
-  MODE='' RANGE=none FILES=''
+  MODE='' RANGE=none FILES='' OUT='' SEE=tree UNDER=''
   BRANCH=$(git symbolic-ref -q --short HEAD) || BRANCH=HEAD
   REF=$BRANCH
   case ${1:-} in
     '') ;;
-    --all) MODE=FULL_PROJECT; FILES=$(corpus) ;;
+    --all) MODE=FULL_PROJECT; take ;;
     *) explicit "$1" || echo "WARN '$1' is no folder, file, branch or commit: read it as focus" ;;
   esac
   if [ -z "$MODE" ]; then
     MODE=UNCOMMITTED
-    if has HEAD; then FILES=$({ changed HEAD; untracked; } | sort -u); else FILES=$(corpus); fi
-    if [ -z "$FILES" ] && has HEAD; then
+    ! has HEAD || SEE=HEAD
+    take
+    # An untracked file that nobody reviews may lie there for good; a changed tracked one is the work to look at.
+    if [ -z "$FILES" ] && has HEAD && [ -z "$(g diff --relative --name-only HEAD -- . "${SKIP[@]}")" ]; then
       MODE=LAST_COMMITS
-      if has HEAD~2; then RANGE=HEAD~2..HEAD; FILES=$(changed "$RANGE"); else commit_range HEAD; fi
+      if has HEAD~2; then RANGE=HEAD~2..HEAD; else commit_range HEAD; fi
+      SEE=$RANGE; take
     fi
   fi
   COUNT=$(printf '%s\n' "$FILES" | grep -c .)
@@ -95,9 +130,12 @@ cmd_scope() {
   DIR="$ROOT/.claude/reports/$(date +%Y%m%d-%H%M%S)_superreview"
   mkdir "$DIR" 2>/dev/null || { DIR="${DIR%_superreview}-$$_superreview"; mkdir "$DIR" || die "cannot create $DIR"; }
   preflight
+  printf '%s\n' "$OUT" | awk '$0 != "" { if (++n <= 5) names = names (n > 1 ? ", " : "") $0 }
+    END { if (n) print "WARN " n " files are no part of the review, no pattern takes them: " names (n > 5 ? ", ..." : "") }'
   printf '%s\n' "$FILES" > "$DIR/files.txt"
-  printf 'MODE %s\nBRANCH %s\nREF %s\nRANGE %s\nCOUNT %s\nREPORT_DIR %s\n' \
-    "$MODE" "$BRANCH" "$REF" "$RANGE" "$COUNT" "$DIR" | tee "$DIR/scope.txt"
+  pick "${TEXTS[@]}" | LC_ALL=C comm -12 - "$DIR/files.txt" > "$DIR/texts.txt"
+  printf 'MODE %s\nBRANCH %s\nREF %s\nRANGE %s\nCOUNT %s\nTEXTS %s\nREPORT_DIR %s\n' \
+    "$MODE" "$BRANCH" "$REF" "$RANGE" "$COUNT" "$(grep -c . "$DIR/texts.txt")" "$DIR" | tee "$DIR/scope.txt"
   head -n 50 "$DIR/files.txt"
   [ "$COUNT" -le 50 ] || echo "... $((COUNT - 50)) more in $DIR/files.txt"
 }
@@ -124,7 +162,7 @@ gate() {
   elif ! (cd "$d" && { [ "$need" = - ] || [ -e "$need" ] || command -v "$need" >/dev/null 2>&1; }); then miss=$need
   elif ! (cd "$d" && command -v "$1" >/dev/null 2>&1); then miss=$1; fi
   if [ -n "$miss" ]; then echo "GATE $n not run ($miss missing)"; return 0; fi
-  log="$DIR/gate-$(printf '%s' "$n" | tr -c 'A-Za-z0-9._-' _).log"
+  log="$DIR/gate-$GATES-$(printf '%s' "$n" | tr -c 'A-Za-z0-9._-' _).log"
   (cd "$d" && "$@") > "$log" 2>&1 < /dev/null; rc=$?
   if [ "$rc" -eq 0 ]; then echo "GATE $n OK"; return 0; fi
   echo "GATE $n FAIL (exit $rc) $log: $*"; tail -n 30 "$log" | sed 's/^/    /'
@@ -191,9 +229,12 @@ cmd_baseline() {
   slug=$(printf '%s\n' "$REF" | sed -E 's|^[^/]*/||; s|^[0-9]+-||')
   # The base branch names no task; only the file name counts, a folder may be called like a branch.
   base=$(base_ref); case $REF in master | "${base#origin/}") slug='' ;; esac
+  # Neither does one word without a prefix, such as `develop` or `staging`; below only whole words count.
+  case $REF in *[/_-]*) ;; *) slug='' ;; esac
   if [ -z "$cited" ] && [ "${#slug}" -gt 5 ]; then
     how='its name holds the branch name'
-    cited=$(printf '%s\n' "$board" | S="$slug" awk -F/ 'index(tolower($NF), tolower(ENVIRON["S"]))')
+    cited=$(printf '%s\n' "$board" | S="$slug" awk -F/ '
+      { n = "-" tolower($NF); s = "-" tolower(ENVIRON["S"]) "-"; gsub(/[-_. ]+/, "-", n); gsub(/[-_. ]+/, "-", s) } index(n, s)')
   fi
 
   issues=$N

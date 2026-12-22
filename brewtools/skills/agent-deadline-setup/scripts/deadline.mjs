@@ -6,7 +6,7 @@
 // Without --apply a mode only prints its plan. rc 0 done, 1 refused or failed, 2 usage.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,21 +64,7 @@ function put(path, text) {
   writeFileSync(temp, text);
   if (existsSync(target)) chmodSync(temp, statSync(target).mode);
   renameSync(temp, target);
-  if (readFileSync(target, 'utf8') !== text) refuse(`${path} does not hold what was written`);
-}
-
-// The `mkdir` lock every setup skill takes around settings.json; one older than 30 s is a dead installer's.
-function lock(path) {
-  const held = `${path}.lock`;
-  mkdirSync(dirname(path), { recursive: true });
-  for (let i = 0; i < 50; i++) {
-    try { mkdirSync(held); return () => rmSync(held, { recursive: true, force: true }); } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      try { if (Date.now() - statSync(held).mtimeMs > 30000) rmdirSync(held); } catch { /* just released */ }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    }
-  }
-  return refuse(`${held} is held by another installer`);
+  if (!readFileSync(target).equals(Buffer.from(text))) refuse(`${path} does not hold what was written`);
 }
 
 // ── settings.json ──
@@ -175,9 +161,14 @@ function plan(mode, scope, minutes) {
       const { hooks, ...rest } = json, left = strip(hooks, isOurs);
       const next = Object.keys(left).length ? { ...json, hooks: left } : rest;
       if (Object.keys(next).length) write('strip', path, jsonText(next, text), `${count} hook entries`);
+      else if (lstatSync(path).isSymbolicLink()) write('strip', path, '{}\n', `${count} hook entries`);
       else remove(path);
     }
-    for (const { script, lines, state } of files) remove(at(`hooks/${script}`), state === 'edited' ? `edited here, ${lines} lines differ` : '');
+    for (const { script, lines, state } of files) {
+      const path = at(`hooks/${script}`), note = state === 'edited' ? `edited here, ${lines} lines differ` : '';
+      if (note && mode === 'uninstall') steps.push({ line: `rename ${show(path)} to ${show(path)}.bak.<epoch> (${note})`, run: () => renameSync(path, `${path}.bak.${Math.floor(Date.now() / 1000)}`) });
+      else remove(path, note);
+    }
     if (mode === 'purge') remove(at(CONFIG));
     return { steps, kept };
   }
@@ -191,7 +182,6 @@ function plan(mode, scope, minutes) {
     return { steps, kept };
   }
   const next = Object.assign({ enabled: true, defaultMinutes: 0, byAgentType: {} }, config, { defaultMinutes: minutes });
-  if (mode === 'install' && !isDeepStrictEqual(config, next)) save(next);
 
   const [settings, { json: local }] = [SETTINGS, LOCAL].map((name) => {
     const found = readObject(at(name)), why = malformed(found.json);
@@ -209,24 +199,34 @@ function plan(mode, scope, minutes) {
   if (wired === 'no' || wired === 'legacy') {
     write('write', at(SETTINGS), jsonText(wire(settings.json, local, scope), settings.text), 'both hooks registered once');
   }
+  if (mode === 'install' && !isDeepStrictEqual(config, next)) save(next); // last: a config alone means uninstalled
   return { steps, kept, lost: wired === 'local' ? [] : ignored(scope) };
 }
 
+// Setups somebody removed: `setup-status apply` leaves them alone. An install takes the line out again.
+// latin1 keeps every byte of the other lines; a list that cannot be read throws and stays.
+function noteRemoval(path, gone) {
+  const old = existsSync(path) ? readFileSync(path, 'latin1') : '';
+  const left = old.replace(/^[ \t]*agent-deadline-setup(?:[ \t].*)?(\r?\n|$)/gm, '');
+  const next = gone ? `${left}${left && !left.endsWith('\n') ? '\n' : ''}agent-deadline-setup removed ${new Date().toISOString().slice(0, 10)}\n` : left;
+  if (next === old) return;
+  if (next) put(path, Buffer.from(next, 'latin1')); else rmSync(path);
+}
+
 function change(mode, scope, minutes, apply) {
-  let { steps, kept, lost = [] } = plan(mode, scope, minutes);
+  const { steps, kept, lost = [] } = plan(mode, scope, minutes);
   if (apply && steps.length) {
-    const unlock = lock(join(scope.dir, SETTINGS));
+    // First of all: a removal that stops half way is meant all the same. The config left by `uninstall` says enough.
+    if (!scope.profile && (['install', 'purge'].includes(mode) || !existsSync(join(scope.dir, CONFIG)))) {
+      try { noteRemoval(join(scope.dir, 'setup-skip.txt'), mode !== 'install'); } catch (error) { console.log(`WARN .claude/setup-skip.txt: ${error.message}; its line for agent-deadline-setup is not changed, edit it by hand`); }
+    }
     let done = 0;
-    try {
-      ({ steps, kept } = plan(mode, scope, minutes)); // another installer may have written meanwhile
-      for (const { line, run } of steps) {
-        try { run(); } catch (error) { throw Object.assign(error, { partly: `${done} of ${steps.length} steps done, run status` }); }
-        console.log(`DID ${line}`);
-        done += 1;
-      }
-    } finally { unlock(); }
-    const emptied = { uninstall: ['hooks'], purge: scope.profile ? ['hooks'] : ['hooks', '.'] }[mode] ?? [];
-    emptied.forEach((name) => { try { rmdirSync(join(scope.dir, name)); } catch { /* not empty */ } });
+    for (const { line, run } of steps) {
+      try { run(); } catch (error) { throw Object.assign(error, { partly: `${done} of ${steps.length} steps done, run status` }); }
+      console.log(`DID ${line}`);
+      done += 1;
+    }
+    if (['uninstall', 'purge'].includes(mode)) try { rmdirSync(join(scope.dir, 'hooks')); } catch { /* not empty */ }
   } else steps.forEach(({ line }) => console.log(`WILL ${line}`));
   kept.forEach((line) => console.log(`KEEP ${line}`));
   if (!steps.length) console.log('nothing to change');

@@ -10,20 +10,20 @@ import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 | Skill | What it is for | Who starts it | Model |
 |-------|----------------|---------------|-------|
-| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | run once per project; writes the command `/memory-sync` | only you | opus |
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | run once per project; writes the command `/memory-sync` | you, or Claude when you ask for this setup | session |
 | [`/brewdoc:publish`](/brewdoc/skills/publish/) | run whenever you want to share something as a link | you, or Claude when you ask for a link | haiku |
 
-`/memory-sync` belongs to your project, not to the plugin. You start it, or Claude does when you ask it to sync the memory.
+`/memory-sync` belongs to your project, not to the plugin. You start it, or Claude does: when you ask it to sync the memory, and after a large task, because the setup writes one line into `CLAUDE.md` that asks for it.
 
 ## Arguments
 
 ```text
-/brewdoc:memory-sync-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge]
+/brewdoc:memory-sync-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]
 /brewdoc:publish [prompt] <text|file_path|directory_path|zip_path>
-                 [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname]
+                 [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname] [auto]
 ```
 
-Both take a free text in any language, and you can leave out modes and options: "share dist as a link for two days" works. What the modes of a setup mean everywhere: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
+Both take a free text in any language, and you can leave out modes and options: "share dist as a link for two days" works. With `auto` no question comes. What the modes of a setup, `auto` and the sizes mean everywhere: [brewcode skills](/brewcode/skills/#modes-of-a-setup).
 
 ## Related
 

@@ -1,30 +1,30 @@
- Tasting scores need to be bulk-loaded into the tastings table. Nothing exists yet;
- batches.js was just hardened, so the import must follow the same DB rules from the
- start: bind SQL params, no query in a loop, use transactions.
+    - One multi-row INSERT INTO tastings (id, batch_id, score) VALUES (?, ?, ?), ...
+      with every value bound.
 
- Facts from db.js (in-memory stand-in) that shape the design:
- - query() supports INSERT INTO t (cols) VALUES (?, ?), (?, ?), with params bound in
-   order across tuples.
- - INSERT does not auto-assign id; seed tastings carry id.
- - transaction(fn) logs BEGIN/COMMIT, and on throw restores the tables and logs
-   ROLLBACK.
- - VALUES with no tuples is meaningless, so empty input must short-circuit.
+ SQL rules: bind all params, no query in a loop, use a transaction.
 
- Contract (decided; agents must not reopen)
+ Reuse: query, transaction, reset, log in db.js; the transaction style of startBatch in
+ batches.js; the test style of batches.test.js.
 
- - New module tastings.js exports importTastings(rows), where rows = [{ batch_id, score
-   }] is already parsed. File/CSV parsing is out of scope.
- - Inside one transaction():
-   a. One query loads the batch ids, plus one for the existing tastings to get the max
-      id.
-   b. Every row is validated in JS: batch_id must exist and score must be an integer
-      1–10. If any row is invalid, it throws and nothing is written.
-   c. One multi-row INSERT INTO tastings (id, batch_id, score) VALUES (?, ?, ?), ...
-      runs with ids max + 1..n, and every value is a bound param.
- - Empty rows -> return 0 with no queries. Otherwise return the inserted count.
- - The style mirrors batches.js (CommonJS, require('./db'), small functions).
+ Decisions
+ - Imported once stays the caller's responsibility: a second run would add the rows
+   again. Enforcing it needs a new table of imported files, which the schema does not
+   have.
+ - Whole-number scores only, like all existing data.
+ - No CLI: the database is in memory, so a separate process would lose the import.
+
+ Files
+
+ - New: tastings.js, tastings.test.js
+ - Do not touch: db.js, tastings.csv, batches.js, batches.test.js. The last two hold
+   the user's uncommitted work, so work in the main tree, not a worktree. No commits.
 
  TaskGraph
 
+ All owners are general-purpose agents. Give each the six-field brief (GOAL, ROLE,
+ SCOPE, CONTEXT, CONSUMER, DONE) and the Design section.
+
  #: T1
- Task: Implement importTastings
+ Task: Implement the import
+ Blocked by: -
+ Scope: Writes tastings.js only

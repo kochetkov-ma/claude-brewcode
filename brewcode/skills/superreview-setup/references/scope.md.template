@@ -10,7 +10,7 @@ last_updated: "{{LAST_UPDATED}}"
 
 The one home of the sanctioned scope, its sources, owners, scope findings and their priorities, the scope pass and the scope gate. Every file touched outside the sanctioned surface is a merge conflict, a contract changed under someone else, or work nobody agreed to. Here: {{TEAM_NOTE}}. A minimal blast radius is a hard principle of this project.
 
-## 1. Sanctioned scope: the baseline (step 1 of the review, `EXTENDED`)
+## 1. Sanctioned scope: the baseline (step 1 of the review, `DEEP`)
 
 `review.sh baseline` matches the task by the ids in the commit subjects and the branch, then by the issue number of a `<type>/<issue>-<slug>` branch, then by the branch name. It reads the issue and the PR, lists files with another recent author or another task's owner, prints `TASK`, `ISSUE`, `PR`, `OWNER` and `BASELINE` lines and stores everything in `{REPORT_DIR}/baseline.txt`. Everything is read-only.
 
@@ -45,7 +45,7 @@ These surfaces are shared by everyone, whoever changed them last:
 
 {{SHARED_SURFACES_TABLE}}
 
-The instruction files (`.claude/rules/**`, `.claude/convention/**`, `.claude/agents/**`, `.claude/skills/**`, `CLAUDE.md`, `AGENTS.md`) are not on this list: they are the authority that reviewers cite. The task board is input and never a place for a finding.
+The instruction files (`.claude/rules/**`, `.claude/convention/**`, `.claude/agents/**`, `.claude/skills/**`, `CLAUDE.md`, `AGENTS.md`) are not on this list: they are the authority that reviewers cite, and a change to them is reviewed as a text (`agent-prompt.md` section 4). The task board is input and never a place for a finding.
 
 ## 3. Beyond the scope (category `scope-creep`, rules `scope#1` to `scope#6`)
 
@@ -127,7 +127,7 @@ One `AskUserQuestion` call, alone and last in the reply, with one question per e
 2. `Sanctioned — decision exists`: P3, "record the decision".
 3. `Intentional — accept for now`: P2, marked `accepted-scope`.
 
-If nobody can be asked, or this run already asked its one question (the narrowing in step 1), every finding keeps the priority it came with, the P2 cap included, and is marked `unconfirmed-sanction`. Never lower or raise it silently.
+If nobody can be asked, the prompt says to ask nothing, or this run already asked its one question (the narrowing in step 1), every finding keeps the priority it came with, the P2 cap included, and is marked `unconfirmed-sanction`. Never lower or raise it silently.
 
 The gate changes only the priority of existing scope rows. It adds no finding, changes no verdict and never touches an intent row: nobody is asked to overrule their own request. Question and answer go verbatim into the report and the chat summary.
 

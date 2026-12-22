@@ -57,7 +57,13 @@ Paste the prompt from the [Installation](/installation/) page into Claude Code. 
 
 ## Step 2: Set up the project
 
-[`/brewcode:setup-status`](/brewcode/skills/setup-status/) shows what the project has and prints the next command. For this flow four setups are worth it. Run one per session and commit what it writes.
+Switch to auto mode with Shift+Tab and let one command do it:
+
+```text
+/brewcode:setup-status apply
+```
+
+[It asks nothing](/brewcode/skills/setup-status/) and runs all seven setups; name the ones you want if you do not want all. Commit what it writes. If you would rather run them by hand, these four matter most for this flow, one per session:
 
 | Command | What later steps get from it |
 |---------|--------------|
@@ -80,10 +86,12 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 
 - **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
 - **It will take hours:** add `+++`. Claude sets a timer, hourly by default, that compares the work with the goal and reports to you.
+- **You will be away:** add `++go`. Claude asks nothing and delivers by the flow of your project. In auto mode also write "Deliver to production", otherwise it stops before that step: [Autonomous work](/mods/placeholders/#autonomous-work).
+- **A session hit its limit:** paste its last screen into a new one with `++take ++go`. Claude finds the old session, restores its tasks and finishes the work: [Take over a session](/mods/placeholders/#take-over-a-session).
 - **It will take days:** keep the tasks in Git with a [task board](/brewtools/skills/task-board-setup/). Each one has a folder for its spec, notes and files.
 
 <Callout type="tip" title="Task list missing?">
-  Claude Code gives Opus and Sonnet 5.x no task tools, and Claude then writes the list as text. `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` under `env` in your settings turns them on.
+  Claude Code gives current models no task tools, and Claude then writes the list as text. `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` under `env` in your settings turns them on.
 </Callout>
 
 ## Step 4: Review
@@ -104,15 +112,17 @@ More on the last one: [/superreview](/brewcode/skills/review/).
 
 returns a link to a web page. Anyone who has the link can open it; more in [publish](/brewdoc/skills/publish/).
 
-From time to time type these, the last one in each project:
+From time to time type these, the last one in each project, in auto mode:
 
 ```text
 /brewtools:plugin-update
 /reload-plugins
-/brewcode:setup-status
+/brewcode:setup-status apply
 ```
 
-An update does not change files that a setup wrote into a project. The table of `setup-status` names the ones that are out of date and the command for each.
+An update does not change files that a setup wrote into a project; `apply` brings them up to date and keeps your edits, for the rules of the task board as saved copies.
+
+With [memory-sync](/brewdoc/skills/memory-sync-setup/) installed, Claude usually checks `CLAUDE.md`, rules and agents against the code after a large task. Type `/memory-sync` to do it now.
 
 ## Related
 

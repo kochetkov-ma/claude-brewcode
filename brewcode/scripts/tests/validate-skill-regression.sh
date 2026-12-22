@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-skill-regression.sh - offline regression for validate-skill.sh: contract table, emitted skills, awk crash, name rule, description, FM size (UTF-16 units), zsh fence traps.
+# validate-skill-regression.sh - offline regression for validate-skill.sh: contract table, the `auto` rule of shipped skills, emitted skills, awk crash, name rule, description, FM size (UTF-16 units), zsh fence traps.
 # Every row runs once under sh, one also under bash; rc 1 on any failure.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,7 +63,10 @@ NONE='/^argument-hint/d;/^## Prompt/d;/^|/d;/^Start/d'
 SHARED="$NONE;/^user-inv/d;/^disable-/d"
 SECTION_FAIL='❌ ## Prompt contract section missing, required by:'
 TAB="$(printf '\t')"
+NO_RULE="⚠️  the section has no rule for a run without questions: copy the \`auto\` sentences of prompt-contract.md"
+ASK='s/Read/Read, AskUserQuestion/'
 NO_CONTRACT='✅ No prompt contract (right only without modes and writes, or for a skill shared with other runtimes)'
+CLEAN_ROW='=== Result: 23 passed, 0 failed, 0 warned ==='; CLEAN_SIZES='=== Result: 22 passed, 0 failed, 0 warned ==='
 while IFS='%' read -r label want line prog; do
   expect "$label" "$(variant "$label" "$prog")" "$line" "$want"
 done <<ROWS
@@ -73,7 +76,16 @@ no-section-no-hint%1%$SECTION_FAIL mode table (prompt-contract.md)%/^## Prompt/d
 no-table%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%/^|/d
 no-report-line%1%❌ Report line missing: 'Start the final report with one line ...' (prompt-contract.md)%/^Start/d
 plan-block%1%❌ PLAN block: text before a tool call is condensed, use the report line%s/^# Fixture/PLAN — fixture/
-keyword-table%0%⚠️  mode table has keyword columns: contract v2 chooses by meaning, drop them%s/What it does/EN keywords/
+keyword-table%0%⚠️  mode table has keyword columns: the contract chooses by meaning, drop them%s/What it does/EN keywords/
+ask-no-rule%0%$NO_RULE%$ASK
+ask-v2%0%$NO_RULE%$ASK;s/^Start/nobody to ask (-p) -> take the non-destructive reading.\\n&/
+ask-auto-alone%0%$NO_RULE%$ASK;s/^Start/\`auto\` -> no question at all, do everything.\\n&/
+ask-named-in-section%0%$NO_RULE%s/^Start/At most one \`AskUserQuestion\` call.\\n&/
+ask-in-list%0%$NO_RULE%s/^allowed-tools.*/allowed-tools:\\n  - AskUserQuestion/
+ask-v3%0%$CLEAN_ROW%$ASK;s/^Start/\`auto\`, or no \`AskUserQuestion\` tool -> no question.\\n&/
+ask-own-words%0%$CLEAN_ROW%$ASK;s/^Start/Nobody answers, or the prompt says \`auto\`: go on.\\n&/
+ask-disallowed%0%$CLEAN_ROW%s/^allowed-tools.*/&\\ndisallowed-tools: [AskUserQuestion]/
+sizes-no-modes%0%$CLEAN_SIZES%s/check|fix/auto] [fast|max/;/^|/d
 single-write%0%✅ Report line present%s/check|fix/<quick|full>] [--dry-run|-n/;/^|/d
 hyphen-mode%1%❌ Mode table missing: the hint declares modes, add | Mode | What it does | Mutates? |%s/check/re-check/;/^|/d
 write-grant%1%$SECTION_FAIL Write/Edit in allowed-tools (prompt-contract.md)%$NONE;s/Read/Read, Write/
@@ -88,6 +100,19 @@ tab-indent%1%❌ Tab indents a frontmatter line -- CC may drop all fields, disab
 stamp%0%✅ All frontmatter keys recognized%s/^user-invocable: .*/refs_cksum: 1/
 verify%0%⚠️  name 'verify': Claude runs this skill before every commit; rename it or set disable-model-invocation: true%/^disable-/d
 ROWS
+# Shipped skills that may ask carry the `auto` sentences of the contract word for word. Two have their own: publish, and
+# text-human without modes.
+AUTO="$(sed -n '/^`auto`, or the same by meaning/,/delete nothing\.$/p' "$SCRIPT_DIR/../../references/prompt-contract.md")"
+own=""
+for file in "$SCRIPT_DIR"/../../../brew{code,doc,tools}/skills/*/SKILL.md; do
+  section="$(awk '/^## / { p = ($0 ~ /^## Prompt contract/) } p' "$file")"
+  skill="$(basename "$(dirname "$file")")"
+  case "$section" in *"$AUTO"*) continue ;; *AskUserQuestion*) ;; *) continue ;; esac
+  own="$own $skill"
+done
+if [ "$own" = " publish text-human" ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1)); printf 'FAIL auto-sentences: want own wording in: publish text-human; got:%s\n' "$own" >&2
+fi
 # Skills the setups emit, slots unfilled; row = skill name|template from the repo root.
 while IFS='|' read -r name template; do
   mkdir "$WORK/$name"; cp "$SCRIPT_DIR/../../../$template" "$WORK/$name/SKILL.md"
@@ -98,6 +123,16 @@ task-board|brewtools/skills/task-board-setup/templates/skill.md
 task-spec|brewtools/skills/task-board-setup/templates/task-spec.md
 memory-sync|brewdoc/skills/memory-sync-setup/references/SKILL.md.template
 ROWS
+# No shipped or emitted skill lacks the rule for a run without questions.
+noisy=""
+for dir in "$SCRIPT_DIR"/../../../brew{code,doc,tools}/skills/*/ "$WORK"/{superreview,task-board,task-spec,memory-sync}/; do
+  [ -f "$dir/SKILL.md" ] || continue
+  out="$(sh "$VALIDATE" "$dir" 2>&1)" || noisy="$noisy rc:$dir"
+  case "$out" in *"$NO_RULE"*) noisy="$noisy $dir" ;; esac
+done
+if [ -z "$noisy" ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1)); printf 'FAIL shipped-rule: want no warning about questions, got:%s\n' "$noisy" >&2
+fi
 expect "modes-write" "$WORK/modes-write" '✅ Mode table (2 modes, 1 mutating)' 0 bash
 REF_TABLE="$(variant table-in-reference '/^|/d')"
 mkdir "$REF_TABLE/references"; grep '^|' "$WORK/modes-write/SKILL.md" > "$REF_TABLE/references/modes.md"
@@ -170,7 +205,7 @@ for loc in "LC_ALL=C" ""; do
   expect "fm-over-limit" "$OVER" '❌ frontmatter 65537 chars, over 64 KB (65536 chars): CC 2.1.340+ does not load it (/status names it)' 1 sh "$@"
 done
 
-# Check 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 19 lines, body at 22.
+# Checks 19 (`args-*`) and 24 zsh traps; row = label%want-rc%exact line (@F = ZSH_FAIL)%fence body (\n = newline). Fixture is 19 lines, body at 22.
 ZSH_FAIL="-- shellcheck disable=SC2086 (zsh never splits \$VAR: use an array), unquoted == word (use =), \$PIPESTATUS/\$BASH_REMATCH/\$BASH_SOURCE (unset in zsh), \${A[0]} (zsh arrays are 1-based); see design-patterns.md Executable Bash"
 while IFS='%' read -r label want line body; do
   dir="$(variant "zsh-$label")"
@@ -178,6 +213,8 @@ while IFS='%' read -r label want line body; do
   printf '\n```bash\n%b\n```\n' "$body" >> "$dir/SKILL.md"
   expect "zsh-$label" "$dir" "${line/@F/$ZSH_FAIL}" "$want"
 done <<'ROWS'
+args-stdin%0%✅ $ARGUMENTS in shell fences only via the canonical heredoc (or absent)%bash x.sh put <<'__SKILL_ARGS__'\n$ARGUMENTS\n__SKILL_ARGS__
+args-quoted%1%❌ $ARGUMENTS in a shell fence at line(s) 22 outside the canonical form -- bash "<script>" <<'__SKILL_ARGS__' / $ARGUMENTS / __SKILL_ARGS__, one line each; with bare Bash in allowed-tools also IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true (prompt-contract.md)%bash x.sh put "$ARGUMENTS"
 sc2086%1%❌ zsh-unsafe shell fence line(s) 22 @F%# shellcheck disable=SC2086\ncmd $A
 eqeq%1%❌ zsh-unsafe shell fence line(s) 22,23 @F%[ "$a" == b ] && echo x\nif ! [ -n "$a" ] || [ $a == "b" ]; then :; fi
 eqeq-word%1%❌ zsh-unsafe shell fence line(s) 22 @F%test "$a" == b\necho $(( 1 == 1 ))
@@ -201,6 +238,21 @@ arith-shift%1%❌ zsh-unsafe shell fence line(s) 23 @F%(( x = 1 << y ))\necho "$
 heredoc-in-cmdsub%1%❌ zsh-unsafe shell fence line(s) 26 @F%Y="$(cat <<'P'\n[ a == b ] $PIPESTATUS\nP\n)"\n[ a == b ]
 ansi-c-quote%1%❌ zsh-unsafe shell fence line(s) 23 @F%echo $'it\\'s'\necho "$PIPESTATUS"
 heredoc-unquoted-body%1%❌ zsh-unsafe shell fence line(s) 23 @F%cat <<EOF\n${A[0]} \\$PIPESTATUS\nEOF
+ROWS
+
+# Check 19, grants: `read` or text behind the heredoc word needs bare Bash; row = label%allowed-tools%warned (0 or 1)%first line.
+while IFS='%' read -r label tools warned first; do
+  dir="$(variant "grant-$label" "s/^allowed-tools: .*/allowed-tools: $tools/")"
+  # shellcheck disable=SC2016  # literal fence and token
+  printf '\n```bash\n%s\n$ARGUMENTS\n__SKILL_ARGS__\n```\n' "$first" >> "$dir/SKILL.md"
+  line="=== Result: 23 passed, 0 failed, 0 warned ==="
+  [ "$warned" -eq 0 ] || line="⚠️  \$ARGUMENTS heredoc at line(s) 23 is refused under a scoped Bash rule -- no \`read\`, nothing behind the heredoc word: give it to the script as stdin (prompt-contract.md)"
+  expect "grant-$label" "$dir" "$line" 0
+done <<'ROWS'
+read-scoped%[Bash(bash x.sh *)]%1%IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true
+behind-scoped%[Bash(bash x.sh *)]%1%bash x.sh put <<'__SKILL_ARGS__' && echo ok
+stdin-scoped%[Bash(bash x.sh *)]%0%bash x.sh put <<'__SKILL_ARGS__'
+read-bare%[Bash, Bash(bash x.sh *)]%0%IFS= read -r -d '' ARGS <<'__SKILL_ARGS__' || true
 ROWS
 
 # Check 24 also scans the skill's references/**/*.md; hits are named by relative path.

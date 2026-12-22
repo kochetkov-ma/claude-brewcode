@@ -1,30 +1,30 @@
-     [38;5;153mreturned)[39m [38;5;153m-[39m [38;5;153melse[39m [38;5;153mit[39m [38;5;153mstops[39m [38;5;153mearly[39m [38;5;153mor[39m [38;5;153mreturns[39m [38;5;153ma[39m [38;5;153mdump.[39m
-     [38;5;153mCode/test[39m [38;5;153mbriefs[39m [38;5;153madd:[39m [38;5;153mfollow[39m [38;5;153mthe[39m [38;5;153mclosest[39m [38;5;153mwell-built[39m [38;5;153mrepo[39m [38;5;153mcounterpart's[39m
-     [38;5;153mprinciples[39m [38;5;153m-[39m [38;5;153madditive[39m [38;5;153mto[39m [38;5;153mconventions/rules/docs,[39m [38;5;153mnever[39m [38;5;153minstead.[39m
+     [38;5;153mDONE:[39m [38;5;153macceptance,[39m [38;5;153mwhat[39m [38;5;153mcounts[39m [38;5;153mas[39m [38;5;153ma[39m [38;5;153mfinding,[39m [38;5;153mand[39m [38;5;153ma[39m [38;5;153mshort[39m [38;5;153mreturn:[39m [38;5;153mverdict[39m [38;5;153mfirst,[39m
+     [38;5;153mevidence[39m [38;5;153m(command,[39m [38;5;153mresult,[39m [38;5;153mwhat[39m [38;5;153mis[39m [38;5;153munchecked),[39m [38;5;153mlong[39m [38;5;153moutput[39m [38;5;153min[39m [38;5;153ma[39m [38;5;153mfile[39m [38;5;153mwith[39m [38;5;153mits[39m
+     [38;5;153mpath.[39m
+     [38;5;153mFor[39m [38;5;153mcode[39m [38;5;153mand[39m [38;5;153mtests[39m [38;5;153madd:[39m [38;5;153mfollow[39m [38;5;153mthe[39m [38;5;153mclosest[39m [38;5;153mwell-built[39m [38;5;153mcounterpart[39m [38;5;153min[39m [38;5;153mthe[39m [38;5;153mrepo.[39m
 
      [38;5;153mFinish[39m [38;5;153mthe[39m [38;5;153mwhole[39m [38;5;153mjob;[39m [38;5;153mdecide[39m [38;5;153mwithout[39m [38;5;153mroutine[39m [38;5;153mquestions.[39m
      plan mode adds:
      [38;5;153m[ADDON:[39m [38;5;153mPLAN[39m [38;5;153mMODE][39m
 
-     [38;5;153mStay[39m [38;5;153mread-only:[39m [38;5;153mno[39m [38;5;153mcode,[39m [38;5;153mboard/task-state[39m [38;5;153mwrites,[39m [38;5;153minstallation[39m [38;5;153mor[39m
-     [38;5;153mconfiguration.[39m [38;5;153mRead-only[39m [38;5;153mexpert[39m [38;5;153mexploration[39m [38;5;153mis[39m [38;5;153mallowed.[39m
+     [38;5;153mStay[39m [38;5;153mread-only:[39m [38;5;153mno[39m [38;5;153mcode,[39m [38;5;153mno[39m [38;5;153mboard[39m [38;5;153mor[39m [38;5;153mtask[39m [38;5;153mwrites,[39m [38;5;153mno[39m [38;5;153minstallation[39m [38;5;153mor[39m
+     [38;5;153mconfiguration.[39m [38;5;153mRead-only[39m [38;5;153mexpert[39m [38;5;153magents[39m [38;5;153mmay[39m [38;5;153mexplore.[39m
 
-     [38;5;153mInclude[39m [38;5;153min[39m [38;5;153mthe[39m [38;5;153mplan[39m [38;5;153m(English,[39m [38;5;153mtoken[39m [38;5;153meconomy):[39m
-     [38;5;153m-[39m [38;5;153mPREAMBLE:[39m [38;5;153m[ROLE:[39m [38;5;153mMANAGER][39m [38;5;153m+[39m [38;5;153mthe[39m [38;5;153m5-step[39m [38;5;153mprotocol[39m [38;5;153mrestated[39m [38;5;153mverbatim[39m [38;5;153mas[39m [38;5;153mthe[39m
-       [38;5;153mplan's[39m [38;5;153mopening[39m [38;5;153msection[39m [38;5;153m-[39m [38;5;153mthis[39m [38;5;153maddon[39m [38;5;153mexpires,[39m [38;5;153mso[39m [38;5;153mthe[39m [38;5;153mplan[39m [38;5;153mcarries[39m [38;5;153mthe[39m [38;5;153mrole[39m
-       [38;5;153minto[39m [38;5;153mimplementation,[39m [38;5;153mno[39m [38;5;153mhook[39m [38;5;153mneeded.[39m
-     [38;5;153m-[39m [38;5;153mSTEP[39m [38;5;153m0,[39m [38;5;153mstated[39m [38;5;153mliterally:[39m [38;5;153m"Re-assume[39m [38;5;153mthe[39m [38;5;153mMANAGER[39m [38;5;153mrole.[39m [38;5;153mCall[39m [38;5;153mTaskList;[39m [38;5;153mif[39m [38;5;153mno[39m
-       [38;5;153mgraph[39m [38;5;153mexists,[39m [38;5;153mcreate[39m [38;5;153mthe[39m [38;5;153mENTIRE[39m [38;5;153mTaskGraph[39m [38;5;153mnow[39m [38;5;153m-[39m [38;5;153mTaskCreate[39m [38;5;153mfor[39m [38;5;153mevery[39m [38;5;153mnode,[39m [38;5;153mor[39m
-       [38;5;153mthe[39m [38;5;153mnumbered[39m [38;5;153mchecklist[39m [38;5;153mif[39m [38;5;153mtask[39m [38;5;153mtools[39m [38;5;153mare[39m [38;5;153mabsent[39m [38;5;153m-[39m [38;5;153mthen[39m [38;5;153mdelegate."[39m [38;5;153mOn[39m [38;5;153mexit[39m
-       [38;5;153mthis[39m [38;5;153mcomes[39m [38;5;153mfirst:[39m [38;5;153mnot[39m [38;5;153mcode,[39m [38;5;153mnot[39m [38;5;153mone[39m [38;5;153mtask.[39m
-     [38;5;153m-[39m [38;5;153mThe[39m [38;5;153mfull[39m [38;5;153mTaskGraph:[39m [38;5;153mevery[39m [38;5;153mtask[39m [38;5;153mdecomposed[39m [38;5;153m(subject,[39m [38;5;153macceptance,[39m [38;5;153mowner[39m
-       [38;5;153magent,[39m [38;5;153mbounded[39m [38;5;153mscope+acceptance[39m [38;5;153mper[39m [38;5;153mspawn),[39m [38;5;153mdependencies[39m [38;5;153mmarked,[39m [38;5;153mparallel[39m
-       [38;5;153mbranches[39m [38;5;153mexplicit,[39m [38;5;153mcritical[39m [38;5;153mpath[39m [38;5;153mnamed.[39m
+     [38;5;153mThis[39m [38;5;153mtext[39m [38;5;153mis[39m [38;5;153mgone[39m [38;5;153mafter[39m [38;5;153mapproval,[39m [38;5;153mso[39m [38;5;153mthe[39m [38;5;153mplan[39m [38;5;153mcarries[39m [38;5;153mthe[39m [38;5;153mrole.[39m [38;5;153mIt[39m [38;5;153mcontains,[39m
+     [38;5;153mshort[39m [38;5;153mand[39m [38;5;153min[39m [38;5;153mEnglish:[39m
+     [38;5;153m-[39m [38;5;153mat[39m [38;5;153mits[39m [38;5;153mbeginning,[39m [38;5;153m"[ROLE:[39m [38;5;153mMANAGER]"[39m [38;5;153mwith[39m [38;5;153mthe[39m [38;5;153mfive[39m [38;5;153mprotocol[39m [38;5;153msteps,[39m [38;5;153mword[39m [38;5;153mfor[39m
+       [38;5;153mword[39m
+     [38;5;153m-[39m [38;5;153mSTEP[39m [38;5;153m0,[39m [38;5;153mword[39m [38;5;153mfor[39m [38;5;153mword:[39m [38;5;153m"Re-assume[39m [38;5;153mthe[39m [38;5;153mMANAGER[39m [38;5;153mrole.[39m [38;5;153mCall[39m [38;5;153mTaskList;[39m [38;5;153mif[39m [38;5;153mno[39m [38;5;153mgraph[39m
+       [38;5;153mexists,[39m [38;5;153mcreate[39m [38;5;153mthe[39m [38;5;153mENTIRE[39m [38;5;153mTaskGraph[39m [38;5;153mnow[39m [38;5;153mwith[39m [38;5;153mTaskCreate,[39m [38;5;153mor[39m [38;5;153mthe[39m [38;5;153mnumbered[39m
+       [38;5;153mchecklist[39m [38;5;153mwithout[39m [38;5;153mtask[39m [38;5;153mtools.[39m [38;5;153mThen[39m [38;5;153mdelegate."[39m [38;5;153mIt[39m [38;5;153mcomes[39m [38;5;153mfirst[39m [38;5;153mafter[39m [38;5;153mapproval,[39m
+       [38;5;153mbefore[39m [38;5;153many[39m [38;5;153mcode[39m [38;5;153mand[39m [38;5;153many[39m [38;5;153msingle[39m [38;5;153mtask[39m
+     [38;5;153m-[39m [38;5;153mthe[39m [38;5;153mfull[39m [38;5;153mTaskGraph:[39m [38;5;153mevery[39m [38;5;153mtask[39m [38;5;153mwith[39m [38;5;153msubject,[39m [38;5;153macceptance,[39m [38;5;153mowner[39m [38;5;153magent[39m [38;5;153mand[39m [38;5;153mthe[39m
+       [38;5;153mscope[39m [38;5;153mfor[39m [38;5;153mits[39m [38;5;153mbrief;[39m [38;5;153mdependencies,[39m [38;5;153mparallel[39m [38;5;153mbranches[39m [38;5;153mand[39m [38;5;153mthe[39m [38;5;153mcritical[39m [38;5;153mpath[39m
 
-     [38;5;153mDeliver[39m [38;5;153mthe[39m [38;5;153membedded[39m [38;5;153mrole[39m [38;5;153m+[39m [38;5;153mgraph,[39m [38;5;153mnot[39m [38;5;153mimplementation[39m [38;5;153mcode.[39m
+     [38;5;153mDeliver[39m [38;5;153mrole[39m [38;5;153mand[39m [38;5;153mgraph,[39m [38;5;153mno[39m [38;5;153mimplementation[39m [38;5;153mcode.[39m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
 [39m❯ 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[39m  [38;5;246m⏸[39m [38;5;246mmanual[39m [38;5;246mmode[39m [38;5;246mon[39m [38;5;246m·[39m [38;5;246m?[39m [38;5;246mfor[39m [38;5;246mshortcuts[39m [38;5;246m·[39m [38;5;246m←[39m [38;5;246mfor[39m [38;5;246magents[39m
+[39m  [38;5;248m⏸[39m [38;5;248mmanual[39m [38;5;248mmode[39m [38;5;248mon[39m [38;5;248m·[39m [38;5;248m?[39m [38;5;248mfor[39m [38;5;248mshortcuts[39m
 

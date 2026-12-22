@@ -12,7 +12,7 @@ Official pages: [configuration](https://code.claude.com/docs/en/hooks#configurat
 | `http` | POSTs the same JSON to a URL and reads a 2xx JSON body as hook output | 600 s | remote service, audit |
 | `mcp_tool` | calls a tool of a configured MCP server and reads its text content like the stdout of a `command` hook | 600 s | an MCP tool as gate or injector |
 | `prompt` | one LLM call answers allow or block with a reason; adds no context | 30 s | judgment from the hook input alone |
-| `agent` | subagent with tools (Read, Grep, Glob), up to 50 turns, same verdict as `prompt`. Runs in `dontAsk` mode: a command it needs must have an allow rule. Experimental: prefer `command` in production | 60 s | a condition that needs files or test output |
+| `agent` | subagent with tools (Bash, Edit and Write included), up to 50 turns, same verdict as `prompt`. Runs in `dontAsk` mode: a command it needs must have an allow rule. Experimental: prefer `command` in production | 60 s | a condition that needs files or test output |
 
 > `prompt`/`agent` = gates only. `command`, `http` and `mcp_tool` can gate and inject context.
 
@@ -101,7 +101,7 @@ Hooks merge across user, project, local, plugin and frontmatter: no override cha
 | Location | Scope and lifetime | Takes effect | Trust | Stopped by |
 |---|---|---|---|---|
 | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json`) | all your projects; cloud sessions do not read it | live | settings trust | all switches |
-| `.claude/settings.json` | project, committable; read only in the folder the session starts in, no parent fallback | live | settings trust | all switches, `--setting-sources user` |
+| `.claude/settings.json` | project, committable; read only in the folder the session starts in, no parent fallback; `/cd` switches to the new folder's file, the old project's hooks stop | live | settings trust | all switches, `--setting-sources user` |
 | `.claude/settings.local.json` | project, personal, gitignored; read from the git root, in a worktree the main checkout's; from the start folder outside git, on Windows or when HOME is the root. So its hooks also run in subfolders and worktrees, where `${CLAUDE_PROJECT_DIR}` is another folder: name the script by absolute path | live | settings trust | same |
 | `--settings <file-or-json>` | one session; for `disableAllHooks` above project and local, below managed | launch | - | `disableAllHooks`, `--safe-mode`, `--bare` |
 | managed settings: `managed-settings.json` + `managed-settings.d/`, MDM, server-managed | organization; only the highest-ranked source applies unless `managedSourcesBehavior:"merge"` | launch; a server-managed change waits for user approval | - | managed `disableAllHooks`; runs under `--safe-mode` |
@@ -149,6 +149,6 @@ The handler runs only when the tool call matches ONE permission rule, `ToolName(
 | malformed rule | turns the handler off without error or warning: pin the literal in a test (probe) |
 | path anchor | `**/*.md` and `*.md` match any `.md`, also outside the project; `./` follows the live cwd and drifts after `cd`; `/` anchors at the project root (probe) |
 | `dir/**` | only `<cwd>/dir`; any depth = `**/dir/**` |
-| Bash | leading `VAR=value` is stripped; every subcommand and `$()` or backtick body is checked; a pattern longer than the command name (`Bash(git push *)`) runs on any `$()`, backtick or `$VAR`; a command that cannot be split runs the hook |
+| Bash | leading `VAR=value` is stripped; every subcommand and `$()` or backtick body is checked; a pattern longer than the command name (`Bash(git push *)`) runs on any `$()`, backtick or `$VAR` it cannot resolve (`$HOME` and one set in the same command it can); a command that cannot be split runs the hook |
 | events | evaluated ONLY on PTU, POT, PostToolUseFailure, PR, PermissionDenied, PreSkillShellCommand (2.1.332); on any other event a hook with `if` never runs |
 | strength | best effort, fails open: hard allow or deny = permission rule |

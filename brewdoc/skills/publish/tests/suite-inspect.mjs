@@ -128,8 +128,17 @@ for (const [name, files, want] of [
 // ── the site limit: 300 files pass even when every one has its own folder entry, 301 files do not ──
 {
   const inFolders = count => Object.fromEntries(Array.from({ length: count }, (_, i) => [`d${i}/index.html`, 'x']));
-  const seen = [300, 301].map(count => { const r = inspect(['--zip', makeZip(`limit-${count}`, inFolders(count))]); return [r.status, r.field('FILES'), r.field('FAILED')]; });
-  check('limit.files', seen, [[0, '300', ''], [1, '', 'archive exceeds local inspection limits']], 'folder entries do not lower the file limit');
+  // A ZIP from the macOS Finder: every file has a `__MACOSX/._name` twin, which BrewPage never counts.
+  const twins = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`__MACOSX/._${i}`, 'x']));
+  const seen = [300, 301].map(count => { const r = inspect(['--zip', makeZip(`limit-${count}`, { ...inFolders(count), ...twins })]); return [r.status, r.field('FILES'), r.field('FAILED')]; });
+  check('limit.files', seen, [[0, '600', ''], [1, '', 'archive exceeds local inspection limits: 300 files, 5 MB per file (video 20 MB), 20 MB for all files, 40 MB unpacked with system files, 25 MB zipped']], 'folder and system entries do not lower the file limit');
+}
+
+// ── the site total: BrewPage counts 20 MB of kept files; system files only fall under the 40 MB of a whole archive ──
+{
+  const MB = 1024 * 1024, parts = (dir, count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${dir}p${i}.png`, Buffer.alloc(5 * MB)]));
+  const seen = [{ ...parts('', 3), ...parts('__MACOSX/', 2) }, parts('', 4)].map((files, i) => { const r = inspect(['--zip', makeZip(`total-${i}`, { 'index.html': 'x', ...files })]); return [r.status, r.field('FAILED')]; });
+  check('limit.total', seen, [[0, ''], [1, 'archive exceeds local inspection limits: 300 files, 5 MB per file (video 20 MB), 20 MB for all files, 40 MB unpacked with system files, 25 MB zipped']], '25 MB with 10 MB of system files pass, 20 MB and one byte do not');
 }
 
 // ── refusals: nothing unverified reaches curl ──────────────────────────────

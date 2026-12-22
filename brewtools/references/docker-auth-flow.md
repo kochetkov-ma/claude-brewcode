@@ -36,7 +36,7 @@ Another registry: the same command with its host instead of `ghcr.io`.
 |-----------|--------|-------|
 | `GHCR_TOKEN` (local, every login here) | PAT (classic) | `read:packages` for pull; `write:packages` for push; org SSO if required. Not `GH_TOKEN`/`gh auth token`: the gh CLI token may be OAuth without packages scope |
 | Actions `GITHUB_TOKEN` | Workflow-generated token, not a fine-grained PAT | `packages: read/write` and package access for the workflow repository; cross-repository pull needs explicit access |
-| `USERNAME` | GitHub username | Case-sensitive |
+| `USERNAME` | GitHub username | |
 
 [Official GHCR authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry), checked 2026-09-30: Packages supports PAT **classic**, not fine-grained PAT. In Actions, prefer the scoped workflow `GITHUB_TOKEN` where supported. Public images can be read anonymously. Choose least privilege; do not silently create tokens or change login/account state.
 
@@ -66,7 +66,7 @@ printf '%s' "$DOCKER_TOKEN" | docker login -u USERNAME --password-stdin >/dev/nu
 
 | Parameter | Source | Notes |
 |-----------|--------|-------|
-| `DOCKER_TOKEN` | DockerHub Access Token | Hub > Account Settings > Security > Access Tokens |
+| `DOCKER_TOKEN` | DockerHub Access Token | Avatar > Account settings > Personal access tokens |
 | `USERNAME` | DockerHub username | |
 
 ### Pull Limits — 2026-09-30

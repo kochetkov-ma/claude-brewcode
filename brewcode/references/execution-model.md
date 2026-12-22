@@ -1,6 +1,6 @@
 # Skill execution: context, pre-approval, substitutions
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 Tags: (probe) = seen live, not in the docs; (changelog) = release note only; no tag = official docs.
 
@@ -20,16 +20,19 @@ A skill that spawns subagents itself: `agent-context-and-execution.md` Execution
 
 ## Tool pre-approval
 
-`allowed-tools` approves the listed calls for the turn that invokes the skill, in its subagents too, background ones included. The next user message or the first task notification, of an agent or a background command, ends the grant, also for agents still at work, and the skill's `model` (2.1.354, probe), while the instructions stay. So a flow that waits for its agents gives every `Agent` call the model it needs and `run_in_background: false`, which keeps the turn open in `-p` and the SDK, and runs no command in the background there. In a terminal its later commands may ask: keep them few and plain, and name the rule that ends the question, because the dialog offers a lasting yes only for the exact command and for a heredoc none (probe). It restricts nothing: every other tool stays callable under the normal permissions, and deny and ask rules win. It applies even in `-p` in a folder nobody trusted. In auto mode the classifier can still refuse a listed command.
+`allowed-tools` approves the listed calls for the turn that invokes the skill, in its subagents too, background ones included. The next user message or the first task notification, of an agent or a background command, ends the grant, also for agents still at work, and the skill's `model` (2.1.354, probe), while the instructions stay. So a flow that waits for its agents gives every `Agent` call the model it needs and `run_in_background: false`, which keeps the turn open in `-p` and the SDK, and runs no command in the background there. In a terminal its later commands may ask: keep them few and plain, and name the narrow rule that ends the question. The dialog offers a lasting yes for the exact command or for a prefix (`node *` and `python3 *` cover every script), and none for a command the checker cannot parse (probe). It restricts nothing: every other tool stays callable under the normal permissions, and deny and ask rules win. It applies even in `-p` in a folder nobody trusted. In auto mode the classifier can still refuse a listed command.
 
-- Only `Bash`, `Write`, `Edit`, `Skill`, `WebFetch` and `WebSearch` need a grant. `Read`, `Agent` and `AskUserQuestion` never prompt in the working directory. `Edit(/docs/**)` covers `Write` too.
-- A bare `Bash`, `Write` or `Edit` approves every call of the turn, destructive ones included.
+- These need a grant: `Bash` and `Monitor` except read-only commands, `Write`, `Edit`, `NotebookEdit`, `WebFetch`, `WebSearch`, `Workflow`, every MCP tool, `Skill` only for the skills named below, and `Read` outside the working directory (probe). `Agent` and `AskUserQuestion` never prompt. `Edit(/docs/**)` covers `Write` too.
+- Every skill that reads files of its own lists `Read`. Its folder lies outside the working directory for a plugin or personal skill, and for a project skill in a session started in a subfolder: without the entry `Read` and `cat` of its references are refused in `-p`. A bare `Read` lets only the `Read` tool through, `'Read(/${CLAUDE_SKILL_DIR}/**)'` also `cat`, `head` and `grep` (probe).
+- A bare `Bash`, `Write` or `Edit` approves every call of the turn, destructive ones included, but no `Write` or `Edit` below `.claude/` (Protected paths in `hooks-env.md`). A script run through `Bash` may write there (probe).
 - To remove a tool use `disallowed-tools`; a skill that must never stop for input lists `AskUserQuestion` there. For a whole session or for all skills use permission rules in the settings.
 - The rule must match the command as it is typed, quotes included (probe): `Bash("${CLAUDE_SKILL_DIR}/scripts/run.sh" *)` approves only the quoted spelling, `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/run.sh *)` only the unquoted one. Use one spelling in the rule and in the body.
-- In a YAML list put single quotes around an entry with `${...}`; unquoted in `[...]` it is lost (probe).
-- Tell Claude to run one plain command under 10,000 characters with single-quoted values. In a chain or a pipe each part needs its own approval, and a `$(...)` or a longer command is refused, even where a scoped rule matches it (probe). Versions before 2.1.352 also ask about harmless forms such as `X=1; ls` (changelog).
+- In `[...]` put single quotes around an entry with `${...}`: one unquoted entry loses the whole list (probe). A `- ` list or a comma string needs none.
+- Tell Claude to run one plain command under 10,000 characters with single-quoted values. In a chain or a pipe each part needs its own approval, which read-only parts such as `echo` have. Shapes around a call that a scoped rule matches (probe):
+  - They pass: `&& echo "text"`, `|| true`, `2>&1`, `| tail -20`, `> /dev/null`, `timeout 60 <call>`, `if <call>; then echo a; else echo b; fi`, and a heredoc as its stdin.
+  - They are refused in `-p` and asked in a terminal: `{ ...; }`, `$(...)`, `$?`, any other variable or array, `X=1 <call>`, text behind the opening heredoc word, a longer command, and outside `acceptEdits` a redirect into a file. Put such logic into the script.
 - `Bash(rm *)` and `Bash(sed *)` do not cover the command behind `xargs` (2.1.347, probe; the refusal says `but not through xargs`): loop, or pass the list to one call.
-- When Claude runs a skill that declares `allowed-tools` or `hooks`, that `Skill` call itself asks, and is refused in `-p`, unless `Skill(<name>)` is in `permissions.allow` (probe). Scheduled tasks and `/loop` ask too (2.1.325, changelog).
+- When Claude runs a skill that declares `allowed-tools`, `disallowed-tools` or `hooks`, that `Skill` call itself asks, and is refused in `-p`, unless `Skill(<name>)` is in `permissions.allow` of the user or of a trusted project. In auto mode the classifier decides instead (probe). Scheduled tasks and `/loop` ask too (2.1.325, changelog).
 - Managed `allowManagedPermissionRulesOnly` switches the field off for project and personal skills; `/status` lists them.
 
 ## `!` injection
@@ -37,7 +40,7 @@ A skill that spawns subagents itself: `agent-context-and-execution.md` Execution
 `` !`command` `` runs before Claude sees the body, and its output takes its place. It counts only at the start of a line or after whitespace (`` KEY=!`cmd` `` stays literal). Several lines: a fence opened with ` ```! `. The output is not scanned again.
 
 - **Failure.** Any non-zero exit aborts the whole skill with `Shell command failed for pattern "..."`; `claude -p` exits 1 (2.1.346, probe; before: 0, match that text). Exit 1 of a search or comparison command is normal. Append `|| true` where another failure is expected.
-- **Permission.** It never prompts: outside auto mode a command without an allow aborts the skill with `Shell command permission check failed for pattern "..."`. List the exact command in `allowed-tools`. In auto mode Claude runs it afterwards itself, except in a fork that sets `agent`.
+- **Permission.** It never prompts: outside auto mode a command that is neither read-only nor allowed aborts the skill with `Shell command permission check failed for pattern "..."`. List the exact command in `allowed-tools`. In auto mode Claude runs it afterwards itself, except in a fork that sets `agent`.
 - **Piped arguments.** Arguments piped into `claude -p` beyond one plain word: the line is not run, the body gets `[shell command not run: it reads arguments that were piped in, ...]` (2.1.348, probe). Pass them in the prompt string.
 - **Switched off.** `disableSkillShellExecution: true` leaves `[shell command execution disabled by policy]`. `true` in user settings beats a project's `settings.json` (2.1.353, probe), not its `settings.local.json`.
 - **Control characters.** One in any `!` line stops all of them: `No shell command in <name> was run`.

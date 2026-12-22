@@ -21,7 +21,7 @@ This section wins over the text below.
 `<arguments>` is a free-form prompt in any language; mode words and flags may stand anywhere in it.
 The rest is input: take targets and options from it.
 At most one main-chat question before work, only if the answer changes what is
-written; nobody to ask (`codex exec`, subagent) -> take the non-destructive reading and report the open point.
+written. `auto`, or the same by meaning ("ask nothing"), or nobody to ask (`codex exec`, subagent) -> no question at all: take the reading that changes least and report the open point.
 Started by Codex mid-task, the request is the prompt. `--typos` and `--no-typos` force deliberate typos on or off; without a flag "Typos" below decides.
 
 Start the final report with one line in the user's language: `<targets and options>: <what changed>`, for printed text only what changed.
@@ -33,25 +33,28 @@ Start the final report with one line in the user's language: `<targets and optio
    - Bare hash or folder: "Folders and commits" below. Source file: "Source files" below replaces the registers.
    - Nothing given: ask "What to humanize?"; nobody to ask -> stop with "nothing to humanize".
    - What the prompt says about audience, platform, tone or length wins over the registers, never over rules 1 and 2.
-2. **Before a file write** check its path, one single-quoted argument per target:
+2. **Before a file write** check its path, one single-quoted argument per target in both halves:
 
    ```bash
-   git status --porcelain --ignored -- '<path>'
+   git status --porcelain --ignored -- '<path>' && git ls-files -s -- '<path>'
    ```
 
-   Changes there that the user did not authorize -> ask; unanswered -> only the clean files. Not a Git repository, or a line with `!!` (ignored) or `??` (untracked): Git holds no copy, and Git is the undo -> write only on an explicit go-ahead.
+   Git is the undo. It has a copy of a file only if the one line for it starts with `100`. A `120000` line is a link: check the file it points to and edit that one. Anything else (a status line such as ` M`, `??` or `!!`; no line at all, as in a submodule or a nested repository; no Git) -> ask before you write to it. No answer -> write only the other files and print the rewrite of these. `auto`, "no questions" or "do it all yourself" is no answer; only words about exactly this text are ("overwrite the uncommitted part too").
 3. **Decide.** There are two answers. A: the single line `No humanization required`, no file touched. B: a rewrite. B needs a tell from the lists below that you can point at, or an explicit wish ("shorter", "more formal"); a plain "humanize" is neither. A casual, lower-case or bumpy text that somebody typed («короче», "ok so") gets A: do not tidy it, do not print it again. If your report would have to admit that nothing sounded artificial, the answer is A.
 4. **Rewrite** by the rules below. Pasted text needs no tool call. Then read the result once against the input: every protected span and fact is there, nothing was added, and no tell survived; they survive most often in the first line, in headings and in the last line.
-5. **Output.** Printed text: the whole answer has this shape, with nothing before the text, not even "Here is the rewrite:":
+5. **Output.** Printed text: the whole answer has this shape, the text comes last and nothing follows it:
 
    ```
-   <the rewritten text>
+   <the report>
 
    ---
-   <the report>
+
+   <the rewritten text>
    ```
 
-   "preview", "suggest" or «покажи» -> print only, also for a file. Files: targeted `Edit` calls, then the report with `Review: git diff -- <path>`.
+   The prompt asks for the text alone, or hands the answer to a file or a program -> only the text, without report and `---`.
+
+   "preview", "suggest" or «покажи» -> print only, also for a file. Files: targeted `Edit` calls. `new_string` is never empty unless `old_string` is one or more whole lines: to cut the end of a line, give the shortened line as `new_string`. Then read `git diff -- '<path>'`: no line was glued to the next, nothing else changed (Git had no copy -> read the file instead). Repair with `Edit`, never with `git checkout` or `git restore`. The report ends with `Review: git diff -- <path>`.
    The report is one short line in the user's language: what changed. Add what needs the author's eye only if you removed a claim, the text contradicts itself, or a protected span looks broken. Do not ask the author to prove claims that stayed.
 
 ## Rules
@@ -79,7 +82,7 @@ Not tells: one dash, one triad, one buzzword, good grammar, curly quotes. Russia
 
 How to reword: plain verbs (is, has, does, «это», «делает»), the same name for the same thing each time, one thought per sentence. Do not replace a tell with another tell, and add no dash, metaphor, joke or slang the input lacks.
 
-Invisible characters (U+200B-200D, U+2060, U+00AD, a U+FEFF inside the text) are removed. Bidi controls (U+202A-202E, U+2066-2069) and words that mix Latin and Cyrillic letters are reported, not changed.
+Invisible characters (U+200B-200D, U+2060, U+00AD, a U+FEFF inside the text) are removed, except inside an emoji that stays. Bidi controls (U+202A-202E, U+2066-2069) and words that mix Latin and Cyrillic letters are reported, not changed.
 
 ## Registers
 
@@ -95,10 +98,10 @@ Change only comments and docstrings, in any language. Never touch code, strings,
 - Delete: a comment that restates the next line (`// Loop through users` above a `for`), step narration ("First, we..."), AI signatures, prompt leftovers, placeholders, an empty `TODO`, and docs on a non-public item that only repeat its name (`/** Validates the filter. */` on a private `isValidFilter`).
 - Keep every reason, limit, unit, side effect, exception condition, thread-safety note, workaround and ticket id; reword only a sentence with a tell.
 - Docs of public or exported items are never deleted: marketing there becomes one plain sentence made of its own facts.
-- `@param` and `@return` lines stay complete or go together, and go only when none of them says more than its name: `-Xdoclint` fails on a partial set. `/** */` never becomes `//`.
+- `@param` and `@return` lines stay complete or go together, and go only when none of them says more than its name. `/** */` never becomes `//`.
 - Byte-identical: everything a tool or program reads (`noqa`, `eslint-disable`, `type: ignore`, `@ts-expect-error`, build and coverage directives, license headers, `#region`, doctests, docstrings printed as help) and test markers such as `GIVEN` or `Arrange`. A suppression without a reason stays and is reported.
 
-Before the report read `git diff -- '<path>'`: every changed line is a comment or a doc line; undo any other. Report packages, URLs and tickets that look invented.
+In that `git diff` every changed line is a comment or a doc line; put any other back. Report packages, URLs and tickets that look invented.
 
 ## Typos
 
@@ -110,6 +113,6 @@ How many, by words of output: under 25 none, 25-150 one, 151-250 two, more three
 
 Files of a commit: `git show -m --first-parent --name-only --format= <hash>`; a name in quotes there is octal UTF-8. Of a folder: `git ls-files -z -- '<folder>'`, real names, one space between them. Edits land on today's content of these files, not on the commit; say so in the report. Skip binary, generated, vendored, lock and data files. Typos are off.
 
-Up to 5 files: do them yourself. More: one `spawn_agent` call per 5 files, all in one message. Its brief: run the skill `brewtools:text-human` with the file list, the user's instructions and `--no-typos`; edit only these files, spawn nobody; return `path | edited or unchanged | what` per file and `path:line | needs a human` per open point.
+Up to 5 files: do them yourself. More: check all of them by step 2 and ask first, agents get only files that may be written. One `spawn_agent` call per 5 files, all in one message. Its brief: run the skill `brewtools:text-human` with the file list, the user's instructions and `--no-typos`; edit only these files, spawn nobody; return `path | edited or unchanged | what` per file and `path:line | needs a human` per open point.
 
 Call `wait_agent` until every batch has reported; one batch can report twice, so count batches. After the last one write one report for all files. A worker that failed or returned no `path | edited or unchanged` line may have left files half done: name them and give `git diff -- {paths}`.

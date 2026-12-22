@@ -1,4 +1,16 @@
+     before implementing
+     ++c     plugin          Clean up: remove what this work left behind and prove that
+     it is merged and closed
+     ++go    plugin  plan +  Autonomous work: no questions, own decisions, delivered to
+     production by the project's flow
+     ++m     plugin  plan +  Manager mode: orchestrate and delegate, never code in the
+     main context
+     ++r     plugin          Two-phase review: review every significant change, then
+     double-check each finding
+     ++rr    plugin          Anti-regression review: regression, project standard and
      functional correctness axes
+     ++take  plugin          Take over: find another Claude Code session, restore its
+     task graph and finish its work
      Caret on a token: the band shows up to 15 rows of what it sends · whole text:
      /placeholders show ++r, or ++r? alone + Enter twice · /placeholders list for all
      Send one message as typed: put ++/ anywhere in it
@@ -11,20 +23,8 @@
      Commands (list, show, help) are only faster; plain words work too · full help:
      /placeholders help
 
-› Prompt from the brewmod-placeholders plugin
-❯ Placeholder helper. My request: <request>global add ++db: bind SQL params, no query
-  in a loop, use transactions</request>
-  Ask first: no save_placeholder or remove_placeholder call before I answered your one
-  AskUserQuestion about that exact change in this turn, even if my request is explicit
-  (only a remove of a name with files: none skips it).
-  Scope: global (I said it; skip only the Where question).
-  Use the mcp__brewmod-placeholders__* tools (list_placeholders first); a placeholder
-  is inserted into prompts as ++name (not in this message: ++/).
-
-· Combobulating…
-
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · esc to interrupt · ← for agents
+  ⏸ manual mode on · ? for shortcuts
 

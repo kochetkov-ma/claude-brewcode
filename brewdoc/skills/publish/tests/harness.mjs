@@ -107,9 +107,9 @@ export const instructions = dir => INSTRUCTIONS.map(file => join(dir, file)).fil
 /** Shipped commands of one copy in reading order, `{runner}` bound to the path marker its SKILL.md names. */
 export function commands(dir) {
   const text = instructions(dir);
-  const marker = text.match(/```text\n([^\n]+)\/scripts\/brewpage-run\.sh\n```/)?.[1];
+  const marker = text.match(/```text\n"([^\n"]+)\/scripts\/brewpage-run\.sh"\n```/)?.[1];
   assert.ok(marker, 'GIVEN SKILL.md names the installed runner path');
-  return [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map(match => match[1].trimEnd().replace('{runner}', marker + '/scripts/brewpage-run.sh'));
+  return [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map(match => match[1].trimEnd().replace('{runner}', `"${marker}/scripts/brewpage-run.sh"`));
 }
 
 const PATH_SLOTS = { path: 'SLOT_PATH', password_file: 'SLOT_PASSWORD_FILE' };
@@ -122,7 +122,7 @@ export function fill(marker, values, dir = skillDir) {
     if (!(key in PATH_SLOTS)) return text.replaceAll(`{${key}}`, value.replaceAll("'", "'\\''"));
     slots[PATH_SLOTS[key]] = value;
     return text.replaceAll(`{${key}}`, `'"$${PATH_SLOTS[key]}"'`);
-  }, found[0].replace(/^bash \S+?(?=\/scripts\/)/, 'bash "$SLOT_SKILL_DIR"'));
+  }, found[0].replace(/^bash "\S+?(?=\/scripts\/)/, 'bash "$SLOT_SKILL_DIR'));
   return { code, slots };
 }
 export const TEXT = "--text '{content}'";

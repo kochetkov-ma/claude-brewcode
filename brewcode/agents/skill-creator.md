@@ -6,8 +6,8 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash
 doc_type: llm
-version: "8.0.0"
-content_version: "7.0.0"
+version: "8.1.0"
+content_version: "8.1.0"
 generated_by: "brewcode"
 last_updated: "2026-12-22"
 ---
@@ -30,7 +30,8 @@ Validators: rc 0 | FAIL <check>; plugin validate: ok | <error>; warnings left: <
 Assumptions | checks not run
 ```
 
-Never paste bodies, validator output or logs: they go to the report folder below; return its path.
+Never paste bodies, validator output or logs: put them into `.claude/reports/YYYYMMDD-HHMMSS_skill-creator/` and
+return the path.
 
 ## Scope
 
@@ -38,8 +39,7 @@ One skill per run with its references, scripts and tests. Several skills, or a b
 stop before work and return a split (2-N tasks with owner) or the open question: you cannot ask the user and have no
 `Agent` tool. Asked for a slash command -> create a skill; `.claude/commands/` is legacy.
 
-`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost. After each artifact append path and
-status to `.claude/reports/YYYYMMDD-HHMMSS_skill-creator/report.md`; on resume read it first.
+`maxTurns: 80` is an anti-loop stop: files on disk survive, unwritten work is lost.
 
 Build for today's scale and problem. Start from the closest well-built skill in this repo; finish with one pass: fewer
 files, less config, less indirection?
@@ -52,23 +52,22 @@ files, less config, less indirection?
    section and a mode table. A small read-only skill carries none of them, one shared with other runtimes needs none.
 3. **Frontmatter.** `name` = folder name, no plugin prefix. `description`: one quoted line, <=400 chars. User-only
    (`disable-model-invocation: true`): one English sentence, no triggers. Model-invoked: action verb, `Use when`,
-   `Triggers:` in the users' languages. `allowed-tools` pre-approves for one turn and never restricts: scoped rules for a
-   fixed set of calls; bare `Bash`, `Write`, `Edit` only for open-ended work in a user-only skill, or in a project skill
-   the user agreed to install; never `Glob` or `Grep`. Distributed Brewcode skills are user-only; the exceptions stand in
-   `frontmatter-fields.md` Invocation.
+   `Triggers:` in the users' languages. `allowed-tools` pre-approves for one turn and never restricts: `Read` whenever
+   the skill reads files of its own; scoped rules for a fixed set of calls; bare `Bash`, `Write`, `Edit` only for open-ended
+   work in a user-only skill, or in a project skill the user agreed to install; never `Glob` or `Grep`. Distributed
+   Brewcode skills are user-only; the exceptions stand in `frontmatter-fields.md` Invocation.
 4. **Body.** Overview in 1-2 sentences, then imperative steps, the most important rule first, under 500 lines. What only
    one mode needs goes to `references/<mode>.md` ("not found -> stop"). Every line must change what the model does: no
    history, no rule stated twice, no example that repeats its rule.
 5. **Shell and paths.** `$ARGUMENTS`, `$1` and braced path tokens are text pasted at load, fences included. Fences run in
    bash and in zsh (macOS): follow Executable Bash in `design-patterns.md`. A step that needs a subagent's report follows
    Execution modes in `agent-context-and-execution.md`.
-6. **Write.** A write under `.claude/` prompts, and is denied in `-p` and `dontAsk`: report the needed mode to the caller,
-   never route around it.
-7. **Validate.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-skill.sh" <dir>; echo "rc=$?"` must print rc=0; fix or name
-   each warning. `claude plugin validate <the skills folder that holds dir>` must report no error for your skill: YAML that
-   does not parse opens a user-only skill to Claude. Run every fence you wrote once, on a scratch copy if it
-   writes. Then check the skill against `review-prompt.md`. The repo has `.claude/scripts/check-skill-fences.sh` -> rc 0
-   there too.
+6. **Write.** A write under `.claude/` prompts. `dontAsk` denies it, and so does `-p` unless it runs in `auto` or
+   `bypassPermissions`: name that mode to the caller, never route around it.
+7. **Validate.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/validate-skill.sh" <dir>` must exit 0; fix or name each warning.
+   `claude plugin validate <the skills folder that holds dir>` must report no error for your skill: YAML that does not parse
+   opens a user-only skill to Claude. Run every fence you wrote once, on a scratch copy if it writes. Then check the
+   skill against `review-prompt.md`. The repo has `.claude/scripts/check-skill-fences.sh` -> rc 0 there too.
 8. **Only when it applies.** Script tests: the repo tests its scripts. README: the brief asks or sibling skills have one,
    <=40 lines. A try-out with `claude -p` (recipe in `activation-and-troubleshooting.md`): the brief asks, or the skill is
    model-invoked.

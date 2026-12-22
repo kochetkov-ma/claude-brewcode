@@ -53,6 +53,19 @@
   overflow-wrap: anywhere;
 }
 
+.prose table code:not(pre code) {
+  overflow-wrap: break-word; /* `anywhere` shrinks table columns to one letter */
+}
+
+/* Firefox breaks lines inside `++` and after a leading `/`: keep the chip whole */
+@supports (-moz-appearance: none) {
+  .prose code:not(pre code) {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+}
+
 .prose code:not(pre code)::before,
 .prose code:not(pre code)::after {
   content: none;
@@ -68,6 +81,29 @@
   width: max-content;
   max-width: 100%;
   overflow-x: auto;
+}
+
+/* Amber edge while more columns wait to the right: the first layer scrolls along and covers it at the end */
+article > div > table {
+  background:
+    linear-gradient(to left, oklch(var(--b1)) 1.5rem, transparent) right / 3rem 100% no-repeat local,
+    linear-gradient(to left, rgba(235, 187, 64, 0.35), transparent) right / 1.5rem 100% no-repeat scroll;
+}
+
+/* Touch: the copy button is always visible and the first line flows around it */
+@media (hover: none) {
+  .prose pre > .copy-btn {
+    position: static;
+    float: right;
+    opacity: 1;
+  }
+
+  /* Console lines do not wrap: a row of its own, else the button covers text */
+  .prose .console-pre > .copy-btn {
+    float: none;
+    display: flex;
+    margin-left: auto;
+  }
 }
 
 .prose img {
@@ -150,6 +186,11 @@
 .prose > :is(p, ul, ol, blockquote),
 .prose > div > :is(p, ul, ol, blockquote) {
   max-width: 72ch;
+}
+
+/* 600 = heaviest Inter loaded (BaseLayout): WebKit draws 700 and 800 bolder than the others */
+.prose :is(h1, h2) {
+  font-weight: 600;
 }
 
 .prose h2 {

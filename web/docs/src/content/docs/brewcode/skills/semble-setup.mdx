@@ -18,13 +18,13 @@ Claude finds code by exact words. Ask "where do we retry failed webhooks" and th
 /brewcode:semble-setup install
 ```
 
-A script checks everything, writes, then runs one real search. Claude reports its lines in your language. The first install on a machine, in a project with one agent of its own:
+A script starts the search and asks it one real question. Only if that works does it register the server; one that does not start is not registered. Claude reports the lines of the script in your language. The first install on a machine, in a project with one agent of its own:
 
 ```text
+DID add .sembleignore (files that search skips)
 DID add .claude/settings.json (semble_code in enabledMcpjsonServers, permissions)
 DID add .mcp.json (server semble_code with semble 0.9.2, shared with everyone who uses this repository)
 DID add .claude/rules/semble-first.md (search rule)
-DID add .sembleignore (files that search skips)
 DID update .claude/agents/api.md (semble tools)
 DID download the semble packages (about 400 MB, once per machine)
 NOTE semble_code answered a real search, ready after 10 s
@@ -35,18 +35,26 @@ TODO start a new session in this project; if Claude Code asks about semble_code,
 Then commit these files, open a new session and ask your question. Claude calls the search by itself.
 
 <Callout type="note" title="Before the first install">
-The server needs `uv`; if it is missing, the skill offers `brew install uv`. On Windows use WSL.
+The server needs `uv`; if it is missing, the skill offers `brew install uv`. On Windows use WSL. It does not run on Alpine Linux.
 </Callout>
 
 ## Modes
 
+```text
+/brewcode:semble-setup [prompt] [status|install|upgrade|enable|disable|uninstall] [auto]
+```
+
+Without a prompt you get `status` if the search is set up here, else `install`. With `auto`, or "ask me nothing" in any language, no question comes; a missing `uv` is then named in the report and not installed.
+
 | Mode | What it does |
 |------|--------------|
-| `status` (default) | says whether the search works here and which command fixes it |
-| `install` | adds what is missing and runs one real search |
+| `status` | says whether the search works here and which command fixes it |
+| `install` | adds what is missing |
 | `upgrade` | repairs the server entry, updates files nobody edited, removes parts of older versions. It adds nothing you took out |
 | `enable`, `disable` | switches the server and the rule on or off for this project; all files stay |
-| `uninstall` | removes everything below and the search index of this project |
+| `uninstall` | removes everything below and the search index of this project. What you edited stays, see below |
+
+`install`, `upgrade` and `enable` run the real search first. If it fails, your server entry and settings stay as they were.
 
 ## What it writes
 
@@ -60,11 +68,13 @@ The server needs `uv`; if it is missing, the skill offers `brew install uv`. On 
 
 All of it is meant to be committed: a clone or a worktree then has the search too, and a teammate needs only `uv`. If one of the files is ignored by Git, the report says so and gives the `git add -f` command.
 
-A file you edited stays as it is. The report names it as `KEPT` with a `diff` command. An edited rule is not deleted by `uninstall` but renamed to `semble-first.md.bak.<time>`.
+A file you edited stays as it is. The report names it as `KEPT` with a `diff` command. `uninstall` leaves an edited `.sembleignore` in place and renames an edited rule to `semble-first.md.bak.<time>`; `upgrade` does the same with an edited hook of an old version. `upgrade` keeps a server entry you changed and renews only the version; `uninstall` copies it to `.mcp.json.bak.<time>`. That copy holds its environment variables, keys included: move it out of the project or delete it, and never commit it.
+
+`uninstall` also writes a line into `.claude/setup-skip.txt`. [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) then leaves the search out unless you name it, and `install` takes the line out again.
 
 ## Good to know
 
-- Not searchable: `.json`, `.json5`, `.csv`, `.tsv`, `.mdx`, `.txt`, files without an ending, and all that `.gitignore` or `.sembleignore` excludes. For exact names and for "all places where" Claude uses `rg`: search by meaning returns the best hits, not a complete list.
+- Not searchable, among others: `.json`, `.json5`, `.csv`, `.tsv`, `.mdx`, `.txt`, files without an ending, and all that `.gitignore` or `.sembleignore` excludes. For exact names and for "all places where" Claude uses `rg`: search by meaning returns the best hits, not a complete list.
 - The index follows your code by itself; there is nothing to rebuild.
 - You added an agent with a `tools:` list later? Run `install` again. It adds the search tools and leaves the rest alone.
 - If the search cannot run at the start of a session, [brewcode's start hook](/brewcode/hooks/) tells you.
@@ -85,6 +95,7 @@ Run `/brewcode:semble-setup`. The first line is the state, `TODO` lines are your
 
 | You see | What to do |
 |---------|-----------|
+| `claude -p` may not use the search | open the project once in a terminal and trust it: in a folder nobody has trusted Claude Code ignores the permissions of the project |
 | the server failed in the first session on a new machine | the download takes longer than Claude Code waits. Run `upgrade`, or start with `MCP_TIMEOUT=60000` |
 | `ABOVE=<folder>` | you are in a subfolder, and the search is set up further up in the repository. Claude Code finds that server here too and asks once to approve it. Install here only if this folder needs a setup of its own |
 | `permissions.deny blocks the search` | take the named entries out of `permissions.deny` |

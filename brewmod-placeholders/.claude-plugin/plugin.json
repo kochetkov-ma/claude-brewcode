@@ -1,7 +1,7 @@
 {
   "name": "brewmod-placeholders",
-  "version": "8.0.0",
-  "description": "Brewmod placeholders -- expands ++m, ++a, ++r, ++rr, ++c and +++ style placeholders into prompt context, with live highlighting and user-defined placeholders (Claude Code 2.1.333+ mod)",
+  "version": "8.1.0",
+  "description": "Brewmod placeholders -- expands ++go, ++take, ++m, ++a, ++r, ++rr, ++c and +++ style placeholders into prompt context, with live highlighting and user-defined placeholders (Claude Code 2.1.333+ mod)",
   "author": {
     "name": "Maksim Kochetkov",
     "email": "apmatypa88@gmail.com",
@@ -22,7 +22,7 @@
     "prefix": {
       "type": "string",
       "title": "Placeholder prefix",
-      "description": "2-8 ASCII punctuation characters that open a placeholder (default ++)",
+      "description": "2-8 ASCII punctuation characters (not _) that open a placeholder (default ++)",
       "default": "++"
     }
   }

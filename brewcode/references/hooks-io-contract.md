@@ -28,7 +28,7 @@ Read this before choosing an output: a wrong channel is ignored without an error
 | TeammateIdle | no | `decision:"block"`: works on with `reason`; `continue:false`: goes idle even if another hook blocks | works on; Claude | - |
 | TaskCompleted | no | `decision:"block"`: the task stays open, Claude reads `reason`; `continue:false` at the end of a teammate's turn: idle, task open | task stays open; Claude | `continue:false` on `TaskUpdate` |
 | TaskCreated | no | `decision:"block"`: the task is deleted, Claude reads `reason` | same; Claude | `continue:false` |
-| PreCompact | no | stdout of an exit-0 hook is added to the summary instructions (10,000 chars, cut with a marker); exit 2 or `decision:"block"` blocks compaction | blocks; user (manual) | `systemMessage`, `continue` |
+| PreCompact | no | stdout of an exit-0 hook goes word for word into the summary instructions, `{}` and other output JSON too (10,000 chars, cut with a marker): print nothing when there is nothing to add; exit 2 or `decision:"block"` blocks compaction | blocks; user (manual) | `systemMessage`, `continue` |
 | PreModelSwitch | no | `permissionDecision` allow/deny/ask or `decision:"block"`; `deny` > `ask` > `allow`; `ask` only in an interactive `/model`, elsewhere a refusal; a timeout blocks; `systemMessage` always shown | blocks; user | `defer`, `updatedInput` |
 | PostModelSwitch | yes, with the next request; plain stdout too | none | nothing; user | decisions |
 | ConfigChange | no | `decision:"block"` skips the reload, the file stays changed; not for `policy_settings` | same; debug log | `reason`, `systemMessage`, `continue` |
@@ -57,7 +57,7 @@ Plain stdout reaches Claude on SS, UserPromptSubmit, UserPromptExpansion and Pos
 | `continue` (default `true`) | `false` ends Claude's turn after the hook (in a subagent: only that subagent). It does not block a PTU call: return `deny` too. On Stop/SubagentStop it beats exit 2 |
 | `stopReason` | shown to the user with `continue:false`; stays in the conversation |
 | `suppressOutput` | no effect |
-| `systemMessage` | warning to the user, not to Claude; exceptions: matrix, async hooks |
+| `systemMessage` | warning to the user, not to Claude; on SubagentStop only in that agent's own view (probe); exceptions: matrix, async hooks |
 | `terminalSequence` | Claude Code writes it to the terminal: OSC `0`/`1`/`2`/`9`/`99`/`777` and BEL only, anything else drops the field. Interactive, not async only. Hooks have no `/dev/tty`: use this field |
 
 ### Injected text (AC)
@@ -154,6 +154,6 @@ output({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'allow
 ```
 
 - `deny` takes `message` (for Claude) and `interrupt:true` (ends the turn). `ask` and `defer` do not exist here.
-- `allow` never overrides deny or ask rules and has the auto-mode limit above. Only `allow` takes `updatedInput` (whole input, checked against the rules again) and `updatedPermissions`.
-- Runs in `-p` too (not under `dontAsk`): a call that nothing approves is denied. Runs beside `--permission-prompt-tool`/`canUseTool`: the first decision wins.
+- `allow` never overrides a deny rule. It does answer the prompt of an ask rule and, in a terminal, of a PTU hook's `ask`: beside such a hook only `deny` is a stop. It has the auto-mode limit above. Only `allow` takes `updatedInput` (whole input, checked against the rules again) and `updatedPermissions`.
+- Runs in `-p` too (not under `dontAsk`): a call that nothing approves is denied. A PTU `ask` is refused there and the PR hook does not run. Runs beside `--permission-prompt-tool`/`canUseTool`: the first decision wins.
 - `updatedPermissions` entry = `type`, its fields, `destination` (`session`, `localSettings`, `projectSettings`, `userSettings`). `addRules`/`replaceRules`/`removeRules`: `rules` [{`toolName`,`ruleContent`?}], `behavior` allow/deny/ask. `setMode`: `mode`, a `permission_mode` value; `bypassPermissions` only when available at launch, never saved. `addDirectories`/`removeDirectories`: `directories`. Input `permission_suggestions` can be echoed.

@@ -4,6 +4,36 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.1.0 (2026-12-22)
+
+> Docs: [Setup Status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) · [Memory Sync Setup](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) · [Skills: auto, fast, max](https://doc-claude.brewcode.app/brewcode/skills/) · [Convention Setup](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [Update guide](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md)
+
+**What changed for you**
+
+- **One command sets up a project.** Type `/brewcode:setup-status apply` in auto mode (Shift+Tab). It installs, repairs and upgrades all seven setups, one after the other, and asks nothing. Before it starts it names the time and the price; a small project takes 10 to 25 minutes and 2 to 8 US dollars at API prices. `apply fast` is the quickest, `apply max` the most thorough, and `apply everything except teams` works too. What you edited, switched off or removed stays as it is (the task board saves your versions of its rules before it replaces them), and nothing is committed. A setup you never want goes into `.claude/setup-skip.txt`.
+- **Every setup can work without questions.** Write `auto`, or "ask me nothing" in any language. The setup takes the answer it would recommend and lists at the end what it decided and what stayed open. It is never a yes to a deletion. Conventions, teams, review and memory sync also take a size, `fast` or `max`. A setup that was stopped halfway is finished by the next `install` or `apply`; conventions only when the stopped run is ten minutes old, or when you add that no other session is at work.
+- **`/memory-sync` keeps documentation true too, if you want.** By default it corrects only what Claude reads as instructions: `CLAUDE.md`, rules, agents, skills, commands. Include the documentation once, and README and `docs/` are corrected as well. Claude usually starts the sync itself after a large task, because the setup adds one line to `CLAUDE.md`.
+- **Hand a whole task over with `++go`, a stopped session with `++take`.** With `++go` Claude asks nothing, decides by itself, delivers by the flow of your project up to production and ends with a report. In auto mode also write "Deliver to production", or approve a plan; a bare `++go` stops before production there. When a session hits its limit, paste its last screen into a new one with `++take ++go`: Claude finds the old session in any profile, restores its tasks and finishes the work. `++a` now works in plan mode too: the design becomes part of the plan.
+- **Conventions, reviews and mods say and do what they promise.** Sessions get a short table that says which convention document to open when, and the form that most of your tests share is written down. `/superreview` also reviews changed instruction files. "Remind me tomorrow at 9 to check the prod logs" is saved as work for Claude, not as a note. `claude -p "/remind ..."` and `claude -p "/placeholders add ..."` exit with 1 when nothing was saved. `/brewtools:text-human` no longer writes over uncommitted text because the prompt says "no questions". `/brewdoc:publish` names the day a page disappears and finds a page you published before without its link.
+
+**Removed**
+
+- The words `quick`, `refs` and `recent:N` of `/memory-sync`.
+
+**Migration:**
+
+- **Every project with setups:** commit, then after `/reload-plugins` type `/brewcode:setup-status apply` in auto mode, read the changes and commit them. If you come from 7.x, this includes the upgrades of the board and of `/superreview` that v8.0.0 names. It also installs setups that are missing: for updates alone write `apply only what is stale or broken`.
+- **memory-sync:** `/memory-sync full` now means "with documentation". To read every instruction file again, type `/memory-sync all`. In a project that leaves documentation out, `full` changes no document and says so; to include it for good: `/brewdoc:memory-sync-setup upgrade, include documentation`.
+- **memory-sync, words that are gone:** `quick` is a plain `/memory-sync`. For `recent:5` write "the last 5 commits". `refs` is not needed: files that `CLAUDE.md` imports with `@` are always taken, other documents with `full`.
+- **memory-sync-setup:** `upgrade` rewrites a `/memory-sync` from before 8.1. What it knew about your project moves to `references/project.md`; the old text stays in Git. Without a question, as in `apply`, this happens only if Git holds the old text unchanged, so commit first. `upgrade` also adds the line to `CLAUDE.md`. Delete the line if you do not want it, it stays out.
+- **superreview-setup:** a review from 6.16.1 or older can now be upgraded. It is written anew and the rules you added go back in; without a question only if Git holds the old text. The thorough mode is called `DEEP` in the report, before `EXTENDED`; the words you type stay.
+- **convention-setup:** `upgrade` renews the loading rule unless you edited it. If the project had no such rule because `CLAUDE.md` or `AGENTS.md` names the folder, `upgrade` offers one, unless `CLAUDE.md` names all three documents. To get the row on the form of your tests, start over: `purge`, then `install`.
+- **semble-setup, agent-deadline-setup:** the bare command installs if nothing is installed yet. Before, it only showed the status; that is now `status`.
+- **An own `go.md` or `take.md` placeholder:** give it, and a `go.plan.md` beside it, a `header:` line each. Otherwise Claude is also told that autonomous mode is on, or to take over a session.
+- **An own Stop or SubagentStop hook that `brewcode:hook-creator` wrote:** ask the agent to compare it with the new template. The old one could let a bad report through, or go on without end when `jq` was missing. The new one blocks at most three times.
+
+---
+
 ## v8.0.0 (2026-12-22)
 
 > Docs: [Task Board Setup](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) · [Superreview Setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) · [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/)
@@ -64,7 +94,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 - **Setups cost a fraction of what they did.** `/brewcode:convention-setup` uses 2-4 agents instead of 12-15 and checks every file reference it writes. `/brewtools:task-board-setup` reads about 10 KB of instructions instead of 157 KB.
 - **Code search travels with the repository.** `/brewcode:semble-setup` writes the search server into the project's `.mcp.json`. Commit it, and every clone and worktree can search. When search is set up but cannot run, brewcode says so at the start of a session.
 - **Faster text skills.** On the same files `/brewtools:text-optimize` used 91% fewer output tokens and 83% less time than 6.16, and it stops at once when there is nothing to gain. It also cuts less: a file whose safe cuts come to under 3% stays as it is. `/brewtools:text-human` needs about half the tokens and time and adds no facts of its own.
-- **Livelier mods.** Plan-mode effort and the `++` band follow Shift+Tab at once. Where `/plan` opens a sidebar instead of plan mode (Sonnet 5.6 and Opus 5.6 in a wide terminal), `/plan <your request>` raises the effort and sends the plan part of `++m` too. Reminders can repeat: `/remind every weekday 9:00 check prod`.
+- **Livelier mods.** Plan-mode effort and the `++` band follow Shift+Tab at once. Where `/plan` opens a sidebar instead of plan mode (a fullscreen terminal from 110 columns on, not with Haiku 5.5), `/plan <your request>` raises the effort and sends the plan part of `++m` too. Reminders can repeat: `/remind every weekday 9:00 check prod`.
 
 **Removed**
 
@@ -796,7 +826,7 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 - Every GitHub release now ends with a copy-paste prompt that updates you to the latest release and explains what changed since the version you had. Update commands take one plugin name per call: `claude plugin update` ignores a second name without an error.
 - `brewmod-placeholders`, the flagship mod, is listed first wherever the two mods appear: README, docs navigation, marketplace, install and update commands. The README and the docs pages are rewritten in plainer language, and wrong counts and claims found in review are corrected.
 
-![Claude Code terminal, real session: typing ++ opens the placeholder list, Tab inserts ++r, the band shows the lines Claude receives and Enter sends; /placeholders saves your own placeholder, then plan mode and ++/](https://brewcode.app/mods/placeholders.gif)
+![Claude Code terminal, real session: typing ++ opens the placeholder list, Tab inserts ++r, the band shows the lines Claude receives and Enter sends; /placeholders saves your own placeholder, then plan mode](https://brewcode.app/mods/placeholders.gif)
 
 Update: `/brewtools:plugin-update`, or the update prompt at the end of the [release page](https://github.com/kochetkov-ma/claude-brewcode/releases/tag/v6.9.6).
 

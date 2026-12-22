@@ -1,25 +1,25 @@
-⏺ Wrap the import in transaction() and write all rows with one multi-row INSERT INTO
-  tastings (id, batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value as a
-  bound param (db.js handles that form), so nothing queries in a loop and one bad row
-  rolls back the whole import.
+⏺ Parse the whole CSV first, then write it with one multi-row INSERT INTO tastings (id,
+  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, inside a
+  single db.transaction, so there's no insert per row and a bad import rolls back
+  completely.
 
-✻ Sautéed for 11s · done 11:27 PM
+✻ Crunched for 2s · done 2:04 PM
 ++m · Claude receives these lines now:                                              [-]
   User typed `++m` — Manager + Plan Mode is active for this turn:
 
   [ROLE: MANAGER]
 
-  Manage; never code/build/test/hand-debug: the main context is for orchestration.
-
-  ... 23 more lines
+  You orchestrate. Never code, build, test or debug in the main context: agents do
+  that.
+  ... 29 more lines
   plan mode adds:
   [ADDON: PLAN MODE]
 
-  Stay read-only: no code, board/task-state writes, installation or
-  configuration. Read-only expert exploration is allowed.
+  Stay read-only: no code, no board or task writes, no installation or
+  configuration. Read-only expert agents may explore.
 
-  Include in the plan (English, token economy):
-  ... 12 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  This text is gone after approval, so the plan carries the role. It contains,
+  ... 11 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
 also: ++db
 close: move the caret off ++m · send as typed: ++/
 

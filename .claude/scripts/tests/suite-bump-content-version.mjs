@@ -135,7 +135,7 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
 // GIVEN the repo's own EMITTED_SETS WHEN rows and folders are compared THEN each row resolves, each stamped *-setup SKILL.md has rows,
 // and every file in references/, templates/, assets/ of those skills has a row or is listed here as read by the setup itself or written once
 {
-    const notEmitted = ['superreview-setup/references/slots.md', 'task-board-setup/references/migrate-docs.md', 'task-board-setup/templates/board.md',
+    const notEmitted = ['memory-sync-setup/references/convert.md', 'superreview-setup/references/slots.md', 'task-board-setup/references/migrate-docs.md', 'task-board-setup/templates/board.md',
         'teams-setup/references/agent-template.md', 'teams-setup/references/mode-install.md'];
     const decl = (BUMP.match(/^EMITTED_SETS='([\s\S]*?)'$/m)?.[1] ?? '').split('\n').map(line => line.split('|'));
     const read = file => { try { return readFileSync(join(REPO, file), 'utf8'); } catch { return null; } };

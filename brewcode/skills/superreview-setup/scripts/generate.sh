@@ -39,7 +39,7 @@ Usage: generate.sh <command>, in the project root
   install            slots on stdin (references/slots.md); refuses a live or disabled install
   slot NAME          new value on stdin: stored in slots.txt and merged into the files that use it
   upgrade [--apply]  without --apply: the lines below and a diff, nothing is written
-  accept FILE [--stdin]  the live text, or the one on stdin, stands; the current template becomes its baseline
+  accept FILE [--stdin]  the live text, or the one on stdin, stands; the current template becomes its baseline; refused without .baseline
   emit-agent --slots  creates .claude/agents/intent-guard.md or leaves an existing one; its three blocks on stdin, facts from
                       the environment (PROJECT_NAME TRACKER_LABEL SPEC_LOCATION PLAN_LOCATION POLICY_LOCATION)
 Lines: SAME | UPDATE f +A -D (never edited: replaced) | MERGE f +A -D (your edits kept) | CONFLICT f k hunks (untouched)
@@ -57,12 +57,16 @@ live() {
   esac
 }
 
-# Shipped templates -> $TMP/new/<name>, without the comment for template authors; sets the versions to stamp.
-shipped() {
-  local t k
+versions() { # sets the versions to stamp
   VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' "$PLUGIN_JSON" | sed -n 1p)" || true
   CONTENT="$(sed -n 's/.*brewcode-meta:.*content_version=\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' "$SKILL_DIR/SKILL.md" | sed -n 1p)" || true
   [ -n "$VERSION" ] && [ -n "$CONTENT" ] || die "no version in $PLUGIN_JSON or no content_version in $SKILL_DIR/SKILL.md: broken plugin install"
+}
+
+# Shipped templates -> $TMP/new/<name>, without the comment for template authors.
+shipped() {
+  local t k
+  versions
   mkdir -p "$TMP/new/references" "$TMP/new/scripts"
   while IFS='|' read -r t k; do
     [ -f "$REFS/$t" ] || die "template not found: $REFS/$t"
@@ -105,6 +109,7 @@ read_slots() {
     /^[ \t]*$/ { if (body) blank = blank "\n"; next }
     name == "" && /^#/ { next } # the first line of a kept slots.txt
     name == "" { bad("text before the first @@ NAME: " $0); exit }
+    name == "PROJECT_NAME" && /["\\]/ { bad("PROJECT_NAME stands in a quoted YAML value: leave out \" and \\") }
     { printf "%s%s\n", blank, $0; blank = ""; body = 1 }
     END { done(); exit rc }' >"$1" || exit 1
 }
@@ -198,6 +203,11 @@ merge_file() {
       echo "CONFLICT $1 $k hunks"
       awk -v f="$1" 'BEGIN { print "=== " f ", hunks in conflict" } /^<<<<<<< yours$/ { p = 1 } p { print } /^>>>>>>> new template$/ { p = 0 }' \
         "$TMP/out" >>"$TMP/diffs"
+      git merge-file -p --ours "$1" "$2" "$3" >"$TMP/clean"
+      if ! cmp -s "$TMP/clean" "$1"; then
+        echo "=== $1, new parts that fit beside the conflict and come with it" >>"$TMP/diffs"
+        diff -u -L "a/$1" -L "b/$1" "$1" "$TMP/clean" >>"$TMP/diffs" || true
+      fi
       if [ "$4" = 1 ]; then
         [ -n "$MARKED" ] || MARKED="$(mktemp -d "${TMPDIR:-/tmp}/superreview-merge.XXXXXX")"
         cp "$TMP/out" "$MARKED/${1##*/}"
@@ -220,6 +230,25 @@ write_out() { # $1 live path, then the three stamps
 
 ours() { grep -Eq "^(<!-- )?generated_by: \"?$OWNER" "$1"; }
 
+# Our agent of another release that `upgrade` cannot merge: it was there before the install.
+old_guard() {
+  if [ ! -s "$IG" ] || ! ours "$IG"; then return 0; fi
+  if [ -d "$TARGET" ] && [ ! -f "$BASELINE" ]; then return 0; fi # `upgrade` writes nothing there, the clean start names the agent
+  case "$(tar -tzf "$BASELINE" 2>/dev/null || true)" in *./intent-guard.md*) return 0 ;; esac
+  live_stamps "$IG"
+  [ "$C" = "$CONTENT" ] || echo "⚠️ $IG has the text of version $V and stays. For the current text note its project facts and delete it: 'install' or 'upgrade --apply' writes the new one"
+}
+
+# The way out of an install without a baseline. Values and owner rules are read by a person or a model, no script can tell them apart.
+clean_start() {
+  echo "If git has $BASELINE, restore it and run 'upgrade'. Else a clean start that keeps your values and rules:"
+  echo "  1. Commit $TARGET and $IG: only git keeps the old text. If git ignores them, copy them out of the project."
+  if [ -f "$SLOTS" ]; then echo "  2. Copy $SLOTS out of the folder, it is the input of 'install'; note every rule the owner added to the files."
+  else echo "  2. Take from the old files the values that references/slots.md lists, and every rule the owner added: what differs from $TARGET/.template-baseline/, if it is there, else from the commit that added the files."; fi
+  echo "  3. 'uninstall', delete $IG if it is generated_by $OWNER, 'install' with these values."
+  echo "  4. Put each owner rule into the new file with 'accept FILE --stdin': from then on upgrades keep it."
+}
+
 # Installs up to 6.16.1 have no tracked baseline: say what can be done, compare nothing.
 no_baseline() {
   local key f
@@ -228,7 +257,7 @@ no_baseline() {
     if [ "$key" != intent-guard.md ] && [ -e "$f" ]; then echo "NO-BASELINE $f"; fi
   done
   echo "Nothing was compared or written: this install has no $BASELINE."
-  echo "To keep a file: 'accept FILE', it takes part in later upgrades. To start clean: 'uninstall', then 'install'."
+  clean_start
 }
 
 begin() { # everything a merge needs
@@ -275,7 +304,7 @@ upgrade() {
     [ "$key" != SKILL.md ] || cp "$TMP/out" "$TMP/skill"
     [ "$apply" = 1 ] || continue
     write_out "$f" "$VERSION" "$CONTENT" "$TODAY"
-    keep_baseline "$key"
+    keep_baseline "$key"; pack # after each file: a stop leaves at most one file ahead of its template
   done
   while IFS= read -r key; do
     [ ! -f "$TMP/new/$key" ] || continue
@@ -324,6 +353,10 @@ accept() {
     if [ "$(live "$key")" = "${want#./}" ]; then found="$key"; fi
   done < <({ printf '%s\n' "$KEYS"; cd "$TMP/base" && find . -type f | sed 's|^\./||'; } | LC_ALL=C sort -u)
   [ -n "$found" ] || die "not a file of this setup: '$want'; take the path as 'upgrade' prints it"
+  if [ ! -f "$BASELINE" ]; then
+    { echo "❌ refused, nothing was written: without $BASELINE the old text would count as current for good"; clean_start; } >&2
+    exit 1
+  fi
   f="$(live "$found")"
   if [ "${2:-}" = --stdin ]; then
     cat >"$TMP/text"
@@ -347,8 +380,22 @@ reuse_guard() {
   [ -z "$left" ] || echo "⚠️ $IG stays as it is, but holds what looks like unfilled tokens: $left. If they are, delete the file and run again." >&2
 }
 
+# `setup-status apply` leaves a setup named here alone: a removal writes the line, `install` takes it out, other lines stay.
+SKIP=.claude/setup-skip.txt
+note_removal() { # $1 = 1: removed, 0: installed
+  local own='^[[:space:]]*superreview-setup([[:space:]]|$)' rc=0
+  : >"$TMP/skip"
+  if [ -f "$SKIP" ]; then
+    if [ "$1" = 0 ] && ! grep -Eq "$own" "$SKIP"; then return 0; fi
+    grep -Ev "$own" "$SKIP" >"$TMP/skip" || rc=$?
+    [ "$rc" -le 1 ] || die "cannot read $SKIP: nothing was deleted"
+  elif [ "$1" = 0 ]; then return 0; fi
+  [ "$1" = 0 ] || echo "superreview-setup removed $(date +%F)" >>"$TMP/skip"
+  if [ -s "$TMP/skip" ]; then cp "$TMP/skip" "$SKIP"; else rm -f "$SKIP"; fi
+}
+
 install() {
-  local key f out="$TMP/out.d" missing unknown guard=CREATED
+  local key f d out="$TMP/out.d" missing unknown guard=CREATED
   for key in $KEYS; do
     f="$(live "$key")"
     if [ "$key" != intent-guard.md ] && [ -e "$f" ]; then
@@ -375,18 +422,28 @@ install() {
   for key in $KEYS; do
     f="$(live "$key")"
     [ -f "$out/$f" ] || continue
-    mkdir -p "$(dirname "$f")"
-    cp "$out/$f" "$f"
+    d="$(dirname "$f")"
+    while [ ! -e "$d" ]; do d="$(dirname "$d")"; done
+    [ -w "$d" ] || die "cannot write to $d: nothing was written"
     keep_baseline "$key"
-    if [ "$key" != intent-guard.md ]; then echo "CREATED $f"; fi
   done
+  # Values and templates first: `upgrade --apply` finishes an install that stops below.
+  mkdir -p "$TARGET"
   { echo '# Values of this review. An edit here changes no file: /brewcode:superreview-setup upgrade "<what changed>" does.'
     cat "$TMP/slots"; } >"$SLOTS"
   pack
+  for key in $KEYS; do
+    f="$(live "$key")"
+    [ -f "$out/$f" ] || continue
+    { mkdir -p "$(dirname "$f")" && cp "$out/$f" "$f"; } || die "cannot write $f. Values and templates are stored: 'upgrade --apply' finishes the install"
+    if [ "$key" != intent-guard.md ]; then echo "CREATED $f"; fi
+  done
+  note_removal 0
   echo "CREATED $SLOTS"
   echo "CREATED $BASELINE"
   echo "INTENT_GUARD: $guard $IG"
-  echo "Commit $TARGET with slots.txt and .baseline (the templates of this version): 'upgrade' merges against them."
+  if [ "$guard" = REUSE ]; then old_guard; fi
+  echo "Commit $TARGET with slots.txt and .baseline (the templates of this version, 'upgrade' merges against them), and $IG."
   ignored
 }
 
@@ -498,9 +555,16 @@ check() {
 
 validate() {
   [ -d "$TARGET" ] || die "not installed: no $TARGET"
-  [ -f "$BASELINE" ] || echo "⚠️ no $BASELINE: 'upgrade' has nothing to merge against"
+  local bad=0 left
+  if [ -f "$BASELINE" ]; then
+    unpack
+    left="$(find "$TMP/base" -type f -exec cat {} + | tokens | grep -vxE 'PLUGIN_VERSION|CONTENT_VERSION|GENERATED_BY|LAST_UPDATED' |
+      LC_ALL=C comm -23 - <(if [ -f "$SLOTS" ]; then names "$SLOTS"; fi) | paste -sd' ' - || true)"
+    [ -z "$left" ] || { echo "❌ $SLOTS lacks $left: restore it from git, else store each value again with 'slot NAME'"; bad=1; }
+  else echo "❌ missing: $BASELINE, no upgrade is possible without it. Restore it from git, or see what 'upgrade' prints"; bad=1; fi
   ignored
-  if ! check .; then return 1; fi
+  check . || bad=1
+  [ "$bad" = 0 ] || return 1
   echo "✅ valid"
 }
 
@@ -525,7 +589,7 @@ npm_needs() {
 
 scan() {
   local f d
-  { git ls-files -co --exclude-standard 2>/dev/null || find . -type f -not -path '*/node_modules/*' -not -path './.git/*' | sed 's|^\./||'; } |
+  { git -c core.quotePath=off ls-files -co --exclude-standard 2>/dev/null || find . -type f -not -path '*/node_modules/*' -not -path './.git/*' | sed 's|^\./||'; } |
     LC_ALL=C sort >"$TMP/files"
   state
   section 'Project agents: file :: name :: description'
@@ -576,6 +640,8 @@ state() {
   echo "superreview: $s"
   if [ "$s" = 'not installed' ]; then above; fi
   if [ -s "$IG" ]; then echo "intent-guard: exists, install and emit-agent leave it as it is"; else echo "intent-guard: absent"; fi
+  versions
+  old_guard
 }
 
 # The review of the nearest folder above, up to the Git top, is active here too. No `git` call: Git may refuse the folder.
@@ -611,7 +677,10 @@ toggle() { # $1 = enable | disable
 
 remove() { # $1 = uninstall | purge
   local d
-  if [ -d "$TARGET" ]; then rm -rf "$TARGET"; echo "REMOVED $TARGET/"; else echo "not installed: no $TARGET"; fi
+  if [ -d "$TARGET" ]; then
+    note_removal 1
+    rm -rf "$TARGET"; echo "REMOVED $TARGET/"
+  else echo "not installed: no $TARGET"; fi
   reports >"$TMP/list"
   if [ "$1" = purge ]; then
     while IFS= read -r d; do rm -rf "$d"; echo "REMOVED $d/"; done <"$TMP/list"

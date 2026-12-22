@@ -77,7 +77,7 @@ def checked_member(archive, member, selected_password):
 
 def scan_archive(archive, selected_password):
     members = archive.infolist()
-    if len(members) > 600 or sum(member.file_size for member in members) > 40 * MIB:
+    if len(members) > 1500 or sum(member.file_size for member in members) > 40 * MIB:
         raise ValueError('archive exceeds local review limits')
     for member in members:
         checked_member(archive, member, selected_password)

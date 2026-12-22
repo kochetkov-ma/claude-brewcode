@@ -7,7 +7,7 @@ allowed-tools: [Read, Bash]
 model: sonnet
 license: MIT
 ---
-<!-- brewcode-meta: version=8.0.0 content_version=8.0.0 generated_by=brewtools:task-board-setup -->
+<!-- brewcode-meta: version=8.1.0 content_version=8.1.0 generated_by=brewtools:task-board-setup -->
 
 # Task board setup
 
@@ -47,7 +47,7 @@ Every mode runs as `<mode> <target>` and changes nothing without `--apply`.
 
 1. `detect <target>` prints the facts for the values below.
    - `domains`: parts of the code, short words in capitals, from the project agents, else the main folders; none visible: leave it out. `lang`: of the project's documents.
-   - `domainAgents`: the project agent that knows a domain's code, no reviewer or tester, with all three keys. No row: the built-in `Plan`.
+   - `domainAgents`: the project agent that knows a domain's code, no reviewer or tester, with all three keys. No row: `/task-spec` picks one by its description, else the built-in `Plan`.
    - `repoName`: only if the folder is not named like the project.
 2. Ask in one call what the prompt leaves open: are these domains right? Move the tasks of the `old task documents` onto the board? Unattended: your domains, move nothing, name the documents under `Open:`.
 3. Install:

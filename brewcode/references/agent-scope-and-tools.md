@@ -1,6 +1,6 @@
 # Agent tools, scope, spawn options, model precedence
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 ## Available tools
 
@@ -58,7 +58,7 @@ Deny and ask rules can match one parameter as Claude sends it, `*` allowed, an o
 
 ## Model Precedence
 
-1. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`: every subagent, teammate and workflow agent runs on `CLAUDE_CODE_SUBAGENT_MODEL`, or on main's model when that is unset. Forks stay on main's model.
+1. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`: every subagent, teammate and workflow agent runs on `CLAUDE_CODE_SUBAGENT_MODEL`, or, when that is unset, on main's model; `Explore` then keeps its own. Forks stay on main's model.
 2. `model` of the `Agent` call; the `agent.spawn` hook of a mod replaces it.
 3. `model:` of the definition, `inherit` included.
 4. `CLAUDE_CODE_SUBAGENT_MODEL`: a default, not for `Explore` and `Plan`.
@@ -70,6 +70,6 @@ Deny and ask rules can match one parameter as Claude sends it, `*` allowed, an o
 
 House rule: spawn from the main conversation. Subagents can nest (3 levels by default), but each level costs tokens and loses context. An agent lists `Agent` only when it orchestrates; no shipped agent does. `Skill` is fine for a model-invocable skill needed at run time (`mod-creator`); a user-only skill -> `Read` its files.
 
-`claude -p` from Bash is for one bounded check: `unset CLAUDECODE`, one prompt, `timeout`, the exit code read without a pipe.
+`claude -p` from Bash is for one bounded check: one prompt, `timeout`, the exit code read without a pipe.
 
 Sources: [subagents](https://code.claude.com/docs/en/sub-agents), [permissions](https://code.claude.com/docs/en/permissions)

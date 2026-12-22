@@ -1,5 +1,5 @@
- ▐▛███▛█   Claude Code v2.1.301
-▝▜██████▀  Opus 5.5 · Claude Max
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 with medium effort · Claude Ultra
  ▝▝   ▝▝   ~/brewery
 
 

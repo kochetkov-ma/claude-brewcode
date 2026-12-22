@@ -2,7 +2,7 @@
 
 Scenario JSON -> 800 px animated Claude Code terminal GIF in `assets/demos/<name>.gif` (one Chrome page, 20 fps virtual, identical frames merged).
 
-Published in the repository README: `superreview`, `task-board`, `text-optimize`, each from a real run with Claude Code 2.1.354 (`task-board`: 2.1.355) at 94 columns. To make a new one, run the skill for real, write its scenario from that transcript, record it, and show the GIF in the README.
+Published in the repository README: `superreview`, `task-board`, `text-optimize`, each from a real run at 94 columns: Claude Code 2.1.355 with Sonnet 5.6, `text-optimize` 2.1.354 with Opus 5.6. To make a new one, run the skill for real, write its scenario from that transcript, record it, and show the GIF in the README.
 
 Record: `cd "$(mktemp -d)" && npm i playwright-core@1.64.0 --no-package-lock && node <repo>/assets/demos/src/record.mjs <name|all> [--preview <t>] [--out dir] [--keep]`
 Text gates only (no Chrome, CI-safe): `node assets/demos/src/record.mjs <name|all> --check`. Needs ffmpeg, gifsicle, Chrome, JetBrains Mono. Rc 0 = every gate PASS.

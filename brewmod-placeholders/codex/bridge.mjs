@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { assemble, configDirOf, escapeMarkers, isEscaped, layerSpecs, matcher, nameKind, parseDefinition, resolveDefs, validPrefix } from '../hooks/inject.mjs'
+import { assemble, configDirOf, escapeMarkers, fillRoot, isEscaped, layerSpecs, matcher, nameKind, parseDefinition, resolveDefs, validPrefix } from '../hooks/inject.mjs'
 
 export { escapeMarkers, isEscaped, nameKind, validPrefix }
 
@@ -51,7 +51,7 @@ function readLayers(roots) {
           const file = fs.realpathSync(path.join(spec.dir, entry.name))
           if (project && (!within(layerDir, file) || file !== path.join(layerDir, entry.name))) continue
           if (!fs.statSync(file).isFile()) continue
-          files.set(stem, fs.readFileSync(file, 'utf8'))
+          files.set(stem, fillRoot(fs.readFileSync(file, 'utf8'), roots.pluginRoot))
         } catch (error) {
           if (spec.id === 'default') throw error
         }

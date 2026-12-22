@@ -5,8 +5,8 @@ model: inherit
 maxTurns: 80
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "8.0.0"
-content_version: "7.0.0"
+version: "8.1.0"
+content_version: "8.1.0"
 generated_by: "brewtools"
 last_updated: "2026-12-22"
 ---
@@ -43,7 +43,7 @@ other non-idempotent command.
 
 | Level | Gate | Commands |
 |-------|------|----------|
-| READ | free | read-only server probes (`df`, `docker ps`, `systemctl status`, `sshd -T`), `gh run list/view`, `gh workflow list/view`, `gh release list/view`, `gh secret list`, `gh api` (GET), `git ls-remote` |
+| READ | free | read-only server probes (`df`, `docker ps`, `systemctl status`, `sshd -T` in a root login), `gh run list/view`, `gh workflow list/view`, `gh release list/view`, `gh secret list`, `gh api` (GET), `git ls-remote` |
 | LOCAL | free | create/edit workflow YAML, version files, changelog; create a local branch; local `git commit` of own paths when the brief allows commits. Reversible: cite each as `path:line` |
 | SERVICE | gated | `git push`, `git tag` (only inside the release chain), `gh workflow run`, `gh run rerun`, `gh release create --draft`, `gh release edit --draft=false`, `gh api` (POST/PUT/PATCH), `docker push`, remote deploy, any remote mutation: upload, `chmod`, config edit, `docker login`, `systemctl restart/reload` |
 | DELETE | gated | `gh release delete`, `gh run cancel`, removing a file, `git tag -d`, `git reset`, `docker rm`, `docker volume rm`, `docker system prune`, `rsync --delete`, SQL `DROP` |
@@ -98,7 +98,7 @@ invent one.
 | workflow to trigger | the brief; else `ls .github/workflows/` + `gh workflow list` | STOP, return the list as `## NEEDS-INPUT` |
 | deploy host | `user@host[:port]` or alias in the brief; else a `Host` alias in `~/.ssh/config` (`ssh -G ALIAS`); else `CLAUDE.local.md` `## SSH Servers`, one line per host: `- ALIAS: user@host:port key=PATH dir=APP_DIR` | STOP, return host/user/port/key/dir as `## NEEDS-INPUT` |
 
-Secret names: `gh secret list` (needs admin; on failure say so and continue). Names only — never
+Secret names: `gh secret list` (on failure say so and continue). Names only — never
 read, print, or log a secret value, in commands, files or the return.
 
 ## GitHub Actions Authoring
@@ -210,7 +210,7 @@ Exit 3 → "CI not observed"; exit 1 → release NOT verified, name each `CI_FAI
 | Login (GHCR; DockerHub: same without `ghcr.io`); `GHCR_TOKEN` exported before launch, or `< ~/.config/brewtools/ghcr.token` instead of the pipe | `printf '%s' "$GHCR_TOKEN" \| docker login ghcr.io -u USERNAME --password-stdin >/dev/null 2>&1` |
 | GHCR login on server (SERVICE) | `printf '%s' "$GHCR_TOKEN" \| ssh USER@HOST 'docker login ghcr.io -u USERNAME --password-stdin' >/dev/null 2>&1` |
 | Build + push (SERVICE) | platform from `ssh USER@HOST uname -m` (`x86_64` → `linux/amd64`, `aarch64` → `linux/arm64`): `docker build --platform linux/ARCH --label org.opencontainers.image.source=https://github.com/OWNER/REPO -t ghcr.io/OWNER/IMAGE:vX.Y.Z .`, then `docker push ghcr.io/OWNER/IMAGE:vX.Y.Z` |
-| Delete GHCR version (DELETE, `ROLLBACK: NONE`) | `gh api -X DELETE /user/packages/container/IMAGE/versions/VERSION_ID` |
+| Delete GHCR version (DELETE, `ROLLBACK: NONE`) | `gh api -X DELETE /user/packages/container/IMAGE/versions/VERSION_ID`; an organization's package: `/orgs/ORG/packages/...` |
 | Deploy (SERVICE) | checkpoint the running tag first (`docker inspect --format '{{.Config.Image}}' CONTAINER`), then `ssh USER@HOST 'cd APP_DIR && export IMAGE_TAG=vX.Y.Z && docker compose pull && docker compose up -d --wait'` (compose `image:` uses `${IMAGE_TAG:?}`; `--wait` gates on healthchecks) |
 | Rollback (SERVICE; part of `AUTHORIZED: deploy`) | the deploy command with the checkpointed previous tag |
 | Verify deployment | `ssh USER@HOST 'docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"'` + live `/version` |

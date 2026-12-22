@@ -140,9 +140,11 @@ describe('publish safety gates', PARALLEL, () => {
   // [state, arrange -> runner arguments, rc, last line, requests as method + owner headers]
   for (const [name, arrange, status, last, sent] of [
     ['a saved owner and --anonymous', w => { saveOwner(w); return create('--anonymous'); }, 0, 'OWNER TOKEN SAVED', UNSIGNED],
-    ['a saved owner and an answer with another key', w => { saveOwner(w); answer(w, { ownerToken: 'B'.repeat(32) }); return create(); }, 1, 'OWNER TOKEN REUSED', OWNED],
+    ['a saved owner and an answer with another key', w => { saveOwner(w); answer(w, { ownerToken: 'B'.repeat(32) }); return create(); }, 1, 'OK https://brewpage.app/my/Fixture123', OWNED],
     ['a history that Git tracks', w => { track(w, '.claude/brewpage-history.md'); return create(); }, 1, refused('history is tracked by git; remove it from the index before publishing'), []],
     ['a recovery receipt that Git tracks', w => { track(w, '.claude/brewpage-recovery.json'); return create(); }, 1, refused('recovery receipt is tracked by git; remove it from the index before publishing'), []],
+    ['a receipt folder that already holds a key', w => { const args = receiptDir(w.at('held')); secretFile(w, 'held/brewpage-recovery.json', '{}'); return args; }, 1,
+      refused('this folder already holds a key; pass its brewpage-recovery.json as --owner-token-file'), []],
     ['a receipt folder others can read', w => receiptDir(w.at('open'), 0o755), 1, openReceipt, []],
     ['a receipt folder inside the workspace', w => receiptDir(join(w.project, 'in')), 1, openReceipt, []],
     ['a receipt folder in another repository', w => { const args = receiptDir(w.at('repo')); spawnSync('git', ['init', '-q', w.at('repo')]); return args; }, 1, openReceipt, []],
@@ -152,6 +154,8 @@ describe('publish safety gates', PARALLEL, () => {
     ['owner-recovery without --private-output', () => ['owner-recovery'], 1, 'FAILED: owner-recovery requires --private-output through a verified owner-only channel', []],
     ['owner-pending without --private-output', () => ['owner-pending'], 1, 'FAILED: owner-pending requires --private-output through a verified owner-only channel', []],
     ['a JSON item updated as HTML', w => { saveOwner(w, 'json'); return update('html', '', '--text', 'x'); }, 1, 'FAILED: replacement type must match the targeted publication kind', []],
+    ['an update with --no-save and no own key', w => { saveOwner(w); return [...update('html', '', '--text', 'x'), '--no-save']; }, 1,
+      'FAILED: update uses the key saved in this workspace and gets no new one; leave out --no-save', []],
     ['an update with a password file', w => { saveOwner(w); return update('html', secretFile(w, 'password', 'fixture-pass'), '--text', 'x'); }, 1, 'FAILED: update needs owner proof and keeps existing visibility and expiry', []],
     ['a site replacement without the existing entry', w => { saveOwner(w, 'sites'); answer(w, { entryFile: 'landing.html' }, '200'); writeTree(w.at('site'), { 'index.html': 'x' }); return update('site-dir', '', '--path', w.at('site')); }, 1,
       'FAILED: existing entry is absent or invalid in replacement; resolve the entry choice before publishing', [['GET', ['X-Owner-Token: ' + TOKEN + '\n']]]],
@@ -169,6 +173,71 @@ describe('publish safety gates', PARALLEL, () => {
     assert.deepEqual([result.status, (result.stdout + result.stderr).trimEnd().split('\n').at(-1), w.calls().map(call => [call.args[5], call.headers.map(([text]) => text)])], [status, last, sent],
       'the gate in front of the owner key, the password or the private link holds: ' + result.stdout + result.stderr);
   });
+
+  const row = (date, link, kind) => `| ${date} | [${link}](${link}) | \`${TOKEN}\` | 15d | ${kind} |\n`;
+  for (const [name, arrange, expected] of [
+    ['an untouched workspace', () => {}, 'SAVED: none\n'],
+    ['a first create that BrewPage refused', async w => { answer(w, {}, '429'); await w.run(...create()); assert.equal(existsSync(w.history), true, 'GIVEN the refused create left a history file'); }, 'SAVED: none\n'],
+    // 5.x wrote the file as 0644, and BrewPage keeps HTML sent as a file as an html page.
+    ['three pages in an old 0644 history, one updated later', w => { mkdirSync(dirname(w.history), { mode: 0o700 });
+      writeFileSync(w.history, row('2026-10-01 10:00', page, 'html') + row('2026-10-02 10:00', 'https://my-site.brewpage.app/', 'site (3 files)') +
+        row('2026-10-02 11:00', 'https://my-latin.brewpage.app/', 'file | https://brewpage.app/api/html/my/Latin001 | `{}`') + row('2026-10-03 10:00', page, 'html'), { mode: 0o644 }); },
+      `SAVED: 2026-10-02 10:00 sites https://my-site.brewpage.app/\nSAVED: 2026-10-02 11:00 html https://my-latin.brewpage.app/\nSAVED: 2026-10-03 10:00 html ${page}\n`],
+  ]) test(`GIVEN ${name} WHEN saved is called THEN it names each publication once, latest last, and no key`, async () => {
+    const w = workspace();
+    await arrange(w);
+    const result = await w.run('saved');
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, expected, ''], 'the one way to see what is saved without opening the key file');
+  });
+
+  test('GIVEN a recovery JSON outside the workspace WHEN saved reads it THEN it names that publication and no key, a bare key names none, a management link and a 0644 file are refused', async () => {
+    const w = workspace();
+    const json = { origin: 'https://brewpage.app', ownerApi: api('html'), readerUrl: page, ownerToken: TOKEN, identity: { createdAt: '2026-10-01T12:00:00Z' } };
+    const results = await Promise.all([JSON.stringify(json), TOKEN + '\n', JSON.stringify({ ...json, readerUrl: 'https://brewpage.app/manage/html/my/Saved001#k=fixture-key' })]
+      .map((text, i) => w.run('saved', '--owner-token-file', secretFile(w, `key-${i}`, text))));
+    writeFileSync(w.at('open.txt'), TOKEN + '\n', { mode: 0o644 });
+    results.push(await w.run('saved', '--owner-token-file', w.at('open.txt')));
+    assert.deepEqual(results.map(r => [r.status, r.stdout, r.stderr]), [[0, `SAVED: 2026-10-01 12:00 html ${page}\n`, ''],
+      [1, '', refused('this key file names no publication; its reader link is needed') + '\n'], [1, '', refused('invalid recovery reader URL') + '\n'], [1, '', refused('the file open.txt must be mode 0600') + '\n']], 'nobody has to open the key file to learn its page');
+  });
+
+  // A key given by file stays there, with or without --no-save.
+  for (const [name, args, status, sent] of [
+    ['an update by reader link', ['update', 'html', '--target', page], '200', ['PUT', api('html') + '?verbatim=true']],
+    ['an update by owner API URL', ['update', 'html', '--target', api('html')], '200', ['PUT', api('html') + '?verbatim=true']],
+    ['an update that still says --no-save', ['update', 'html', '--target', page, '--no-save'], '200', ['PUT', api('html') + '?verbatim=true']],
+    ['a create', ['publish', 'html', '--ns', 'my'], '201', ['POST', 'https://brewpage.app/api/html?ns=my&ttl=15&format=markdown']],
+  ]) test(`GIVEN an owner key outside the project WHEN ${name} runs THEN the key is used, the owner API URL printed and the project stays untouched`, async () => {
+    const w = workspace();
+    const key = secretFile(w, 'brewpage-recovery.json', JSON.stringify({ origin: 'https://brewpage.app', ownerApi: api('html'), readerUrl: page, ownerToken: TOKEN }));
+    answer(w, { link: page, ownerLink: api('html'), id: 'Saved001', ownerToken: undefined }, status);
+    const result = await w.run(...args, '--password-file', '', '--text', 'x', '--owner-token-file', key);
+    assert.deepEqual([result.status, result.stdout, result.stderr, w.calls().map(call => [call.args[5], call.args[6], call.headers.map(([text]) => text)]), readdirSync(w.project)],
+      [0, `OK ${page}\nOWNER TOKEN REUSED\nOWNER API: ${api('html')}\n`, '', [[...sent, ['X-Owner-Token: ' + TOKEN + '\n']]], []], 'no .claude folder, no .gitignore, no copy of the key');
+  });
+
+  test('GIVEN a second page made with an outside key WHEN it is updated by reader link and by the printed owner API URL THEN only the latter reaches it', async () => {
+    const w = workspace();
+    const key = secretFile(w, 'brewpage-recovery.json', JSON.stringify({ origin: 'https://brewpage.app', ownerApi: api('html'), readerUrl: page, ownerToken: TOKEN }));
+    const body = { link: 'https://my-other.brewpage.app/', ownerLink: 'https://brewpage.app/api/html/my/Other002', id: 'Other002', ownerToken: undefined };
+    const send = (...args) => w.run(...args, '--password-file', '', '--text', 'x', '--owner-token-file', key);
+    answer(w, body);
+    const created = await send('publish', 'html', '--ns', 'my');
+    const target = /^OWNER API: (.+)$/m.exec(created.stdout)?.[1];
+    answer(w, body, '200');
+    const updates = [await send('update', 'html', '--target', body.link), await send('update', 'html', '--target', target)];
+    assert.deepEqual([target, updates.map(r => [r.status, r.stderr]), w.calls().map(call => call.args[5])],
+      [body.ownerLink, [[1, refused('this key file does not name that page; use its owner API URL as the target') + '\n'], [0, '']], ['POST', 'PUT']], 'the printed URL keeps the second page editable');
+  });
+
+  for (const [name, status, args] of [['a create', '201', ['publish', 'html', '--ns', 'my']], ['an update', '200', ['update', 'html', '--target', api('html')]]])
+    test(`GIVEN an outside key WHEN ${name} is answered with a different key THEN the run fails, says it was not stored and claims no reuse`, async () => {
+      const w = workspace();
+      answer(w, { link: page, ownerLink: api('html'), id: 'Saved001', ownerToken: 'B'.repeat(32) }, status);
+      const result = await w.run(...args, '--password-file', '', '--text', 'x', '--owner-token-file', secretFile(w, 'key.txt', TOKEN + '\n'));
+      assert.deepEqual([result.status, result.stdout, result.stderr, readdirSync(w.project)],
+        [1, `NOTICE: BrewPage answered with a different owner key, which was not stored\nOK ${page}\n`, '', []], 'the output says what happened to the key');
+    });
 
   test('MCP preflight and REST reject protected inputs before either transport', async () => {
     // GIVEN a built directory, reserved history, selected password and arbitrary protected input.
@@ -450,7 +519,7 @@ describe('publish safety gates', PARALLEL, () => {
     assert.equal(fixture.status, 0, 'ZIP fixture builds');
     // WHEN inspected THEN bounded metadata rejects it before decompression.
     const result = await exec('node', [join(scripts, 'publish.mjs'), 'inspect', '--zip', zip], { env: { ...process.env, PATH: bin + ':' + process.env.PATH, UNZIP_MARKER: marker } });
-    assert.deepEqual([result.status, result.stdout.trim(), existsSync(marker)], [1, 'FAILED: archive exceeds local inspection limits\nRESULT: fail', false], 'archive expansion cannot reach the integrity checker');
+    assert.deepEqual([result.status, result.stdout.trim(), existsSync(marker)], [1, 'FAILED: archive exceeds local inspection limits: 300 files, 5 MB per file (video 20 MB), 20 MB for all files, 40 MB unpacked with system files, 25 MB zipped\nRESULT: fail', false], 'archive expansion cannot reach the integrity checker');
   });
 
   test('ZIP review shows exact member paths and refuses ambiguous names', async () => {
@@ -584,7 +653,8 @@ describe('publish safety gates', PARALLEL, () => {
     const run = await exec('bash', ['-c', '. "$LIB"; NS=fixture; bp_response_status() { echo "$STATUS"; }; bp_history_init && STATUS=201 bp_finish "$FIRST" 15 html POST https://brewpage.app/api/html && STATUS="$SECOND_STATUS" bp_finish "$SECOND" 15 "$TYPE" POST "https://brewpage.app/api/$KIND"'], { cwd: project, env: { ...process.env, LIB: lib, CLAUDE_PROJECT_DIR: project, FIRST: JSON.stringify(first), SECOND: JSON.stringify(response), SECOND_STATUS: outcome?.action === 'merged' ? '200' : '201', TYPE: type, KIND: kind } });
     const tokens = [...readFileSync(join(project, '.claude/brewpage-history.md'), 'utf8').matchAll(/`([AB]{32})`/g)].map(match => match[1]);
     const success = `OK ${response.link}\nOK ${response.link}${type === 'site' ? ' | Files: 2' : ''}\n`;
-    const expected = saved ? [0, success, [owner, replacement]] : [0, success + 'NOTICE: existing publication returned without ownership; no owner capability saved\n', [owner]];
+    const merged = outcome?.action === 'merged' ? 'NOTICE: BrewPage returned an existing publication; its address and expiry stay\n' : '';
+    const expected = saved ? [0, success + merged, [owner, replacement]] : [0, success + 'NOTICE: existing publication returned without ownership; no owner capability saved\n', [owner]];
     assert.deepEqual([run.status, run.stdout, tokens], expected, 'reader success survives while previous ownership and truthful capability rows are preserved');
   });
 });

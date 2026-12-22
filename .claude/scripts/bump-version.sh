@@ -136,6 +136,9 @@ brewtools/skills/task-board-setup/SKILL.md|templates/spec.md|
 brewtools/skills/task-board-setup/SKILL.md|templates/gitignore|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/SKILL.md.template|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/verify.sh|
+brewdoc/skills/memory-sync-setup/SKILL.md|references/writer.md|
+brewdoc/skills/memory-sync-setup/SKILL.md|references/checker.md|
+brewdoc/skills/memory-sync-setup/SKILL.md|references/docs-guide.md|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/memory-guide.md|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/agent-audit.md|
 brewdoc/skills/memory-sync-setup/SKILL.md|references/hard-sync.md|

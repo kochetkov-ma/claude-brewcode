@@ -1,30 +1,30 @@
-  Confirmed: batches.js:7-10. listWithTastings runs one database query for each batch.
-  With the 2 sample batches it ran 3 queries: one for the batches, then one per batch
-  for its tastings. The fix is to fetch all tastings in one query and group them by
-  batch in code, so it always takes 2 queries.
+      const db=require('/Use…)
+  ⎿  1 inject: { id: 1, name: '01 pale ale', status: 'fermenting' } | bound: []
+     1 apostrophe: undefined | bound: [ { id: 3, name: "O'Brien red", status: 'plan
+     ned' } ]
+     … +10 lines (ctrl+o to expand)
 
-  The correctness and test agents are still running. I'll make the fixes once all the
-  findings are confirmed.
+⏺ All three correctness findings reproduce:
 
-✻ Waiting for 2 background agents to finish
+  1. SQL injection in findBatch (batches.js:43): x' OR '1'='1 returns batch 1, and a
+     real batch named O'Brien red isn't found.
+  2. No transaction in bottle (batches.js:52): if the tank update fails, the batch stays
+     bottled while still occupying its tank. startBatch rolls back under the same
+     fault.
+  3. One query per batch in listWithTastings (batches.js:19): 3 queries for 2 batches,
+     51 for 50.
 
-⏺ Agent "Correctness/security review of diff" finished · 31s
+  The tests and simplification review is still running. I'll finish the review once it
+  reports.
 
-⏺ Bash(node -e "const db=require('./db');const
-      b=require('./batches');db.reset();console.log(b.findBatch(\"nope' OR '1'='1\"),
-      b.findBatch(\"Brewer's stout\"))" && nod…)
-  ⎿  { id: 1, name: '01 pale ale', status: 'fermenting' } undefined
-     threw tanks fail
-     [ { id: 1, name: '01 pale ale', status: 'bottled' } ] [ { id: 1, batch_id: 1 }
-      ]
+✻ Waiting for 1 background agent to finish
 
-✳ Julienning… (8s · ↓ 437 tokens · thinking with medium effort)
+⏺ Agent "Review tests and simplification" finished · 1m 33s
+
+✶ Whirlpooling…
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · /tasks to see subagents · esc to interrupt · ← for agents · ↓ to…
-
-  ⏺ main
-  ◯ general-purpose  Running batches.test.js mutation checks      36s · ↓ 33.5k tokens
+  ⏸ manual mode on · /tasks to see subagents · esc to interrupt
 

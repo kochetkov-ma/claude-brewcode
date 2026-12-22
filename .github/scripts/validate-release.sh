@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate-release.sh [all|plugins|scripts] - CI smoke: plugins = versions, validate --strict, skills, license; scripts = the rest.
+# validate-release.sh [all|plugins|scripts] - CI smoke: plugins = versions and their notes, validate --strict, skills, license; scripts = the rest.
 # Full suites run locally only: .claude/scripts/test-full.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -28,7 +28,11 @@ for (const plugin of marketplace.plugins) {
 if (process.env.GITHUB_REF_TYPE === 'tag') {
   assert.equal(process.env.GITHUB_REF_NAME, `v${version}`, 'release tag must match every plugin manifest');
 }
-console.log(`Release versions match: ${version}`);
+// release.yml publishes this section, but runs only when the tag is already public.
+const notes = readFileSync('RELEASE-NOTES.md', 'utf8').split(/^## /m).find(part => part.startsWith(`v${version} `)) ?? '';
+assert.match(notes, /^v\S+ \(\d{4}-\d\d-\d\d\)\n[^]*^\*\*What changed for you\*\*\n[^]*^- \S/m,
+  `RELEASE-NOTES.md needs "## v${version} (YYYY-MM-DD)" with bullets under "**What changed for you**"`);
+console.log(`Release versions match, notes present: ${version}`);
 NODE
 
 CLAUDE_CONFIG_DIR="$TMP_ROOT/config"

@@ -15,7 +15,8 @@ Set by Claude Code:
 | `$CLAUDE_PLUGIN_DATA` | the plugin's data folder `~/.claude/plugins/data/<plugin-id>/`: survives updates, made on first use, deleted with the last uninstall unless `--keep-data` | hooks of the plugin's `hooks.json`, not its skills' hooks |
 | `$CLAUDE_PLUGIN_OPTION_<KEY>` | one per plugin `userConfig` option, `<KEY>` in upper case | plugin hooks |
 | `$CLAUDE_ENV_FILE` | append `export` lines: every later Bash command runs them. SS runs again on resume and compact: write lines once (`grep -qxF` before the append). What CwdChanged/FileChanged hooks wrote is cleared at the next CwdChanged. PowerShell commands get the variables only when every line is a plain assignment (no `$PATH`, `source`, `$'...'`), else none: `Session environment is not all plain assignments` in the debug log | SS, Setup, CwdChanged, FileChanged; not in a PowerShell hook |
-| `$CLAUDE_CODE_SESSION_ID`, `$CLAUDE_EFFORT` | = input `session_id`, `effort.level` | all hooks, Bash |
+| `$CLAUDE_CODE_SESSION_ID` | = input `session_id` | all hooks, Bash |
+| `$CLAUDE_EFFORT` | = input `effort.level` | hooks whose input has `effort`, Bash |
 | `$CLAUDE_CODE_REMOTE` | `true` in a cloud session, else unset | all hooks |
 
 Set by you:
@@ -52,7 +53,7 @@ Protected paths (2.1.354, [permission-modes](https://code.claude.com/docs/en/per
 
 ### Canonical project-root resolution
 
-`CLAUDE_PROJECT_DIR` -> nearest folder above with `.git` -> nearest with `.claude` -> cwd. A folder that is HOME or holds the active config dir is a profile, never a root. No `git` process: same answer as `git rev-parse` for repos, worktrees and submodules, right where git is wrong (dotfiles repo in HOME, `GIT_DIR` set), and hundreds of times faster. A skill passes the real value itself: `CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash <script>`; the walk is only for runs by hand.
+`CLAUDE_PROJECT_DIR` -> nearest folder above with `.git` -> nearest with `.claude` -> cwd. A folder that is HOME or holds the active config dir is a profile, never a root. No `git` process: same answer as `git rev-parse` for repos, worktrees and submodules, right where git is wrong (dotfiles repo in HOME, `GIT_DIR` set). A skill passes the real value itself: `CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR}" bash <script>`; the walk is only for runs by hand.
 
 ```js
 import { existsSync, realpathSync } from 'node:fs';

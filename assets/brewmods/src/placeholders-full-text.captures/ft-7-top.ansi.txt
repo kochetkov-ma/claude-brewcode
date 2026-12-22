@@ -1,30 +1,30 @@
-[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude[0m [1mCode[0m [38;5;246mv2.1.301[39m
-[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus[39m [38;5;246m5.5[39m [38;5;246m·[39m [38;5;246mClaude[39m [38;5;246mMax[39m
-[38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;246m~/brewery[39m
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude[0m [1mCode[0m [38;5;248mv2.1.355[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus[39m [38;5;248m5.6[39m [38;5;248mwith[39m [38;5;248mmedium[39m [38;5;248meffort[39m [38;5;248m·[39m [38;5;248mClaude[39m [38;5;248mUltra[39m
+[38;5;174m ▝▝[39m   [38;5;174m▝▝[39m   [38;5;248m~/brewery[39m
 
 
-[38;5;220m⏺[39m [38;5;220mPrompt[39m [38;5;220mdropped[39m [38;5;220mby[39m [38;5;220ma[39m [38;5;220mhook:[39m [38;5;220m++m?[39m [38;5;220m=[39m [38;5;220m/placeholders[39m [38;5;220mshow[39m [38;5;220m++m[39m [38;5;220m·[39m [38;5;220mnot[39m [38;5;220msent[39m [38;5;220mto[39m [38;5;220mClaude[39m [38;5;220m·[39m
-  [38;5;220mpress[39m [38;5;220mEnter[39m [38;5;220mto[39m [38;5;220mprint[39m [38;5;220mit[39m
+[38;5;220m∷[39m [3m[38;5;248mPrompt[0m [3m[38;5;248mdropped[0m [3m[38;5;248mby[0m [3m[38;5;248ma[0m [3m[38;5;248mhook:[0m [3m[38;5;248m++m?[0m [3m[38;5;248m=[0m [3m[38;5;248m/placeholders[0m [3m[38;5;248mshow[0m [3m[38;5;248m++m[0m [3m[38;5;248m·[0m [3m[38;5;248mnot[0m [3m[38;5;248msent[0m [3m[38;5;248mto[0m [3m[38;5;248mClaude[0m [3m[38;5;248m·[0m
+  [3m[38;5;248mpress[0m [3m[38;5;248mEnter[0m [3m[38;5;248mto[0m [3m[38;5;248mprint[0m [3m[38;5;248mit[0m
 
-[38;5;246m[48;5;237m❯[39m [38;5;231m/placeholders show ++m[39m [49m
-[38;5;246m  ⎿  [39mbrewmod-placeholders: ++m · full text as sent · plan mode off
+[38;5;248m[48;5;236m❯[39m [38;5;231m/placeholders show ++m[39m [49m
+[38;5;248m  ⎿  [39mbrewmod-placeholders: ++m · full text as sent · plan mode off
      [38;5;153m++m[39m · plugin · plan +
      normal:
      [38;5;153mUser typed `++m` — Manager mode is active for this turn:[39m
 
      [38;5;153m[ROLE: MANAGER][39m
 
-     [38;5;153mManage; never code/build/test/hand-debug: the main context is for orchestration.[39m
+     [38;5;153mYou[39m [38;5;153morchestrate.[39m [38;5;153mNever[39m [38;5;153mcode,[39m [38;5;153mbuild,[39m [38;5;153mtest[39m [38;5;153mor[39m [38;5;153mdebug[39m [38;5;153min[39m [38;5;153mthe[39m [38;5;153mmain[39m [38;5;153mcontext:[39m [38;5;153magents[39m [38;5;153mdo[39m
+     [38;5;153mthat.[39m
 
-     [38;5;153mProtocol: 1) TaskList; graph exists -> reuse it, else TaskCreate the full graph[39m
-     [38;5;153mbefore any work. 2) addBlockedBy/addBlocks only for real data-handoffs, else[39m
-     [38;5;153mparallel. 3) TaskUpdate owner, then launch. 4) Validate reports, integrate;[39m
-     [38;5;153mcompleted only when truly done; failure -> follow-up task + re-delegate. 5) all[39m
-     [38;5;153mcode written -> final task: simplify, strip over-engineering.[39m
-     [38;5;153mNo Task tools (CLAUDE_CODE_ENABLE_TODO_TOOLS=1 unset) -> same numbered graph[39m
-     [38;5;153min the plan or .claude/features/<task>.md.[39m
-
-     [38;5;153mSizing: one subagent = 1 deliverable, ~<=5 files, ~<=10 steps, ~<=20 min;[39m
-     [38;5;153mlarger -> split. An hour-long agent = drift nobody can observe.[39m
-     [38;5;153mScan[39m [38;5;153mall[39m [38;5;153magents:[39m [38;5;153mbest-matching[39m [38;5;153mexpert[39m [38;5;153mper[39m [38;5;153mtask,[39m [38;5;153melse[39m [38;5;153mgeneral-purpose.[39m
-
+     [38;5;153m1.[39m [38;5;153mCall[39m [38;5;153mTaskList.[39m [38;5;153mReuse[39m [38;5;153man[39m [38;5;153mexisting[39m [38;5;153mgraph,[39m [38;5;153melse[39m [38;5;153mcreate[39m [38;5;153mthe[39m [38;5;153mwhole[39m [38;5;153mgraph[39m [38;5;153mwith[39m
+        [38;5;153mTaskCreate[39m [38;5;153mbefore[39m [38;5;153many[39m [38;5;153mwork.[39m
+     [38;5;153m2.[39m [38;5;153mUse[39m [38;5;153maddBlockedBy/addBlocks[39m [38;5;153monly[39m [38;5;153mfor[39m [38;5;153ma[39m [38;5;153mreal[39m [38;5;153mdata[39m [38;5;153mhandoff;[39m [38;5;153meverything[39m [38;5;153melse[39m [38;5;153mruns[39m
+        [38;5;153min[39m [38;5;153mparallel.[39m
+     [38;5;153m3.[39m [38;5;153mSet[39m [38;5;153mthe[39m [38;5;153mowner[39m [38;5;153mwith[39m [38;5;153mTaskUpdate,[39m [38;5;153mthen[39m [38;5;153mlaunch[39m [38;5;153mthe[39m [38;5;153mbest-matching[39m [38;5;153mexpert[39m [38;5;153mfor[39m [38;5;153meach[39m
+        [38;5;153mtask,[39m [38;5;153melse[39m [38;5;153mgeneral-purpose.[39m
+     [38;5;153m4.[39m [38;5;153mCheck[39m [38;5;153mevery[39m [38;5;153mreport[39m [38;5;153mand[39m [38;5;153mintegrate[39m [38;5;153mit.[39m [38;5;153mCompleted[39m [38;5;153mmeans[39m [38;5;153mtruly[39m [38;5;153mdone;[39m [38;5;153ma[39m [38;5;153mfailure[39m
+        [38;5;153mbecomes[39m [38;5;153ma[39m [38;5;153mfollow-up[39m [38;5;153mtask[39m [38;5;153mfor[39m [38;5;153man[39m [38;5;153magent.[39m
+     [38;5;153m5.[39m [38;5;153mWhen[39m [38;5;153mall[39m [38;5;153mcode[39m [38;5;153mis[39m [38;5;153mwritten,[39m [38;5;153mthe[39m [38;5;153mlast[39m [38;5;153mtask[39m [38;5;153msimplifies[39m [38;5;153mit[39m [38;5;153mand[39m [38;5;153mstrips[39m
+        [38;5;153mover-engineering.[39m
+     [38;5;153mWithout[39m [38;5;153mTask[39m [38;5;153mtools[39m [38;5;153m(CLAUDE_CODE_ENABLE_TODO_TOOLS=1[39m [38;5;153munset)[39m [38;5;153mkeep[39m [38;5;153mthe[39m [38;5;153msame[39m

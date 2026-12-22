@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SHIPPED, readProfile, run, topicOf } from '../scripts/team.mjs';
+import { SHIPPED, noteSkip, readProfile, run, topicOf } from '../scripts/team.mjs';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), 'team-test-')));
@@ -70,6 +70,7 @@ const newTeam = (policy, contract, roster = OLD_ROSTER, extra = []) => doc(HEAD,
 const agent = (id, { description = '"Owns the API. Triggers: api, route."', by = 'brewcode:teams-setup', body = 'Read `.claude/teams/t1/team.md` first.' } = {}) => `---\nname: ${id}\ndescription: ${description}\n${by ? `generated_by: "${by}"\n` : ''}---\n\n${body}\n`;
 const roster = (...ids) => ['## Agents', '', '| Agent | Domain | Mission |', '|---|---|---|', ...ids.map((id) => (id.startsWith('|') ? id : `| ${id} | x/ | X |`))];
 const simple = (policy, ...ids) => doc('# Team', '', '| Field | Value |', '| ----- | ----- |', '| Content version | 9.1.0 |', `| Intent guard | ${policy} |`, '', roster(...ids));
+const SKIP = '.claude/setup-skip.txt', REMOVED = 'teams-setup removed 2031-02-03\n';
 const DRY = 'DRY RUN: nothing written, add --apply';
 const ESCAPE = '../../../outside/README';
 
@@ -298,11 +299,15 @@ test('remove', async (t) => {
   const files = { ...stay, [T1]: simple('required', 'api-dev', 'web-dev', 'shared', GUARD_ROW), [`${TRACE}refs/a/b.md`]: 'r', [`${AG}api-dev.md`]: line, [`${AG}web-dev.md.disabled`]: 'W' };
   const plan = ['KEPT intent-guard: belongs to brewcode:superreview-setup', 'KEPT shared: also in team t2', `DELETE ${AG}api-dev.md`, `DELETE ${AG}web-dev.md.disabled`, `DELETE ${TRACE}refs (2 entries inside)`,
     `DELETE ${T1}`, `MENTION CLAUDE.md:2: ${line.trim()}`, `MENTION ${AG}shared.md:1: ${line.trim()}`];
+  const own = { [`${TRACE}notes.md`]: 'n', [`${TRACE}refs/api-dev.md`]: 'r', [`${AG}api-dev.md`]: 'A' };
   const last = { [T1]: simple('legacy-absent', 'api-dev'), [`${AG}api-dev.md`]: 'A', '.claude/x': '' };
   for (const [name, command, given, out, result = given, rc = 0] of [
     ['two teams', 'remove t1', files, [...plan, DRY]],
     ['two teams', 'remove t1 --apply', files, [...plan, 'DONE'], stay],
-    ['the last team', 'remove t1 --apply', last, [`DELETE ${AG}api-dev.md`, `DELETE ${T1}`, 'DONE'], { [`${AG.slice(0, -1)}`]: null, '.claude/x': '' }],
+    ['the last team', 'remove t1 --apply', last, [`DELETE ${AG}api-dev.md`, `DELETE ${T1}`, 'DONE'], { [`${AG.slice(0, -1)}`]: null, '.claude/x': '', [SKIP]: REMOVED }],
+    ['a team whose agents the owner deleted', 'remove t1 --apply', { [T1]: simple('legacy-absent', 'api-dev') }, [`DELETE ${T1}`, 'DONE'], { [SKIP]: REMOVED }],
+    ['an install without agents', 'remove t1 --undo --apply', { [T1]: simple('legacy-absent', 'api-dev'), [`${TRACE}refs`]: null }, [`DELETE ${TRACE}refs (0 entries inside)`, `DELETE ${T1}`, 'DONE'], { '.claude': null }],
+    ['an install beside files of the owner', 'remove t1 --undo --apply', { ...own, [T1]: simple('legacy-absent', 'api-dev') }, [`DELETE ${T1}`, 'DONE'], own],
     ['a symlinked teams folder', 'remove t1 --apply', { 'real/t1/team.md': simple('legacy-absent', 'api-dev'), '.claude/teams': { to: '../real' }, [`${AG}api-dev.md`]: 'A' }, ['FAIL .claude/teams is a symlink: nothing written'], undefined, 1],
   ]) {
     await t.test(`GIVEN ${name} WHEN ${command} runs THEN only this team's files go`, () => {
@@ -310,6 +315,41 @@ test('remove', async (t) => {
       assert.deepEqual([team(root, command), tree(root)], [{ rc, out }, result], name);
     });
   }
+});
+
+test('GIVEN skip lists byte by byte WHEN our line comes and goes THEN foreign bytes stay and the reason is readable', () => {
+  const D = 'removed D', bytes = (text) => Buffer.from(text, 'latin1').toString('hex'), utf8 = (text) => Buffer.from(text).toString('hex');
+  const list = (before, reasons) => {
+    const root = world({ '.claude/x': '', ...(before === null ? {} : { [SKIP]: Buffer.from(before, 'latin1') }) }), path = join(root, SKIP);
+    return reasons.map((why) => { noteSkip(root, 'teams-setup', why); return fs.existsSync(path) ? readFileSync(path).toString('hex') : null; });
+  };
+  assert.deepEqual([list('semble-setup caf\xe9\n\n', [D, undefined]), list('semble-setup x\r\n\t teams-setup y\r\n', [D, undefined]), list('teams-setup\nteams-setup-x\n teams-setup\r\nteams-setup', [D, undefined]), list(null, ['у домена есть агент – Њ', undefined])], [
+    [bytes(`semble-setup caf\xe9\n\nteams-setup ${D}\n`), bytes('semble-setup caf\xe9\n\n')],
+    [bytes(`semble-setup x\r\nteams-setup ${D}\n`), bytes('semble-setup x\r\n')],
+    [bytes(`teams-setup-x\nteams-setup ${D}\n`), bytes('teams-setup-x\n')], // a user may write the name alone
+    [utf8('teams-setup у домена есть агент – Њ\n'), null],
+  ], 'no byte of another line changes');
+});
+
+test('GIVEN a skip list nobody can read WHEN a team is removed or installed THEN it stops before the first change', () => {
+  const list = { [`${SKIP}/x`]: '' }, there = { ...list, [T1]: simple('legacy-absent', 'api-dev'), [`${AG}api-dev.md`]: 'A' };
+  const got = [[there, 'remove t1 --apply'], [list, 'init t1 --guard legacy-absent --reports r --apply']].map(([files, command]) => {
+    const root = world(files), { rc, out } = team(root, command, { stdin: () => 'api-dev|a|b' });
+    return [rc, out.at(-1), tree(root)];
+  });
+  assert.deepEqual(got, [there, list].map((files) => [1, 'FAIL EISDIR: illegal operation on a directory, read', files]), 'nothing deleted, nothing written');
+});
+
+test('GIVEN a skip file WHEN the only team goes, comes and goes again THEN only our line follows, and an empty file goes', () => {
+  const steps = (before) => {
+    const root = world({ [T1]: simple('legacy-absent', 'api-dev'), [SKIP]: before, [`${AG}api-dev.md`]: 'A' });
+    const step = (command) => { team(root, `${command} --apply`, { stdin: () => 'api-dev|a|b' }); return tree(root)[SKIP]; };
+    const seen = [step('remove t1'), step('init t1 --guard legacy-absent --reports r')];
+    plant(root, { [`${AG}api-dev.md`]: 'A' });
+    return [...seen, step('remove t1')];
+  };
+  assert.deepEqual(['semble-setup never', 'teams-setup never'].map(steps), [[`semble-setup never\n${REMOVED}`, 'semble-setup never\n', `semble-setup never\n${REMOVED}`], [REMOVED, undefined, REMOVED]],
+    'a foreign line without a newline stays whole');
 });
 
 test('GIVEN a roster row that is a path WHEN any command moves or deletes THEN nothing inside or outside changes', () => {
@@ -323,10 +363,12 @@ test('GIVEN the real command WHEN it runs THEN rc is 0, 1 or 2 and hostile argum
   const bin = join(BASE, 'team-link.mjs');
   symlinkSync(join(SKILL, 'scripts/team.mjs'), bin);
   const cli = (args, input = '') => spawnSync(process.execPath, [bin, ...args], { cwd: root, input, encoding: 'utf8' });
-  const usage = [[], ['nope'], ['list', 'x'], ['owners'], ['verify'], ['verify', 't1', '--apply'], ['upgrade', 't1', '--aply'], ['disable', 't1', '--guard', 'required'], ['remove', 't1', '--drop-trace'], ['init', 'x', '--guard', 'maybe', '--reports', 'r'], ['init', 'x', '--guard', 'required']];
+  const usage = [[], ['nope'], ['list', 'x'], ['owners'], ['verify'], ['verify', 't1', '--apply'], ['upgrade', 't1', '--aply'], ['disable', 't1', '--guard', 'required'], ['remove', 't1', '--drop-trace'], ['upgrade', 't1', '--undo'], ['init', 'x', '--guard', 'maybe', '--reports', 'r'], ['init', 'x', '--guard', 'required']];
   assert.deepEqual(usage.map((args) => run(args, { root }).rc), usage.map(() => 2), 'wrong usage is rc 2');
   const rc = [['list'], ['owners', 'x'], ['verify', 't1'], ['init', 'new', '--guard', 'required', '--reports', 'r'], ['upgrade', 't1', '--apply'], ['disable', 't1', '--apply'], ['enable', 't1', '--apply'],
     ['remove', 't1', '--apply'], ['verify', 't1'], ['remove', '$(touch x)"; ../..'], ['nope']].map((args) => [args[0], cli(args, 'x|a|b').status]);
-  assert.deepEqual([rc, tree(root)], [[['list', 0], ['owners', 0], ['verify', 0], ['init', 0], ['upgrade', 0], ['disable', 0], ['enable', 0], ['remove', 0], ['verify', 1], ['remove', 1], ['nope', 2]],
-    { [AG.slice(0, -1)]: null }], 'one case per command; the team is gone at the end');
+  const left = tree(root);
+  left[SKIP] = left[SKIP].replace(/\d{4}-\d\d-\d\d/, '2031-02-03');
+  assert.deepEqual([rc, left], [[['list', 0], ['owners', 0], ['verify', 0], ['init', 0], ['upgrade', 0], ['disable', 0], ['enable', 0], ['remove', 0], ['verify', 1], ['remove', 1], ['nope', 2]],
+    { [AG.slice(0, -1)]: null, [SKIP]: REMOVED }], 'one case per command; the team is gone at the end');
 });

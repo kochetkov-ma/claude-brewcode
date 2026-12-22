@@ -5,6 +5,7 @@ Puts a file, a text or a built site on [BrewPage](https://brewpage.app) and give
 ```text
 /brewdoc:publish report.md --ttl 1
 /brewdoc:publish dist/ --entry index.html
+/brewdoc:publish change the soup in menu.md and update the page
 ```
 
 | Option | Meaning |
@@ -14,9 +15,12 @@ Puts a file, a text or a built site on [BrewPage](https://brewpage.app) and give
 | `--delivery-mode path\|subdomain` | kind of address |
 | `--state JSON` | the page saves what visitors enter ([recipe](references/page-data.md)) |
 | `--domain hostname` | your own domain ([recipe](references/custom-domain.md)) |
+| `auto` | asks nothing: link-only page, key saved in this project, the report says what was decided |
 
-Everybody with the link can open the page, unless you ask for a password or a public listing. The key for changing it later is saved in `.claude/brewpage-history.md`, readable only by you.
+Everybody with the link can open the page unless you set a password; a public page is also listed. The key for changing it later is saved where you say: in `.claude/brewpage-history.md`, readable only by you and ignored by Git, or in a private folder outside the project.
 
-Uses the BrewPage MCP server if connected, else a bundled script that introduces itself as `ClaudeCode/8.0.0 (+https://brewpage.app)`.
+Type the command, or let Claude start it: outside auto mode it asks you first, and `claude -p` refuses that start unless your settings allow `Skill(brewdoc:publish *)`.
+
+Uses a bundled script, or the BrewPage MCP server for a connected account and when you ask for it. The script introduces itself as `ClaudeCode/8.1.0 (+https://brewpage.app)`.
 
 Full text: [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/). Installation: [brewdoc](../../README.md). Tests: `bash brewdoc/skills/publish/tests/run.sh`.

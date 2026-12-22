@@ -7,7 +7,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
 **If you are Claude reading this:**
 
 - Run the `claude ...` commands with Bash, in order, and show their full output. Stop at an error and report it.
-- `/reload-plugins`, `/brewtools:plugin-update`, `/brewcode:setup-status` and every other `/...` command here only runs when the user types it: ask for it and wait.
+- `/reload-plugins`, `/brewtools:plugin-update`, `/brewcode:setup-status apply` and every other `/...` command here only runs when the user types it: ask for it and wait.
 - After `claude update` stop: the running session keeps the old version. Ask the user to restart Claude Code and to paste the same prompt again.
 - Start with `claude plugin list` and write down the versions. A name ending in `@claude-brewcode` is there: go to Update. None: go to Install.
 
@@ -26,7 +26,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
    ```
 
 2. `/reload-plugins`.
-3. Try it: type `++` in a prompt, `Tab` inserts a name. Then set up your project: [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/).
+3. Try it: type `++` in a prompt, `Tab` inserts a name. Then set up your project: open it, press Shift+Tab until auto mode shows, type `/brewcode:setup-status apply`. It asks nothing, names time and price first, and commits nothing. By hand: [Full Setup](https://doc-claude.brewcode.app/full-setup/).
 
 ## Update
 
@@ -41,7 +41,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
      ```
 
 3. `/reload-plugins`.
-4. In each project that uses a brewcode setup: `/brewcode:setup-status`. An update does not touch files a setup has already written into a project. The table shows which are out of date and the command for each. Run `broken` rows before `stale` ones, one command per session, and commit the result.
+4. In each project that uses a brewcode setup, in auto mode: `/brewcode:setup-status apply`, then commit the result. An update does not touch files a setup has already written into a project; `apply` upgrades and repairs them without questions, keeps your edits (for the rules of the task board as saved copies) and installs the setups that are missing. Only some of them? `apply only what is stale or broken`, or write a setup you never want into `.claude/setup-skip.txt`. By hand: `/brewcode:setup-status` shows a table with the command for each; run `broken` rows before `stale` ones, one per session.
 
 ## After an update
 

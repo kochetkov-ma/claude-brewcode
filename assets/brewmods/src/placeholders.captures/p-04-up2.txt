@@ -1,25 +1,25 @@
- ▐▛███▛█   Claude Code v2.1.301
-▝▜██████▀  Opus 5.5 with medium effort · Claude Max
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 with medium effort · Claude Ultra
  ▝▝   ▝▝   ~/brewery
 
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ review the diff with agents ++
 ────────────────────────────────────────────────────────────────────────────────────────
-    +++    Anti-drift cron for the current task; plan mode plans it as a step
-    ++a    Architecture-first: delegate the design to expert agents before
-           implementing
-    ++m    Manager mode: orchestrate and delegate, never code in the main context
-  ❯ ++r    Two-phase review: review every significant change, then double-check each
-           finding
-    ++rr   Anti-regression review: regression, project standard and functional
-           correctness axes
-
-
-
-
-
-
+    +++      Anti-drift cron for the current task; plan mode plans it as a step
+    ++a      Architecture-first: delegate the design to expert agents before
+             implementing
+    ++c      Clean up: remove what this work left behind and prove that it is merged
+             and closed
+    ++go     Autonomous work: no questions, own decisions, delivered to production by
+             the project's flow
+    ++m      Manager mode: orchestrate and delegate, never code in the main context
+    ++r      Two-phase review: review every significant change, then double-check each
+             finding
+  ❯ ++rr     Anti-regression review: regression, project standard and functional
+             correctness axes
+    ++take   Take over: find another Claude Code session, restore its task graph and
+             finish its work
 
 
 

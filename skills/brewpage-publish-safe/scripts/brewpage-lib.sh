@@ -360,6 +360,7 @@ bp_finish() {
   if [ "$nonowned_merge" -eq 1 ]; then echo 'NOTICE: existing publication returned without ownership; no owner capability saved'; fi
   printf '%s' "$response" | jq -r '
     (.listed | booleans | "LISTED: " + tostring),
+    (.expiresAt | strings | select(test("^[0-9TZ:.+-]+$")) | "EXPIRES: " + .),
     (select(.result.action == "merged") | "NOTICE: BrewPage returned an existing publication"),
     (select(.result.action == "created_missing_assets") | "NOTICE: the HTML refers to assets outside this publication")' 2>/dev/null || true
   [ "$failed" = 0 ]
@@ -370,6 +371,8 @@ bp_archive_gate() {
   local rc="$1" manifest="$2" zip="$3"
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
     [ -n "$zip" ] && rm -f "$zip"
+    # Only the packer's limit lines pass: they hold numbers, never a file name.
+    printf '%s\n' "$manifest" | grep -E '^FAILED: (site is over a BrewPage limit|archive exceeds local inspection limits): ' || true
     echo "FAILED: archive not verified (publish.mjs exit $rc) — nothing was uploaded"
     return 1
   fi

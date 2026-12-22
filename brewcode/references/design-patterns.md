@@ -1,12 +1,12 @@
 # Skill structure: splitting, paths, executable Bash
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 ## Splitting
 
 The body of a used skill stays in the context, a reference costs only the run that reads it.
 
-- Two or more modes with more than 50 lines each: every mode gets its own `references/<mode>.md`. `SKILL.md` keeps the choice of the mode, the steps all modes share and one line per mode: Read `${CLAUDE_SKILL_DIR}/references/<mode>.md`; not found -> stop with `Missing reference for <mode>`.
+- Two or more modes with more than 50 lines each: every mode gets its own `references/<mode>.md`. `SKILL.md` keeps the choice of the mode, the steps all modes share and one line per mode: Read `${CLAUDE_SKILL_DIR}/references/<mode>.md`; not found -> stop with `Missing reference for <mode>`. `allowed-tools` lists `Read`.
 - Read only the file of the chosen mode. What every run needs stays in `SKILL.md`.
 - A reference has at most 12 KB. Count KB, not lines: Read returns up to 25,000 tokens a call however many lines that is, and fails on a file over 256 KB (seen on 2.1.354).
 - A step that must give the same result every time becomes a script in `scripts/`; files the skill copies go to `assets/`.
@@ -32,11 +32,13 @@ A block that Claude must run looks like this; without the label it reads as an e
 **EXECUTE** using Bash tool:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/check.sh" "src/main" && echo "✅" || { rc=$?; echo "❌ FAILED" >&2; exit "$rc"; }
+bash "${CLAUDE_SKILL_DIR}/scripts/check.sh" "src/main" && echo "✅"
 ```
 
-> **STOP if ❌** — fix before continuing.
+> **STOP without ✅**: report the exit code, fix before continuing.
 ~~~
+
+With `allowed-tools: Bash(bash "${CLAUDE_SKILL_DIR}/scripts/check.sh" *)` this runs without a question, and a failing script gives a failed call with its own exit code. A `|| echo "❌"` behind it would turn the failure into a success. A scoped rule refuses many other shapes, the array and `rc=$?` forms below among them: `execution-model.md` Tool pre-approval.
 
 Fences run in the Bash tool's login shell: `$SHELL` when it is bash or zsh (zsh is the macOS default), any other `$SHELL` -> zsh or bash; `CLAUDE_CODE_SHELL` overrides. Write every fence for both. `bash -n` and `zsh -n` find none of the zsh traps below, ShellCheck only the unquoted `$A` (SC2086).
 

@@ -21,7 +21,7 @@ Plan with `/plan <your request>`. A row above the prompt shows the raise and goe
 plan mode · effort xhigh for this mode · change: /plan-effort <level>
 ```
 
-In plan mode (also `Shift+Tab` or `claude --permission-mode plan`) every message is raised. Where `/plan` opens a sidebar instead (wide terminals, Sonnet 5.6 and Opus 5.6), it is the turn that `/plan <your request>` starts.
+In plan mode (also `Shift+Tab` or `claude --permission-mode plan`) every message is raised. Where `/plan` opens a sidebar instead (fullscreen terminals from 110 columns on, not with Haiku 5.5), it is the turn that `/plan <your request>` starts.
 
 `/plan-effort max` sets another level: `medium`, `high`, `xhigh` or `max`. `/plan-effort` shows the current state. The mod only raises, never touches your `/effort` setting and leaves subagents alone. Approve a plan with "manually approve edits" and 5.x models finish that turn at the plan level; with auto mode the raise ends at once.
 

@@ -314,17 +314,22 @@ test('Safe takes a site of 300 files with folders and a large video and refuses 
     const page = i => { mkdirSync(join(site, 'd' + i)); writeFileSync(join(site, 'd' + i, 'index.html'), 'Fixture page ' + i); };
     for (let i = 0; i < 299; i++) page(i);
     writeFileSync(join(site, 'clip.mp4'), Buffer.alloc(5 * 1024 * 1024 + 1));
+    // Finder twins: system files, which BrewPage never counts.
+    mkdirSync(join(site, '__MACOSX'));
+    for (let i = 0; i < 300; i++) writeFileSync(join(site, '__MACOSX', '._' + i), 'x');
     const zip = join(f.project, 'site.zip');
     assert.equal(spawnSync('zip', ['-q', '-r', zip, '.'], { cwd: site }).status, 0, 'the fixture archive holds folder entries too');
-    const receipt = JSON.stringify({ ...JSON.parse(f.env.SYNTHETIC_RECEIPT), ownerLink: 'https://brewpage.app/api/sites/fixture/Receipt001', fileCount: 300 });
+    const receipt = JSON.stringify({ ...JSON.parse(f.env.SYNTHETIC_RECEIPT), ownerLink: 'https://brewpage.app/api/sites/fixture/Receipt001', fileCount: 300, expiresAt: '2026-10-16T12:00:00Z' });
     const send = (type, path) => f.run(safe, ['publish', type, '--ns', 'fixture', '--password-file', '', '--path', path], { SYNTHETIC_RECEIPT: receipt });
     // WHEN the folder and the ZIP are published, then the folder with one more file.
     const sent = [await send('site-dir', site), await send('site-zip', zip)];
     page(299);
     const over = await send('site-dir', site);
+    const facts = [sent[0].stdout.split('\n').filter(line => line.startsWith('EXPIRES:')), over.stdout.split('\n')[0]];
     // THEN both forms of the full site are sent and the larger one never is.
-    assert.deepEqual([sent.map(r => [r.status, /^OK /m.test(r.stdout)]), over.status, f.traffic().length], [[[0, true], [0, true]], 1, 2],
-      'local limits match the limit of the service');
+    assert.deepEqual([sent.map(r => [r.status, /^OK /m.test(r.stdout)]), over.status, facts, f.traffic().length],
+      [[[0, true], [0, true]], 1, [['EXPIRES: 2026-10-16T12:00:00Z'], 'FAILED: site is over a BrewPage limit: 301 files, at most 300'], 2],
+      'local limits match the limit of the service, a refusal names the limit and a result its real end');
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 
@@ -360,4 +365,21 @@ test('Safe verifies subdomain ownership before showing a reader or updating the 
       [0, true, [false, false]], [1, false, [false, false]], [0, true, [false, false]]], ['POST', 'PUT'], 2, true],
     'an inconsistent host cannot cause a wrong write and a legacy custom-host row does not poison a valid saved owner');
   } finally { for (const item of [f, foreign]) rmSync(item.root, { recursive: true, force: true }); }
+});
+
+test('Safe limits never reads an unusable answer as success', async () => {
+  // GIVEN an answer without a body and one without the site limits.
+  const f = fixture();
+  try {
+    const curl = join(f.root, 'bin/curl');
+    const rows = [];
+    // WHEN each is read by the limits command.
+    for (const body of ['', '{"status":404}']) {
+      writeFileSync(curl, `#!/bin/sh\nprintf '%s' '${body}'\n`, { mode: 0o700 });
+      const result = await f.run(safe, ['limits']);
+      rows.push([result.status, result.stdout]);
+    }
+    // THEN both fail; jq 1.6 returns 0 for an empty body unless it slurps.
+    assert.deepEqual(rows, Array(2).fill([1, 'FAILED: limits unavailable (unexpected response)\n']), 'no empty success');
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
 });

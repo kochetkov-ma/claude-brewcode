@@ -40,6 +40,13 @@ while IFS='|' read -r name seed dest input want_rc want_out want_body; do
   fi
 done <<<"$ROWS"
 
+# GIVEN a file with mode 600 WHEN put.sh is killed at its last step, then runs again THEN the old text is whole, the new one keeps the mode
+mkdir -p "$TMP/kill/.claude/e2e" "$TMP/bin"; printf 'the owner wrote this' > "$TMP/kill/.claude/e2e/a.md"; chmod 600 "$TMP/kill/.claude/e2e/a.md"
+printf '#!/bin/sh\nkill -9 $PPID\n' > "$TMP/bin/mv"; chmod +x "$TMP/bin/mv"
+put() { (cd "$TMP/kill" && printf new | PATH="$1$PATH" bash "$HERE/../scripts/put.sh" .claude/e2e/a.md >/dev/null 2>&1); echo "$? $(cat "$TMP/kill/.claude/e2e/a.md")"; }
+got="$(put "$TMP/bin:" 2>/dev/null); $(put ''); $(find "$TMP/kill/.claude/e2e/a.md" -perm 600 | wc -l | tr -d ' ')"
+[ "$got" = '137 the owner wrote this; 0 new; 1' ] || { printf 'FAIL killed write\n  got  %s\n' "$got"; fail=1; }
+
 # GIVEN the references user projects cite by path WHEN their rule ids are read THEN every frozen id is one table row, and the architecture cites the same four
 ids() { grep -oE "$1" "$HERE/../references/$2" | tr -d '| ' | paste -sd' ' -; }
 got="rows: $(ids '^\| [A-Z][0-9]+ \|' e2e-rules.md); mentions: $(ids '\b[SDIARP][0-9]+\b' e2e-rules.md); architecture: $(ids '\b[SDIARP][0-9]+\b' e2e-architecture.md | tr ' ' '\n' | sort -u | paste -sd' ' -)"
@@ -47,5 +54,5 @@ all='S1 S2 S3 S4 S5 S6 D1 D2 D3 D4 D5 I1 I2 I3 A1 A2 A3 A4 A5 A6 A7 A8 R1 R2 R3 
 want="rows: $all; mentions: $all; architecture: A8 D2 D5 R5"
 [ "$got" = "$want" ] || { printf 'FAIL frozen rule ids\n  want %s\n  got  %s\n' "$want" "$got"; fail=1; }
 
-[ "$fail" -eq 0 ] && echo "e2e: $((n + 1)) passed"
+[ "$fail" -eq 0 ] && echo "e2e: $((n + 2)) passed"
 exit "$fail"

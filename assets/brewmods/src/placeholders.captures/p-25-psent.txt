@@ -1,14 +1,14 @@
 
-✻ Sautéed for 11s · done 11:27 PM
+✻ Crunched for 2s · done 2:04 PM
 
 ❯ plan the tasting import ++db ++m
 
-✽ Simmering…
+✽ Processing…
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ plan mode on (shift+tab to cycle) · esc to interrupt · ← for agents
+  ⏸ plan mode on (shift+tab to cycle) · esc to interrupt
 
 
 

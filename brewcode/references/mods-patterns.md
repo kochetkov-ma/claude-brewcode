@@ -131,8 +131,6 @@ on('tool.call', { tool: 'Bash' }, ($, e, next) => (/\brm -rf\b/.test(e.command) 
 
 Refusals: `{ deny: 'why' }` for `tool.call` and `config.set`, `{ decision: 'deny', reason: 'why' }` for `tool.check` (in `.catch` too, whether or not `next` was called), `{ drop: 'why' }` for `prompt.submit`, `{ text: 'why' }` for `command.run`.
 
-A value nested past 28,000 levels cannot cross to a module hook; the action is then refused (changelog).
-
 ## Shipped files
 
 A module cannot import JSON or Markdown: ship the file and read it.

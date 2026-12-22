@@ -4,13 +4,13 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, Timer } from 'claude-code'
 import { editorMatchers, getEditorEntries, setEditorEntries } from './lib/editor-state'
-import { caretFocus, heldFocus, highlight, isMenuOpen, sameFocus, sameView, suggest, type CaretFocus } from './lib/editor'
+import { caretFocus, heldFocus, highlight, isInside, isMenuOpen, sameFocus, sameView, suggest, type CaretFocus } from './lib/editor'
 import { escapeMarkers, isEscaped, markerOf, validatePrefix, type PlaceholderView } from './lib/match'
 import { memoCompile, type Compiled } from './lib/compiled'
 import { FILES_GONE, PluginFilesGone, configDirOf, issuesMessage, loadRegistry, newRegistryCache, toEditorEntries, type Registry } from './lib/defs'
 import { bandRows, bandState, budgets, neighbourRows, renderBand, treeRows } from './lib/band'
 import { assembleDraft, planContext, planParts } from './lib/sent'
-import { NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
+import { HEADLESS, NEEDS_NEW_CC, TOOL_PREFIX, changeRules, handoffAck, handoffText, listTool, oneLayer, removeTool, saveTool, tools, type RemoveInput, type SaveInput, type ToolOut } from './lib/command'
 import { fillText, fullText, helpText, parseArgs, queryDrop, queryNames, shownDirs, statusText } from './lib/show'
 import { expandInline, isInlineSubmit, unknownMessage, unknownTokens, type SubmitLike } from './lib/inline'
 
@@ -35,6 +35,9 @@ export const register: Register = (on, options) => {
   const prefix = check.prefix
   const cache = newRegistryCache()
   let hasTools = false // the model tools were registered at session.start
+  let interactive = false // the session has a terminal
+  // A command answer that did not do what was asked: rc 1 when it was the whole prompt of `claude -p`.
+  const refusal = (text: string): { text: string; exitCode?: number } => (interactive ? { text } : { text, exitCode: 1 })
   // Settles with hasTools once session.start's registration ends: a command typed right after launch waits for it.
   let toolsSettled: (v: boolean) => void = () => undefined
   const toolsReady = new Promise<boolean>((resolve) => (toolsSettled = resolve))
@@ -86,6 +89,7 @@ export const register: Register = (on, options) => {
 
   // Command registration cannot fail the warm-up below, and the warm-up cannot block the session.
   on('session.start', async ($, e, next) => {
+    interactive = e.isInteractive
     await $.command
       .register({ name: 'placeholders', description: 'Show, list or explain your placeholders; or say in any words what to add, change or remove', argumentHint: `[show ${prefix}<names> | list | help | any words]` })
       .catch(() => undefined)
@@ -143,7 +147,7 @@ export const register: Register = (on, options) => {
   // A recall: no menu, no hold (no typeahead while an entry is shown; a draft put back is corrected by our rows).
   const publish = async (text: string, cursor: number, io: Writers, isRecall = false) => {
     const h = highlight(editorMatchers(prefix), text)
-    const real = { ...caretFocus(h.view, text, cursor), isMenuOpen: !isRecall && isMenuOpen(prefix, text, cursor, getEditorEntries()) }
+    const real = { ...caretFocus(h.view, text, cursor), isMenuOpen: !isRecall && !isInside(h.view, cursor) && isMenuOpen(prefix, text, cursor, getEditorEntries()) }
     const f = isRecall ? real : heldFocus(real, want, text, cursor)
     at = { text, cursor }
     want = f
@@ -225,7 +229,7 @@ export const register: Register = (on, options) => {
     } catch {
       // keep the entries we have: a failed refresh must not drop the typeahead rows
     }
-    const rows = suggest(prefix, e.token, getEditorEntries(), /\s/.test(e.text.charAt(e.cursor)))
+    const rows = isInside(highlight(editorMatchers(prefix), e.text).view, e.cursor) ? [] : suggest(prefix, e.token, getEditorEntries(), /\s/.test(e.text.charAt(e.cursor)))
     const isShown = at !== null && at.text === e.text && at.cursor === e.cursor
     const wait = held
     // No rows closes the held menu: the true focus goes out after this answer (clock.after), so the band grows only once the rows are gone.
@@ -350,7 +354,7 @@ export const register: Register = (on, options) => {
     const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
     const roots = { pluginRoot: $.plugin.root, root: await $.session.root().catch(() => undefined), configDir: configDirOf(await $.env.get('CLAUDE_CONFIG_DIR'), home) }
     const reg = await settle(loadRegistry({ exists: (p) => $.fs.exists(p), list: (p) => $.fs.list(p), read: (p) => $.fs.read(p) }, roots, cache), (t) => $.ui.toast(t, { timeoutMs: 8000 }), () => $.ui.invalidate('ui.render'))
-    if (reg === null) return { text: FILES_GONE }
+    if (reg === null) return refusal(FILES_GONE)
     adopt(reg)
     // A command run before the tools registered waits for them, at most 3 s.
     const withTools = hasTools || (await Promise.race([toolsReady, new Promise<boolean>((resolve) => $.clock.after(3000, () => resolve(false)))]))
@@ -361,11 +365,15 @@ export const register: Register = (on, options) => {
     if (act.kind === 'help') return { text: helpText(prefix, dirs, withTools) }
     if (act.kind === 'list' || act.kind === 'show') {
       const isPlan = (await $.state.get(engineMode).catch(() => undefined))?.value === 'plan'
-      return { text: fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan) }
+      const text = fullText(one, act.kind === 'list' ? null : act.names, prefix, isPlan)
+      const known = new Set(reg.defs.map((d) => d.name.toLowerCase()))
+      return act.kind === 'show' && act.names.some((n) => !known.has(n)) ? refusal(text) : { text }
     }
     const status = statusText(one, prefix, dirs, withTools)
     if (act.kind === 'status') return { text: status }
-    if (!withTools) return { text: `${status}\n${NEEDS_NEW_CC}` }
+    if (!withTools) return refusal(`${status}\n${NEEDS_NEW_CC}`)
+    const canAsk = interactive || (await $.tool.list().catch(() => [])).some((t) => t.name === 'AskUserQuestion')
+    if (!canAsk) return refusal(HEADLESS)
     // A timer, not a submit with `consent` here: an SDK host refuses that one inside command.run; fill is the fallback.
     const text = handoffText(act.request, prefix, act.scope)
     $.clock.after(250, () => {
@@ -378,7 +386,7 @@ export const register: Register = (on, options) => {
       })()
     })
     return { text: handoffAck(status) }
-  }).catch((_$, _e, next) => ({ text: `failed: ${next.error.message ?? next.error.kind}` }))
+  }).catch((_$, _e, next) => refusal(`failed: ${next.error.message ?? next.error.kind}`))
 
   // The model's tools: answered here, so Claude Code asks no permission for the file write.
   on('tool.call', { tool: /^mcp__brewmod-placeholders__/ }, async ($, e) => {

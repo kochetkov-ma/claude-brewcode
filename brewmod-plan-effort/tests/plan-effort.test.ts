@@ -227,8 +227,9 @@ for (const args of ['max', 'set max', 'MAX']) {
     const seen = bottoms(on, () => 'default')
     configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'max' }))
     const out = await $.command.run(call(args))
-    expect({ sets: seen.sets, text: out.text }, 'one set on the own key, then old -> new with the new status').toEqual({
+    expect({ sets: seen.sets, exitCode: out.exitCode, text: out.text }, 'one set on the own key, then old -> new with the new status').toEqual({
       sets: [{ key: 'brewmod-plan-effort.planEffort', value: 'max' }],
+      exitCode: undefined,
       text: ['plan effort: xhigh -> max', 'plan effort  max    (medium | high | xhigh | max)', 'session      n/a until the next request', 'mode now     default', USAGE].join('\n'),
     })
   })
@@ -238,15 +239,16 @@ test('GIVEN a deny from config.set WHEN a level is set THEN the deny text and th
   const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [row('xhigh')], () => ({ deny: 'takes one of: medium, high, xhigh, max' }))
   const out = await $.command.run(call('high'))
-  expect(out.text, 'deny verbatim + usage').toBe(`takes one of: medium, high, xhigh, max\n${USAGE}`)
+  expect({ text: out.text, exitCode: out.exitCode }, 'deny verbatim + usage').toEqual({ text: `takes one of: medium, high, xhigh, max\n${USAGE}`, exitCode: 1 })
 })
 
 test('GIVEN an unknown argument WHEN the command runs THEN unknown, status and usage come back and nothing is set', async ($, on) => {
   const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [row('xhigh')], () => ({ value: 'xhigh' }))
   const out = await $.command.run(call('turbo'))
-  expect({ sets: seen.sets, text: out.text }, 'rejected before any set').toEqual({
+  expect({ sets: seen.sets, exitCode: out.exitCode, text: out.text }, 'rejected before any set').toEqual({
     sets: [],
+    exitCode: 1,
     text: ["unknown 'turbo'", 'plan effort  xhigh  (medium | high | xhigh | max)', 'session      n/a until the next request', 'mode now     default', USAGE].join('\n'),
   })
 })
@@ -255,8 +257,9 @@ test('GIVEN no /config row for the mod (headless) WHEN a level is set THEN a cle
   const seen = bottoms(on, () => 'default')
   configBottoms(on, seen, () => [], () => ({ value: 'max' }))
   const out = await $.command.run(call('max'))
-  expect({ sets: seen.sets, text: out.text }, 'no row, no set, /config hint').toEqual({
+  expect({ sets: seen.sets, exitCode: out.exitCode, text: out.text }, 'no row, no set, /config hint').toEqual({
     sets: [],
+    exitCode: 1,
     text: [
       'plan effort: cannot set it here (no /config row, e.g. under -p) · set: /config in an interactive session, or settings.json pluginConfigs',
       'plan effort  xhigh  (medium | high | xhigh | max)',
@@ -280,7 +283,7 @@ test('GIVEN another plugin row also ending in .planEffort WHEN a level is set TH
 const ROW = 'plan mode · effort xhigh for this mode · change: /plan-effort <level>'
 const ROW_NEXT = 'plan mode · effort xhigh from your next message · change: /plan-effort <level>'
 const SURFACES = ['terminal', 'desktop'] as const
-const bandProps = (hasSurvey = false) => ({ hasSurvey, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} })
+const bandProps = (hasSurvey = false) => ({ hasSurvey, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0 }, view: {} })
 // Stands for a plugin or the engine beneath: one BELOW text per drawing
 const beneath = (on: On) => on('ui.render', ($$, e) => $$.ui.resolve(e).Text({ children: 'BELOW' }))
 type Surface = (typeof SURFACES)[number]

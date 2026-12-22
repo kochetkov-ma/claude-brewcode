@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# brewpage-run.sh <probe|limits|stage|preflight|publish|update|owner-store|owner-recovery|owner-pending|owner-reconcile|cleanup> [flags].
+# brewpage-run.sh <probe|limits|saved|stage|preflight|publish|update|owner-store|owner-recovery|owner-pending|owner-reconcile|cleanup> [flags].
 # One allowed-tools rule covers every call; values arrive as single-quoted argv, never as shell source.
 set -euo pipefail
 
@@ -32,6 +32,7 @@ usage() {
   cat <<'USAGE'
 brewpage-run.sh probe <path>
 brewpage-run.sh limits
+brewpage-run.sh saved [--owner-token-file ABS]
 brewpage-run.sh stage --run <run_id|''> --text <chunk>
 brewpage-run.sh preflight <file|site-dir|site-zip> --path P [--entry F] [--password-file ABS] [--owner-token-file ABS]
   [--confirmed --review-sha256 SHA256]
@@ -51,6 +52,8 @@ Repeat --exclude-file ABS for additional protected files on preflight, publish o
 Empty --ttl uses 15; empty --entry/--delivery-mode/--state are omitted. Prints OK/CONFIRM:/FAILED:; CONFIRM exits 2.
 --private-output requires an owner-only channel for private metadata; the runner never prints owner proof.
 --receipt-dir is an existing owner-only directory outside the workspace for a new protected receipt file.
+A key from --owner-token-file is never copied into the workspace; owner-store imports it on request.
+saved lists the publications in the workspace history or in one recovery JSON, never a key; SAVED: none = no owner key saved.
 USAGE
 }
 
@@ -168,6 +171,11 @@ cmd_owner_store() {
 cmd_owner_recovery() {
   [ "$#" = 1 ] && [ "$1" = --private-output ] || die "owner-recovery requires --private-output through a verified owner-only channel"
   python3 -I -S "$HERE/history.py" receipt-read "${HISTORY_FILE%/*}" brewpage-recovery.json
+}
+
+# Read-only: date, kind and reader link of each saved publication, never its key.
+cmd_saved() {
+  case "$#:${1:-}" in 0:) bp_history saved ;; 2:--owner-token-file) bp_history saved "$2" ;; *) die "saved takes only --owner-token-file" ;; esac
 }
 
 cmd_owner_pending() {
@@ -302,15 +310,21 @@ cmd_publish() {
   [ "$have_password" -eq 1 ] || die "explicit --password-file choice required (empty means no password)"
   command -v python3 >/dev/null || die "python3 required for secure history"
   [ "$sources" -eq 1 ] || die "publish needs exactly one of --text, --run, --path"
-  case "$BP_NO_SAVE:$receipt_dir" in
-    0: | 1:/*) : ;;
+  if [ -n "$ownerfile" ]; then
+    # A key given by file stays where it is: no copy (import = owner-store), no receipt, no new key comes back.
+    BP_NO_SAVE=1 receipt_dir=""
+  elif [ "$action:$BP_NO_SAVE" = update:1 ]; then
+    die "update uses the key saved in this workspace and gets no new one; leave out --no-save"
+  fi
+  case "$BP_NO_SAVE:$receipt_dir:$ownerfile" in
+    0::* | 1:/* | 1::?*) : ;;
     1:*) die "--no-save requires an absolute --receipt-dir for protected file delivery" ;;
     *) die "--receipt-dir applies to --no-save only" ;;
   esac
   check_review
   if [ "$action" = update ]; then
     [ -n "$target" ] || die "update needs --target with the exact publication URL"
-    [ "$anonymous$BP_NO_SAVE$ttl_set" = 000 ] && [ -z "$owner_target$mode$pwfile$domain" ] || die "update needs owner proof and keeps existing visibility and expiry"
+    [ "$anonymous$ttl_set" = 00 ] && [ -z "$owner_target$mode$pwfile$domain" ] || die "update needs owner proof and keeps existing visibility and expiry"
   else
     [ -z "$target" ] || die "--target applies to update only"
     if [ "$anonymous" = 1 ]; then [ -z "$ownerfile$owner_target" ] || die "--anonymous cannot be combined with saved owner proof"; fi
@@ -414,10 +428,10 @@ cmd_publish() {
     printf '%s' "$domain_limits" | jq -se '.[0] | .reach == "profile" and .customDomains.enabled == true and (.customDomains.limit | type == "number" and . > 0)' >/dev/null 2>&1 ||
       die "selected proof does not establish an active profile with custom domains; no publication sent"
   fi
-  bp_prepare_recovery "$receipt_dir" || die "cannot prepare a protected owner recovery destination"
+  if [ -z "$ownerfile" ]; then
+    bp_prepare_recovery "$receipt_dir" || die "cannot prepare a protected owner recovery destination"
+  fi
   BP_VERIFY_RECEIPT=1
-  BP_EXPLICIT_PROOF=0
-  if [ -n "$ownerfile" ]; then BP_EXPLICIT_PROOF=1; fi
   case "$type" in html | html-file) kind=html ;; site-dir | site-zip) kind=sites ;; file) kind=files ;; *) kind="$type" ;; esac
   if [ "$action" = update ]; then
     [ -n "$BP_OWNER_HEADER_FILE" ] || die "update requires owner proof"
@@ -483,6 +497,7 @@ if [ "$#" -gt 0 ]; then shift; fi
 case "$cmd" in
   probe) cmd_probe "$@" ;;
   limits) cmd_limits "$@" ;;
+  saved) cmd_saved "$@" ;;
   stage) cmd_stage "$@" ;;
   preflight) cmd_preflight "$@" ;;
   publish | update) cmd_publish "$cmd" "$@" ;;
@@ -491,6 +506,6 @@ case "$cmd" in
   owner-pending) cmd_owner_pending "$@" ;;
   owner-reconcile) cmd_owner_reconcile "$@" ;;
   cleanup) cmd_cleanup "$@" ;;
-  -h | --help) usage ;;
+  help | -h | --help) usage ;;
   *) usage; die "unknown subcommand: ${cmd:-<none>}" ;;
 esac

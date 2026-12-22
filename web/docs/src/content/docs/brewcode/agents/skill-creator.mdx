@@ -47,7 +47,7 @@ Ask for one skill per run ([scope guard](/brewcode/agents/#scope-guard)). "Creat
 
 ## What it checks
 
-1. `validate-skill.sh`: frontmatter, name, description length, prompt section, mode table, and shell blocks that break in zsh, the shell of macOS.
+1. `validate-skill.sh`: frontmatter, name, description length, prompt section, mode table, and shell blocks that break in zsh, the shell of macOS. It warns about a skill whose rule for a run without questions is outdated.
 2. `claude plugin validate` on the skills folder: frontmatter that does not parse. This matters: a skill you marked as user-only becomes open to Claude when its frontmatter is broken.
 3. Every shell block it wrote runs once, on a scratch copy if it writes.
 4. A review list for what no script sees, for example a mode that deletes your files without saying so.
@@ -57,6 +57,7 @@ You can run the first check yourself from a clone of the repository: `bash brewc
 <Spoiler id="rules" title="Rules it follows">
 
 - The prompt of a skill is free text in any language; a named mode wins, else the meaning decides. A mode that deletes is never guessed.
+- A skill that asks questions also understands `auto`: it asks nothing, takes the answers it would recommend and names them in its report. `auto` is never a yes to a deletion.
 - `allowed-tools` approves calls in advance for one turn. It does not lock anything else out, so the list stays narrow.
 - Every line of `SKILL.md` must change what Claude does. What only one mode needs goes into its own file under `references/`.
 

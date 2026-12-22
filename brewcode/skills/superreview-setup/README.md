@@ -11,11 +11,11 @@ Reads your project and writes a review skill into it. After that `/superreview` 
 | Mode | What it does |
 |---|---|
 | `status` | shows whether the review is installed, enabled and complete |
-| `install` | asks once what the project does not tell, then writes `.claude/skills/superreview/` and `.claude/agents/intent-guard.md` |
-| `upgrade` | merges new templates into your files and keeps your edits |
+| `install` | asks once what the project does not tell, with `auto` nothing, then writes `.claude/skills/superreview/` and `.claude/agents/intent-guard.md` |
+| `upgrade` | merges new templates into your files and keeps your edits; a review from 6.16.1 or older is replaced and your rules carried over, with `auto` only if Git holds the old text |
 | `enable`, `disable` | shows or hides `/superreview` |
 | `uninstall`, `purge` | deletes the review folder; `purge` also deletes its reports |
 
-Commit the folder with `slots.txt` and `.baseline` before the first review: `upgrade` needs both to keep your edits.
+Commit the folder and `.claude/agents/intent-guard.md` before the first review: `upgrade` needs `slots.txt` and `.baseline` in that folder to keep your edits.
 
 Full text: [superreview-setup](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/), [/superreview](https://doc-claude.brewcode.app/brewcode/skills/review/). Installation: [brewcode](../../README.md).

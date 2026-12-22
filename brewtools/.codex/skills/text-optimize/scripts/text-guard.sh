@@ -300,8 +300,14 @@ gate() {
     [ "$na" -ge "$nb" ] || printf 'negcount:%s->%s\n' "$nb" "$na"
     awk 'FILENAME == ARGV[1] { have[$1]++; next } { if (have[$1] > 0) have[$1]--; else print $1 "@L" $2 }' "$w/c/hash" "$w/o/hash"
     awk 'FILENAME == ARGV[1] { old[$1] = 1; next } /^code:/ && !($1 in old) { sub(/^code:/, "code+:"); print $1 "@L" $2 }' "$w/o/hash" "$w/c/hash"
-    # Each pinned line must survive somewhere in the draft (substring, as the pinning test reads it).
-    while IFS= read -r p; do grep -qaF -e "$p" "$w/c/text" || printf 'pin:%s\n' "$p"; done < "$RUN_DIR/pins/$ST"
+    # An Edit with an empty new_string takes the line break along: a changed line that ends with a whole old line lost one.
+    awk 'FILENAME == ARGV[1] { old[$0] = 1; if ($0 ~ /[^|: \t\r-]/ && (length($0) > 7 || $0 ~ /^[ \t]*([-*+>] |#+ |[0-9]+[.)] |[|])/)) { whole[$0] = 1; len[length($0)] = 1 }; next }
+      !($0 in old) { for (k in len) { at = length($0) - k; s = substr($0, at + 1); if (at > 0 && (s in whole) && substr($0, 1, at) !~ /^[ \t>#]*$/ \
+        && (substr($0, at, 1) !~ /[ \t]/ || s ~ /^([-*+]|#+|[0-9]+[.)]) /)) { print "join:L" FNR; next } } }' "$w/o/text" "$w/c/text"
+    [ -n "$(tail -c 1 "$w/o/text")" ] || [ -z "$(tail -c 1 "$w/c/text")" ] || printf 'join:end of file\n'
+    # Each pinned line must stay a line of its own: scripts match whole lines too.
+    sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' "$w/c/text" > "$w/trimmed"
+    while IFS= read -r p; do grep -qaxF -e "$p" "$w/trimmed" || printf 'pin:%s\n' "$p"; done < "$RUN_DIR/pins/$ST"
   } > "$w/findings"
   [ "$ho" = "$hc" ] || printf 'WARN: headings %s->%s\n' "$ho" "$hc" >> "$w/warn"
   [ "$to" = "$tc" ] || printf 'WARN: table rows %s->%s\n' "$to" "$tc" >> "$w/warn"
@@ -349,7 +355,11 @@ require_clean() {
   exit 3
 }
 
-# Target lines (trimmed, >= 24 chars) that tracked code files contain -> $TMP/pins.<n>, one git grep per repository.
+# memory-sync-setup finds its line by these words, also where no tracked script holds them.
+# shellcheck disable=SC2016  # literal backticks
+OWNED_RE='After every finished large task run `/memory-sync`( \(Claude Code only\))?\.'
+
+# Target lines (trimmed, >= 24 chars) that tracked code files contain, and OWNED_RE -> $TMP/pins.<n>, one git grep per repository.
 find_pins() {
   local i a top rc=0 tops="$NL"
   local -a ex=()
@@ -370,7 +380,9 @@ find_pins() {
     [ "$rc" -le 1 ] || die "❌ git grep for pinned lines failed in $top (rc $rc)"
   done
   sort -u "$TMP/hits.raw" > "$TMP/hits"
-  for i in "${!ABS[@]}"; do comm -12 "$TMP/cand.$i" "$TMP/hits" > "$TMP/pins.$i"; done
+  for i in "${!ABS[@]}"; do
+    { comm -12 "$TMP/cand.$i" "$TMP/hits"; grep -xE "$OWNED_RE" "$TMP/cand.$i" || true; } | sort -u > "$TMP/pins.$i"
+  done
 }
 
 cmd_scan() {

@@ -8,16 +8,16 @@ last_updated: "{{LAST_UPDATED}}"
 
 # Experts: selection and review procedure ({{PROJECT_NAME}})
 
-Section 1 is for the coordinator. Sections 2 and 3 are read by the reviewers themselves.
+Section 1 is for the coordinator. Sections 2 to 4 are read by the reviewers themselves.
 
-## 1. Expert selection, on every `EXTENDED` run
+## 1. Expert selection, on every `DEEP` run
 
 `review.sh roster` prints the live agents as `path :: name :: description`, so an agent added since the install is found.
 
 1. Group the changed files by path; the routing table of `SKILL.md` is the start. Every file goes to exactly one group: `tests` wins over a path group, a row that names the file wins over a pattern.
 2. For each group take the agent whose description claims these paths most specifically. Respect a hand-off in a description ("X, not Y").
 3. Never take an agent that inspects a live external system (cloud console, SaaS API, ticket tracker, database console, deploy target) for a review of source files, and never take one because it comes first in the list.
-4. No clear match, or the agent is not available: `Explore`, the only fallback. The group is then `DEGRADED`: this project has no expert for it.
+4. No clear match, or the agent is not available: `Explore`, the only fallback. The group is then `DEGRADED`: this project has no expert for it. Only the group `texts` goes to `general-purpose` instead and is not `DEGRADED`.
 5. Write the resulting map into the report line `Agents run`.
 
 `intent-guard` owns no group and never makes one covered. An architecture agent that looks at everything is an extra pass and takes no files away from their owner.
@@ -53,7 +53,7 @@ A validator tries to refute every finding and rejects what is already fixed, mis
 {
   "findings": [{
     "file": "path/to/file", "lineStart": 42, "lineEnd": 45,
-    "category": "boundary|architecture|reuse|over-complexity|security|logic|persistence|test-quality|pins|style",
+    "category": "boundary|architecture|reuse|over-complexity|security|logic|persistence|test-quality|pins|style|instruction",
     "severity": "blocker|critical|major|minor",
     "rule": "avoid#N|architecture#N|testing#N|... or null",
     "title": "at most 80 characters",
@@ -65,6 +65,17 @@ A validator tries to refute every finding and rejects what is already fixed, mis
   }]
 }
 ```
+
+## 4. Texts, for the reviewer of files from `texts.txt`
+
+A model follows these files word for word, so a wrong sentence is a defect like a wrong line of code. Category `instruction`. Judge the changed lines and what they contradict; without a change (range `none`) the whole file.
+
+- **True:** every path, link, command, name, value and version is proven in the code. False: `critical` in a file that Claude Code loads (`CLAUDE.md`, `AGENTS.md`, `.claude/**`, a file behind `@` in one of them), `major` in any other document.
+- **Lost:** a removed or weakened condition, exception, prohibition or number that still holds: `critical`.
+- **Contradiction or copy:** another instruction says otherwise, `major`, or the same, `minor`. Name both places.
+- **Loads when it should:** the `paths:` of a rule match files; a `description` says when to use the skill or agent; a rule for one folder does not load everywhere: `major`.
+- **Settings, hooks, workflows, `.mcp.json`:** the text they send to a model by the same rules, their code by section 2.
+- A file with `generated_by:` belongs to its setup: say which `upgrade` corrects it. Style, length and wording are no finding.
 
 ## 3. Test bloat, for the reviewer of the tests group
 

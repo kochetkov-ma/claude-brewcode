@@ -54,7 +54,7 @@ const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, env, 
     const git = (...args) => { const r = run(repo, 'git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args); assert.equal(r.rc, 0, `git ${args[0]}`); return r.lines[0]; };
     [SCRIPT, '.claude/scripts/requirements-test.txt', '.github/scripts/run-parallel.sh', '.github/workflows/validate.yml'].forEach(copy);
     ['.claude/scripts/check-skill-fences.sh', '.github/scripts/validate-release.sh', 'brewmod-placeholders/tests/check-defaults.mjs', 'brewmod-placeholders/tests/inject-parity.mjs', 'web/docs/scripts/check-csp.mjs', 'web/docs/scripts/x.test.mjs'].forEach(file => put(file));
-    ['claude', 'jq', 'npm', 'shellcheck', 'zsh'].forEach(tool => put(`bin/${tool}`, '#!/bin/sh\n', 0o755));
+    ['claude', 'jq', 'npm', 'shellcheck', 'zip', 'zsh'].forEach(tool => put(`bin/${tool}`, '#!/bin/sh\n', 0o755));
     git('init', '-q');
     const venv = `cache/claude-brewcode/test-venv-${git('hash-object', '.claude/scripts/requirements-test.txt').slice(0, 12)}`; // a ready venv: no network
     put(`${venv}/.ok`);
@@ -78,6 +78,32 @@ const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, env, 
         passes: [0, 'FULL SUITE GREEN sha=<sha> dirty=no'], fails: [1, 'FULL SUITE RED sha=<sha> dirty=no'],
         commits: [0, 'FULL SUITE GREEN sha=<sha> dirty=yes'], 'leaves a file': [0, 'FULL SUITE GREEN sha=<sha> dirty=yes'],
     }, 'the PR quotes this line as its merge gate: a commit or an edit during the run must show in it');
+}
+
+// GIVEN a stub docker that prints a recorded Gitleaks log WHEN `security` runs THEN only a full read without leaks passes, whatever Gitleaks returns
+{
+    const repo = join(root, 'security');
+    for (const dir of ['bin', '.claude/scripts']) mkdirSync(join(repo, dir), { recursive: true });
+    cpSync(join(REPO, SCRIPT), join(repo, SCRIPT));
+    writeFileSync(join(repo, 'bin/docker'), '#!/bin/sh\ncase "$*" in *gitleaks*) cat gitleaks.log >&2; exit "$GITLEAKS_RC" ;; esac\n', { mode: 0o755 });
+    assert.equal(run(repo, 'git', 'init', '-q').rc, 0, 'git init');
+    const line = (color, level, text) => `\x1b[90m2:42PM\x1b[0m \x1b[${color}m${level}\x1b[0m ${text}\n`;
+    const info = text => line(32, 'INF', `\x1b[1m${text}\x1b[0m`);
+    const gitError = line(31, 'ERR', '\x1b[1m[git] error: unable to open loose object e443552: Permission denied\x1b[0m') + line(31, 'ERR', '\x1b[36merror=\x1b[0m\x1b[31m\x1b[1m"stderr is not empty"\x1b[0m\x1b[0m');
+    const [broken, none] = ['gitleaks or git reported an error, so the history was not read in full', 'gitleaks scanned no commits'];
+    const cases = {
+        healthy: [0, info('Unknown SCM platform. Use --platform to include links in findings.') + info('863 commits scanned.') + info('no leaks found'), [0, '']],
+        'broken read': [0, gitError + info('1 commits scanned.') + info('no leaks found'), [1, broken]],
+        'nothing read': [0, info('0 commits scanned.') + info('no leaks found'), [1, none]],
+        'leak found': [2, info('863 commits scanned.') + line(33, 'WRN', '\x1b[1mleaks found: 1\x1b[0m'), [1, '']],
+    };
+    const seen = {};
+    for (const [name, [rc, log]] of Object.entries(cases)) {
+        writeFileSync(join(repo, 'gitleaks.log'), log);
+        const r = spawnSync('bash', [SCRIPT, 'security'], { cwd: repo, encoding: 'utf8', env: { ...env, PATH: `${repo}/bin:${env.PATH}`, GITLEAKS_RC: String(rc) } });
+        seen[name] = [r.status, r.stderr.trimEnd()];
+    }
+    assert.deepEqual(seen, Object.fromEntries(Object.entries(cases).map(([name, [, , want]]) => [name, want])), 'a scan that broke must never read as a clean one');
 }
 
 console.log('suite-test-full: all assertions passed');

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const USAGE = `usage: team.mjs list | owners <agent>... | verify <team>
        team.mjs init <team> --guard required|legacy-absent --reports <dir> [--apply]  (stdin: name|domain|mission)
        team.mjs upgrade <team> [--apply] [--drop-trace]
-       team.mjs enable|disable|remove <team> [--apply]`;
+       team.mjs enable|disable|remove <team> [--apply]; remove --undo: only what init wrote`;
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TEAMS = '.claude/teams';
 const AGENTS = '.claude/agents';
@@ -126,6 +126,16 @@ export function foldersAbove(start) {
     dir = dirname(dir);
   }
   return dirs;
+}
+// `.claude/setup-skip.txt`: setups that `setup-status apply` leaves alone. Without a reason the line goes: installed again.
+export function noteSkip(root, setup, why) {
+  // latin1 keeps every byte of the other lines; a list that cannot be read throws and stays.
+  const file = join(root, '.claude/setup-skip.txt'), old = fs.existsSync(file) ? fs.readFileSync(file, 'latin1') : '';
+  const left = old.replace(new RegExp(`^[ \\t]*${setup}(?:[ \\t].*)?(\\r?\\n|$)`, 'gm'), '');
+  const next = why ? `${left}${left && !left.endsWith('\n') ? '\n' : ''}${setup} ${Buffer.from(why).toString('latin1')}\n` : left;
+  if (next === old) return;
+  fs.mkdirSync(dirname(file), { recursive: true });
+  if (next) fs.writeFileSync(file, next, 'latin1'); else fs.rmSync(file);
 }
 export const teamsIn = (dir) => names(join(dir, TEAMS)).filter((team) => fs.existsSync(join(dir, teamFile(team))));
 
@@ -342,23 +352,25 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     }
   }
 
-  function remove(team, apply) {
+  function remove(team, apply, undo) {
     const ownedBy = owners();
     const gone = [];
-    for (const id of members(team)) {
+    for (const id of undo ? [] : members(team)) {
       const others = ownedBy(id).filter((t) => t !== team);
       if (others.length) say(`KEPT ${id}: also in team ${others.join(', ')}`);
       else gone.push(...[liveFile(id), parkedFile(id)].filter(has));
     }
-    gone.push(...names(abs(`${TEAMS}/${team}`)).map((f) => `${TEAMS}/${team}/${f}`));
+    const dir = `${TEAMS}/${team}`, inFolder = names(abs(dir));
+    gone.push(...inFolder.filter((f) => !undo || f === 'team.md' || (f === 'refs' && !names(abs(`${dir}/refs`)).length)).map((f) => `${dir}/${f}`));
     for (const f of gone) {
       const inside = lstat(abs(f)).isDirectory() ? ` (${fs.readdirSync(abs(f), { recursive: true }).length} entries inside)` : '';
       say(`DELETE ${f}${inside}`);
     }
     say(...mentions(new RegExp(`/teams/${team}(?![\\w-])`), (f) => gone.includes(f)));
     if (!apply) return;
+    if (!undo && teams().length < 2) noteSkip(root, 'teams-setup', `removed ${date}`); // first: a list that cannot be read stops here
     for (const f of gone) fs.rmSync(abs(f), { recursive: true });
-    fs.rmdirSync(abs(`${TEAMS}/${team}`));
+    if (!names(abs(dir)).length) fs.rmdirSync(abs(dir));
     if (!names(abs(TEAMS)).length) fs.rmdirSync(abs(TEAMS));
   }
 
@@ -399,6 +411,7 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     });
     say(`CREATE ${teamFile(team)} (${rows.length} agents, guard ${guard}, reports ${reports}, ${Buffer.byteLength(text)} bytes)`);
     if (!apply) return;
+    noteSkip(root, 'teams-setup');
     fs.mkdirSync(abs(`${TEAMS}/${team}/refs`), { recursive: true });
     fs.writeFileSync(abs(teamFile(team)), text, { flag: 'wx' });
   }
@@ -407,17 +420,17 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     const args = [], flags = {};
     for (let i = 0; i < argv.length; i++) {
       if (['--guard', '--reports'].includes(argv[i])) flags[argv[i]] = argv[i += 1];
-      else if (['--apply', '--drop-trace'].includes(argv[i])) flags[argv[i]] = true;
+      else if (['--apply', '--drop-trace', '--undo'].includes(argv[i])) flags[argv[i]] = true;
       else args.push(argv[i]);
     }
     const [command, ...rest] = args;
     const [team] = rest;
-    const { '--apply': apply = false, '--drop-trace': drop = false, '--guard': guard, '--reports': reports } = flags;
+    const { '--apply': apply = false, '--drop-trace': drop = false, '--undo': undo = false, '--guard': guard, '--reports': reports } = flags;
     const reading = ['list', 'owners', 'verify'].includes(command);
     const count = { list: rest.length === 0, owners: rest.length > 0 }[command] ?? rest.length === 1;
     const known = reading ? !apply : ['init', 'upgrade', 'enable', 'disable', 'remove'].includes(command);
     const options = command === 'init' ? ['required', 'legacy-absent'].includes(guard) && reports : !guard && !reports;
-    if (!known || !count || !options || (drop && command !== 'upgrade') || rest.some((a) => a.startsWith('--'))) stop(USAGE, 2);
+    if (!known || !count || !options || (drop && command !== 'upgrade') || (undo && command !== 'remove') || rest.some((a) => a.startsWith('--'))) stop(USAGE, 2);
 
     if (command === 'list') {
       const own = versions(skill);
@@ -434,7 +447,7 @@ export function run(argv, { root = process.cwd(), stdin = () => '', skill = SKIL
     } else {
       if (command === 'init') init(team, apply, { guard, reports });
       else if (command === 'upgrade') upgrade(team, apply, drop);
-      else if (command === 'remove') remove(team, apply);
+      else if (command === 'remove') remove(team, apply, undo);
       else toggle(team, command === 'enable', apply);
       if (!out.some((l) => l.startsWith('NOTHING TO DO'))) say(apply ? 'DONE' : 'DRY RUN: nothing written, add --apply');
     }

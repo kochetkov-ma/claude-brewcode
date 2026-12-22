@@ -31,7 +31,7 @@ A confirmed receipt includes the exact returned reader link, its effective acces
 
 The bundled helpers use a POSIX environment such as macOS, Linux or WSL. For REST, the runner uses `bash`, `curl`, `jq` and Python 3 with `fcntl` for protected history, plus Git in a Git checkout. Local file checks use `node` and Python 3. Site checks also use `unzip`, and packaging directories uses `zip`. Inline MCP publishing can run without the local helpers.
 
-Common runner operations include `probe`, `limits`, `stage`, `preflight`, `publish`, `update`, `owner-store`, `owner-recovery` and `cleanup`. Before sending local files to either route, the skill checks a private snapshot. It sends the checked bytes only if the selected route can represent them.
+Common runner operations include `probe`, `limits`, `saved`, `stage`, `preflight`, `publish`, `update`, `owner-store`, `owner-recovery` and `cleanup`. Before sending local files to either route, the skill checks a private snapshot. It sends the checked bytes only if the selected route can represent them.
 
 | Option | Purpose |
 |--------|---------|
@@ -40,6 +40,7 @@ Common runner operations include `probe`, `limits`, `stage`, `preflight`, `publi
 | `--delivery-mode path\|subdomain` | Request a delivery address for a new publication. Sites require a subdomain. Use the effective address from the receipt. |
 | `--state JSON` | Enable Page data for eligible HTML pages and sites. |
 | `--domain hostname` | Request a custom hostname when creating an eligible HTML page or site without a password. Requires existing account owner proof. |
+| `auto` | Ask nothing: link-only page, owner key saved in the workspace, decisions listed in the report. |
 
 For command syntax, supported content types, password files and direct REST endpoints, see [Publishing](references/publishing.md).
 
@@ -54,14 +55,14 @@ For other flagged site contents, review the manifest, then rerun with `--confirm
 For current site limits, run the helper's `limits` command or query the public API.
 
 ```bash
-curl -s -A "ClaudeCode/8.0.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -s -A "ClaudeCode/8.1.0 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Ownership and updates
 
 When you have selected an owner, the skill keeps that identity and reuses its authorized proof. Otherwise, it prefers a suitable connected account. For an explicit account request, a compatible MCP tool uses `requireAccount: true` and the client handles OAuth. If connection is unavailable or cancelled, the account operation stays pending. A fresh anonymous owner requires a route that sends neither account credentials nor a saved owner token.
 
-Before a first anonymous publication, choose authorized private storage or a protected delivery destination for the new owner key. The bundled REST runner can save proof in the workspace's `.claude/brewpage-history.md` with mode `0600`. Saving is confirmed by private readback. If publication succeeds and saving fails, the skill returns the reader link and uses protected key recovery or private delivery for that same publication. An account-owned result goes to the account's publications.
+Before a first anonymous publication, choose authorized private storage or a protected delivery destination for the new owner key. The bundled REST runner can save proof in the workspace's `.claude/brewpage-history.md` with mode `0600`, or in a private folder outside it with `--no-save --receipt-dir`; later commands take it from that file and never copy it. Saving is confirmed by private readback. If publication succeeds and saving fails, the skill returns the reader link and uses protected key recovery or private delivery for that same publication. An account-owned result goes to the account's publications.
 
 The REST runner keeps owner tokens and management links in protected files. If you decline workspace history, select a protected receipt directory with `--no-save --receipt-dir`. See [private receipts and recovery](references/ownership.md).
 

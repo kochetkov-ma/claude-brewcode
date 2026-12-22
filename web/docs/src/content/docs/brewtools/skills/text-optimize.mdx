@@ -36,7 +36,7 @@ Nothing is committed to Git: read `git diff`, then commit.
 ## Modes
 
 ```text
-/brewtools:text-optimize [prompt] [standard|deep] [--to-en] [files or folder]
+/brewtools:text-optimize [prompt] [standard|deep] [auto] [max] [--to-en] [files or folder]
 ```
 
 Write the prompt in any language. You can also just ask Claude: "compress this rule file".
@@ -46,17 +46,23 @@ Write the prompt in any language. You can also just ask Claude: "compress this r
 | `standard` | README, documentation: people read it | keeps headings, reading flow and examples that teach |
 | `deep` | `CLAUDE.md`, rules, agents, skills, prompts: only models read it | keeps a heading or an example only where something needs it |
 
-Without a mode it looks at who reads the files. `--to-en` also translates Russian instructions to English; Russian phrases in quotes stay. A folder means its `.md` files. Without a file it shows what your project has and asks.
+The mode says who reads the file, not how hard to cut. Without one the skill looks at who reads each file, so one call can take a README and a `CLAUDE.md`. A folder means its `.md` files. Without a file it shows what your project has and asks.
+
+| Word | Meaning |
+|---|---|
+| `max` | also small files, files already processed and small cuts, see [When it does nothing](#when-it-does-nothing). "As small as possible" means the same |
+| `auto` | no question; the report ends with what was decided for you and what stayed open |
+| `--to-en` | also translates Russian instructions to English; Russian phrases in quotes stay |
 
 ## What goes and what stays
 
 | Goes | Stays, word for word |
 |---|---|
 | a fact that is said twice | code, commands, flags, paths, links, numbers, versions, names, error messages |
-| "since version X", old plans, rejected options | every condition and exception, and the strength of each must, should and never |
-| advice that a model follows anyway | the reason of a prohibition |
+| "since version X", old plans, the story behind a rejected option | every condition and exception, and the strength of each must, should and never |
+| advice that a model follows anyway | the reason of a prohibition; what was rejected, and why |
 | an example that only repeats its rule | who decided a rule, and when |
-| heavy wording | blocks marked `<!-- nocompress -->`, and blocks that belong to another tool |
+| heavy wording | blocks marked `<!-- nocompress -->`, blocks that belong to another tool, and lines that a script or test in your repository looks for, such as the `/memory-sync` line |
 
 If two places contradict each other, both stay and the report names them. The report lists everything that was dropped, so you can object.
 
@@ -71,14 +77,14 @@ One subagent works per group of related files. A run on 8 to 34 KB took one to t
 Before any subagent starts, a script looks at the files. That takes seconds and may stop the run:
 
 ```text
-Nothing to gain: 1,997 bytes in total; under 4,000 an agent costs more than it saves.
+Nothing to gain: 1,997 bytes in total; under 4,000 an agent usually costs more than it saves. Say "max" to run it anyway.
 ```
 
 The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway.
 
-A file whose safe cuts come to less than 3% also stays as it is. Say "force" to make them all the same; the report then says so.
+A file whose safe cuts come to less than 3% also stays as it is. `max` makes them all the same; the report then says so.
 
-A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back.
+A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back. `auto` is no agreement: the other files are done, and the report names this one.
 
 ## Undo
 
@@ -94,7 +100,7 @@ If a run was interrupted, the same folder holds the finished copies:
 
 - Claude Code may ask before a subagent edits a copy; allow edits for the session, or you confirm each one.
 - The check and the final replacement run after the subagents have reported. Then Claude Code may ask once more. If you decline, your files stay as they are.
-- In a headless run (`claude -p`) add `--permission-mode acceptEdits`; otherwise the copies cannot be edited, and your files stay as they are. Claude starts the skill by itself there only with `--allowedTools 'Skill(brewtools:text-optimize)'`.
+- In a headless run (`claude -p`) add `--permission-mode acceptEdits`; otherwise the copies cannot be edited, and your files stay as they are. Claude starts the skill by itself there only in auto mode or with `--allowedTools 'Skill(brewtools:text-optimize)'`.
 - For files outside your project run `/add-dir` with their folder first.
 
 ## Related

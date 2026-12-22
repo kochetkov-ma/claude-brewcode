@@ -138,7 +138,7 @@ export type Ops = {
   fills: unknown[]
   runs: unknown[]
 }
-export type WireOpts = { denyTools?: boolean; denySubmit?: boolean; fail?: 'exists' | 'env'; env?: Record<string, string> }
+export type WireOpts = { denyTools?: boolean; noDialog?: boolean; denySubmit?: boolean; fail?: 'exists' | 'env'; env?: Record<string, string> }
 
 // wire() plus bottoms for the command, the tools, file writes, rm and prompt submit/fill; the tree is mutable.
 export function wireAll(on: On, tree: Tree, opts: WireOpts = {}): Ops {
@@ -151,6 +151,8 @@ export function wireAll(on: On, tree: Tree, opts: WireOpts = {}): Ops {
     ops.tools.push(e as never)
     return (opts.denyTools === true ? { deny: 'no tools' } : { value: { tool: `${TOOL}${e.name}` } }) as never
   })
+  // A host that can open a dialog has the question tool, plain `claude -p` has not.
+  on('tool.list', () => ({ value: opts.noDialog === true ? [] : [{ name: 'AskUserQuestion', description: '' }] }) as never)
   on('fs.write', (_$, e) => {
     ops.writes.push([e.path, e.text])
     tree[e.path] = e.text
@@ -210,7 +212,7 @@ export const onBandRender = (on: On, draw: BandRender): void => {
 }
 
 export const BAND = { plugin: 'brewmod-placeholders', component: 'AbovePrompt' } as const
-export const bandProps = (maxRows = 24, bodyColumns = 100) => ({ hasSurvey: false, isCollapsed: false, isWorking: false, maxRows, bodyColumns, scroll: { bodyRows: maxRows - 1, offset: 0, total: 0 }, view: {} })
+export const bandProps = (maxRows = 24, bodyColumns = 100) => ({ hasSurvey: false, isCollapsed: false, isWorking: false, maxRows, bodyColumns, scroll: { bodyRows: maxRows - 1, offset: 0 }, view: {} })
 // The box the stubbed engine answers $.prompt.read with.
 export const box = { text: '', cursor: 0 }
 

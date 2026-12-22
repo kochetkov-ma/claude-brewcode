@@ -1,28 +1,31 @@
 #!/usr/bin/env node
-// Every {SLOT} of the emitted template has one filler: a scalar or a block at install, or the emitted skill at run time.
+// Every shipped file is copied byte for byte: generate.sh knows each one, none holds a slot, each says who wrote it.
 // MEMORY_SYNC_SKILL_DIR=<path> checks another copy.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIR = process.env.MEMORY_SYNC_SKILL_DIR || join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(DIR, p), 'utf8');
-const slots = (text) => [...new Set([...text.matchAll(/(?<!\$)\{([A-Z_]+)\}/g)].map((m) => m[1]))].sort();
-const keys = (name) => (new RegExp(`^${name}="([^"]*)"`, 'm').exec(read('scripts/generate.sh'))?.[1] ?? '').split(' ').sort();
-
-// The emitted skill fills these on each run; a new or misspelled slot fails until somebody lists it here.
-const RUNTIME = ['BATCH', 'BROKEN_REFS', 'DATE', 'DEPTH', 'FACTS', 'FACT_ROWS', 'FILE_LIST', 'FOCUS', 'INVARIANT_ROWS', 'K', 'LEVEL', 'M', 'N', 'ONE_WRITER_LINE', 'REACH', 'SCOPE'];
-const template = read('references/SKILL.md.template'), scalars = keys('SCALAR_KEYS'), blocks = keys('BLOCK_KEYS');
-const seen = slots(template), byCopy = ['memory-guide', 'agent-audit', 'hard-sync', 'prompting-guide'].flatMap((n) => slots(read(`references/${n}.md`)));
+const list = (name) => new RegExp(`^${name}="([^"]*)"`, 'm').exec(read('scripts/generate.sh'))?.[1].replace('$OLD_NAMES', () => list('OLD_NAMES')) ?? '';
+const copied = list('FILE_NAMES').split(' ').map((n) => n.replace('SKILL.md', 'SKILL.md.template')).sort();
+const ONLY_SETUP = ['convert.md'];
+const STAMP = /^<!-- brewcode-meta: version=\d+\.\d+\.\d+ content_version=\d+\.\d+\.\d+ generated_by=brewdoc:memory-sync-setup -->$/gm;
 
 const actual = {
-  scalar: seen.filter((s) => scalars.includes(s)), block: seen.filter((s) => blocks.includes(s)),
-  runtime: seen.filter((s) => RUNTIME.includes(s)), unknown: seen.filter((s) => ![...scalars, ...blocks, ...RUNTIME].includes(s)),
-  blocksOnTheirOwnLine: blocks.filter((b) => template.split('\n').includes(`{${b}}`)), blocksNamedInSkill: blocks.filter((b) => read('SKILL.md').includes(b)),
-  setupSlotsInCopiedFiles: byCopy.filter((s) => [...scalars, ...blocks].includes(s)),
+  copied,
+  // `{NAME}` and `{{NAME}}`, but no `${VAR}` of the shell or of Claude Code.
+  slots: copied.flatMap((f) => [...read(`references/${f}`).matchAll(/(?<!\$)\{\{?[A-Z][A-Z_]+\}\}?/g)].map((m) => `${f}: ${m[0]}`)),
+  stamps: Object.fromEntries(copied.filter((f) => f !== 'verify.sh').map((f) => [f, read(`references/${f}`).split('\n').slice(0, 40).join('\n').match(STAMP)?.length ?? 0])),
+  theLine: [...(read('scripts/generate.sh') + read('references/verify.sh')).matchAll(/^LINE='(.*)'$/gm)].map((m) => m[1]),
 };
-const expected = { scalar: scalars, block: blocks, runtime: RUNTIME, unknown: [], blocksOnTheirOwnLine: blocks, blocksNamedInSkill: blocks, setupSlotsInCopiedFiles: [] };
+const expected = {
+  copied: readdirSync(join(DIR, 'references')).filter((f) => !ONLY_SETUP.includes(f)).sort(),
+  slots: [],
+  stamps: Object.fromEntries(copied.filter((f) => f !== 'verify.sh').map((f) => [f, 1])),
+  theLine: ['After every finished large task run `/memory-sync`.'],
+};
 const ok = JSON.stringify(actual) === JSON.stringify(expected);
-console.log(`${ok ? 'PASS' : 'FAIL'}  GIVEN the template WHEN its slots are sorted by filler THEN each has exactly one`);
+console.log(`${ok ? 'PASS' : 'FAIL'}  GIVEN the folder references/ WHEN compared with the list in generate.sh THEN each file is copied, without a slot, with one stamp, and the line for CLAUDE.md stands once`);
 if (!ok) console.log(`  expected ${JSON.stringify(expected)}\n  actual   ${JSON.stringify(actual)}`);
 process.exit(ok ? 0 : 1);

@@ -8,7 +8,7 @@ import { Card, CardGrid, ModPromo, InstallPrompt, UpdateNotice } from '../../../
 
 # Brewdoc Overview
 
-Brewdoc has two skills. One gives your project a command that keeps `CLAUDE.md`, rules, agents and memory true to the code. The other puts a report, a page or a built site online and gives you the link.
+Brewdoc has two skills. One gives your project a command that keeps `CLAUDE.md`, rules, agents, skills and, if you want, documentation true to the code. The other puts a report, a page or a built site online and gives you the link.
 
 ## Install
 
@@ -18,10 +18,10 @@ Brewdoc has two skills. One gives your project a command that keeps `CLAUDE.md`,
 
 | Skill | What it does |
 |-------|--------------|
-| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | writes the project command `/memory-sync`, which corrects your instruction files and lists stale documents |
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | writes the project command `/memory-sync`, which corrects your instruction files and, if you include it, your documentation. Claude starts it after a large task |
 | [`/brewdoc:publish`](/brewdoc/skills/publish/) | publishes a file, a text or a site on [BrewPage](https://brewpage.app), or updates a page that is already there |
 
-The plugin has no agents and no hooks: nothing runs until you use a skill.
+The plugin has no agents and no hooks. Only `/memory-sync` starts without you, because the setup writes one line into `CLAUDE.md` that asks for it; delete the line and it stays out.
 
 <ModPromo variant="strip" />
 
@@ -29,7 +29,7 @@ The plugin has no agents and no hooks: nothing runs until you use a skill.
 
 ```text
 /brewdoc:memory-sync-setup install    once per project
-/memory-sync                          after a piece of work
+/memory-sync                          any time; after a large task Claude starts it
 /brewdoc:publish report.md --ttl 1    a link that works for one day
 ```
 

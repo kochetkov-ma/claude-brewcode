@@ -62,6 +62,8 @@ case "$MODE" in
       git --redact --exit-code=2 > "$log" 2>&1 || fail=1
     cat "$log"
     grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" || { echo "gitleaks scanned no commits" >&2; fail=1; }
+    # A broken read of the history is only logged (`<time> ERR ...`, level in color codes): gitleaks still returns 0.
+    if grep -qE '^[^ ]+ [^ ]*(ERR|FTL|PNC)' "$log"; then echo "gitleaks or git reported an error, so the history was not read in full" >&2; fail=1; fi
     exit "$fail" ;;
   shell)
     # brewpage-publish-safe: its three warnings stay, a fix changes the package bytes and so means a Safe release.
@@ -72,7 +74,7 @@ case "$MODE" in
 esac
 
 missing=""
-for tool in node npm python3 jq zsh claude git shellcheck; do
+for tool in node npm python3 jq zsh zip claude git shellcheck; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 [ -z "$missing" ] || { echo "missing tools:$missing" >&2; exit 1; }

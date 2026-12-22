@@ -16,9 +16,9 @@ A new key may be issued only once, so arrange its storage before the create, in 
 
 Use an existing authorized storage preference. Otherwise offer to save the key, in an owner-only interaction, naming the origin, this workspace, the actual vault or resolved private file, who can read it, and what the token can do: “Save the new brewpage.app owner key for this workspace in `<resolved protected destination>`? Only `<authorized reader>` can read it. It lets you manage this owner's publications and publish more under the same owner.”
 
-The Claude plugin and generic POSIX stores use the workspace's `.claude/brewpage-history.md` and the fallback receipt `.claude/brewpage-recovery.json`. OpenClaw uses the working directory's `brewpage-history.md` and sibling `brewpage-recovery.json`. These are owner-only regular files with mode `0600`, ignored by Git before the write. To see whether a key is saved, check only that the history file exists, never print it. Use the host's actual destination and access rules.
+The Claude plugin and generic POSIX stores use the workspace's `.claude/brewpage-history.md` and the fallback receipt `.claude/brewpage-recovery.json`. OpenClaw uses the working directory's `brewpage-history.md` and sibling `brewpage-recovery.json`. These are owner-only regular files with mode `0600`, ignored by Git before the write. Whether a key is saved, `bash {runner} saved` tells: the runner creates these files before its first request, so an existing file proves nothing. Never open or print them. Use the host's actual destination and access rules.
 
-If workspace history is declined, agree on a protected receipt file before the create. The REST runner takes `--no-save --receipt-dir '{receipt_directory}'` and writes `brewpage-recovery.json` with mode `0600`. The directory must already exist, be owner-only with mode `0700`, and lie outside the workspace and any Git repository. Pick a new location if the file already exists.
+If workspace history is declined, ask for a folder for the protected receipt file before the create. The REST runner takes `--no-save --receipt-dir '{receipt_directory}'` and writes `brewpage-recovery.json` with mode `0600`. The directory must already exist, be owner-only with mode `0700`, and lie outside the workspace and any Git repository. The runner checks all this before it sends anything: pass the folder on as it was given and do not inspect or create it yourself. Offer only these two places, never a publication without a saved key: the runner refuses it.
 
 Keep credential paths, raw token values, password values, and management URLs out of shared tool transcripts, content and logs. Pass supplied proof only through a host-supported protected field or private file.
 
@@ -38,11 +38,11 @@ After a confirmed write whose history save failed, read the owner API target and
 bash {runner} owner-recovery --private-output
 ```
 
-An unresolved fallback blocks another saved write. Restore protected history storage, then run `owner-store` with that target, that reader link and the actual fallback path as `--owner-token-file`. The runner consumes the workspace fallback after verified history readback. Import a receipt outside the workspace the same way, or supply it as `--owner-token-file` on a future update.
+An unresolved fallback blocks another saved write. Restore protected history storage, then run `owner-store` with that target, that reader link and the actual fallback path as `--owner-token-file`. The runner consumes the workspace fallback after verified history readback. A receipt outside the workspace stays there: supply it as `--owner-token-file` on a later create or update. The runner never copies that key into the workspace; `owner-store` does, only when the owner asks for it.
 
 ## Reconcile an uncertain create
 
-A create whose answer was lost stays pending and blocks the next one. Never send it again: follow [reconcile](reconcile.md).
+A create whose answer was lost stays pending and blocks the next one. Never send it again: follow [reconcile](reconcile.md). With `--no-save` or `--owner-token-file` nothing is recorded and nothing blocks: still do not send it again, tell the owner that a page without a known link may exist.
 
 ## Render the actual result
 
@@ -53,6 +53,6 @@ A create whose answer was lost stays pending and blocks the next one. Never send
 
 ## Change who can find or open it
 
-Listing an eligible hidden public publication, making a private publication public, and removing a password are separate owner decisions, each only on an explicit request.
+Listing an eligible hidden public publication, making a private publication public, and removing a password are separate owner decisions, each only on an explicit request. The bundled runner has no command for them, and a hand-made request would put the key into the transcript: without another route change nothing, say so and leave the step to the owner.
 
-To make a private publication public, use MCP `publication_settings` with `action: "make_public"` (Claude and Meta clients need a connected account) or REST `POST /api/{html|sites|files|json|kv}/{ns}/{id}/public` with owner proof. The same publication moves to a new public address, so return its new `link` and, privately, `manageUrl`. The old private link redirects there for 30 days. Visitor entries move with it, as does a custom domain while its profile still holds the publication.
+To make a private publication public, use MCP `publication_settings` with `action: "make_public"` (Claude and Meta clients need a connected account), or REST `POST /api/{html|sites|files|json|kv}/{ns}/{id}/public` with owner proof if the host has its own protected way to send it. The same publication moves to a new public address, so return its new `link` and, privately, `manageUrl`. The old private link redirects there for 30 days. Visitor entries move with it, as does a custom domain while its profile still holds the publication.

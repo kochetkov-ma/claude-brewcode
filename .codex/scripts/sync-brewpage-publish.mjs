@@ -42,7 +42,7 @@ function wrapper(text, openclaw, openclawUA) {
   const header = text.split('---\n')[1];
   if (!openclaw) {
     const frontmatter = header.split('\n').filter(line => /^(name|description|license):/.test(line));
-    frontmatter.splice(2, 0, 'allowed-tools: Read AskUserQuestion Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)');
+    frontmatter.splice(2, 0, 'allowed-tools: Read AskUserQuestion Bash(bash "${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh" *) Bash(bash ${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh *)');
     text = replaceOne(text, header, frontmatter.join('\n') + '\n');
     text = replaceOne(text, 'Invoke only its scoped Bash command shape.',
       'Use the actual installed skill folder if the host leaves the path marker literal. Keep the scoped command shape.');
@@ -58,7 +58,7 @@ function wrapper(text, openclaw, openclawUA) {
     + 'Keeps the private owner key of an anonymous publication so its owner can edit or delete it later: '
     + 'saves it to the workspace file brewpage-history.md, recovers it from a local receipt, and reconciles an interrupted create. '
     + 'Its bundled runner talks only to brewpage.app. Use for');
-  text = replaceOne(text, 'The runner uses `ClaudeCode/', 'Runner commands: `probe`, `limits`, `stage`, `preflight`, `publish`, `update`, `cleanup`, '
+  text = replaceOne(text, 'The runner uses `ClaudeCode/', 'Runner commands: `probe`, `limits`, `saved`, `stage`, `preflight`, `publish`, `update`, `cleanup`, '
     + 'and owner-key upkeep `owner-store`, `owner-recovery`, `owner-pending`, `owner-reconcile` ([ownership](references/ownership.md)). '
     + 'It sends HTTPS requests only to `https://brewpage.app/api/`, keeps working copies in a private `$TMPDIR/brewpage.*` run directory removed when the run ends or by `cleanup`, '
     + 'and writes only `brewpage-history.md`, `brewpage-recovery.json` (both mode 0600) and their `.gitignore` entries in the workspace. '
@@ -72,9 +72,9 @@ function wrapper(text, openclaw, openclawUA) {
     'Use [publishing](references/publishing.md) for local input or other access choices and the [REST runner](references/rest-runner.md) for REST.');
   text = replaceOne(text, 'use the packaged local checks in [publishing](references/publishing.md).',
     'use the packaged local checks in [publishing](references/publishing.md) and the [REST runner](references/rest-runner.md).');
-  text = replaceOne(text, '`{runner}` in the publishing reference.', '`{runner}` in the REST runner reference.');
+  text = replaceOne(text, '`{runner}` here and in the publishing reference.', '`{runner}` here and in the REST runner reference.');
   // The runner paragraph below already names the .gitignore entries.
-  text = replaceOne(text, '\nTo keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them.\n', '');
+  text = replaceOne(text, 'To keep private receipts out of Git, the runner adds its history, recovery and reconciliation file names to the workspace `.gitignore` unless Git already ignores them. ', '');
   text = replaceOne(text, '${CLAUDE_SKILL_DIR}/scripts/brewpage-run.sh', '{baseDir}/scripts/brewpage-run.sh');
   return text.replace(/ClaudeCode\/\d+\.\d+\.\d+ \(\+https:\/\/brewpage\.app\)/g, openclawUA);
 }

@@ -55,11 +55,11 @@ The main CLI composer and native desktop composer do **not** gain live placehold
 
 The submit hook uses the event's actual `cwd`, including a later session directory change. The external editor inherits the process's initial working directory: native `-C`/`--cd` and later `/cd` are not passed to it. Start with shell `cd` before launch and relaunch after switching projects; the picker header shows its resolved root. Do not rely on the draft's temporary location to infer a project.
 
-`++rr` takes precedence over `++r`; escape markers and boundary matching use the shared registry rules. Unknown tokens attach no context. `++c` supplies the clean-up instruction. `+++` supplies an anti-drift instruction; any requested scheduling depends on the selected model/session actually having the necessary tools. Loading the text cannot create unavailable tools.
+`++rr` takes precedence over `++r`; escape markers and boundary matching use the shared registry rules. Unknown tokens attach no context. `++c` supplies the clean-up instruction. `++take` finds Claude Code sessions, not Codex ones. `+++` supplies an anti-drift instruction; any requested scheduling depends on the selected model/session actually having the necessary tools. Loading the text cannot create unavailable tools.
 
 ## Shared files and lifecycle
 
-Both implementations read the same Markdown sources in precedence order: bundled defaults, global legacy overrides, global definitions, project legacy overrides, project definitions. Global definitions live at `${BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR:-~/.claude}/placeholders`; project definitions live at `.claude/placeholders` under the Git worktree root (or current directory outside Git). Existing legacy layers are retained, not migrated or duplicated. Project symlink paths/files are skipped by the adapter.
+Both implementations read the same Markdown sources in precedence order: bundled defaults, global legacy overrides, global definitions, project legacy overrides, project definitions. Global definitions live at `${BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR:-~/.claude}/placeholders`; project definitions live at `.claude/placeholders` under the Git worktree root (or current directory outside Git); Claude Code takes them from the folder it was started in. Existing legacy layers are retained, not migrated or duplicated. Project symlink paths/files are skipped by the adapter.
 
 Set `BREWMOD_PLACEHOLDERS_PREFIX` to override the default `++` prefix; invalid values fall back to the shared default. `BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR` changes the shared global definition root, independently of `CODEX_HOME`. Definitions reload at each editor launch/submission, so both Codex homes see edits immediately.
 

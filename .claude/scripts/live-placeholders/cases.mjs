@@ -7,7 +7,10 @@ export const P = (s) => ['prompt', s]
 export const U = (s) => ['below', s]
 export const M = (s) => ['menu', s]
 export const H = (s) => ['hist', s]
-export const A = (re) => ['ansi', re]
+// pieces = [[text, style], ...]: neighbours in one row, compared as a viewer sees them (ansi.mjs).
+export const A = (pieces) => ['ansi', pieces]
+// The terminal cursor's column (0-based), for a caret move that leaves the text as it was.
+export const X = (n) => ['cursor', new RegExp(`^${n}$`)]
 // Steps: t = type text, k = key (tmux name) n times, c = check, enter = submit (re-sent once if a typeahead ate it), turn = one model turn.
 export const t = (text) => ({ text })
 export const k = (key, n = 1) => ({ key, n })
@@ -31,14 +34,14 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 18 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
-const PLAN_NOTE = 'not sent now · plan mode adds 18 lines'
+// planNote(m): 17 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
+const PLAN_NOTE = 'not sent now · plan mode adds 17 lines'
 // planNote(+): 3 = lines of the +.plan.md addition.
 const PLUS_NOTE = 'not sent now · plan mode adds 3 lines'
 // placeholders/*.md: headers ({token} = ++name) and body anchors.
 const R_HEAD = 'User typed `++r` — Two-phase review discipline is active for this turn:'
 const R_TOP = '[REVIEW DISCIPLINE: DOUBLE-CHECK]'
-const R_LAST = 'return verdict first, then findings.'
+const R_LAST = 'returns the verdict first.'
 const RR_TOP = '[REVIEW DISCIPLINE: ANTI-REGRESSION]'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const M_PLAN_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
@@ -48,6 +51,7 @@ const M_ADDON = '[ADDON: PLAN MODE]'
 const PLAN_ROW = /^plan mode · effort /m
 const SCROLLED = /^↓ \d+ more/m
 const A_TOP = '[DIRECTIVE: ARCHITECTURE-FIRST]'
+const GO_TOP = '[MODE: AUTONOMOUS]'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = '[ADDON: ANTI-DRIFT CRON]'
 const PLUS_TOP = '[ADDON: ANTI-DRIFT CRON PLAN]'
@@ -64,9 +68,9 @@ const HANDOFF = 'asking Claude to help'
 const HANDOFF_SCOPE = (scope) => `Scope: ${scope} (I said it; skip only the Where question).`
 const ASK_FIRST = 'Ask first: no save_placeholder or remove_placeholder call before I answered your one AskUserQuestion'
 // show.ts: statusText, helpText, fullText heads (names in the order asked); queryDrop for P1.
-const STATUS_HEAD = '7 placeholders · type ++name anywhere in a prompt'
+const STATUS_HEAD = '9 placeholders · type ++name anywhere in a prompt'
 const HELP_HEAD = 'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt'
-const LIST_HEAD = '7 placeholders · full text as sent · plan mode off'
+const LIST_HEAD = '9 placeholders · full text as sent · plan mode off'
 const SHOW_HEAD = (names, plan = 'off') => `${names} · full text as sent · plan mode ${plan}`
 const DROPPED = 'Prompt dropped by a hook: '
 const NOT_SENT = 'not sent to Claude · press Enter to print it'
@@ -78,31 +82,28 @@ const HELP_CARET = 'Caret on a token (arrows, Home, End): the band shows up to 1
 const HELP_WHOLE = 'Whole text, printed in the chat, not sent to Claude: /placeholders show ++r (several: /placeholders show ++r ++m) · or ++r? alone in a message: Enter fills that command, Enter again prints it · all: /placeholders list.'
 // A model turn in the session debug log: inject.mjs ran for a submitted prompt.
 const SUBMITTED = /UserPromptSubmit \[[^\]]*inject\.mjs\]/
+// n slash commands have ended since the case began: only then does Claude Code put the line into the prompt history (2.1.355).
+const RAN = (n) => new RegExp(`(?:brewmod-placeholders@[^\\n]* command\\.run settled[^]*){${n}}`)
 const PROVIDED = /inject\.mjs\) provided additionalContext/
-const STRIKE = /\x1b\[(?:\d+;)*9(?:;\d+)*m/
-// 6.9.4 restyle SGR, dark theme (suggestion 153, text 231, dim 248 since 2.1.354); the default TUI splits dim runs per word, actions stay whole.
-const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const TOK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;153m${RX(tok)}\\x1b\\[0m`)
-const UNK_A = (tok) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;220m${RX(tok)}\\x1b\\[0m`)
-const ACT_A = (s) => new RegExp(`\\x1b\\[4m\\x1b\\[38;5;231m${RX(s)}\\x1b\\[0m`)
-const LABEL_A = (word) => new RegExp(`\\x1b\\[38;5;248m${RX(word)}`)
-// tmux leaves the colour code out when the row above ends in the same colour (120 columns).
-const HEAD_A = /^(?:\x1b\[38;5;248m)?placeholders 2/m
-// 6.9.5 plan-mode colour (theme planMode, dark 73, light 23): labels, the plan + tag, the head suffix, the plan-effort row; sent addition bold.
-// The default TUI often repaints a coloured run word by word (`\x1b[38;5;73mplan\x1b[39m \x1b[38;5;73mmode`): words may be split by an SGR reset.
-const SGR_WORDS = (s, open) => s.trim().split(/ +/).map(RX).join(`(?:\\x1b\\[(?:39|0)m)? (?:${open})?`)
-const PLAN_A = (s, n = 73) => new RegExp(`\\x1b\\[38;5;${n}m ?${SGR_WORDS(s, `\\x1b\\[38;5;${n}m`)}`)
-const PLAN_SENT_A = (s) => new RegExp(`\\x1b\\[1m\\x1b\\[38;5;73m${SGR_WORDS(s, '\\x1b\\[1m\\x1b\\[38;5;73m')}`)
+// Looks for A(): 6.9.4 restyle, dark theme (suggestion 153, warning 220, text 231, dim 248, planMode 73 since 2.1.354); rst-light-m names the light ones.
+const STRUCK_A = (tok) => [[tok, { fg: 248, strike: true }]]
+const TOK_A = (tok, fg = 153) => [[tok, { fg, bold: true }]]
+const UNK_A = (tok) => TOK_A(tok, 220)
+const ACT_A = (s, fg = 231) => [[s, { fg, underline: true }]]
+const LABEL_A = (s) => [[s, { fg: 248 }]]
+const HEAD_A = LABEL_A('placeholders 2')
+// 6.9.5 plan-mode colour: labels, the plan + tag, the head suffix, the plan-effort row; the sent addition is bold.
+const PLAN_A = (s, fg = 73) => [[s, { fg }]]
+const PLAN_SENT_A = (s) => TOK_A(s, 73)
 const PLAN_ROW_A = PLAN_A('plan mode · effort')
-const SENT_A = /\x1b\[1m\x1b\[38;5;231mUser/
-// Focus foot: the action underlined in the text colour, the dim label run right after it (the row's first label can inherit its SGR from the line above).
-const FOOT_A = /\x1b\[4m\x1b\[38;5;231mmove the caret off \+\+m\x1b\[0m\x1b\[38;5;248m ·/
-// ` alone ` dim and not underlined, then [Enter] in the text colour, not underlined.
-const KEY_A = /\x1b\[38;5;248m alone(?:\x1b\[39m)? \x1b\[38;5;231m\[Enter\]\x1b\[39m/
+const SENT_A = TOK_A('User typed', 231)
+// Focus foot: the action underlined, the dim label right after it; cut row: ` alone ` dim, [Enter] in the text colour, neither underlined.
+const FOOT_A = [...ACT_A('move the caret off ++m'), ...LABEL_A(' · send as typed:')]
+const KEY_A = [...LABEL_A(' alone '), ['[Enter]', { fg: 231 }]]
 const OR_Q = (n) => `/placeholders show ++${n} or ++${n}? alone [Enter]`
 // A turn in progress (spinner row `Concocting… (6s · ↓ 531 tokens)`); a model-driven check waits up to TURN_MS.
 const BUSY = /…\s*\(\d+s/
-const TURN_MS = 120000
+const TURN_MS = 300000
 
 // Shared tmux sessions; a case without `session` gets a fresh one. tui = pinned via --settings (default when absent);
 // warm = one model turn first; isolate = the copy's global root is a scratch dir ({PCFG}, shown as {GDIR}).
@@ -140,9 +141,9 @@ for (const m of HX) {
 }
 // The ++rr typeahead row (its description; the ++rr band head says "review discipline"), a band body row, menu-capped cut rows at 80x24 (default TUI only: fullscreen cuts to its slot, never to the menu).
 const RR_MENU = 'Anti-regression review: regression'
+const RX = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const BAND_ROW = (s) => new RegExp(`^  ${RX(s)}`, 'm')
 const R_CAPPED24 = '... 8 more lines · whole text: /placeholders show ++r'
-const RR_CAPPED24 = '... 14 more lines · whole text: /placeholders show ++rr'
 // ++r with the name menu open, then ?: the 4b311fd9 race at 80x24 (the band must not grow under the closing menu).
 const R_MENU_Q = () => [
   t('++r'), c([B(RECV('++r')), B(R_HEAD), B(FOCUS('++r')), M('++rr')], [B(COMPACT_ANY), B(R_DESC_ROW)]),
@@ -156,7 +157,7 @@ const matrix = (base, cp, title, build, { fam = 'm', tuis = ['default', 'fullscr
 export const CASES = [
   // CP1/CP4: band in both TUIs.
   ...matrix('r-end-menu', 1, '++r, caret at end, typeahead open: focus, whole r text, ++rr row', () => [t('++r'), focusR([B(R_LAST), M('++rr')])]),
-  ...matrix('r-space', 1, '++r then space: compact, nothing cut, no Button', (fs) => [t('++r '), c([B('placeholders 1'), B(COMPACT('++r')), B(fs ? /return verdict first, then findings\.|more lines · whole text: \/placeholders show \+\+r/ : R_LAST)], [B(FOCUS_ANY), B('Show text')])]),
+  ...matrix('r-space', 1, '++r then space: compact, nothing cut, no Button', (fs) => [t('++r '), c([B('placeholders 1'), B(COMPACT('++r')), B(fs ? /returns the verdict first\.|more lines · whole text: \/placeholders show \+\+r/ : R_LAST)], [B(FOCUS_ANY), B('Show text')])]),
   ...matrix('caret-left', 1, 'fix ++r now: compact, Left x4 onto ++r: focus', () => [t('fix ++r now'), compactR(), k('Left', 4), focusR([B(R_LAST)])]),
   ...matrix('r-query', 1, '++r? forces the whole text, typeahead closed', () => [t('++r?'), c([B(R_HEAD), B(FOCUS('++r')), B(R_LAST)], [B(COMPACT_ANY), B(QUERY_R), M(RR_ROW)])]),
   ...matrix('also-row', 4, 'caret view of ++r ++m: also row names the other token, both ways', () => [t('++r ++m'), c([B(M_HEAD), B('also: ++r'), B(FOCUS('++m'))], [B(R_HEAD)]), k('Left', 4), c([B(R_HEAD), B('also: ++m'), B(FOCUS('++r'))], [B(M_HEAD)])]),
@@ -165,7 +166,7 @@ export const CASES = [
   ...matrix('caret-home', 1, '++r fix it: compact, Home onto ++r: focus', () => [t('++r fix it'), compactR(), k('Home'), focusR()]),
   ...matrix('caret-end', 1, 'fix it ++r, Home: compact, End back onto ++r: focus', () => [t('fix it ++r'), k('Home'), compactR(), k('End'), focusR()]),
   ...matrix('rm-caret-m', 1, '++r ++m, caret on ++m: m focus, also ++r, plan-part note', () => [t('++r ++m'), c([B(M_HEAD), B(M_TOP), B('also: ++r'), B(FOCUS('++m')), B(RECV('++m')), B(PLAN_NOTE)], [B(R_HEAD), B(PLAN_ADDS), B(PLAN_PLUS)])]),
-  ...matrix('escape-slash', 1, '++/ ++r: escaped band, nothing sent, token struck through', () => [t('++/ ++r'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/'), A(STRIKE)], [B(R_TOP), B(FOCUS_ANY)])]),
+  ...matrix('escape-slash', 1, '++/ ++r: escaped band, nothing sent, token struck through', () => [t('++/ ++r'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/'), A(STRUCK_A('++r'))], [B(R_TOP), B(FOCUS_ANY)])]),
   ...matrix('escape-backslash', 1, '++\\ ++r: escape alias', () => [t('++\\ ++r'), c([B('++\\  placeholders off: this message is sent exactly as typed'), B('(not sent: ++\\ in this message)'), B('turn back on: delete ++\\')], [B(R_TOP)])]),
   ...matrix('unknown-zz', 1, '++zz: unknown row and list hint', () => [t('++zz'), c([B('++zz  unknown placeholder'), B('names: /placeholders list')], [B(R_TOP)])]),
   ...matrix('m-default', 1, 'default mode ++m: receives label, not-sent-now plan note, show hint; no plan + in focus', () => [t('++m'), c([B(M_HEAD), B(RECV('++m')), B(PLAN_NOTE), B(SHOW('m'))], [B(PLAN_ADDS), B(/placeholders \d+ · plan mode/), B(PLAN_PLUS)])]),
@@ -177,12 +178,12 @@ export const CASES = [
   ]),
 
   // Typeahead accept, recall and undo change the box without prompt.edit: prompt.change redraws the band at once (the box underline still waits for the next key).
-  ...matrix('acc-tab', 4, '++ then Down x5 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 5), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
-  ...matrix('acc-enter', 4, '++ then Down x5 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 5), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
+  ...matrix('acc-tab', 4, '++ then Down x6 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 6), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
+  ...matrix('acc-enter', 4, '++ then Down x6 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 6), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
   // Undo granularity varies live (empty box, hello, ++r seen): the box loses ++rr and the band must not name it any more.
   ...matrix('acc-undo', 4, 'hello ++r, Tab takes ++rr: band names ++rr at once; undo drops ++rr: band no longer names it', () => [t('hello '), c([P('hello')]), t('++r'), c([M('++rr')]), k('Tab'), c([P('hello ++rr'), B('placeholders 1'), B(COMPACT('++rr'))], [B(R_HEAD)]), k('C-_'), c([P(/^❯(?!.*\+\+rr)/m)], [B(COMPACT('++rr')), B(FOCUS('++rr')), B(RR_TOP)])]),
   // The recalled entry names ++r while the last edit saw ++m (then an empty box): a band of ++r can only come from the recall.
-  ...matrix('acc-hist', 4, '/placeholders show ++r sent; ++m typed and killed; Up recalls the command: ++r focus band at once', () => [t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugForbid: [SUBMITTED] }), t('++m'), c([B(M_HEAD)]), k('C-u'), c([P(/^❯\s*$/m)], [B(M_HEAD)]), k('Up'), c([P('/placeholders show ++r'), B(R_HEAD), B(FOCUS('++r'))], [B(M_HEAD)])]),
+  ...matrix('acc-hist', 4, '/placeholders show ++r sent; ++m typed and killed; Up recalls the command: ++r focus band at once', () => [t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(1)], debugForbid: [SUBMITTED] }), t('++m'), c([B(M_HEAD)]), k('C-u'), c([P(/^❯\s*$/m)], [B(M_HEAD)]), k('Up'), c([P('/placeholders show ++r'), B(R_HEAD), B(FOCUS('++r'))], [B(M_HEAD)])]),
   // P1 drop: the engine puts ++r? back, then the fill lands; the band must be the filled line's, as typed by hand (acc-p1-typed, also run on 6.9.4), never the dropped draft's focus.
   ...matrix('acc-p1', 4, 'Enter on ++r? alone: filled show command, compact ++r band of the filled line, no stale focus', () => [t('++r?'), c([B(FOCUS('++r'))]), k('Enter'), c([P('/placeholders show ++r'), B('placeholders 1'), B(COMPACT('++r'))], [B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
   ...matrix('acc-p1-typed', 4, '/placeholders show ++r + space typed by hand: compact ++r band', () => [t('/placeholders show ++r '), c([P('/placeholders show ++r'), B('placeholders 1'), B(COMPACT('++r'))], [B(FOCUS_ANY)])]),
@@ -206,7 +207,7 @@ export const CASES = [
   { id: 'cmd-status-smoke', cp: 1, size: '120x40', mode: 'default', title: '/placeholders prints the status rows', steps: [t('/placeholders'), enter(), c([H('Two-phase review: review every significant change'), H('Anti-regression review: regression')], [H(HANDOFF)])] },
 
   // CP2: /placeholders status, help, list, show and P1 on Enter. Output renders markdown: inline backticks vanish, fenced text stays raw.
-  // 7 names = 6 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
+  // 9 names = 8 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
   { id: 'cmd-status', cp: 2, size: '200x60', mode: 'default', title: '/placeholders: one row per name with plan +/inline tags, full-text line, no ++m.plan', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H(/\+\+\+\s+plugin\s+plan \+\s+Anti-drift cron for the current task/), H(/\+\+m\s+plugin\s+plan \+\s+Manager mode/), H(/\+\+lpinl\s+project\s+inline\s+LP inline fixture/), H(W(STATUS_FULL))], [H('++m.plan'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-status-escape-row', cp: 2, size: '200x60', mode: 'default', title: '/placeholders status: the ++/ escape row', steps: [t('/placeholders status'), enter(), c([H(STATUS_HEAD), H('Send one message as typed: put ++/ anywhere in it')], [H(HANDOFF)])] },
   { id: 'cmd-help', cp: 2, size: '200x60', mode: 'default', title: '/placeholders help: full help, caret and whole-text lines, escape alias, layers, doc links', steps: [t('/placeholders help'), enter(), c([H(HELP_HEAD), H(W(HELP_CARET)), H(W(HELP_WHOLE)), H('Send as typed: ++/ (or ++\\) anywhere in a message'), H(/global = all projects, ~\/\.claude[\w-]*\/placeholders\/<name>\.md/), H('Docs: https://doc-claude.brewcode.app/mods/placeholders/')], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
@@ -276,7 +277,7 @@ export const CASES = [
       k('Enter'), c([H('saved ++lpship (global): {GDIR}/lpship.md, {GDIR}/lpship.plan.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpship as drafted?'), H('Add this plan-mode part to ++lpship?'), H('Where to save ++lpship?'), H('saved ++lpship (global)')] }),
     ],
   },
-  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 7 names.
+  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 9 names.
   {
     id: 'scope-project-add', cp: 4, session: 'scopeProj', title: '/placeholders project add ++lpproj: one Placeholder question (no layer), project-relative saved path',
     steps: [
@@ -299,7 +300,7 @@ export const CASES = [
     { id: 'smoke-p1-fill', title: 'Enter on ++r? alone: dropped, box filled with the show command, no typeahead row (no second Enter)', steps: [t('++r?'), c([B(FOCUS('++r'))]), k('Enter'), c([`${DROPPED}++r? = /placeholders show ++r · ${NOT_SENT}`, P('/placeholders show ++r')], [B(FOCUS_ANY), M(RR_ROW)], { debugForbid: [SUBMITTED] })] },
     { id: 'smoke-escape', title: '++/ ++r: escaped band, nothing sent', steps: [t('++/ ++r'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/')], [B(R_TOP), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })] },
     { id: 'smoke-status', title: '/placeholders: status rows, answered locally', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H('Two-phase review: review every significant change'), H('Anti-regression review: regression'), H(/\+\+lpinl\s+project\s+inline/)], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
-    { id: 'smoke-show-r', title: '/placeholders show ++r: the whole r text, answered locally', steps: [t('/placeholders show ++r'), enter(), c([H(SHOW_HEAD('++r')), H('++r · plugin'), H(/return\s+verdict\s+first,\s+then\s+findings\./)], [H('++m · plugin'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
+    { id: 'smoke-show-r', title: '/placeholders show ++r: the whole r text, answered locally', steps: [t('/placeholders show ++r'), enter(), c([H(SHOW_HEAD('++r')), H('++r · plugin'), H(/returns\s+the\s+verdict\s+first\./)], [H('++m · plugin'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   ].map((x) => ({ ...x, cp: 5, session: 'smoke' })),
 
   // Hotfix 6.9.3: caret band on ++r / ++m, ++r? with the menu open then closed, P1 fill without a typeahead row, manual show still suggests, status/help wording.
@@ -310,28 +311,34 @@ export const CASES = [
   // 6.9.6: a hold ends without our answer. No typeahead while a recalled entry is shown: never menu-capped, never stuck.
   // Band rows are indented 2, printed show output 5: BAND_ROW keeps a check off the transcript above the band.
   ...hx('hx-hist', 'show ++m, show ++r sent; Up recalls show ++r: no menu, uncapped band; Up again to show ++m: uncapped ++m band, not stuck', (fs, small) => [
-    t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugForbid: [SUBMITTED] }),
-    t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugForbid: [SUBMITTED] }),
-    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: multi-agent review'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
-    k('Up'), c([P('/placeholders show ++m'), B(RECV('++m')), B(FOCUS('++m')), ...(!fs && small ? [B(BAND_ROW('Manage; never code/build/test/hand-debug'))] : [])], [B(FOCUS('++r')), M(RR_MENU)]),
+    t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(1)], debugForbid: [SUBMITTED] }),
+    t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(2)], debugForbid: [SUBMITTED] }),
+    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+    k('Up'), c([P('/placeholders show ++m'), B(RECV('++m')), B(FOCUS('++m')), ...(!fs && small ? [B(BAND_ROW('You orchestrate. Never code'))] : [])], [B(FOCUS('++r')), M(RR_MENU)]),
   ]),
-  // Esc drops the rows and the engine asks nothing for the same text: the hold timer grows the band (80x24 default: capped 14 more, grown shows row 4).
-  ...hx('hx-esc-move', '++rr, Left shows the ++rr row, Esc drops it, Right: the band grows by itself', (fs, small) => [
-    t('++rr'), c([B(RECV('++rr')), B(FOCUS('++rr'))], [M(RR_MENU)]),
-    k('Left'), c([B(RECV('++rr')), M(RR_MENU)]),
-    k('Escape'), c([B(RECV('++rr'))], [M(RR_MENU)]),
-    k('Right'), c([B(RECV('++rr')), B(FOCUS('++rr')), ...(!fs && small ? [B(BAND_ROW('Every significant phase: one review'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(RR_CAPPED24)] : [])]),
+  // Esc drops the rows, the band stays capped; Left goes inside the name, where no list opens: the band grows by itself (80x24 default: capped 8 more, grown shows row 4).
+  ...hx('hx-esc-move', '++r with the ++rr row, Esc drops it, Left into the name: the band grows by itself', (fs, small) => [
+    t('++r'), c([B(RECV('++r')), M(RR_MENU)]),
+    k('Escape'), c([B(RECV('++r'))], [M(RR_MENU)]),
+    k('Left'), c([X(4), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+  ]),
+  // Inside a complete name no list opens under the band that has just grown: at 120x40 its top rows used to scroll away (7 of 10 on 7.0.1).
+  ...hx('hx-inside', '++a ++r ++rr, then Left letter by letter through ++rr: full band with its top, no name list', () => [
+    t('++a ++r ++rr '), c([B('placeholders 3')]),
+    k('Left', 2), c([X(13), B(RECV('++rr')), B(FOCUS('++rr'))], [M(RR_MENU)]),
+    k('Left'), c([X(12), B(RECV('++rr')), B(FOCUS('++rr'))], [M(RR_MENU), M('Architecture-first')]),
+    k('Left', 2), c([X(10), B(RECV('++rr')), B(FOCUS('++rr'))], [M(RR_MENU), M('Architecture-first')]),
   ]),
   // Down puts the draft back with the caret at its start (compact); End asks again: our ++rr row and a capped focus band, its top kept.
   ...hx('hx-hist-draft', 'fix ++r with the ++rr row, Esc, Up recalls an entry, Down puts the draft back, End: row and capped band, top kept', () => [
-    t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugForbid: [SUBMITTED] }),
+    t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(1)], debugForbid: [SUBMITTED] }),
     t('fix ++r'), c([B(RECV('++r')), M(RR_MENU)]),
     k('Escape'), c([B(RECV('++r'))], [M(RR_MENU)]),
     k('Up'), c([P('/placeholders show ++m')], [P('fix ++r')]),
     k('Down'), c([P('fix ++r'), B(COMPACT('++r'))], [P('/placeholders show ++m'), M(RR_MENU)]),
     k('End'), c([P('fix ++r'), B(RECV('++r')), B(R_HEAD), B(FOCUS('++r')), M(RR_MENU)], [B(COMPACT_ANY)]),
   ]),
-  ...hx('hx-m-cut', '++m (29 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
+  ...hx('hx-m-cut', '++m (35 sent lines): focus band capped at 15 rows (fewer in fullscreen 80x24), cut line names the show command', (fs, small) => [t('++m'), c([B(M_HEAD), ...(fs && small ? [] : [B(M_TOP)]), B(FOCUS('++m')), B(W(CUT('m'))), B(RECV('++m')), B(PLAN_NOTE)], [B(COMPACT_ANY), B(PLAN_PLUS)])]),
   ...hx('hx-no-button', 'no Show text / Hide text / ctrl+x in compact (3 tokens), focus, escaped and unknown bands', () => [
     t('++a ++r ++rr '), c([B('placeholders 3'), B('(not sent: ++rr wins)')], NO_BUTTON),
     k('Left', 2), c([B(RECV('++rr')), B(FOCUS('++rr'))], NO_BUTTON),
@@ -362,7 +369,7 @@ export const CASES = [
   ...hx('rst-escaped', 'state 4: ++/ in the message: marker and token bold placeholder colour, dim reasons, underlined delete ++/', () => [t('++/ what does ++r do?'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/'), A(TOK_A('++/')), A(TOK_A('++r')), A(LABEL_A('turn')), A(ACT_A('delete ++/'))], [B(FOCUS_ANY), B(COMPACT_ANY)])]),
   ...hx('rst-unknown', 'unknown ++zz: bold warning token, underlined /placeholders list', () => [t('++zz'), c([B('++zz  unknown placeholder'), A(UNK_A('++zz')), A(LABEL_A('names:')), A(ACT_A('/placeholders list'))])]),
   // Light theme (settings `theme`): the same roles under the light palette; the capture is the readability evidence.
-  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(/\x1b\[4m\x1b\[38;[25];[\d;]+mmove the caret off \+\+m\x1b\[0m/), A(/\x1b\[1m\x1b\[38;[25];[\d;]+m\+\+m\x1b\[0m/), A(PLAN_A(PLAN_NOTE, 23))])] },
+  { id: 'rst-light-m', cp: 4, session: 'light120', title: 'light theme, caret on ++m: token, sent rows, labels and actions in the light palette', steps: [t('++m'), c([B(RECV('++m')), B(FOCUS('++m')), B(W(OR_Q('m'))), A(ACT_A('move the caret off ++m', 16)), A(TOK_A('++m', 63)), A(PLAN_A(PLAN_NOTE, 23))])] },
   { id: 'rst-light-compact', cp: 4, session: 'light120', title: 'light theme, three tokens: compact band', steps: [t('++r ++a ++m check the auth module'), c([B('placeholders 3'), B(COMPACT('++r'))])] },
 
   // E2E: what Claude receives (claude -p, paid)
@@ -370,6 +377,7 @@ export const CASES = [
   { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "[REVIEW". If there is none, reply NONE.', expect: ['NONE'], forbid: ['REVIEW DISCIPLINE'], debugForbid: [PROVIDED] },
   { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
   // An empty normal m.md in the (scratch) global layer silences ++m in plan mode too: no block, so no plan addon.
+  { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim every line of the additional context you received that starts with "[", one per line, nothing else.', expect: [GO_TOP, A_TOP, M_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
   { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "[". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_ADDON, M_TOP], debugForbid: [PROVIDED] },
   // Control for the -p mod-tool deny (drive.mjs runPrint): asked outright, the model still cannot call list_placeholders.
   { id: 'e2e-tool-denied', cp: 4, kind: 'print', mode: 'default', title: '-p: the mod tools are denied, so every e2e answer comes from the received context', prompt: 'Call the list_placeholders tool now. If no such tool is available to you, reply with exactly NOTOOL and nothing else.', expect: ['NOTOOL'], forbid: [R_TOP] },

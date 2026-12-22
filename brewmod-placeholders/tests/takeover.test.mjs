@@ -1,0 +1,305 @@
+// takeover.mjs against invented profiles: finding the session, the brief, the odd cases. node --test takeover.test.mjs
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'takeover.mjs')
+const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'takeover-')))
+after(() => fs.rmSync(TMP, { recursive: true, force: true }))
+
+const OLD = 'aaaaaaaa-1111-4111-8111-111111111111'
+const NEW = 'bbbbbbbb-2222-4222-8222-222222222222'
+const ME = 'cccccccc-3333-4333-8333-333333333333'
+
+// ---- Rows of a transcript
+
+const iso = (min) => new Date(Date.UTC(2026, 0, 5, 10, min)).toISOString()
+const base = (min) => ({ isSidechain: false, timestamp: iso(min), entrypoint: 'cli', version: '2.1.355' })
+const user = (min, content, more = {}) => ({ ...base(min), type: 'user', message: { role: 'user', content }, origin: { kind: 'human' }, ...more })
+const said = (min, content, more = {}) => ({ ...base(min), type: 'assistant', message: { role: 'assistant', content }, ...more })
+const text = (t) => [{ type: 'text', text: t }]
+const tool = (name, input) => [{ type: 'tool_use', id: 't', name, input }]
+const queued = (min, prompt, kind) => ({ ...base(min), type: 'attachment', attachment: { type: 'queued_command', prompt, origin: { kind } } })
+const jsonl = (rows) => `${rows.map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n')}\n`
+
+// One profile below a fresh home; `write` adds a transcript of the project folder, last changed at minute `min`.
+function world(folder = 'shop') {
+  const home = fs.mkdtempSync(path.join(TMP, 'home-'))
+  const project = path.join(home, folder)
+  fs.mkdirSync(project, { recursive: true })
+  const config = path.join(home, '.claude-b')
+  const dir = path.join(config, 'projects', project.replace(/[^A-Za-z0-9]/g, '-'))
+  const put = (file, body) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body))
+  }
+  const write = (id, rows, min) => {
+    const file = path.join(dir, `${id}.jsonl`)
+    put(file, jsonl(rows.map((r) => (typeof r === 'string' ? r : { sessionId: id, cwd: project, ...r }))))
+    fs.utimesSync(file, new Date(iso(min)), new Date(iso(min)))
+    return file
+  }
+  const task = (id, status, blockedBy, subject, description) =>
+    put(path.join(config, 'tasks', OLD, `${id}.json`), { id: String(id), subject, description, status, blocks: [], blockedBy })
+  const agent = (id, meta, rows) => {
+    const name = id.includes('/') ? id : `agent-${id}`
+    put(path.join(dir, OLD, 'subagents', `${name}.meta.json`), meta)
+    put(path.join(dir, OLD, 'subagents', `${name}.jsonl`), jsonl(rows))
+  }
+  const live = (id, status, profile = config) => {
+    const file = path.join(profile, 'sessions', '1.json')
+    put(file, { pid: process.pid, sessionId: id, status })
+    return file
+  }
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, TZ: 'UTC', CLAUDE_CODE_SESSION_ID: ME }
+  const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: project, encoding: 'utf8', env })
+  return { home, project, config, dir, put, write, task, agent, live, run }
+}
+
+// ---- One invented session that hit its limit
+
+const PASTE = ['Discount code half written', 'Write the discount rules', 'tests for add are green']
+const LIMIT = { isApiErrorMessage: true, error: 'rate_limit' }
+
+function stopped() {
+  const w = world()
+  const file = w.write(OLD, [
+    user(0, '++m\nBuild the discount feature by docs/plan.md. You may push.'),
+    said(1, [{ type: 'thinking', thinking: 'SECRET-THOUGHT' }]),
+    said(1, tool('Agent', { description: 'Write the discount rules', prompt: 'long brief' })),
+    queued(2, 'Round to two digits, please', 'human'),
+    queued(2, 'AGENT-NOTE', 'task-notification'),
+    user(3, '<task-notification>done</task-notification>', { origin: undefined }),
+    user(4, 'This session is being continued.\nSummary:\nSUMMARY-HEAD\nopen: rounding', { isCompactSummary: true, origin: undefined }),
+    said(5, tool('Write', { file_path: '/nowhere/HANDOVER.md', content: 'x' })),
+    said(6, text('Discount code half written, tests for add are green.')),
+    said(7, text("You've hit your weekly limit"), LIMIT),
+    user(7, 'AGENT-NOTE', { origin: { kind: 'task-notification' } }),
+    { type: 'ai-title', aiTitle: 'Discount feature' },
+  ], 7)
+  w.task(1, 'completed', [], 'add', 'about add')
+  w.task(2, 'in_progress', ['1'], 'discount', 'about discount')
+  w.task(10, 'pending', ['2'], 'rounding', 'about rounding')
+  w.agent('a1', { description: 'Write the add rules', finished: true }, [said(3, text('add is done'))])
+  w.agent('a2', { description: 'Write the discount rules', finished: true }, [said(6, text('half of discount.mjs')), said(7, text('limit'), LIMIT)])
+  return { ...w, file }
+}
+
+const FACTS = {
+  session: /^=== Session aaaaaaaa-1111-4111-8111-111111111111 "Discount feature"$/m,
+  stopped: /^Stopped by: You've hit your weekly limit$/m,
+  request: /^=== First request \(line 1\)\n\+\+m\nBuild the discount feature by docs\/plan\.md\. You may push\.$/m,
+  queued: /line 4\] Round to two digits, please$/m,
+  tasks: /^#2 in_progress: discount \| about discount\n#10 pending after #2: rounding \| about rounding\n#1 completed: add$/m,
+  summary: /line 7\)\nSUMMARY-HEAD\nopen: rounding$/m,
+  cutAgent: /^a2 "Write the discount rules" NOT FINISHED .*: half of discount\.mjs$/m,
+  doneAgent: /^a1 "Write the add rules" finished .*: add is done$/m,
+  words: /line 9\] Discount code half written, tests for add are green\.$/m,
+}
+const LEAK = /SECRET-THOUGHT|AGENT-NOTE|task-notification/
+
+for (const [name, argsOf] of [
+  ['its id', () => [OLD]],
+  ['the start of its id', () => ['aaaaaaaa']],
+  ['its transcript', (w) => [w.file]],
+  ['phrases of its screen', () => PASTE],
+  ['nothing', () => []],
+]) {
+  test(`GIVEN a session that hit its limit WHEN asked by ${name} THEN the brief holds request, tasks, agents and last words, no thinking, no notifications`, () => {
+    const w = stopped()
+
+    const r = w.run(...argsOf(w))
+
+    const facts = Object.entries(FACTS).map(([k, re]) => [k, re.test(r.stdout)])
+    assert.deepEqual({ rc: r.status, facts, isLeaking: LEAK.test(r.stdout) }, { rc: 0, facts: Object.keys(FACTS).map((k) => [k, true]), isLeaking: false }, r.stdout + r.stderr)
+  })
+}
+
+// ---- Which session
+
+const FIRST = (r) => r.stdout.split('\n').filter((l) => l.startsWith('=== Session')).map((l) => l.split(' ')[2])
+
+test('GIVEN a newer session that only got the paste or searched for it WHEN asked by phrases THEN the author of the phrases wins', () => {
+  const w = stopped()
+  const search = `grep -l "${PASTE.join('" "')}" ~/.claude*/projects/*/*.jsonl`
+  w.write(NEW, [user(20, PASTE.join('\n')), said(21, tool('Bash', { command: search }))], 21)
+  w.write(ME, [user(30, PASTE.join('\n')), said(31, text(PASTE.join('\n')))], 31)
+
+  const r = w.run(...PASTE)
+
+  assert.deepEqual(FIRST(r), [OLD], r.stdout)
+})
+
+test('GIVEN two sessions with the only phrase WHEN asked THEN both are listed, newest first, and none is told', () => {
+  const w = stopped()
+  w.write(NEW, [user(20, 'hi'), said(21, text(PASTE[0]))], 21)
+
+  const lines = w.run(PASTE[0]).stdout.trim().split('\n').map((l) => l.replace(/-.*/, ''))
+
+  assert.deepEqual(lines, ['Not clear which session, call again with one id:', '1/1  bbbbbbbb', '1/1  aaaaaaaa'], 'list')
+})
+
+test('GIVEN a busy neighbour in the folder WHEN asked by its id and by nothing THEN it is told as running, and the last session is the one that stopped', () => {
+  const w = stopped()
+  w.write(NEW, [user(20, 'other work'), said(21, text('on it'))], 21)
+  w.live(NEW, 'busy')
+
+  const heads = [w.run(NEW), w.run()].map((r) => /^=== Session (\S+).*\nState: (.*), last write/m.exec(r.stdout)?.slice(1))
+
+  assert.deepEqual(heads, [[NEW, `RUNNING (pid ${process.pid}, busy)`], [OLD, 'ended, its agents too']], 'id and state')
+})
+
+test('GIVEN unknown rows, a broken line, a plan alone, a phrase nobody wrote and the id of no session WHEN asked THEN each answer says so with rc 0', () => {
+  const w = world()
+  w.write(OLD, [{ type: 'novel', body: 'x' }, '{broken'], 1)
+  w.write(NEW, [said(1, tool('ExitPlanMode', { plan: '# PLAN-ALONE' })), said(2, text(`names ${ME}`))], 2)
+
+  const answers = [
+    [[OLD], /, 1 rows unreadable\n[\s\S]*format this script does not know/],
+    [[NEW], /^=== Plan \(line 1\)\n# PLAN-ALONE$/m],
+    [['never written'], /^No session contains any of these phrases\./],
+    [[ME], /^No session with this id\./],
+  ].map(([args, want]) => { const r = w.run(...args); return [r.status, want.test(r.stdout)] })
+
+  assert.deepEqual(answers, Array(4).fill([0, true]), 'rc and sentence per question')
+})
+
+test('GIVEN a call with nothing WHEN the newest session is empty THEN the last one with words is told, and the first line asks for phrases of a pasted screen', () => {
+  const w = stopped()
+  w.write(NEW, [{ type: 'mode', mode: 'x' }, user(20, '<command-name>/effort</command-name>\n<command-args>high</command-args>')], 20)
+
+  const lines = w.run().stdout.split('\n').slice(0, 2)
+
+  assert.deepEqual(lines, [
+    'Chosen without phrases: the last session of this folder. If the prompt holds a pasted screen, call again with phrases of it before anything else.',
+    `=== Session ${OLD} "Discount feature"`,
+  ], 'first lines')
+})
+
+test('GIVEN a project below a folder named projects WHEN asked by phrases THEN its own words still count as its own', () => {
+  const w = world('projects/shop')
+  w.write(OLD, [user(0, 'go'), said(1, text(PASTE.join('. ')))], 1)
+
+  const first = w.run(...PASTE).stdout.split('\n')[0]
+
+  assert.equal(first, 'Found by 3 of 3 phrases', 'first line')
+})
+
+test('GIVEN a successor that recreated the tasks WHEN asked by their three names THEN both sessions are listed', () => {
+  const w = world()
+  const names = ['Write the discount rules', 'Write the rounding', 'Merge the branch']
+  const tasks = (min) => names.map((subject) => said(min, tool('TaskCreate', { subject })))
+  w.write(OLD, [user(0, 'go'), ...tasks(1)], 1)
+  w.write(NEW, [user(20, 'take over'), ...tasks(21)], 21)
+
+  const lines = w.run(...names).stdout.trim().split('\n').map((l) => l.replace(/-.*/, ''))
+
+  assert.deepEqual(lines, ['Not clear which session, call again with one id:', '3/3  bbbbbbbb', '3/3  aaaaaaaa'], 'list')
+})
+
+// `link` = what a second profile shares with the first; the session ran in the second one.
+for (const [name, link] of [
+  ['the whole folder projects', () => ''],
+  ['the folder of this project', (w) => path.basename(w.dir)],
+]) {
+  test(`GIVEN two profiles that share ${name} by a link WHEN asked by id, phrases and nothing THEN one session is told, with the process and tasks of the profile it ran in`, () => {
+    const w = world()
+    const second = path.join(w.home, '.claude-c')
+    w.write(OLD, [user(0, 'go'), said(1, text(PASTE.join('. ')))], 1)
+    w.put(path.join(second, 'tasks', OLD, '1.json'), { id: '1', subject: 'rounding', status: 'pending', blockedBy: [] })
+    const shared = path.join('projects', link(w))
+    fs.mkdirSync(path.dirname(path.join(second, shared)), { recursive: true })
+    fs.symlinkSync(path.join(w.config, shared), path.join(second, shared))
+
+    const ended = w.run(OLD)
+    w.live(OLD, 'idle', second)
+    w.task(1, 'pending', [], 'stale copy in the first profile')
+    const answers = [ended, w.run(OLD), w.run(...PASTE.slice(0, 2)), w.run()].map((r) => [FIRST(r), /^State: (\w+)/m.exec(r.stdout)?.[1], /^Profile: ([^,]*)/m.exec(r.stdout)?.[1], /^#1 .*$/m.exec(r.stdout)?.[0]])
+
+    const told = (state) => [[OLD], state, second, '#1 pending: rounding']
+    assert.deepEqual(answers, [told('unknown'), told('RUNNING'), told('RUNNING'), told('RUNNING')], 'session, state, profile, task per question')
+  })
+}
+
+test('GIVEN a record of a dead session whose pid another program got WHEN told THEN the session has ended', () => {
+  const w = stopped()
+  const record = w.live(OLD, 'idle')
+  fs.utimesSync(record, new Date(iso(7)), new Date(iso(7)))
+
+  const state = /^State: ([^,]*)/m.exec(w.run(OLD).stdout)?.[1]
+
+  assert.equal(state, 'ended', 'state')
+})
+
+// ---- The brief
+
+test('GIVEN a skill command as first request, an answer in a dialog and an agent of a workflow WHEN told THEN all three are in the brief', () => {
+  const w = world()
+  w.write(OLD, [
+    user(0, '<command-message>ship</command-message>\n<command-name>/ship</command-name>\n<command-args>build the cart, all four steps</command-args>'),
+    user(1, [{ type: 'tool_result', tool_use_id: 't', content: 'answered' }], { origin: undefined, toolUseResult: { answers: { 'Which color?': 'Amber' } } }),
+    said(2, text('on it')),
+  ], 2)
+  w.agent('workflows/wf_1/agent-w1', { description: 'Check the prices', finished: true }, [said(2, text('prices are right'))])
+
+  const out = w.run(OLD).stdout
+
+  const got = [/^=== First request.*\n.*$/m, /line 2\] .*$/m, /^w1 ".*" finished/m].map((re) => re.exec(out)?.[0])
+  assert.deepEqual(got, ['=== First request (line 1)\n/ship build the cart, all four steps', 'line 2] Which color? -> Amber', 'w1 "Check the prices" finished'], out)
+})
+
+test('GIVEN long Cyrillic texts in every section, 90 open tasks and 40 agents WHEN told THEN the brief stays below the limit of the Bash tool and every open task is there', () => {
+  const w = world()
+  const long = 'длинный текст '.repeat(3000)
+  const docs = Array.from({ length: 30 }, (_, i) => path.join(w.home, `документ-${i}.md`))
+  docs.forEach((f) => w.put(f, 'x'))
+  w.write(OLD, [
+    ...Array.from({ length: 41 }, (_, i) => user(i, long)),
+    said(41, tool('ExitPlanMode', { plan: `ПЛАН ${long}` })),
+    ...docs.map((f) => said(41, tool('Write', { file_path: f }))),
+    user(41, `Summary:\n${long}`, { isCompactSummary: true }),
+    ...Array.from({ length: 9 }, (_, i) => said(42 + i, text(long))),
+  ], 55)
+  Array.from({ length: 90 }, (_, i) => w.task(i + 1, 'pending', [], long, long))
+  Array.from({ length: 40 }, (_, i) => w.agent(`b${i}`, { description: long }, [said(1, text(long))]))
+
+  const out = w.run(OLD).stdout
+
+  const got = { isBelow: Buffer.byteLength(out) < 29000, open: out.match(/^#\d+ pending/gm)?.length, isBroken: out.includes('\uFFFD') }
+  assert.deepEqual(got, { isBelow: true, open: 90, isBroken: false }, `${Buffer.byteLength(out)} bytes`)
+})
+
+test('GIVEN a line number WHEN added to the id THEN that row comes in full, without thinking', () => {
+  const w = stopped()
+
+  const rows = ['7', '2'].map((n) => w.run(OLD, n).stdout)
+
+  assert.deepEqual(rows, ['This session is being continued.\nSummary:\nSUMMARY-HEAD\nopen: rounding\n', 'line 2: nothing readable\n'], 'summary row, thinking row')
+})
+
+test('GIVEN two worktrees, one named in the transcript, a successor that moved to the other and an older neighbour at work WHEN told THEN the named folders with their changes and both sessions are listed', () => {
+  const w = world()
+  const git = (...a) => execFileSync('git', ['-C', w.project, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' })
+  const [named, silent] = ['shop-a', 'shop-b'].map((n) => path.join(w.home, n))
+  git('init', '-b', 'main')
+  git('commit', '--allow-empty', '-m', 'x')
+  git('worktree', 'add', '-b', 'feat/a', named)
+  git('worktree', 'add', '-b', 'feat/b', silent)
+  w.put(path.join(named, 'new.txt'), 'x')
+  w.write(OLD, [user(10, 'go'), said(11, tool('Bash', { command: `cd ${named} && ls` }))], 11)
+  w.write(NEW, [user(20, `take over ${OLD}`), said(21, text('on it'), { cwd: silent })], 21)
+  w.write('dddddddd-4444-4444-8444-444444444444', [user(5, 'long agent run')], 5)
+  w.live('dddddddd-4444-4444-8444-444444444444', 'busy')
+
+  const out = w.run(OLD).stdout
+
+  const [folders, sessions] = ['Git folders it used', 'Other sessions in these folders'].map((h) => out.split(`=== ${h}\n`)[1]?.split('\n\n')[0].split('\n'))
+  assert.deepEqual({ folders, sessions: sessions?.map((l) => l.match(/^\w+|ended|RUNNING|NAMES THIS SESSION/g)) }, {
+    folders: [`${w.project}  branch main  clean`, `${named}  branch feat/a  1 uncommitted`],
+    sessions: [['bbbbbbbb', 'ended', 'NAMES THIS SESSION'], ['dddddddd', 'RUNNING']],
+  }, out)
+})

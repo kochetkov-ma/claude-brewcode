@@ -1,6 +1,6 @@
 # Hook Events Reference
 
-Facts hold on Claude Code 2.1.301+, checked on 2.1.354. A version tag marks something newer. Tags: `probe` = seen live, undocumented; `changelog` = release note only; no tag = [official docs](https://code.claude.com/docs/en/hooks).
+Facts hold on Claude Code 2.1.301+, checked on 2.1.355. A version tag marks something newer. Tags: `probe` = seen live, undocumented; `changelog` = release note only; no tag = [official docs](https://code.claude.com/docs/en/hooks).
 PTU PreToolUse, POT PostToolUse, PR PermissionRequest, SS SessionStart, PCD PostCompact, MD MessageDisplay, SA subagent, AC `additionalContext`, FM frontmatter, DEF default.
 
 ## Session Lifecycle
@@ -12,7 +12,7 @@ UserPromptSubmit -> UserPromptExpansion (typed command)
   -> PostToolBatch (once per parallel batch) -> next model call
   -> Stop, or StopFailure (API error), or Interrupt
 Agent call: PTU -> POT (at launch) and SubagentStart -> [work] -> SubagentStop; a call that waits: POT last
-Compaction: PreCompact -> [summary] -> PCD, SS `compact`
+Compaction: PreCompact -> [summary] -> SS `compact`, PCD
 ```
 
 ## All 35 Hook Events
@@ -65,8 +65,8 @@ Compaction: PreCompact -> [summary] -> PCD, SS `compact`
 - **UserPromptExpansion**: a typed `/skillname` fires this, never a PTU hook on `Skill`.
 - **PTU**: not fired for `@`-mentioned files (unless `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`), `EndConversation` (nor POT, PR) and a skill's `!` commands. File paths are absolute, with backslashes on Windows: normalize before comparing. Never double backslashes in a Bash command (refused since 2.1.341, changelog). `mcp_server` = `{name,source,built_in?}`: trust `source`, not the name. `built_in` (2.1.337+, type file) = a server of Desktop or VS Code itself, which may run commands: still check the name.
 - **PR**: not run for a sandboxed command's network request: use Notification `permission_prompt`.
-- **POT**: `tool_response` = the tool's structured output (`Write`: `{filePath,type:"create"}`; `ExitPlanMode`: `plan`,`filePath`).
-  - `Agent`, call that waited: `status:"completed"`,`agentId`,`content`,`resolvedModel`,`modelsUsed`,`totalTokens` and `usage` (final request only),`totalDurationMs`,`totalToolUseCount`. Default launch: `status:"async_launched"`,`agentId`,`outputFile`, no report.
+- **POT**: `tool_response` = the tool's structured output (`Write`: `{filePath,type:"create"}`; `ExitPlanMode`: `plan`,`filePath`). `filePath` can be relative, as Claude wrote it: take the path from `tool_input`.
+  - `Agent`, call that waited: `status:"completed"`,`agentId`,`content`,`resolvedModel`,`modelsUsed`?,`totalTokens` and `usage` (final request only),`totalDurationMs`,`totalToolUseCount`. Default launch: `status:"async_launched"`,`agentId`,`outputFile`, no report.
   - A command moved to the background shows an empty or cut success (changelog 2.1.349, 2.1.352): empty output is not a pass; `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` avoids it and turns off all background tasks. Moved at its `timeout`: `tool_response.backgroundTaskId` is set (probe).
   - Managed hooks also run after some failed calls: `tool_response` is then the error string.
 - **PostToolBatch**: `tool_response` = the text Claude sees (`Read`: numbered lines), not POT's object: never reuse a POT parser.
@@ -74,13 +74,14 @@ Compaction: PreCompact -> [summary] -> PCD, SS `compact`
 - **Notification**: `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog` after ~6 s without typing; `idle_prompt` ~60 s after the response, not while a background agent runs. `auth_storage_failure` replaces `auth_success` when credentials cannot be saved. `plugin_notification`: a mod's `$.ui.notify`.
 - **SubagentStart**: also on SA resume and on each message to an in-process teammate.
 - **SubagentStart, SubagentStop**: the built-in `web-fetch` subagent runs these hooks from managed settings only: match `WebFetch` on PTU/POT.
-- **SubagentStop**: also fires for internal agents (prompt suggestions, `/btw`) with `agent_type` = the session's own agent or `""`, which a named matcher never matches. Before 2.1.311 it fired repeatedly while the SA ran (changelog): guard against repeats.
+- **SubagentStop**: also fires for internal agents (prompt suggestions, `/btw`, compaction) with `agent_type` = the session's own agent or `""`, which a named matcher never matches. Before 2.1.311 it fired repeatedly while the SA ran (changelog): guard against repeats.
 - **Stop**: after 8 blocks in a row the turn ends anyway (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`); any tool call resets the count. After schema-valid structured output the turn can end although the hook blocks.
 - **TaskCreated**: only the `TaskCreate` tool, so never in a session without Task tools. **TaskCompleted**: `TaskUpdate`, or a teammate that ends its turn with tasks in progress.
 - **PreCompact**: `auto` includes idle compaction. Blocking a recovery compaction surfaces the API error and fails the request.
-- **StopFailure**: HTTP 529 arrives as `server_error` (probe); `overloaded` and `verification_required` exist only in the type file.
+- **StopFailure**: HTTP 529 arrives as `server_error`. `-p` does not wait for this hook and may kill what it detached: in CI test the exit code of `claude -p`, 1 after an API error (probe).
 - **Interrupt**: an interrupt ends the main turn, `Stop` does not run. Only `terminalSequence` is read; timeout 30 s. `system` = PR hook `interrupt:true`, plugin, permission check. Not while Claude Code exits or on `Ctrl+Enter`.
 - **ConfigChange**: not for server, MDM or registry policy, nor for what this session saves itself (`/model`).
+- **CwdChanged**: `-p` does not wait for this hook (probe).
 - **FileChanged**: the watcher starts only when a matcher or `watchPaths` (from SS, CwdChanged, FileChanged) names a file. Keep `watchPaths` narrow.
 - **DirectoryAdded**: not for `--add-dir` at startup (use SS), the `/permissions` tab or nested folders.
 - **WorktreeCreate**: replaces git, `.worktreeinclude` included: copy `.env` yourself. Fires for every worktree Claude Code makes itself, not for `git worktree add` in Bash (gate that with PTU); from a plugin not for `--worktree` with `--tmux`. An absolute path with `.`/`..`, or a path through a symlink inside the repo, is refused.
@@ -88,7 +89,7 @@ Compaction: PreCompact -> [summary] -> PCD, SS `compact`
 - **PreModelSwitch**: only for changes a user or client requests; automatic fallback and resume reach PostModelSwitch alone, a fallback chain that serves one turn neither. A target without a canonical name runs every hook: check `to_model` in the handler.
 - **ElicitationResult**: skipped when an Elicitation hook answered. Also runs when the user declines or cancels, and its `action` replaces theirs: check input `action` before returning `accept`.
 - **MD**: `-p`/SDK: once per message (`index` 0, `final` true). The last `delta` can be empty: end on `final`.
-- **InstructionsLoaded**: also for an `AGENTS.md` read directly (2.1.346+) and after `/cd` (2.1.348+, changelog): `memory_type` `Project`, `load_reason` `session_start` or `nested_traversal`.
+- **InstructionsLoaded**: also for an `AGENTS.md` read directly (2.1.346+) and after `/cd` (2.1.348+, changelog): `memory_type` `Project`, `load_reason` `session_start` or `nested_traversal`. `-p` does not wait for this hook (probe). A project inside a session's scratchpad loads no CLAUDE.md and no rules, so test instructions and this hook in a `mktemp -d` folder outside it (probe).
 - **PermissionDenied**: only denials by auto mode.
 - **PreSkillShellCommand**: runs after the permission check on `!` commands, also in `bypassPermissions`. Put a PTU gate's script on both events (`hookEventName` may stay `PreToolUse`). The loading skill's own FM hooks do not apply on its first load or inside a SA; for a forked skill neither its own nor its SA's do. Older CLIs run `!` commands unchecked and open a warning dialog: set the managed `requiredMinimumVersion`.
 
@@ -97,7 +98,7 @@ Compaction: PreCompact -> [summary] -> PCD, SS `compact`
 `session_id`,`prompt_id`? (absent before the first input),`transcript_path`,`cwd`,`permission_mode`?,`hook_event_name`,`scratchpad_dir`?,`agent_id`? (SA or in-process teammate only, so it marks a SA call),`agent_type`? (also with `--agent`).
 
 - `permission_mode`: `default`,`plan`,`acceptEdits`,`auto`,`dontAsk`,`bypassPermissions`; the mode labelled Manual arrives as `default`. Not on every event (none on SS, SubagentStart, StopFailure, PreCompact: probe).
-- `model` (inside a subagent: its own) and `context_window.context_window_size` (tokens), 2.1.345+: PTU, POT, PostToolUseFailure, PostToolBatch, PR, PreSkillShellCommand, Stop, SubagentStop, StopFailure, Interrupt. SS has `model` only, sometimes absent. None on UserPromptSubmit, SubagentStart, SessionEnd (probe). Switch events: `from_model`/`to_model`. Treat as optional.
+- `model` (inside a subagent: its own) and `context_window.context_window_size` (tokens), 2.1.345+: PTU, POT, PostToolUseFailure, PostToolBatch, PR, PermissionDenied, PreSkillShellCommand, Stop, SubagentStop, StopFailure, Interrupt, InstructionsLoaded (not at session start). SS has `model` only, sometimes absent. None on UserPromptSubmit, SubagentStart, SessionEnd (probe). Switch events: `from_model`/`to_model`. Treat as optional.
 - `effort.level` (`low`,`medium`,`high`,`xhigh`,`max`; also `$CLAUDE_EFFORT`): same events, only when the model supports effort.
 - The transcript lags: take the final text from `last_assistant_message`.
 
@@ -115,7 +116,7 @@ PTU `tool_input` = the tool's own parameters: Bash/PowerShell `command`,`timeout
 | POT on `Agent` holds the report only when the call waited. Default launch: it fires at launch with `tool_response.status:"async_launched"`; the text `Async agent launched successfully` is only in Claude's result and PostToolBatch. Auto mode, call that waited: `content` is a short hand-back note | read the report on SubagentStop. The parent gets it later as a `<task-notification>` prompt | docs + probe |
 | default mode, and forks even in auto mode: no `SubagentHandback` call | never branch on `permission_mode`; below 2.1.353 guard both paths | probe |
 | `agent_id` stays the same on SubagentStart, PTU/POT, every SubagentStop, after a block and after a `SendMessage` resume | safe key for per-agent state | probe |
-| `stop_hook_active` can be `true` after a harness nudge no hook caused | not proof that this hook already blocked | probe |
+| `stop_hook_active` can be `true` after a harness nudge no hook caused | not proof that this hook already blocked: a SubagentStop gate counts its own blocks (`hooks-templates.md`) | probe |
 | a PTU allow-list on matcher `.*` without `SubagentHandback` denies the report call | list it, or the subagent cannot report | probe |
 | UserPromptSubmit also fires for subagent deliveries: `prompt` starts with `<task-notification>` or `<agent-message from=` | a hook that matches user text returns `{}` early on those prefixes | docs + probe |
 | it also fires on scheduled tasks (`/loop`) and messages from another session; the `source` field of the type file does not arrive in `-p` (probe) | never assume a human typed `prompt` | docs |
@@ -129,7 +130,7 @@ PTU `tool_input` = the tool's own parameters: Bash/PowerShell `command`,`timeout
 | `systemMessage`, AC | both reach Claude on the next turn (an idle session waits for the next user interaction); the user sees neither |
 | exit 2 | blocks nothing; from 2.1.345 its stderr reaches Claude on the next turn (`... hook ran in the background and exited with code 2, so it didn't block anything. Its stderr: ...`): never use it as a quiet exit |
 | `asyncRewake:true` | background without `async`; exit 2 wakes Claude at once even when idle, with stderr (stdout when empty). Needed only for that |
-| `-p` | kills unfinished async hooks at the end (`cancelled`): detach work that must outlive the session |
+| `-p` | kills unfinished async hooks at the end (`cancelled`), and often what they detached: work that must outlive the session is detached by a hook without `async`, on an event `-p` waits for (probe) |
 
 ## Matcher Patterns
 
@@ -139,6 +140,6 @@ PTU `tool_input` = the tool's own parameters: Bash/PowerShell `command`,`timeout
 - `FileChanged` watches the literal names between `|` (`.envrc|.env`) in the working directory only (elsewhere: `watchPaths`), never a regex or glob, `"*"` included. A group without a matcher runs for every watched file and adds none.
 - Shell inspection: `Bash|PowerShell`; Windows without Git Bash has no Bash tool.
 - MCP tools: `mcp__memory__.*`; without the trailing `.*` it matches nothing. From a plugin: `mcp__plugin_<plugin-name>_<server-name>__<tool>`, so `mcp__plugin_my-plugin_db__.*`; the bare server key never matches. `if` takes the same scoped name.
-- Agent types: `Explore`, `Plan`, `general-purpose`, the FM `name`; from a plugin `^my-plugin:reviewer$`. The spawn tool is `Agent`, never `Task` (probe).
+- Agent types: `Explore`, `Plan`, `general-purpose`, the FM `name`; from a plugin `^my-plugin:reviewer$`. The `tool_name` of a launch is `Agent`, but a matcher that matches `Task` fires on it too: for the task tools write `TaskCreate|TaskUpdate` (probe).
 - Model switches: the name matched is that of `to_model` without `[1m]`, aliases and provider IDs resolved: `.*opus.*`.
 - Monitor (2.1.314+): a PTU or PR matcher for `Bash` also gets Monitor's shell commands, as a Bash call on which only deny and ask work; POT does not. A matcher that includes Monitor (`Bash|Monitor`, `.*`, none) gets Monitor's own input, where `allow` and `updatedInput` apply; `if: "Monitor(tail *)"`.

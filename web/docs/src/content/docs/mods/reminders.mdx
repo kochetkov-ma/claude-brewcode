@@ -97,7 +97,7 @@ Change or stop the repeat in your own words: `/remind edit check-prod every Frid
 | ✎ note | `remind me Friday to reply to Ana about pricing` | Claude shows the full text and closes it: the work is yours |
 | someday | `someday try the new semble release` | It has no date and is never due. You see it only when you ask; give it a date with `/remind snooze` |
 
-A reminder belongs to the project you are in. For one that shows up in every project, say "in every project" or start with `/remind global`.
+A reminder belongs to the folder you started Claude in. For one that shows up in every project, say "in every project" or start with `/remind global`.
 
 ## When it is due
 
@@ -138,18 +138,28 @@ Up to three reminders are listed; the last line counts the rest.
 | `/remind reopen <id> [when]` | Brings back a closed one |
 | `/remind help` | All of this in the chat, the folders and the state of the desktop alert |
 
+### In `claude -p`
+
+Instead of `/remind` write `remind me ...`, `use update_reminder: run <id>` or `use update_reminder: edit <id> <change>`:
+
+```bash
+claude -p "remind me tomorrow at 9 to check prod"
+```
+
+With the command in front, your words, `run` and `edit` change nothing and the exit code is 1, because such a run cannot hand them to Claude. The same goes for an SDK host that does not offer the `AskUserQuestion` tool. With `--output-format stream-json` the exit code stays 0. The lists and `done`, `cancel`, `snooze` and `reopen` work. Any command that could not do its job, for example because of a wrong number or time, exits with 1 too.
+
 ## Settings
 
 | Setting | Default | Effect |
 |---------|---------|--------|
-| `Reminder picker prefix` in `/config` | `**` | The characters that open the list and run a reminder |
+| `Reminder picker prefix` in `/config` | `**` | The characters that open the list and run a reminder: 2 to 8 punctuation characters, not `_`, not starting with `/` |
 | `Reminder cooldown (minutes)` in `/config` | `60` | How long Claude waits before it mentions the same reminders again |
 | `Reminder desktop alert` in `/config` | on | The alert outside the terminal |
 | `git` in `.claude/reminders.json` | `off` | `{"git": "commit"}` or `{"git": "commit-push"}`: Claude commits each changed project reminder, that file only |
 
 ## The files
 
-Project reminders are in `.claude/scheduled/`, global ones in `~/.claude/reminders/` (or under `CLAUDE_CONFIG_DIR`). You can write and edit them by hand:
+Project reminders are in `.claude/scheduled/` of the folder you started Claude in, global ones in `~/.claude/reminders/` (or under `CLAUDE_CONFIG_DIR`). A session started in a subfolder does not show the reminders of the folder above. You can write and edit them by hand:
 
 ```text
 due: 2026-12-22T09:00:00Z
@@ -164,7 +174,7 @@ check prod
 `due` is in UTC and ends in `Z`; `none` means someday. `every` is your local time: `daily HH:MM`, `weekdays HH:MM` or `weekly mon HH:MM`. The text after the blank line is what Claude runs or shows.
 
 - Closed reminders are deleted after 30 days. With `git` switched on, project files stay until Claude deletes them in a commit.
-- The mod itself never runs git and does not touch `.gitignore`: commit the folder to share reminders, or ignore it.
+- The mod itself never runs git and does not touch your `.gitignore`: commit the folder to share reminders, or ignore it.
 - With two sessions open, only one can run a reminder. The other one says `is already running in another session since ...`. A number always means the reminder you see beside it: if another session has closed or moved that one, nothing runs and a notice says so. If a session crashes, the reminder is free again after 6 hours.
 - `claude -p`, the SDK and subagents are never interrupted by a reminder.
 

@@ -1,8 +1,8 @@
-// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.301, 88x30 main-screen TUI, mod 6.9.5): times in s.
+// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.355, 88x30 main-screen TUI, mod 8.1.0): times in s.
 // Same renderer and gates as placeholders.story.js; window = this story's loop bounds for record-gifs.mjs --check.
 window.PH_STORY = {
   term: { cols: 88, rows: 30 },
-  aria: 'Claude Code prompt: type ++m and the caret on it shows the lines Claude receives, cut to fit with a "... 16 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]" row; type ? to make ++m?, Enter fills the box with /placeholders show ++m and sends nothing to Claude, Enter again prints the whole ++m text in the chat; scrolled up it starts with "++m · full text as sent"',
+  aria: 'Claude Code prompt: type ++m and the caret on it shows the lines Claude receives, cut to fit with a "... 22 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]" row; type ? to make ++m?, Enter fills the box with /placeholders show ++m and sends nothing to Claude, Enter again prints the whole ++m text in the chat; scrolled up it starts with "++m · full text as sent"',
   window: [20, 30],
   loop: 24, end: 23, fps: 10, still: 4,
   chapters: [[0, 'type ++m'], [2.0, 'cut to fit'], [8.0, '++m?'], [10.5, 'enter'], [14.5, 'enter again']],
@@ -46,7 +46,7 @@ window.PH_STORY = {
     { screen: 'ft-4-q', has: '❯\u00a0++m?\n', why: '? typed right after the token' },
     { screen: 'ft-5-fill', has: '++m? = /placeholders show ++m · not sent to Claude ·', why: 'P1 notice (show.ts)' },
     { screen: 'ft-5-fill', has: '❯\u00a0/placeholders show ++m\n', why: 'P1 fill in the box' },
-    { screen: 'ft-6-print', has: 'Deliver the embedded role + graph, not implementation code.', why: 'last line of the m.plan.md part' },
+    { screen: 'ft-6-print', has: 'Deliver role and graph, no implementation code.', why: 'last line of the m.plan.md part' },
     { screen: 'ft-6-print', has: '⏸ manual mode on · ? for shortcuts', why: 'idle footer: no Claude turn running' },
     { screen: 'ft-7-top', has: '❯ /placeholders show ++m\n', why: 'the command that printed it' },
     { screen: 'ft-7-top', has: 'brewmod-placeholders: ++m · full text as sent · plan mode off', why: 'show output head (show.ts)' },

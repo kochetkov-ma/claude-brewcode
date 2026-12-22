@@ -1,5 +1,5 @@
- ▐▛███▛█   Claude Code v2.1.301
-▝▜██████▀  Opus 5.5 · Claude Max
+ ▐▛███▛█   Claude Code v2.1.355
+▝▜██████▀  Opus 5.6 with medium effort · Claude Ultra
  ▝▝   ▝▝   ~/brewery
 
 ++m · Claude receives these lines now:                                              [-]
@@ -7,17 +7,17 @@
 
   [ROLE: MANAGER]
 
-  Manage; never code/build/test/hand-debug: the main context is for orchestration.
+  You orchestrate. Never code, build, test or debug in the main context: agents do
+  that.
 
-  Protocol: 1) TaskList; graph exists -> reuse it, else TaskCreate the full graph
-  before any work. 2) addBlockedBy/addBlocks only for real data-handoffs, else
-  parallel. 3) TaskUpdate owner, then launch. 4) Validate reports, integrate;
-  completed only when truly done; failure -> follow-up task + re-delegate. 5) all
-  code written -> final task: simplify, strip over-engineering.
-  No Task tools (CLAUDE_CODE_ENABLE_TODO_TOOLS=1 unset) -> same numbered graph
-  in the plan or .claude/features/<task>.md.
-  ... 16 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 18 lines
+  1. Call TaskList. Reuse an existing graph, else create the whole graph with
+     TaskCreate before any work.
+  2. Use addBlockedBy/addBlocks only for a real data handoff; everything else runs
+     in parallel.
+  3. Set the owner with TaskUpdate, then launch the best-matching expert for each
+     task, else general-purpose.
+  ... 22 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 17 lines
 close: move the caret off ++m · send as typed: ++/
 
 ────────────────────────────────────────────────────────────────────────────────────────

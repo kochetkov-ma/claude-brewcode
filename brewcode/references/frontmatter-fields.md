@@ -1,6 +1,6 @@
 # Skill frontmatter fields
 
-> verified_on: 2.1.354
+> verified_on: 2.1.355
 
 Tags: (probe) = seen live, not in the docs; (changelog) = release note only; no tag = official docs.
 
@@ -49,7 +49,8 @@ A skill folder may be a symlink. A folder that holds `.claude-plugin/plugin.json
 | `argument-hint` | none | shown after `/name`; form and use: `prompt-contract.md` |
 
 Never set `disable-model-invocation: true` together with `user-invocable: false`: nobody can run that skill.
-Distributed Brewcode skills set `disable-model-invocation: true` and leave `user-invocable` at its default. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
+Claude may run a user-only skill when the user's plain message names it as `/name`, a separate word without punctuation. This does not hold for a subagent, for a name in the arguments or the body of another skill, or, outside auto mode, after the first task notification (probe). The `Skill` call can still ask: `execution-model.md` Tool pre-approval.
+Distributed Brewcode skills set `disable-model-invocation: true` and leave `user-invocable` at its default. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewdoc:memory-sync-setup`, `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
 
 ## Execution
 
@@ -69,14 +70,14 @@ Distributed Brewcode skills set `disable-model-invocation: true` and leave `user
 | Field | Rule |
 |---|---|
 | `arguments` | string or list of names for `$name` substitution, in order; the first 64, each up to 64 characters. House skills take one free-form prompt instead |
-| `paths` | globs, comma string or list: the skill is offered only once Claude works on a matching file. Relative to the primary working directory; files outside it never match |
+| `paths` | globs, comma string or list: the skill is offered only once Claude works on a matching file. Relative to the primary working directory: `src/**` matches a `src` at any depth, `/src/**` and `src/**/*.txt` only the top one, `./src/**` nothing (probe). Files outside it match only after Claude did `cd` into an added folder |
 | `shell` | `bash` or `powershell` for `!` lines; PowerShell needs its tool on (macOS, Linux: `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`) |
 | `metadata` | map for your own data, ignored; any other type is dropped. Do not reuse field names such as `paths` as keys |
 | `license`, `compatibility` | SPDX ID; environment needs, up to 500 characters. Claude Code ignores both. House: `license: MIT` as the last key |
 
 ## House keys
 
-Brewcode convention: `validate-skill.sh` accepts them, Claude Code ignores them.
+Brewcode convention: `validate-skill.sh` accepts them, Claude Code ignores them. A skill host outside Claude Code reads `cli` and `version`.
 
 | Key | Rule |
 |---|---|

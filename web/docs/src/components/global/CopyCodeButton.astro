@@ -29,7 +29,7 @@
 
       pre.style.position = 'relative';
       pre.classList.add('group');
-      pre.appendChild(btn);
+      pre.prepend(btn);
       if (!pre.hasAttribute('tabindex') && (pre.scrollWidth > pre.clientWidth || pre.scrollHeight > pre.clientHeight)) {
         pre.tabIndex = 0;
       }

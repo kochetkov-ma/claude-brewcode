@@ -327,6 +327,11 @@ export class PluginFilesGone extends Error {
   }
 }
 
+// `{plugin_root}` in a text = this version's plugin folder: how a text names a script the mod ships (port of inject.mjs); a saved copy gets the slot back.
+const ROOT_SLOT = '{plugin_root}'
+export const fillRoot = (raw: string, pluginRoot: string): string => raw.split(ROOT_SLOT).join(trimSep(pluginRoot))
+export const slotRoot = (text: string, pluginRoot: string): string => text.split(trimSep(pluginRoot)).join(ROOT_SLOT)
+
 // A listing failure, a missing or unreadable shipped default rejects and leaves the cache untouched (the caller fails open); an unreadable user file is skipped.
 export async function loadRegistry(io: Io, roots: Roots, cache: RegistryCache): Promise<Registry> {
   const layers: LayerFiles[] = []
@@ -356,7 +361,7 @@ export async function loadRegistry(io: Io, roots: Roots, cache: RegistryCache): 
         continue
       }
       try {
-        const raw = await io.read(`${spec.dir}/${en.name}`)
+        const raw = fillRoot(await io.read(`${spec.dir}/${en.name}`), roots.pluginRoot)
         if (hit?.error !== undefined || hit?.raw !== raw) changed = true
         kept.set(stem, { sig: fsig, raw })
       } catch (err) {

@@ -18,7 +18,7 @@ const item = (due: string, title: string, status = 'pending', extra = ''): strin
 
 // Stubs beneath the mod: an in-memory file system over `tree`, fixed env and session, recorders for toasts, tools, command, submits.
 function wire(on: On, tree: Tree) {
-  const live = { root: ROOT, sid: SID }
+  const live = { root: ROOT, sid: SID, tools: [] as string[] }
   const ops = { vars: {} as Record<string, string>, live, writes: [] as [string, string][], toasts: [] as string[], notifies: [] as [string, string | undefined][], tools: [] as string[], defs: [] as { name: string; description: string; inputSchema: { required?: string[] } }[], cmds: [] as unknown[], submits: [] as string[], fills: [] as string[], logs: [] as string[], box: { text: '' } }
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('fs.exists', (_$, e) => ({ value: e.path in tree || Object.keys(tree).some((k) => k.startsWith(`${e.path}/`)) }) as never)
@@ -45,6 +45,7 @@ function wire(on: On, tree: Tree) {
   on('ui.toast', (_$, e) => (ops.toasts.push(e.text), { value: undefined }) as never)
   on('command.register', (_$, e) => (ops.cmds.push(e), { value: { command: e.name } }) as never)
   on('tool.register', (_$, e) => (ops.tools.push(e.name), ops.defs.push(e as never), { value: { tool: `${TOOL}${e.name}` } }) as never)
+  on('tool.list', () => ({ value: live.tools.map((name) => ({ name, description: '' })) }) as never)
   on('prompt.submit', (_$, e) => (ops.submits.push(e.text), { text: e.text }))
   on('turn.complete', (_$, e) => ({ text: e.answer }))
   on('prompt.fill', (_$, e) => (ops.fills.push(e.text), { isFilled: true }) as never)
@@ -707,6 +708,67 @@ for (const [args, request] of handoffs) {
   })
 }
 
+const ALONE =
+  'nothing was done: this run cannot hand /remind to Claude · in claude -p write instead "remind me ...", "use update_reminder: run <id>" or "use update_reminder: edit <id> <change>", e.g. claude -p "remind me every weekday 9:00 to check prod"'
+const given = { text: 'Handing this to Claude: check prod', exitCode: undefined, submits: ['Reminder helper. My request: <request>check prod</request>'] }
+const hosts: { who: string; isInteractive: boolean; tools: string[]; want: object }[] = [
+  { who: 'an open session', isInteractive: true, tools: [], want: given },
+  { who: 'a host with the question tool', isInteractive: false, tools: ['AskUserQuestion'], want: given },
+  { who: 'plain claude -p', isInteractive: false, tools: ['Bash'], want: { text: ALONE, exitCode: 1, submits: [] } },
+]
+for (const { who, isInteractive, tools, want } of hosts) {
+  test(`GIVEN ${who} WHEN "/remind check prod" runs THEN the hand-off is sent or refused, never both`, async ($, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const ops = wire(on, {})
+    ops.live.tools = tools
+    await start($, isInteractive)
+
+    const out = await remind($, 'check prod')
+    await clock.advance(250)
+
+    expect({ text: out.text, exitCode: out.exitCode, submits: ops.submits }, who).toEqual(want)
+  })
+}
+
+const BAD_TIME =
+  'unrecognised time "blurb": use ISO with offset/Z, "YYYY-MM-DD HH:MM", "YYYY-MM-DD" (09:00 local), "today|tomorrow [HH:MM]" (default 09:00), a weekday like "fri 14:00" (next such day, default 09:00) or +<n>m|h|d|w'
+// `code` = what a run without a person ends with; OPEN = the rows also run in an open session: a refusal, a success.
+const OPEN = ['snooze hotfix blurb', 'cancel hotfix']
+const ends: { args: string; text: string; code?: 1 }[] = [
+  { args: 'run hotfix', text: ALONE, code: 1 },
+  { args: 'edit hotfix make it a note', text: ALONE, code: 1 },
+  { args: 'done nosuch', text: `no reminder matches "nosuch"; /remind all lists the ids\n${ALONE}`, code: 1 },
+  { args: 'snooze hotfix blurb', text: BAD_TIME, code: 1 },
+  { args: 'snooze hotfix', text: 'usage: /remind snooze [project|global] <N|id> <when>', code: 1 },
+  { args: 'global', text: 'usage: /remind global <what and when>', code: 1 },
+  { args: 'done 7', text: 'no fired reminder 7; /remind shows the numbered list', code: 1 },
+  { args: 'reopen 1', text: 'reopen takes a name: /remind history lists the closed ones', code: 1 },
+  { args: 'run old', text: '20261020-0900_old is already done; /remind reopen 20261020-0900_old brings it back', code: 1 },
+  { args: 'cancel old', text: '20261020-0900_old is already done', code: 1 },
+  { args: 'run csv', text: `20261021-0900_csv is already running in another session since Wed 21 Oct 14:59 Lisbon (13:59 UTC), 1 min ago`, code: 1 },
+  { args: 'cancel hotfix', text: `cancelled: Hotfix (${ID})` },
+  { args: 'snooze hotfix +2h', text: `snoozed: Hotfix (${ID}) until 2026-10-21T16:00:00Z` },
+  { args: 'someday', text: `No someday reminders. ${WHERE}` },
+]
+for (const { args, text, code } of ends) {
+  for (const isInteractive of OPEN.includes(args) ? [true, false] : [false]) {
+    test(`GIVEN ${isInteractive ? 'an open session' : 'a run without a person'} WHEN "/remind ${args}" runs THEN the answer and the exit code are exact`, async ($, on) => {
+      mock.clock(on, { now: NOW })
+      wire(on, {
+        [HOTFIX]: HOT,
+        [OLD]: item('2026-10-20T09:00:00Z', 'Old task', 'done', 'done: 2026-10-20T10:00:00Z\n'),
+        [CSV]: item('2026-10-21T09:00:00Z', 'Finish CSV'),
+        [`${P_DIR}/.claims/20261021-0900_csv.json`]: gclaim('other', NOW - 60000),
+      })
+      await start($, isInteractive)
+
+      const out = await remind($, args)
+
+      expect({ text: out.text, exitCode: out.exitCode }, args).toEqual({ text, exitCode: isInteractive ? undefined : code })
+    })
+  }
+}
+
 test('GIVEN the project root moved after the start WHEN /remind list runs THEN it reads the new root', async ($, on) => {
   const ops = wire(on, {})
   mock.clock(on, { now: NOW })
@@ -1117,7 +1179,7 @@ test('GIVEN a draft with fired numbers, a slug prefix, a bold word, a bold phras
 
 // Another session changed the files since this band was drawn: a number still means the row on screen here.
 const pressRow = async ($: any, key: string) => {
-  const ui = await $.ui.mount({ plugin: 'brewmod-reminders', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0, total: 0 }, view: {} } })
+  const ui = await $.ui.mount({ plugin: 'brewmod-reminders', component: 'AbovePrompt', surface: 'terminal', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 24, bodyColumns: 100, scroll: { bodyRows: 23, offset: 0 }, view: {} } })
   await ui.press({ key })
   await ui.unmount()
 }

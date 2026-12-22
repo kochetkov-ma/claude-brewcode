@@ -7,8 +7,10 @@ export const DEFAULT_ENTRIES: readonly EditorEntry[] = [
   { name: 'a', description: 'Architecture-first: delegate the design to expert agents before implementing' },
   { name: 'r', description: 'Two-phase review: review every significant change, then double-check each finding' },
   { name: 'rr', description: 'Anti-regression review: regression, project standard and functional correctness axes' },
+  { name: 'go', description: "Autonomous work: no questions, own decisions, delivered to production by the project's flow" },
   { name: '+', description: 'Anti-drift cron for the current task; plan mode plans it as a step' },
   { name: 'c', description: 'Clean up: remove what this work left behind and prove that it is merged and closed' },
+  { name: 'take', description: 'Take over: find another Claude Code session, restore its task graph and finish its work' },
 ]
 
 let entries: readonly EditorEntry[] = DEFAULT_ENTRIES

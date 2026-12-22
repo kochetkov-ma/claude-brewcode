@@ -24,7 +24,7 @@ const trail = kind === 'mod' ? ['brewcode mods'] : kind === 'plugin' ? [first, .
 <BaseLayout title={title} description={description}>
   <script is:inline src="/sidebar-init.js"></script>
   <div class="drawer lg:drawer-open">
-    <input id="docs-drawer" type="checkbox" class="drawer-toggle" />
+    <input id="docs-drawer" type="checkbox" class="drawer-toggle" autocomplete="off" />
 
     <!-- Main content area (Header + content + footer) -->
     <div class="drawer-content flex flex-col min-h-screen">

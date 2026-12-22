@@ -35,7 +35,7 @@ export const RULES = [
   ['.claude/{rules,agents,skills}/', '{.codex/rules,.codex/skills,.agents/skills}/'],
   ['/brewtools:text-', '$brewtools:text-'],
   ['`AskUserQuestion` call', 'main-chat question'],
-  ['(`-p`, subagent)', '(`codex exec`, subagent)'],
+  ['no `AskUserQuestion` tool', 'nobody to ask (`codex exec`, subagent)'],
   ['Fired by Claude mid-task (`Skill` tool), `args` is the prompt', 'Started by Codex mid-task, the request is the prompt'],
   ['started by Claude', 'started by Codex'],
   [/^Agent\(subagent_type: "[^"]*", model: "[^"]*", description: "([\w-]+): [^"]*", run_in_background: false, prompt: "\n([\s\S]*?)(?:\nagent-router: skip)?"\)$/gm,
@@ -45,13 +45,13 @@ export const RULES = [
 // file -> [from, to]: what is true in Claude Code only. Each `from` must match exactly once, else the run stops.
 export const PATCHES = {
   'text-human/SKILL.md': [
-    ['one `sonnet` agent per 5 files, all in one message, described as `humanize: 2/3 <first path>`', 'one `spawn_agent` call per 5 files, all in one message'],
-    ['A worker\'s report normally comes later as a notification (`Agent "humanize: 2/3 {path}" finished`), not in the `Agent` result. Reports missing -> end the turn with `Waiting: {k} of {n} reported.`; one batch can notify twice',
+    ['One `sonnet` agent per 5 files, all in one message, described as `humanize: 2/3 <first path>`', 'One `spawn_agent` call per 5 files, all in one message'],
+    ['Result says `Async agent launched successfully` -> the report comes later as a notification (`Agent "humanize: 2/3 {path}" finished`). Else the call waited: the report stands in the result or, in auto mode, in the message of the agent that the result names. Reports missing -> end the turn with `Waiting: {k} of {n} reported.`; one batch can notify twice',
       'Call `wait_agent` until every batch has reported; one batch can report twice'],
   ],
   'text-optimize/SKILL.md': [
     [' The `allowed-tools` rule pre-approves exactly that shape; any other prompts.', ''],
-    ['An `Agent` result that already holds the report -> go on in the same turn. Normally it says `Async agent launched successfully` and the report comes later as a notification, one per worker, in any order.',
+    ['Result says `Async agent launched successfully` -> end the turn and go on when every agent has reported: one notification per worker, in any order. Else the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.',
       'Stay in this turn and call `wait_agent`: the reports come one per worker, in any order.'],
     ['end the turn with `Waiting: {k} of {n} reported. RUN_DIR: {RUN_DIR}`. Do not poll, sleep or read drafts.', 'call `wait_agent` again. Do not read drafts.'],
     ['A notification names its batch: `Agent "text-optimizer: 2/3 {rel}" finished`. One batch can notify twice, so count batches. Still missing -> the same line again, end the turn.',
@@ -123,11 +123,9 @@ export function render(root = ROOT) {
     put(`skills/${skill}/agents/openai.yaml`, `interface:\n  display_name: "${title}"\n  short_description: "${short}"\n  default_prompt: "Use $brewtools:${skill} for this task."\npolicy:\n  allow_implicit_invocation: ${!/^disable-model-invocation: true$/m.test(head)}\n`);
   }
 
-  // Beside the skill, so that a link or a copy of the skill folder alone still finds it; as TOML for ~/.codex/agents.
+  // Beside the skill, so that a link or a copy of the skill folder alone still finds it.
   const worker = native(WORKER, `${TOOLS}\n\n${source(WORKER).body}`);
-  if (worker.includes("'''")) errors.push(`${SOURCE}/${WORKER}: ''' ends the TOML string`);
   put(`skills/${WORKER}`, worker);
-  put('agents/text-optimizer.toml', `name = "text-optimizer"\ndescription = "Worker of the text-optimize skill: edits its drafts. Not for direct use."\ndeveloper_instructions = '''\n${worker}'''\n`);
 
   for (const [from] of idle) errors.push(`RULES entry matches nothing, delete it: ${show(from)}`);
   for (const rel of unused) errors.push(`${SOURCE}/${rel}: named in PATCHES, but not copied`);

@@ -5,6 +5,8 @@ order: 5
 tocItems:
   - slug: "update-plugins"
     text: "How do I update?"
+  - slug: "one-command"
+    text: "Can one command set up everything?"
   - slug: "auto-invoke"
     text: "Why does Claude not run a skill by itself?"
   - slug: "plugins-and-mods"
@@ -33,7 +35,7 @@ Type these one after the other:
 |---------|--------------|
 | [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | updates every installed plugin and mod without questions and tells you what changed for you |
 | `/reload-plugins` | loads the new versions into this session |
-| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | in each project: shows which setups are out of date and the command for each |
+| [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) | in each project, in auto mode: upgrades and repairs the setups without questions, and installs the missing ones. Without `apply` it only shows them, with the command for each |
 
 Without brewtools paste this prompt instead. It also works for a very old installation:
 
@@ -43,11 +45,19 @@ A restart is needed only after `claude update`, which updates Claude Code itself
 
 </Spoiler>
 
+<Spoiler id="one-command" title="Can one command set up everything?">
+
+Yes: `/brewcode:setup-status apply`, in auto mode. It asks nothing, names the time and the price before it starts, and leaves alone what you edited, switched off or removed; only the task board replaces its rule files as one set and saves your versions first. `apply fast` is the quickest, `apply max` the most thorough. A setup you never want goes into `.claude/setup-skip.txt`. More: [setup-status](/brewcode/skills/setup-status/).
+
+</Spoiler>
+
 <Spoiler id="auto-invoke" title="Why does Claude not run a skill by itself?">
 
 On purpose. Most skills write files into your project or update your installation, so they run only when you type the command. Asking for one in other words does not start it.
 
-Three skills are different: `/brewdoc:publish`, `/brewtools:text-optimize` and `/brewtools:text-human`. "Share this as a link" or "make this README sound human" is enough.
+Four skills are different: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human` and `/brewdoc:memory-sync-setup`. "Share this as a link" or "make this README sound human" is enough.
+
+`/memory-sync`, which that setup writes into a project, Claude usually starts too after a large task, because one line in `CLAUDE.md` asks for it. How to stop that: [memory-sync-setup](/brewdoc/skills/memory-sync-setup/).
 
 </Spoiler>
 

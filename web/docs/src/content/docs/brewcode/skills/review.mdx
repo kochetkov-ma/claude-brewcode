@@ -27,17 +27,26 @@ The first line runs a quick review, the others a deep one.
 | Scope: work nobody asked for, work left undone | no | yes |
 | A second agent tries to refute what the agents and the scope check found | no | yes |
 
-Write the prompt in any language. A wish for depth, such as "deep", "thorough" or "before the merge", starts the deep review; everything else is quick. A quick review looks at the checks and the request only; it does not say that the code is good.
+Write the prompt in any language. A wish for depth, such as "deep", "thorough" or "before the merge", starts the deep review; everything else is quick. Write `auto` or "ask nothing" if no question may come. A quick review looks at the checks and the request only; it does not say that the code is good. If it knows no request for the change, as after a bare `/superreview` in a new session, Claude reads the change itself, up to 50 files. The report says so and marks these findings `UNVALIDATED`: no second agent tried to refute them.
 
 ## What it reviews
 
 | You name | It reviews | Shown as |
 |---|---|---|
 | nothing | your uncommitted work, new files included; if there is none, the last two commits | `UNCOMMITTED`, `LAST_COMMITS` |
-| a commit, branch, folder or file | exactly that; a branch is compared with the main branch | `EXPLICIT` |
-| the whole project | all files | `FULL_PROJECT` |
+| a commit, branch, folder or file | exactly that; a branch is compared with the main branch, or with `develop` if it was cut from there | `EXPLICIT` |
+| the whole project | all files of the types below; of the documents only instruction files such as `CLAUDE.md` | `FULL_PROJECT` |
 
-All other words are the focus: they come first in every check. Files that Git ignores are never reviewed, nor are file types that the setup did not list. A deep review of more than 50 files asks whether to narrow it down, unless you asked for the whole project.
+All other words are the focus: they come first in every check. A deep review of more than 50 files asks whether to narrow it down, unless you asked for the whole project.
+
+| Files | Reviewed |
+|---|---|
+| code, build and CI files | the types that the setup listed for your project |
+| Markdown, `.claude/**`, `.mcp.json` | yes. A model follows these texts word for word, so a deep review checks whether paths and commands in them are true, whether a rule got lost and whether two texts contradict each other |
+| any other changed file, a change log or a licence | no; the report says how many there are and names the first five |
+| what Git ignores or the setup excluded, the task board, the review's own folder | no. Name the folder of the review to review it |
+
+If you changed only files of the third row, the answer is "Nothing to review" with their names, and `/superreview HEAD` takes the last commit. New files of that kind alone do not count: then the last two commits are reviewed.
 
 ## How it runs
 
@@ -54,11 +63,12 @@ All other words are the focus: they come first in every check. Files that Git ig
 The summary has these lines, among others; values in braces are filled in:
 
 ```text
-{QUICK | EXTENDED} ({named in the prompt | by meaning | default}): {MODE}, branch {BRANCH}, {COUNT} files, focus {FOCUS}, {N} agents
+{QUICK | DEEP} ({named in the prompt | by meaning | default}): {MODE}, branch {BRANCH}, {COUNT} files, focus {FOCUS}, {N} agents
 
 DRIFT: {verdict of intent-guard, verbatim | not run — <reason>}
 VERDICT: {APPROVED | CONDITIONAL | REWORK}{ - INCOMPLETE (reason)}
 Gates: {name OK | FAIL | not run (what)} / ...
+{Not reviewed: {n} files, no pattern takes them: {names of the WARN line}}
 ```
 
 | Verdict | Meaning |

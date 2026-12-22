@@ -1,29 +1,29 @@
-     [2m… +105 lines (ctrl+o to expand)[0m
 
-[38;5;246m⏺ [39mUser answered Claude's questions:
-[38;5;246m  ⎿  · Save ++db as drafted? → Save as drafted (Recommended)[39m
+[38;5;114m⏺[39m [1mbrewmod-placeholders - save_placeholder (MCP)[0m(name: "db", description: "Database
+                                               rules: bind SQL params, no query in a
+                                               loop, use transactions", scope: "global",
+                                               text: "bind SQL params, no query in a
+                                               loop, use transactions")
+[38;5;248m  ⎿  [39msaved ++db (global): ~/.claude/placeholders/db.md
 
-[38;5;114m⏺[39m [1mbrewmod-placeholders - save_placeholder (MCP)[0m(name: "db", text: "bind SQL params, no
-                                               query in a loop, use transactions",
-                                               description: "DB code rules: bound
-                                               params, no N+1, transactions", scope:
-                                               "global")
-[38;5;246m  ⎿  [39msaved ++db (global): ~/.claude/placeholders/db.md
+[38;5;231m⏺[39m [38;5;153m++db[39m is saved globally, so it works in all your projects. Type [38;5;153m++db[39m anywhere in a
+  prompt to add:
 
-[38;5;231m⏺[39m I saved [38;5;153m++db[39m as a global placeholder in [38;5;153m~/.claude/placeholders/db.md[39m, so you can use
-  it in any project. Typing [38;5;153m++db[39m in a prompt inserts "bind SQL params, no query in a
-  loop, use transactions".
+  [2m▎[0m [3mbind SQL params, no query in a loop, use transactions[0m
 
-[38;5;246m✻[39m [38;5;246mBrewed for 6s · done 11:27 PM[39m
+  The file is [38;5;153m~/.claude/placeholders/db.md[39m. It has no plan-mode part, so the same text
+  is sent in every mode.
 
-[38;5;246m[48;5;237m❯ [38;5;231mhow should the tasting import write rows? one line ++db[39m
+[38;5;248m✻[39m [38;5;248mBrewed for 7s · done 2:03 PM[39m
 
-[38;5;174m[49m·[39m [38;5;174mTempering… [39m
+[38;5;248m[48;5;236m❯ [38;5;231mhow should the tasting import write rows? one line ++db[39m
+
+[38;5;174m[49m·[39m [38;5;174mBootstrapping… [39m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[38;5;246m❯ [39m
+[38;5;248m❯ [39m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
-[39m  [38;5;73m⏸ plan mode on[38;5;246m (shift+tab to cycle) · esc to interrupt · ← for agents[39m
+[39m  [38;5;73m⏸ plan mode on[38;5;248m (shift+tab to cycle) · esc to interrupt[39m
 
 
 

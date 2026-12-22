@@ -63,7 +63,7 @@ Host internal-server
 Write a drop-in, never `sshd_config` itself. When `sshd_config` starts with
 `Include /etc/ssh/sshd_config.d/*.conf` (Ubuntu 22.04+, Debian 12, RHEL 9), the first value
 obtained wins, and cloud-init's `50-cloud-init.conf` can keep `PasswordAuthentication yes`. Use
-`/etc/ssh/sshd_config.d/00-hardening.conf` (sorts first), then prove the effective values:
+`/etc/ssh/sshd_config.d/00-hardening.conf` (sorts first), then prove the effective values as root:
 
 ```bash
 sshd -t && sshd -T | grep -Ei '^(port|permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) '
@@ -87,9 +87,10 @@ sshd -t && sshd -T | grep -Ei '^(port|permitrootlogin|passwordauthentication|kbd
 
 ```
 AllowUsers deploy admin
-AllowGroups ssh-users
 DenyUsers root
 ```
+
+With `AllowGroups` as well, a user must match both lists or is locked out.
 
 ### Port Change - lockout gate
 
@@ -102,7 +103,7 @@ before the old access path closes; never chain the steps into one command:
 
 1. Allow the new path: `ufw allow 2222/tcp`.
 2. Validate the config: `sshd -t`.
-3. Reload sshd: `systemctl reload ssh` (Debian/Ubuntu unit `ssh`; `sshd` elsewhere). Ubuntu 22.10+/24.04
+3. Reload sshd: `systemctl reload ssh` (Debian/Ubuntu unit `ssh`; `sshd` elsewhere). Ubuntu 24.04+
    socket-activates sshd: a `Port`/`ListenAddress` change needs `systemctl daemon-reload && systemctl restart ssh.socket`.
 4. Prove a **new**, independent login on the new config (`ssh -p 2222 ...`).
 5. Only then deny the old path: `ufw deny 22/tcp`.

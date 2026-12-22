@@ -55,13 +55,15 @@ Commit that file. Each colleague adds the marketplace and runs the same command 
 
 ## Update
 
-Type these, the last one in every project that uses a brewcode setup:
+Type these, the last one in auto mode in every project that uses a brewcode setup:
 
 ```text
 /brewtools:plugin-update
 /reload-plugins
-/brewcode:setup-status
+/brewcode:setup-status apply
 ```
+
+Without `apply` the last one only shows what is out of date and the command for each.
 
 Without brewtools paste the prompt from the [FAQ](/faq/#update-plugins).
 
@@ -102,7 +104,7 @@ ln -s "$PWD/brewtools/.codex/skills/text-optimize" "$PWD/brewtools/.codex/skills
 
 <CardGrid>
   <Card title="Quick Start" icon="rocket" href="/quickstart/">
-    The first review and the first project setup.
+    The first review, then your project set up with one command.
   </Card>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
     The largest plugin in one page.

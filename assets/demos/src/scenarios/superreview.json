@@ -12,8 +12,8 @@
   "Fix P0 and P1 first"
  ],
  "meta": {
-  "version": "2.1.354",
-  "model": "Opus 5.6",
+  "version": "2.1.355",
+  "model": "Sonnet 5.6 with medium effort",
   "cwd": "~/shop",
   "footer": "  [[gold|⏵⏵ auto mode on]][[dim| (shift+tab to cycle)]]",
   "rows": 30
@@ -28,7 +28,7 @@
    "label": "review"
   },
   {
-   "at": 10.0,
+   "at": 10,
    "label": "question"
   },
   {
@@ -54,12 +54,12 @@
    "text": "A separate agent tries to refute the findings"
   },
   {
-   "at": 10.0,
+   "at": 10,
    "text": "No task asked for this change, so the review asks you"
   },
   {
    "at": 12.8,
-   "text": "Lint and tests pass, the review finds two P0 and three P1 problems"
+   "text": "Lint and tests pass, the review finds three P0 problems and one P2"
   },
   {
    "at": 17.1,
@@ -87,43 +87,47 @@
    "type": "spin",
    "at": 1.4,
    "until": 1.95,
-   "verb": "Noodling",
+   "verb": "Bloviating",
    "secs": [
-    19,
-    44
+    3,
+    46
    ],
-   "tokens": 4100
+   "tokens": 3800
   },
   {
    "type": "skip",
    "at": 1.4,
    "until": 2.4,
-   "label": "⏩ 1m 5s"
+   "label": "⏩ 47s"
   },
   {
    "type": "print",
    "at": 1.95,
    "bullet": true,
    "lines": [
-    "install (named in the prompt): shop, default focus order, no extra wishes",
+    "install (named in the prompt): [[code|shop]], default focus order, no special wishes",
     "",
-    "  The review is installed as [[code|/superreview]]. It passes validation, and a trial run of both gates",
-    "  (lint and tests) passed. I haven't run a full review yet, and nothing is committed.",
+    "  The review is installed: [[code|/superreview]] now works in this project. The script reported no",
+    "  warnings. I haven't run a review yet.",
     "  [[dim|…]]",
-    "  [[b wt|Experts per group]]",
-    "  ┌────────────────────┬────────────────────────────────────────┬─────────────────────────┐",
-    "  │       Group        │                 Paths                  │        Reviewer         │",
-    "  ├────────────────────┼────────────────────────────────────────┼─────────────────────────┤",
-    "  │ storage            │ src/db.js and the SQL in src/          │ storage-expert          │",
-    "  ├────────────────────┼────────────────────────────────────────┼─────────────────────────┤",
-    "  │ orders             │ the rest of src/, and test/            │ orders-expert           │",
-    "  ├────────────────────┼────────────────────────────────────────┼─────────────────────────┤",
-    "  │ tooling and the    │ scripts/, package.json, anything       │ DEGRADED: generic       │",
-    "  │ rest               │ unclaimed                              │ Explore                 │",
-    "  └────────────────────┴────────────────────────────────────────┴─────────────────────────┘",
+    "  [[b wt|Experts:]] your two agents cover all the source files, so I created no new ones.",
+    "",
+    "  ┌─────────────────────────────────────────┬─────────────────────────────────────────────┐",
+    "  │                  Group                  │                    Agent                    │",
+    "  ├─────────────────────────────────────────┼─────────────────────────────────────────────┤",
+    "  │ src/db.js and all SQL in src/           │ storage-expert                              │",
+    "  ├─────────────────────────────────────────┼─────────────────────────────────────────────┤",
+    "  │ orders, routes, shipping, other files   │ orders-expert                               │",
+    "  │ in src/                                 │                                             │",
+    "  ├─────────────────────────────────────────┼─────────────────────────────────────────────┤",
+    "  │ test/, scripts/, package.json           │ orders-expert                               │",
+    "  ├─────────────────────────────────────────┼─────────────────────────────────────────────┤",
+    "  │ any path outside these groups           │ DEGRADED -> Explore (nothing in the source  │",
+    "  │                                         │ today)                                      │",
+    "  └─────────────────────────────────────────┴─────────────────────────────────────────────┘",
     "  [[dim|…]]",
     "",
-    "[[dim|✻ Baked for 1m 5s · done 2:51 AM]]"
+    "[[dim|✻ Brewed for 47s · done 1:45 PM]]"
    ]
   },
   {
@@ -166,42 +170,43 @@
     {
      "agent": "intent-guard",
      "desc": "intent pass",
-     "secs": 22,
-     "tokens": 14417,
-     "doneAt": 7.4
+     "secs": 25,
+     "tokens": 13778,
+     "doneAt": 7.75
     },
     {
      "agent": "storage-expert",
-     "desc": "review: storage",
-     "secs": 22,
-     "tokens": 15238,
-     "doneAt": 7.4
+     "desc": "review: database",
+     "secs": 29,
+     "tokens": 15075,
+     "doneAt": 8
     },
     {
      "agent": "orders-expert",
-     "desc": "review: orders",
-     "secs": 41,
-     "tokens": 19398,
-     "doneAt": 8.3,
+     "desc": "review: order logic and routes",
+     "secs": 32,
+     "tokens": 16245,
+     "doneAt": 8.2,
      "now": [
       [
-       7.7,
-       "Probing refund behaviour with probe.mjs"
+       8.12,
+       "Listing tracked project files"
       ]
      ]
+    },
+    {
+     "agent": "orders-expert",
+     "desc": "review: tests",
+     "secs": 31,
+     "tokens": 16577,
+     "doneAt": 8.13
     },
     {
      "agent": "Explore",
      "desc": "scope pass",
-     "secs": 32,
-     "tokens": 27705,
-     "doneAt": 7.9,
-     "now": [
-      [
-       7.1,
-       "Checking README and cumulative refund logic"
-      ]
-     ]
+     "secs": 30,
+     "tokens": 27264,
+     "doneAt": 8.06
     }
    ]
   },
@@ -209,7 +214,7 @@
    "type": "skip",
    "at": 6.3,
    "until": 8.3,
-   "factor": 20
+   "factor": 16
   },
   {
    "type": "print",
@@ -217,14 +222,26 @@
    "bullet": true,
    "lines": [
     "Review started",
-    "  Depth:  EXTENDED (by meaning)",
-    "  Scope:  EXPLICIT, feat/partial-refunds, main...feat/partial-refunds, 6 files:",
-    "          src/db.js, src/refunds.js, src/routes.js, src/shipping.js,",
-    "          test/orders.test.js, test/refunds.test.js; no special focus",
-    "  Runs:   gates (lint, test); intent pass; scope pass;",
-    "          storage -> storage-expert, orders and tests -> orders-expert; no DEGRADED groups;",
-    "          scope baseline: task docs/tasks/partial-refunds.md, no issue,",
-    "          PR not reached (no git remote); no WARN lines"
+    "",
+    "  - [[b wt|Depth:]] DEEP (named in the prompt)",
+    "  - [[b wt|Scope:]] EXPLICIT, [[code|feat/partial-refunds]], range [[code|main...feat/partial-refunds]], 6 files:",
+    "    [[code|src/db.js]], [[code|src/refunds.js]], [[code|src/routes.js]], [[code|src/shipping.js]], [[code|test/orders.test.js]],",
+    "    [[code|test/refunds.test.js]]. No extra focus.",
+    "  - [[b wt|Runs:]]",
+    "    - gates and the intent pass",
+    "    - [[code|storage-expert]] for the database, [[code|orders-expert]] for order logic and routes, and a second",
+    "      [[code|orders-expert]] for tests",
+    "    - a scope pass against [[code|docs/tasks/partial-refunds.md]]",
+    "    [[dim|…]]"
+   ]
+  },
+  {
+   "type": "print",
+   "at": 7.1,
+   "bullet": true,
+   "lines": [
+    "gates done, waiting for intent-guard, storage-expert, orders-expert (order logic),",
+    "  orders-expert (tests), scope pass"
    ]
   },
   {
@@ -232,8 +249,8 @@
    "at": 8.4,
    "bullet": true,
    "lines": [
-    "All reviewers are back: 13 raw findings, 12 after merging the duplicated SQL injection. One",
-    "  batch, so one independent validator tries to refute them."
+    "Both [[code|orders-expert]] reports are in, so every reviewer has returned. After merging duplicates",
+    "  there are 12 candidates for one validator."
    ]
   },
   {
@@ -243,9 +260,19 @@
     {
      "agent": "general-purpose",
      "desc": "validate 1/1",
-     "secs": 89,
-     "tokens": 59712,
-     "doneAt": 9.95
+     "secs": 72,
+     "tokens": 59925,
+     "doneAt": 9.95,
+     "now": [
+      [
+       9.16,
+       "Listing tracked files in repo"
+      ],
+      [
+       9.78,
+       "Reproducing refunds.js behaviour in-memory"
+      ]
+     ]
     }
    ]
   },
@@ -253,13 +280,13 @@
    "type": "skip",
    "at": 8.6,
    "until": 9.95,
-   "factor": 65
+   "factor": 53
   },
   {
    "type": "hl",
    "at": 8.8,
-   "hold": 1.0,
-   "match": "one independent validator tries to refute them"
+   "hold": 1,
+   "match": "there are 12 candidates for one validator"
   },
   {
    "type": "ask",
@@ -268,19 +295,17 @@
    "lines": [
     "  [[b wt|Ask]][[dim| · ]]Shipping",
     "",
-    "  [[dim|│]] The branch feat/partial-refunds also lowers the free-shipping limit from 50.00 to 40.00",
-    "  [[dim|│]] (src/shipping.js line 1, with the test in test/orders.test.js changed to match). Orders",
-    "  [[dim|│]] with goods from 40.00 to 49.99 would no longer pay the 4.90 delivery charge. This is the",
-    "  [[dim|│]] shared surface \"Prices and shipping limits\", which affects order totals and customers;",
-    "  [[dim|│]] no individual owner is recorded. I checked docs/tasks/partial-refunds.md and your",
-    "  [[dim|│]] request: neither mentions it, and CLAUDE.md price#1 allows such a change only when a",
-    "  [[dim|│]] task asks for it. Was this change sanctioned?",
-    "  [[code|❯]] [[dim|1.]] [[code|Not sanctioned — report as P0 (Recommended)]]",
-    "       [[dim|Stays a blocker: revert it on this branch, or move it to its own task.]]",
-    "    [[dim|2.]] Sanctioned — decision exists",
-    "       [[dim|Drops to P3: record the decision in the task file.]]",
-    "    [[dim|3.]] Intentional — accept for now",
-    "       [[dim|Becomes P2, marked accepted-scope in the report.]]",
+    "  [[dim|│]] The branch feat/partial-refunds lowers the free-shipping limit from 50.00 to 40.00",
+    "  [[dim|│]] (src/shipping.js, with its test rewritten in test/orders.test.js). This shared price",
+    "  [[dim|│]] surface affects every new order total. The task docs/tasks/partial-refunds.md says",
+    "  [[dim|│]] shipping changes are not part of it, and I found no other sanction. Is this change",
+    "  [[dim|│]] sanctioned? (The separate intent finding stays P0 whatever you answer.)",
+    "  [[code|❯]] [[dim|1.]] [[code|Not sanctioned (Recommended)]]",
+    "       [[dim|Not sanctioned — report as P0.]]",
+    "    [[dim|2.]] Decision exists",
+    "       [[dim|Sanctioned — decision exists: P3, record the decision.]]",
+    "    [[dim|3.]] Accept for now",
+    "       [[dim|Intentional — accept for now: P2, marked accepted-scope.]]",
     "    [[dim|4. Type something else]]",
     "",
     "  [[dim|↑/↓ to navigate · enter to select · esc to cancel]]"
@@ -296,11 +321,17 @@
    "type": "hl",
    "at": 10.5,
    "hold": 1.6,
-   "match": "Was this change sanctioned?"
+   "match": "lowers the free-shipping limit from 50.00 to 40.00"
   },
   {
    "type": "clear",
    "at": 12.7
+  },
+  {
+   "type": "skip",
+   "at": 12.7,
+   "until": 13.5,
+   "label": "⏩ 39s"
   },
   {
    "type": "print",
@@ -308,50 +339,50 @@
    "bullet": true,
    "reveal": 0.05,
    "lines": [
-    "EXTENDED (by meaning): EXPLICIT, branch [[code|feat/partial-refunds]], 6 files, no special focus, 5",
-    "  agents",
+    "DEEP (named in the prompt): EXPLICIT, branch feat/partial-refunds, 6 files, focus default",
+    "  order (correctness first), 6 agents",
     "",
-    "  [[b wt|DRIFT: MAJOR DRIFT]] — the requested cap on all refunds of one order together is not",
-    "  delivered, and an unrequested free-shipping limit change came with the feature",
-    "  [[dim|…]]",
-    "  [[b wt|VERDICT: REWORK.]] Don't merge yet.",
+    "  [[b wt|Don't merge yet: there are three P0 problems, although lint and tests both pass.]]",
     "",
-    "  [[b wt|P0]]",
-    "  - [[b wt|SQL injection]] ([[code|src/refunds.js:12]]): the search word goes straight into the SQL. A crafted",
-    "    [[code|GET /refunds?word=]] returned customer names and order totals. An ordinary word like [[code|don't]]",
-    "    crashes the search. Use a bound parameter.",
-    "  - [[b wt|Free shipping lowered from 50.00 to 40.00]] ([[code|src/shipping.js:1]]): no task asks for it, and",
-    "    the test was changed to match, so it still passes. Revert both, or give the change its own",
-    "    task.",
-    "  [[b wt|P1]]",
-    "  - [[b wt|Orders can be over-refunded]] ([[code|src/refunds.js:6]]): earlier refunds are ignored. Two refunds",
-    "    of 60.00 on a 60.00 order were both accepted. This is also the unmet task criterion,",
-    "    listed as its own P1 row.",
-    "  - [[b wt|Refund amounts are not checked]] ([[code|src/refunds.js:3-7]]): 10.5 and \"abc\" are stored as money,",
-    "    while zero, negative or missing amounts throw an uncaught error.",
+    "  1. [[b wt|SQL injection]] ([[code|src/refunds.js:11-13]]): the [[code|word]] of [[code|GET /refunds]] is joined into the query.",
+    "     The validator reproduced reading customer names and order totals this way. Bind it as a [[code|?]]",
+    "     parameter and reject a missing word.",
+    "  2. [[b wt|Free-shipping limit lowered from 50.00 to 40.00]] ([[code|src/shipping.js:1]]): the task excludes",
+    "     shipping changes, and [[code|test/orders.test.js]] was rewritten to match. You confirmed it is not",
+    "     sanctioned, so restore 5000 and the old test.",
+    "  3. [[b wt|Refunds are barely checked]] ([[code|src/refunds.js:3-8]]):",
+    "     - Two refunds of 4000 on a 6000 order both succeed.",
+    "     - Amounts of -100, 0, 12.5 and [[code|'abc']] are stored.",
+    "     - A missing reason or order id throws instead of returning 400.",
     "  [[dim|…]]",
-    "  [[b wt|Gates:]] lint OK / test OK (the tests don't catch any of the P0 or P1 problems)",
+    "  DRIFT: MAJOR DRIFT — the refund total limit across one order is missing, and the",
+    "  free-shipping limit was changed although the task excludes shipping",
     "  [[dim|…]]",
-    "[[dim|✻ Crunched for 3m 57s · done 2:56 AM]]"
+    "  VERDICT: REWORK",
+    "  Gates: lint OK / test OK",
+    "  [[dim|…]]",
+    "  P0 3 / P1 0 / P2 1 / P3 0, of them scope 1, intent 3, over-complexity 0; dropped 14",
+    "  [[dim|…]]",
+    "[[dim|✻ Churned for 3m 20s · done 1:49 PM]]"
    ]
   },
   {
    "type": "hl",
-   "at": 13.6,
-   "hold": 1.2,
+   "at": 14,
+   "hold": 1,
    "match": "SQL injection"
   },
   {
    "type": "hl",
-   "at": 14.5,
-   "hold": 1.2,
-   "match": "Free shipping lowered from 50.00 to 40.00"
+   "at": 14.9,
+   "hold": 1,
+   "match": "Free-shipping limit lowered from 50.00 to 40.00"
   },
   {
    "type": "hl",
-   "at": 15.4,
-   "hold": 1.2,
-   "match": "Orders can be over-refunded"
+   "at": 15.8,
+   "hold": 1,
+   "match": "Refunds are barely checked"
   },
   {
    "type": "card",
@@ -365,10 +396,10 @@
      "sub": "lint · test"
     },
     {
-     "label": "P0 + P1",
-     "to": 5,
+     "label": "P0 + P2",
+     "to": 4,
      "cls": "warn",
-     "sub": "2 P0 · 3 P1"
+     "sub": "3 P0 · 1 P2"
     },
     {
      "label": "Validated",
@@ -377,8 +408,8 @@
     },
     {
      "label": "Time",
-     "text": "3m 57s",
-     "sub": "5 agents"
+     "text": "3m 20s",
+     "sub": "6 agents"
     }
    ],
    "verdict": {
@@ -386,7 +417,7 @@
     "text": "REWORK · MAJOR DRIFT",
     "cls": "warn"
    },
-   "note": "The report is a file: .claude/reports/20261222-025215_superreview/REPORT.md"
+   "note": "The report is a file: .claude/reports/20261222-134547_superreview/REPORT.md"
   },
   {
    "type": "clear",
@@ -396,7 +427,15 @@
  "facts": [
   {
    "src": "brewcode/skills/superreview-setup/references/SKILL.md.template",
-   "has": "Depth:  <QUICK | EXTENDED> (<named in the prompt | by meaning | default>)"
+   "has": "Depth:  <QUICK | DEEP> (<named in the prompt | by meaning | default>)"
+  },
+  {
+   "src": "brewcode/skills/superreview-setup/references/SKILL.md.template",
+   "has": "`<name> done, waiting for <names>`"
+  },
+  {
+   "src": "brewcode/skills/superreview-setup/references/SKILL.md.template",
+   "has": "The last line must be `GATES done`."
   },
   {
    "src": "brewcode/skills/superreview-setup/references/SKILL.md.template",
