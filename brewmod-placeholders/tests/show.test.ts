@@ -38,7 +38,7 @@ const STATUS_FOOT = [
 ]
 
 const LIST_DEFAULTS = [
-  '9 placeholders · full text as sent · plan mode off',
+  '10 placeholders · full text as sent · plan mode off',
   '`+++` · plugin · plan +',
   block('normal:', PLUS_SENT.split('\n')),
   block('plan mode adds:', PLUS_ADD.split('\n')),
@@ -49,6 +49,8 @@ const LIST_DEFAULTS = [
   block('normal:', C_SENT.split('\n')),
   '`++end` · plugin',
   block('normal:', END_SENT.split('\n')),
+  '`++fast` · plugin',
+  block('normal:', spec('spec-15').split('\n')),
   '`++go` · plugin · plan +',
   block('normal:', spec('spec-9').split('\n')),
   block('plan mode adds:', bodyOf('go.plan').split('\n')),
@@ -186,12 +188,13 @@ test('GIVEN the plugin defaults WHEN the status is built THEN one row per name c
   const out = statusText(await load(defaultsTree()), '++', DIRS)
 
   expect(out.split('\n'), 'status').toEqual([
-    '9 placeholders · type ++name anywhere in a prompt',
+    '10 placeholders · type ++name anywhere in a prompt',
     '```',
     '+++     plugin  plan +  Anti-drift cron for the current task; plan mode plans it as a step',
     '++a     plugin  plan +  Architecture-first: delegate the design to expert agents before implementing',
     '++c     plugin          Clean up: remove what this work left behind and prove that it is merged and closed',
     '++end   plugin          End the session: start nothing new, write a hand-over and the prompt for the next session',
+    '++fast  plugin          Work faster: an agent finds needless tasks, tests and reviews, then only the rest is done',
     "++go    plugin  plan +  Autonomous work: no questions, own decisions, delivered to production by the project's flow",
     '++m     plugin  plan +  Manager mode: orchestrate and delegate, never code in the main context',
     '++r     plugin          Two-phase review: review every significant change, then double-check each finding',
@@ -213,14 +216,15 @@ test('GIVEN user layers, a plan part from another layer and a bad key WHEN the s
 
   const out = statusText(await load(tree), '++', DIRS)
 
-  expect(out.split('\n').slice(0, 17), 'rows and issues').toEqual([
-    '11 placeholders · type ++name anywhere in a prompt',
+  expect(out.split('\n').slice(0, 18), 'rows and issues').toEqual([
+    '12 placeholders · type ++name anywhere in a prompt',
     '```',
     '+++     plugin   plan +           Anti-drift cron for the current task; plan mode plans it as a step',
     '++a     global   plan + (plugin)  My architect',
     '++bad   project                   -',
     '++c     plugin                    Clean up: remove what this work left behind and prove that it is merged and closed',
     '++end   plugin                    End the session: start nothing new, write a hand-over and the prompt for the next session',
+    '++fast  plugin                    Work faster: an agent finds needless tasks, tests and reviews, then only the rest is done',
     "++go    plugin   plan +           Autonomous work: no questions, own decisions, delivered to production by the project's flow",
     '++m     plugin   plan + (global)  Manager mode: orchestrate and delegate, never code in the main context',
     '++r     plugin                    Two-phase review: review every significant change, then double-check each finding',
@@ -408,8 +412,8 @@ test('GIVEN the engine in plan mode, then in default mode WHEN /placeholders sho
   mode = 'default'
 
   expect({ plan, normal: await first() }, 'first lines').toEqual({
-    plan: ['++m · full text as sent · plan mode on', '9 placeholders · full text as sent · plan mode on'],
-    normal: ['++m · full text as sent · plan mode off', '9 placeholders · full text as sent · plan mode off'],
+    plan: ['++m · full text as sent · plan mode on', '10 placeholders · full text as sent · plan mode on'],
+    normal: ['++m · full text as sent · plan mode off', '10 placeholders · full text as sent · plan mode off'],
   })
 })
 

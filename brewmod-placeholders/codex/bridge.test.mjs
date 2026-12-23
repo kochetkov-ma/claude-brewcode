@@ -26,7 +26,7 @@ const terminalStreams = (t) => {
   return { input, output }
 }
 
-test('shared engine parity covers nine shortcuts, modes, escaping, priority and cap', (t) => {
+test('shared engine parity covers ten shortcuts, modes, escaping, priority and cap', (t) => {
   // GIVEN an isolated registry backed by the shipped Markdown files.
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bridge-parity-')))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -34,13 +34,14 @@ test('shared engine parity covers nine shortcuts, modes, escaping, priority and 
   const registry = resolveRegistry(options)
   const defs = loadDefs({ pluginRoot, root: dir, configDir: path.join(dir, '.claude') })
   assert.deepEqual(registry.defs, defs, 'bridge loads the exact shared effective definitions')
-  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'end', 'go', 'm', 'r', 'rr', 'take'], 'all nine default shortcuts exist')
+  assert.deepEqual([...new Set(defs.map((def) => def.name))], ['+', 'a', 'c', 'end', 'fast', 'go', 'm', 'r', 'rr', 'take'], 'all ten default shortcuts exist')
 
   const WORK = '+++ ++go ++m ++a ++r ++rr ++c ++take'
   const ALL = `${WORK} ++end`
+  const EVERY = `${ALL} ++fast`
 
   // WHEN each shortcut and the review conflict are submitted in each permission mode.
-  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++go', '++r', '++rr', '++c', '++take', '++end', '++r ++rr', ALL, '+++armgo', '++mend'].map((prompt) => ({ mode, prompt })))
+  const rows = ['default', 'plan'].flatMap((mode) => ['+++', '++m', '++a', '++go', '++r', '++rr', '++c', '++take', '++end', '++fast', '++r ++rr', ALL, EVERY, '+++armgo', '++mend', '++mfast'].map((prompt) => ({ mode, prompt })))
   const actual = rows.map(({ mode, prompt }) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: mode }, options))
   const expected = rows.map(({ mode, prompt }) => context(assemble(defs, '++', prompt, mode)))
   const escapes = ['++/ ++m', '++\\ ++rr'].map((prompt) => submitContext({ hook_event_name: 'UserPromptSubmit', prompt, permission_mode: 'plan' }, options))
@@ -57,8 +58,11 @@ test('shared engine parity covers nine shortcuts, modes, escaping, priority and 
   const at = { ...registry, defs: defs.map((def) => ({ ...def, body: def.body.replaceAll(pluginRoot, installed) })) }
   const LAST = 'Report briefly: removed, closed, kept and why.'
   const [work, normal, plan, end] = [[WORK, 'plan'], [ALL, 'default'], [ALL, 'plan'], ['++end', 'plan']].map(([prompt, mode]) => previewContext(at, prompt, mode))
-  assert.deepEqual([work.length <= 9000, work.endsWith(LAST), normal.length <= 9000, normal.endsWith(LAST)], [true, true, true, true], `whole: the eight in plan mode ${work.length}, all nine in normal mode ${normal.length} characters`)
-  assert.deepEqual([plan.startsWith(end), plan.endsWith('...[truncated]')], [true, true], 'all nine in plan mode are cut at the end, never in ++end')
+  assert.deepEqual([work.length <= 9000, work.endsWith(LAST), normal.length <= 9000, normal.endsWith(LAST)], [true, true, true, true], `whole: the eight in plan mode ${work.length}, with ++end in normal mode ${normal.length} characters`)
+  const cut = [plan, ...['default', 'plan'].map((mode) => previewContext(at, EVERY, mode))]
+  assert.deepEqual(cut.map((text) => [text.startsWith(end), text.length, text.endsWith('\n...[truncated]')]), cut.map(() => [true, 9015, true]), 'too many texts are cut at the end, never in ++end')
+  const fast = ['++m ++go ++fast', '++m ++rr ++fast', '++a ++m ++go ++fast', '+++ ++a ++m ++go ++rr ++fast'].map((prompt) => previewContext(at, prompt, 'plan'))
+  assert.deepEqual(fast.map((text) => [text.length <= 9000, text.endsWith(previewContext(at, '++fast', 'plan'))]), fast.map(() => [true, true]), `++fast comes last and whole in the usual plan-mode combinations: ${fast.map((text) => text.length)} characters`)
   assert.deepEqual([script, fs.existsSync(script)], [path.join(pluginRoot, 'scripts', 'takeover.mjs'), true], '++take names the real script')
 })
 

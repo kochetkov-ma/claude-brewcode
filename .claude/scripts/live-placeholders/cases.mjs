@@ -61,6 +61,9 @@ const GO_TOP = 'The user is away: ask nothing'
 const GO_ADDON = 'Stay read-only now and decide open points yourself.'
 const A_ADDON = 'Stay read-only; design agents only read.'
 const END_TOP = 'Tokens are almost gone: hand the work over.'
+const FAST_HEAD = 'User typed `++fast` — Lean, fast work until this task is finished:'
+const FAST_TOP = 'The user finds this work too slow. Cut effort, not the result'
+const FAST_LAST = 'At the end say in a few lines what was cut and what is unchecked.'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = 'Now announce and create one session cron'
 const PLUS_TOP = 'Stay read-only: create no cron now.'
@@ -77,9 +80,9 @@ const HANDOFF = 'asking Claude to help'
 const HANDOFF_SCOPE = (scope) => `Scope: ${scope} (I said it; skip only the Where question).`
 const ASK_FIRST = 'Ask first: no save_placeholder or remove_placeholder call before I answered your one AskUserQuestion'
 // show.ts: statusText, helpText, fullText heads (names in the order asked); queryDrop for P1.
-const STATUS_HEAD = '10 placeholders · type ++name anywhere in a prompt'
+const STATUS_HEAD = '11 placeholders · type ++name anywhere in a prompt'
 const HELP_HEAD = 'placeholders help · a placeholder is a short token (++name) that adds saved text to your prompt'
-const LIST_HEAD = '10 placeholders · full text as sent · plan mode off'
+const LIST_HEAD = '11 placeholders · full text as sent · plan mode off'
 const SHOW_HEAD = (names, plan = 'off') => `${names} · full text as sent · plan mode ${plan}`
 const DROPPED = 'Prompt dropped by a hook: '
 const NOT_SENT = 'not sent to Claude · press Enter to print it'
@@ -204,9 +207,25 @@ export const CASES = [
     ],
   },
 
+  {
+    id: 'combo-mfast', cp: 4, size: '120x40', mode: 'default', title: '++mfast: rows ++m ++fast before Enter; Enter sends the m text, then the fast text',
+    steps: [
+      t('++mfast reply with only the word LPOK'), c([B('placeholders 2'), B(/^\+\+m {2}Manager mode/m), B(/^\+\+fast {2}Work faster/m), B(COMPACT('++m'))], [B('unknown placeholder'), B(FOCUS_ANY)]),
+      k('Enter'), c([/⏺ .*LPOK/], [BUSY], { debugExpect: [SUBMITTED, SENT(M_HEAD, FAST_HEAD)], timeout: TURN_MS }),
+    ],
+  },
+  {
+    id: 'fast-query', cp: 4, size: '120x40', mode: 'default', title: '++fast? alone: focus band cut at 15 rows; Enter fills the show command, Enter again prints the whole text; no model turn',
+    steps: [
+      t('++fast?'), c([B(RECV('++fast')), B(FAST_HEAD), B(FAST_TOP), B(W(CUT('fast'))), B(FOCUS('++fast'))], [B(FAST_LAST), B(PLAN_ADDS)]),
+      k('Enter'), c([P('/placeholders show ++fast')], [B(FOCUS_ANY)], { debugForbid: [SUBMITTED] }),
+      k('Enter'), c([H(SHOW_HEAD('++fast')), H('++fast · plugin'), H(FAST_TOP), H(FAST_LAST)], [H(HANDOFF)], { debugForbid: [SUBMITTED] }),
+    ],
+  },
+
   // Typeahead accept, recall and undo change the box without prompt.edit: prompt.change redraws the band at once (the box underline still waits for the next key).
-  ...matrix('acc-tab', 4, '++ then Down x7 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 7), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
-  ...matrix('acc-enter', 4, '++ then Down x7 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 7), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
+  ...matrix('acc-tab', 4, '++ then Down x8 onto ++r, Tab takes it: band at once, no extra key', () => [t('++'), c([M('++a')]), k('Down', 8), c([M(/❯ \+\+r\s+Two-phase/)]), k('Tab'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)])]),
+  ...matrix('acc-enter', 4, '++ then Down x8 onto ++r, Enter takes it: band at once, nothing submitted', () => [t('++'), c([M('++a')]), k('Down', 8), c([M(/❯ \+\+r\s+Two-phase/)]), k('Enter'), c([P('++r'), B('placeholders 1'), B(COMPACT('++r'))], [M(RR_ROW), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })]),
   // Undo granularity varies live (empty box, hello, ++r seen): the box loses ++rr and the band must not name it any more.
   ...matrix('acc-undo', 4, 'hello ++r, Tab takes ++rr: band names ++rr at once; undo drops ++rr: band no longer names it', () => [t('hello '), c([P('hello')]), t('++r'), c([M('++rr')]), k('Tab'), c([P('hello ++rr'), B('placeholders 1'), B(COMPACT('++rr'))], [B(R_HEAD)]), k('C-_'), c([P(/^❯(?!.*\+\+rr)/m)], [B(COMPACT('++rr')), B(FOCUS('++rr')), B(RR_TOP)])]),
   // The recalled entry names ++r while the last edit saw ++m (then an empty box): a band of ++r can only come from the recall.
@@ -219,6 +238,9 @@ export const CASES = [
   { id: 'combo-mend', cp: 4, session: 'd80', title: '++mend at 80x24: rows ++m and ++end before Enter', steps: [t('++mend '), c([B('placeholders 2'), B(/^\+\+end {2}End the session/m), B(/^\+\+m {2}Manager mode/m)], [B('unknown placeholder')])] },
   { id: 'r-end-menu-80', cp: 1, session: 'd80', title: '++r at 80x24, typeahead open: capped; ? would not show it all, so the show hint', steps: [t('++r'), c([B(R_TOP), B(CUT('r')), M('++rr')], [B(R_LAST), B(QUERY_R), B(COMPACT_ANY)])] },
   { id: 'r-end-menu-q-80x30', cp: 4, session: 'd80x30', title: '++r at 80x30, typeahead open: capped; ? shows it all, so the ? hint', steps: [t('++r'), c([B(R_TOP), B(QUERY_R), M('++rr')], [B(R_LAST), B(SHOW('r'))])] },
+  // The whole name list fits into 30 rows; at 80 columns the foot of a four-letter name loses its last word.
+  { id: 'menu-80x30', cp: 4, session: 'd80x30', title: '++ at 80x30: every built-in name is in the list', steps: [t('++'), c([M('+++'), M('++a'), M('++c'), M('++end'), M(/\+\+fast\s+Work faster/), M('++go'), M('++m'), M('++r'), M('++rr'), M('++take')])] },
+  { id: 'fast-80x30', cp: 4, session: 'd80x30', title: '++fast at 80x30: its row, the start of its text and the show command', steps: [t('++fast '), c([B('placeholders 1'), B(/^\+\+fast {2}Work faster/m), B(FAST_TOP), B(W(CUT('fast'))), B('more: put the caret on ++fast · send as typed: ++/')], [B('unknown placeholder')])] },
   { id: 'r-query-80x30', cp: 4, session: 'd80x30', title: '++r? at 80x30: whole text', steps: [t('++r?'), focusR([B(R_LAST)])] },
   { id: 'r-end-menu-200', cp: 1, session: 'd200', title: '++r at 200x60, typeahead open: whole r text', steps: [t('++r'), focusR([B(R_LAST), M(RR_ROW)])] },
   { id: 'r-query-80', cp: 1, session: 'd80', title: '++r? at 80x24: focus cut with the show hint, no ? hint', steps: [t('++r?'), c([B(R_TOP), B(CUT('r')), B(FOCUS('++r'))], [B(QUERY_R), M(RR_ROW)])] },
@@ -235,11 +257,11 @@ export const CASES = [
   { id: 'cmd-status-smoke', cp: 1, size: '120x40', mode: 'default', title: '/placeholders prints the status rows', steps: [t('/placeholders'), enter(), c([H('Two-phase review: review every significant change'), H('Anti-regression review: regression')], [H(HANDOFF)])] },
 
   // CP2: /placeholders status, help, list, show and P1 on Enter. Output renders markdown: inline backticks vanish, fenced text stays raw.
-  // 9 names = 8 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
-  { id: 'cmd-status', cp: 2, size: '200x60', mode: 'default', title: '/placeholders: one row per name with plan +/inline tags, full-text line, no ++m.plan', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H(/\+\+\+\s+plugin\s+plan \+\s+Anti-drift cron for the current task/), H(/\+\+m\s+plugin\s+plan \+\s+Manager mode/), H(/\+\+lpinl\s+project\s+inline\s+LP inline fixture/), H(W(STATUS_FULL))], [H('++m.plan'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
+  // 11 names = 10 plugin + the ++lpinl fixture. Long help lines wrap at 200 columns: regexes allow the wrap (\s+).
+  { id: 'cmd-status', cp: 2, size: '200x60', mode: 'default', title: '/placeholders: one row per name with plan +/inline tags, full-text line, no ++m.plan', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H(/\+\+\+\s+plugin\s+plan \+\s+Anti-drift cron for the current task/), H(/\+\+m\s+plugin\s+plan \+\s+Manager mode/), H(/\+\+fast\s+plugin\s+Work faster/), H(/\+\+lpinl\s+project\s+inline\s+LP inline fixture/), H(W(STATUS_FULL))], [H('++m.plan'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-status-escape-row', cp: 2, size: '200x60', mode: 'default', title: '/placeholders status: the ++/ escape row', steps: [t('/placeholders status'), enter(), c([H(STATUS_HEAD), H('Send one message as typed: put ++/ anywhere in it')], [H(HANDOFF)])] },
   { id: 'cmd-help', cp: 2, size: '200x60', mode: 'default', title: '/placeholders help: full help, caret and whole-text lines, escape alias, layers, doc links', steps: [t('/placeholders help'), enter(), c([H(HELP_HEAD), H(W(HELP_CARET)), H(W(HELP_WHOLE)), H('Send as typed: ++/ (or ++\\) anywhere in a message'), H(/global = all projects, ~\/\.claude[\w-]*\/placeholders\/<name>\.md/), H('Docs: https://doc-claude.brewcode.app/mods/placeholders/')], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
-  { id: 'cmd-list', cp: 2, size: '200x60', mode: 'default', title: '/placeholders list: every name with its full text and plan part', steps: [t('/placeholders list'), enter(), c([H(LIST_HEAD), H('+++ · plugin · plan +'), H(PLAN_ADDS), H(PLUS_NOW), H('++m · plugin · plan +'), H('++lpinl · project · inline'), H('replaces the token with:'), H(R_TOP), H(RR_TOP), H(A_TOP), H(M_TOP), H(PLUS_TOP), H(M_ADDON), H(INLINE.body), H('Add, change, remove: /placeholders <your words>')], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
+  { id: 'cmd-list', cp: 2, size: '200x60', mode: 'default', title: '/placeholders list: every name with its full text and plan part', steps: [t('/placeholders list'), enter(), c([H(LIST_HEAD), H('+++ · plugin · plan +'), H(PLAN_ADDS), H(PLUS_NOW), H('++m · plugin · plan +'), H('++lpinl · project · inline'), H('replaces the token with:'), H(R_TOP), H(RR_TOP), H(A_TOP), H(M_TOP), H(FAST_TOP), H(PLUS_TOP), H(M_ADDON), H(INLINE.body), H('Add, change, remove: /placeholders <your words>')], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-show-r-m', cp: 2, size: '200x60', mode: 'default', title: '/placeholders show r m (plan mode off): normal: + plan mode adds:', steps: [t('/placeholders show r m'), enter(), c([H(SHOW_HEAD('++r, ++m')), H('++r · plugin'), H('++m · plugin · plan +'), H('normal:'), H(PLAN_ADDS), H(R_TOP), H(M_TOP), H(M_ADDON)], [H(A_TOP), H(RR_TOP), H(HANDOFF), H('normal + plan mode part:')], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-show-ru', cp: 2, size: '200x60', mode: 'default', title: '/placeholders покажи ++m и ++r: instant show', steps: [t('/placeholders покажи ++m и ++r'), enter(), c([H(SHOW_HEAD('++m, ++r')), H('++m · plugin · plan +'), H('++r · plugin')], [H(A_TOP), H(RR_TOP), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   { id: 'cmd-show-en', cp: 2, size: '200x60', mode: 'default', title: '/placeholders show me ++m and ++r: instant show', steps: [t('/placeholders show me ++m and ++r'), enter(), c([H(SHOW_HEAD('++m, ++r')), H('++m · plugin · plan +'), H('++r · plugin')], [H(A_TOP), H(RR_TOP), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
@@ -305,7 +327,7 @@ export const CASES = [
       k('Enter'), c([H('saved ++lpship (global): {GDIR}/lpship.md, {GDIR}/lpship.plan.md')], [BUSY], { timeout: TURN_MS, order: [H('Save ++lpship as drafted?'), H('Add this plan-mode part to ++lpship?'), H('Where to save ++lpship?'), H('saved ++lpship (global)')] }),
     ],
   },
-  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 9 names.
+  // Project layer = the scratch project's .claude/placeholders; removed again so later runs of the same project see 11 names.
   {
     id: 'scope-project-add', cp: 4, session: 'scopeProj', title: '/placeholders project add ++lpproj: one Placeholder question (no layer), project-relative saved path',
     steps: [
@@ -405,6 +427,7 @@ export const CASES = [
   { id: 'e2e-escaped', cp: 1, kind: 'print', mode: 'default', title: '-p ++/ ++r: no r block reaches Claude', prompt: '++/ ++r Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [R_HEAD, R_TOP], debugForbid: [PROVIDED] },
   { id: 'e2e-plan-m', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++m: Claude quotes the plan addon', prompt: '++m Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [M_TOP, M_ADDON], forbid: [], debugExpect: [PROVIDED] },
   { id: 'e2e-end-m', cp: 1, kind: 'print', mode: 'default', title: '-p ++mend: Claude quotes the end block before the m block', prompt: '++mend Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [END_TOP, M_TOP], forbid: [GO_TOP], debugExpect: [PROVIDED] },
+  { id: 'e2e-fast', cp: 4, kind: 'print', mode: 'default', title: '-p ++fast: Claude quotes the fast block from its first to its last line', prompt: '++fast Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [FAST_TOP, FAST_LAST], forbid: [M_TOP], debugExpect: [PROVIDED] },
   { id: 'e2e-plan-go-a', cp: 1, kind: 'print', mode: 'plan', title: '-p plan mode ++go ++a: Claude quotes both blocks and both plan addons', prompt: '++go ++a Quote verbatim the additional context you received from "User typed" on, nothing else.', expect: [GO_TOP, GO_ADDON, A_TOP, A_ADDON], forbid: [M_TOP], debugExpect: [PROVIDED] },
   // An empty normal m.md in the (scratch) global layer silences ++m in plan mode too: no block, so no plan addon.
   { id: 'e2e-plan-m-empty', cp: 4, kind: 'print', mode: 'plan', globalFiles: { 'm.md': '---\ndescription: "LP empty m override"\n---\n' }, title: '-p plan mode ++m with an empty global m.md: nothing reaches Claude', prompt: '++m Quote verbatim every line of any additional context you received that starts with "User typed". If there is none, reply NONE.', expect: ['NONE'], forbid: [M_PLAN_HEAD, M_TOP, M_ADDON], debugForbid: [PROVIDED] },

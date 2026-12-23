@@ -12,6 +12,7 @@ export const DEFAULT_ENTRIES: readonly EditorEntry[] = [
   { name: 'c', description: 'Clean up: remove what this work left behind and prove that it is merged and closed' },
   { name: 'end', description: 'End the session: start nothing new, write a hand-over and the prompt for the next session' },
   { name: 'take', description: 'Take over: find another Claude Code session, restore its task graph and finish its work' },
+  { name: 'fast', description: 'Work faster: an agent finds needless tasks, tests and reviews, then only the rest is done' },
 ]
 
 let entries: readonly EditorEntry[] = DEFAULT_ENTRIES
