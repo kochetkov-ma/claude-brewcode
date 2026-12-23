@@ -1,22 +1,19 @@
 ---
-title: "Memory Sync Setup"
+title: "memory-sync-setup"
 description: "Writes a /memory-sync command for your project. It keeps CLAUDE.md, rules, agents, skills and, if you want, documentation true to the code."
 order: 27
 ---
-import { Callout, Card, CardGrid, SourceLink, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Callout, Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
 # memory-sync-setup
 
-`CLAUDE.md`, rules, agents and skills get out of date while the code changes, and Claude follows them anyway. `/brewdoc:memory-sync-setup` studies your project once and writes a command for it, `/memory-sync`. That command checks what those files claim against the code, corrects what is false, removes what is said twice, and shortens the rest. The instruction files together never get longer.
+`CLAUDE.md`, rules, agents and skills get out of date while the code changes, and Claude follows them anyway. After this setup your project has a command against that, `/memory-sync`: it checks what those files claim against the code, corrects what is false, removes what is said twice and shortens the rest. All together they never get longer.
 
-It works in one of two modes, which you choose at the setup:
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
 
-| Mode | What `/memory-sync` corrects |
-|---|---|
-| **Instructions only** (default) | everything Claude reads as an instruction: `CLAUDE.md`, rules, agents, skills, commands. Documentation is left alone; documents that are out of date are named |
-| **Documentation too** | the same, and README, `docs/` and other Markdown documents. Text for readers keeps its tone, order and examples: only facts are corrected |
+## When to use
 
-<SourceLink path="brewdoc/skills/memory-sync-setup/README.md" />
+Your project has a `CLAUDE.md` or rules, and its code keeps changing. In a project without instruction files there is nothing to sync. The setup takes one to three minutes. To shorten one file without checking its facts, take [text-optimize](/brewtools/skills/text-optimize/).
 
 ## Example
 
@@ -24,17 +21,31 @@ It works in one of two modes, which you choose at the setup:
 /brewdoc:memory-sync-setup install
 ```
 
-Claude reads your instruction files and asks once: may `/memory-sync` correct documentation too? If Claude has a private memory folder for this project, it also asks whether that may be tidied. The recommended answer to both is no. Then it writes the command and adds one line to `CLAUDE.md`:
+Claude reads your instruction files and asks once: may `/memory-sync` correct documentation too? If Claude has a private memory folder for this project, it also asks whether that may be tidied. The recommended answer to both is no. Then it writes the command and adds one line to `CLAUDE.md`. Commit both: your team can use the command without the plugin.
+
+Now type `/memory-sync`. From the report of a real run in a small Node.js project:
+
+```text
+`CLAUDE.md` had two wrong facts and one duplicate. All three are fixed, and it
+went from 21 to 20 lines.
+
+- Port: `3000` -> `4100`, the default in `src/server.js`.
+- Test command: `npm run test:unit` -> `npm test`. `package.json` has no
+  `test:unit` script. I did not run the tests.
+- Removed: the second "Never add a dependency without asking." under Notes.
+  The rule still stands under Conventions.
+…
+```
+
+## Claude starts it after a large task
+
+This is the line in `CLAUDE.md`:
 
 ```markdown
 After every finished large task run `/memory-sync`.
 ```
 
-Commit both: your team can use `/memory-sync` without the plugin.
-
-## Claude starts it after a large task
-
-That line is why Claude usually runs `/memory-sync` by itself when a large task is done. Such a run is small: it takes only the files that the task made stale. In auto mode it needs no answer from you. In the other modes Claude Code asks once before the start; "don't ask again" keeps your answer.
+Because of it Claude usually runs `/memory-sync` by itself when a large task is done. Such a run takes only the files that the task made stale. In auto mode it needs no answer from you. In the other modes Claude Code asks once before the start; "don't ask again" keeps your answer.
 
 - **You do not want it:** delete the line. `upgrade` does not bring it back.
 - **You want it back:** `/brewdoc:memory-sync-setup upgrade, add the line again`.
@@ -43,26 +54,18 @@ If the project has no `CLAUDE.md`, the line goes into `AGENTS.md`. The setup cre
 
 ## What to write after /memory-sync
 
-Everything is optional, in any order and any language:
-
-```text
-/memory-sync
-/memory-sync full with documentation
-/memory-sync all, only rules
-```
+Everything is optional, in any order and any language, for example `/memory-sync all, only rules`.
 
 | You write | Files it takes |
 |---|---|
 | nothing | instruction files that changed, were never read, or name something that changed in the code |
-| `full` | as nothing, plus documentation where the project includes it. If it does not, the report says so and names the way |
+| `full` | as nothing, plus documentation where the project includes it |
 | "with documentation" | as `full`, whatever the project says |
 | `context`, "without documentation" | no documentation this time |
 | `all` | every instruction file, in sync or not |
 | `hard`, "too much context" | as `all`; also deletes what every model knows anyway and narrows the `paths:` of rules |
 | `session`, `branch`, a commit or a range | only files that this work made stale |
 | "only rules", "not the agents" | only these kinds of files, or all but them |
-
-To change the mode for good: `/brewdoc:memory-sync-setup upgrade, include documentation`, or `upgrade, leave documentation alone`.
 
 `/memory-sync` never asks a question; what stays open is in its report. If nothing changed, it says so and ends.
 
@@ -74,26 +77,22 @@ To change the mode for good: `/brewdoc:memory-sync-setup upgrade, include docume
 | in `.claude/`: rules, skills, commands, agents, output styles, conventions, team contracts, `++` placeholders, your e2e rules | corrected and shortened |
 | Claude's memory | the store of an agent if Git holds it; your private memory only if you allowed it |
 | settings, hooks, workflows, `.mcp.json`, CI, the rules of the task board, files of the review, the code search and the time limit for subagents | facts are checked and reported, nothing is edited |
-| README, `docs/`, other Markdown | documentation, see the two modes. Licenses, changelogs, archives and decision records are left out |
+| README, `docs/`, other Markdown | left alone, stale ones are named. If you include documentation, facts are corrected; tone, order and examples stay. Licenses, changelogs, archives and decision records are always left out |
 | tasks, reports, plans, code | never touched |
 
-Files of other tools are not touched either: `GEMINI.md`, `.codex/`, `.cursor/`. Text between the begin and end markers of another tool stays. What is wrong in your personal `~/.claude/CLAUDE.md` is reported, never edited. What changes inside a Git submodule is not followed; the report says so.
+To change your answer on documentation: `/brewdoc:memory-sync-setup upgrade, include documentation`, or `upgrade, leave documentation alone`.
+
+Files of other tools (`GEMINI.md`, `.codex/`, `.cursor/`) are not touched. What is wrong in your personal `~/.claude/CLAUDE.md` is reported, never edited.
 
 ## What a run does
 
 <Steps>
-  <li><div><strong>Select</strong><p>A script lists the files and picks those that are not in sync. It remembers each file, so a repeated run costs little. The first one that you start on a machine reads everything once.</p></div></li>
-  <li><div><strong>Sync</strong><p>A few short files Claude corrects itself. With more, several agents work at once, each on its own files: first the facts, then repeats, then length.</p></div></li>
-  <li><div><strong>Check</strong><p>The script compares every file with its copy from the start: no number, name, link or "never" may disappear without a reason. Another agent, never the writer, checks each changed fact in the code. Then the script looks for the old value of every corrected fact in all other files.</p></div></li>
+  <li><div><strong>Select</strong><p>A script lists the files and picks those that are not in sync. The first run that you start on a machine reads everything once, later ones cost little.</p></div></li>
+  <li><div><strong>Sync</strong><p>Up to five short files Claude corrects itself. With more, several agents work at once, each on its own files: first the facts, then repeats, then length.</p></div></li>
+  <li><div><strong>Check</strong><p>The script compares every file with its copy from the start: no number, name, link or "never" may disappear without a reason. In a larger run another agent, never the writer, also checks each changed fact in the code. Then the script looks for the old values in all other files.</p></div></li>
 </Steps>
 
-The report names the changed files with lines before and after, the corrected facts, what was removed and why, and everything that stayed open. A large project is done in several waves. If a run is interrupted, the next one goes on where it stopped; for documents type `/memory-sync full`.
-
-A sync does not commit, unless Claude committed the work of the same conversation. Then the sync gets a commit of its own.
-
-<Callout type="note" title="Without a terminal">
-Use `claude -p --permission-mode auto "/memory-sync"`. In the default mode Claude Code refuses edits in `.claude/`, and the report lists them for you.
-</Callout>
+If a run is interrupted, the next one goes on where it stopped; for documents type `/memory-sync full`. A sync does not commit, unless Claude committed the work of the same conversation. Then the sync gets a commit of its own.
 
 ## Modes of the setup
 
@@ -101,22 +100,22 @@ Use `claude -p --permission-mode auto "/memory-sync"`. In the default mode Claud
 /brewdoc:memory-sync-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]
 ```
 
-Without a prompt you get `status` if the command is installed, else `install`. Claude can also start the setup when you ask for it in your own words.
+Without a mode you get `status` if the command is installed, else `install`. Claude can also start the setup when you ask for it in your own words.
 
 | Mode | What it does |
 |---|---|
-| `status` | says what is installed, what is behind, and whether the line is there; changes nothing |
+| `status` | says what is installed, what is behind, and whether the line is there |
 | `install` | writes the command and the line. The rest of your prompt becomes its emphasis: `install, stale facts matter more than length` |
-| `upgrade` | brings our files up to date; what you edited or removed stays that way, only the script is always replaced. Also changes the choice about documentation and private memory |
+| `upgrade` | brings our files up to date; what you edited or removed stays that way, only the script is always replaced. It also converts an install from before 8.1 ([release notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md)) |
 | `disable`, `enable` | hides `/memory-sync` and its line, and brings both back |
-| `uninstall` | after one question deletes our files, the record of the last sync and the line; files that you added stay |
+| `uninstall` | after one question deletes our files and the line; files that you added stay |
 | `purge` | after one question deletes the whole folder |
 
-With `auto`, or "ask me nothing", there is no question: documentation and private memory are then left alone. The size of `install` is a second word: `fast` writes at most 10 facts and uses no agents, `max` collects every fact that a command can prove and gives each area an owner. No size changes the choice about documentation.
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here documentation and private memory are then left alone.
 
-After `uninstall` or `purge`, [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) leaves this setup out unless you name it: a line in `.claude/setup-skip.txt` says so, and `install` takes it out again.
+`fast` writes at most 10 facts about your project and uses no agents, `max` collects every fact that a command can prove and gives each area an owner.
 
-### What it writes
+## What it writes
 
 ```text
 .claude/skills/memory-sync/
@@ -126,25 +125,20 @@ After `uninstall` or `purge`, [`/brewcode:setup-status apply`](/brewcode/skills/
   scripts/verify.sh           selects the files and compares them
 ```
 
-`project.md` is yours: change it whenever you like, no `upgrade` overwrites it.
+`project.md` is yours: change it whenever you like, no `upgrade` overwrites it. Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that.
 
-### An install from before 8.1
+`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
-`upgrade` converts it. What the old command knew about your project moves to `project.md`, the old text stays in Git. If Git does not hold it, or you changed it since the last commit, you are asked first; with `auto` it then stays as it is and the report names it. These words changed their meaning or are gone:
-
-| Before | Now |
-|---|---|
-| `full`: read every file again | `all` |
-| `quick` | nothing: a plain run is quick when little changed |
-| `recent:5` | "the last 5 commits" |
-| `refs` | not needed for files behind `@`; for other documents `full` |
+<Callout type="note" title="In scripts">
+Use `claude -p --permission-mode auto "/memory-sync"`. In the default mode Claude Code refuses edits in `.claude/`, and the report lists them for you.
+</Callout>
 
 ## Related
 
 <CardGrid>
-  <Card title="Text Optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">Shortens a file without checking its facts.</Card>
-  <Card title="Setup status" icon="settings" href="/brewcode/skills/setup-status/">Runs this setup together with the others.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/memory-sync-setup">The setup, its scripts and the template of the command.</Card>
+  <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">The plugin in one page.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/memory-sync-setup">The setup, its scripts and the template of the command.</Card>
+  <Card title="text-optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">Shortens a file without checking its facts.</Card>
 </CardGrid>
 
 <UpdateNotice />

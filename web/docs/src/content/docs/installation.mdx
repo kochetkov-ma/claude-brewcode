@@ -1,10 +1,10 @@
 ---
 title: "Installation"
-description: "Install the three brewcode plugins and the three mods with one prompt or by hand, for you or for a team, and fix what can go wrong."
+description: "Install the brewcode plugins and mods with one prompt or by hand, for you or a team. Requirements, updating, removing and what to do when it fails."
 order: 2
 ---
 
-import { Card, CardGrid, Callout, InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
+import { Card, CardGrid, Callout, InstallPrompt, UpdateNotice } from '../../components/mdx';
 
 # Installation
 
@@ -23,7 +23,8 @@ Paste this into Claude Code. It checks the version, adds the marketplace and ins
 | Claude Code 2.1.333 or newer | required by the mods; use a current version for the plugins too |
 | macOS 13+ | the tests also pass on Linux; native Windows is not supported |
 | Node.js 20 or newer on `PATH` | for the setup and update skills. The hooks of the mods work from 14.13.1 and [find Node.js themselves](/mods/overview/#node-runtime); `brewmod-plan-effort` needs none |
-| [uv](https://docs.astral.sh/uv/) | only for [`semble-setup`](/brewcode/skills/semble-setup/) |
+| [uv](https://docs.astral.sh/uv/) | only for the code search of [`semble-setup`](/brewcode/skills/semble-setup/): `brew install uv` |
+| `jq` and Python 3 | [`/brewdoc:publish`](/brewdoc/skills/publish/#how-it-is-sent) needs `bash`, `curl`, `jq`, Python 3 and Node.js, for a site also `zip` and `unzip` |
 
 ## By hand
 
@@ -51,11 +52,11 @@ Check the result with `claude plugin list`. Then try `++` in a prompt: a list of
 claude plugin install brewcode@claude-brewcode --scope project
 ```
 
-Commit that file. Each colleague adds the marketplace and runs the same command once, because Claude Code does not install a plugin only because the settings name it.
+Commit that file. Each colleague adds the marketplace and runs the same command once: the settings alone install nothing.
 
 ## Update
 
-Type these, the last one in auto mode in every project that uses a brewcode setup:
+Type these one after the other:
 
 ```text
 /brewtools:plugin-update
@@ -63,9 +64,44 @@ Type these, the last one in auto mode in every project that uses a brewcode setu
 /brewcode:setup-status apply
 ```
 
-Without `apply` the last one only shows what is out of date and the command for each.
+[`plugin-update`](/brewtools/skills/plugin-update/) updates every installed plugin and mod and tells you what changed for you; `/reload-plugins` loads the new versions. Neither touches the files that a setup wrote into your projects. That is what [`apply`](/brewcode/skills/setup-status/) is for: run it in auto mode, in each project with setups. It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`.
 
-Without brewtools paste the prompt from the [FAQ](/faq/#update-plugins).
+Without brewtools paste this prompt instead. It also works for a very old installation:
+
+<InstallPrompt plugin="all" mode="update" />
+
+Claude Code itself is updated by `claude update`, and only that needs a restart.
+
+## Remove
+
+1. In each project run `uninstall` of the setups you do not want to keep, for example `/brewcode:teams-setup uninstall`, while the plugins still exist. `purge` also deletes what `uninstall` keeps. `/brewcode:setup-status` shows which setups a project has.
+2. In a terminal run `claude plugin marketplace remove claude-brewcode`. It removes the marketplace and uninstalls all its plugins and mods, also those with project scope.
+
+Only one plugin or mod: `claude plugin uninstall <name>@claude-brewcode`. If it has project scope, run that in the project and add `--scope project`. To switch one off for a while: `claude plugin disable <name>@claude-brewcode`.
+
+What stays:
+
+| Stays | To delete it |
+|---|---|
+| your placeholders (`~/.claude/placeholders/`, `.claude/placeholders/`) and reminders (`~/.claude/reminders/`, `.claude/scheduled/`) | by hand |
+| conventions, tasks, review reports, `agent-deadline.json` after `uninstall` | `purge` of that setup |
+| `.claude/agents/intent-guard.md`, `.claude/setup-skip.txt`, `.claude/e2e/` | by hand |
+| `.claude/brewpage-history.md`, the key to the pages you published | by hand, when you no longer want to change those pages |
+| the line `"<name>@claude-brewcode"` in `.claude/settings.json` of a project where the plugin had project scope | by hand, for the whole team |
+| the downloaded search packages, about 400 MB in the cache of uv | other projects may use them |
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| A plugin is not in `claude plugin list` | Install it again [by hand](#by-hand), the marketplace first |
+| `/brewcode:...` is not known | Run `/reload-plugins`, or type `exit` and start `claude` again |
+| `++` opens no list, `++r` does nothing | Look for `brewmod-placeholders` in `claude plugin list`, then run `/reload-plugins`. Check `claude --version`: the mods need 2.1.333 or newer |
+| `brewmod-plan-effort` does not install | Your Claude Code is older than 2.1.333. Run `claude update` and restart it |
+| `hooks are off, no Node.js >=14.13.1 found` | Install Node.js 20 or newer. Where the hooks look for it: [Node runtime](/mods/overview/#node-runtime) |
+| Auto mode is missing when you press Shift+Tab | The model is too old, or a setting or your administrator switched it off |
+| `apply` says "Nothing started" | It wants auto mode. This and its other messages: [When it does not start](/brewcode/skills/setup-status/#when-it-does-not-start) |
+| The report of `apply` leaves the code search open, or a new session says `semble: off, uvx is missing` | Install uv (`brew install uv`) and type `/brewcode:setup-status apply` again |
 
 ## From a clone
 
@@ -86,19 +122,7 @@ mkdir -p ~/.agents/skills
 ln -s "$PWD/brewtools/.codex/skills/text-optimize" "$PWD/brewtools/.codex/skills/text-human" ~/.agents/skills/
 ```
 
-## If something does not work
-
-<Spoiler id="troubleshooting" title="Troubleshooting">
-
-**A plugin is not in `claude plugin list`.** Add the marketplace with the first command above and install the plugin again.
-
-**`/brewcode:...` is not known.** Run `/reload-plugins`, or type `exit` and start `claude` again.
-
-**`brewmod-plan-effort` does not install.** Your Claude Code is older than 2.1.333. Run `claude update` and restart it.
-
-**`hooks are off, no Node.js >=14.13.1 found`.** Install Node.js 20 or newer. Where the hooks look for it: [Node runtime](/mods/overview/#node-runtime).
-
-</Spoiler>
+The placeholders have an adapter for Codex: [how to use it](https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewmod-placeholders/codex).
 
 ## Next step
 

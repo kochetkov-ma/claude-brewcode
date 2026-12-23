@@ -16,43 +16,44 @@ Brewcode prepares a repository for work with Claude Code. Its skills write files
 
 `setup-status`, `semble-setup` and `teams-setup` need Node.js 20 or newer on your `PATH`. The start hook finds Node.js itself.
 
-## What you get
-
-| Part | What it does |
-|------|--------------|
-| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | shows what is installed here and what it needs; with `apply` it installs, repairs and upgrades every setup without a question |
-| [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | search by meaning: "where do we retry failed webhooks" |
-| [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three short documents on how code is written in this project |
-| [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | a team of project agents, one per domain of your code |
-| [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | a `/superreview` command made for this project |
-| [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
-| [5 agents](/brewcode/agents/) | skill-creator, agent-creator, hook-creator, mod-creator, bash-expert |
-| [2 hooks](/brewcode/hooks/) | update and repair notices at the start of a session, a reminder after a compaction |
-
-<ModPromo variant="strip" />
-
 ## Quick start
 
-One command sets a project up, in auto mode (Shift+Tab) and without questions:
+One command runs the setups of all brewcode plugins you have installed, in auto mode (Shift+Tab) and without questions:
 
 ```text
 /brewcode:setup-status apply
 ```
 
-By hand run these, one per session, in this order: the agents follow the conventions, the review uses the agents.
+With brewcode alone these are four; `apply` names the plugins that hold the other three. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper ([Time and price](/brewcode/skills/setup-status/#time-and-price), measured with all seven). Nothing is committed: you read the changes first.
 
-```text
-/brewcode:semble-setup install        search by meaning
-/brewcode:convention-setup install    how code is written here
-/brewcode:teams-setup install         agents that follow these conventions
-/brewcode:superreview-setup install   a review that uses these agents
-```
+By hand take `semble-setup`, `convention-setup`, `teams-setup`, `superreview-setup`, one per session and in this order: the agents follow the conventions, the review uses the agents. Every step is optional.
 
-Every step is optional. How the skills read a prompt, and which modes they share: [Skills](/brewcode/skills/).
+## What you get
+
+| Part | What it does |
+|------|--------------|
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | the state of all setups in this project; `apply` installs, repairs and upgrades them all |
+| [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | code search by meaning: "where do we retry failed webhooks" |
+| [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents on how code is written here |
+| [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain |
+| [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the review command [`/superreview`](/brewcode/skills/review/) for this project |
+| [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
+| [5 agents](/brewcode/agents/) | skill-creator, agent-creator, hook-creator, mod-creator, bash-expert |
+| [2 hooks](/brewcode/hooks/) | update and repair notices at the start of a session, a reminder after a compaction |
+
+How the skills read a prompt, and which modes they share: [Skills](/brewcode/skills/).
+
+<ModPromo variant="strip" />
+
+## Update
+
+`/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status apply` in each project. Without brewtools: [update by hand](/installation/#update).
+
+`apply` also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewcode:teams-setup upgrade`.
 
 ## Remove
 
-Run `uninstall` of each setup while the plugin is still installed, then `claude plugin uninstall brewcode@claude-brewcode`. What a setup wrote stays in the project until its own `uninstall` removes it.
+Run `uninstall` of each setup while the plugin is still installed, then `claude plugin uninstall brewcode@claude-brewcode`. What then still stays in a project, and how to delete it: [Remove](/installation/#remove).
 
 <Spoiler id="artifact-metadata" title="Artifact metadata: the version lines in installed files">
 
@@ -76,11 +77,11 @@ They stand in the frontmatter of Markdown files, or in one `brewcode-meta:` comm
   <Card title="Full setup" icon="settings" href="/full-setup/">
     All setups of all three plugins, in order.
   </Card>
-  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">
-    Prompt placeholders, plan-mode effort, reminders.
-  </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/">
     Source code of the plugin.
+  </Card>
+  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">
+    Prompt placeholders, plan-mode effort, reminders.
   </Card>
 </CardGrid>
 

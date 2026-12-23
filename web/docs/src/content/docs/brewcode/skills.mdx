@@ -4,22 +4,24 @@ description: "The 6 brewcode skills, how to write a prompt for them, and the mod
 order: 11
 ---
 
-import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../components/mdx';
+import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx';
 
 # Skills
 
 A skill is a slash command. You start it yourself: Claude never runs one of these six on its own.
 
-| Skill | What you get | Model |
+| Skill | What you get | Take it when |
 |-------|--------------|-------|
-| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | a table of all setups in this project; `apply` installs, repairs and upgrades them all | session |
-| [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | code search by meaning, shared with your team through Git | session |
-| [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents: what to copy, how to test, where things live | opus |
-| [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain | opus |
-| [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the project command [`/superreview`](/brewcode/skills/review/) | opus |
-| [`/brewcode:e2e`](/brewcode/skills/e2e/) | scenarios, tests, a run and a review | opus |
+| [`/brewcode:setup-status`](/brewcode/skills/setup-status/) | the state of all setups in this project; `apply` installs, repairs and upgrades them all | you begin with a project, or updated the plugins |
+| [`/brewcode:semble-setup`](/brewcode/skills/semble-setup/) | code search by meaning | Claude searches long for code whose name you do not know |
+| [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents on how code is written here | new code does not look like the rest of the project |
+| [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain | the project has several domains, each with its own rules |
+| [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the review command [`/superreview`](/brewcode/skills/review/) for this project | you review changes often |
+| [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve | a user flow has no test that covers it as a whole |
 
-A name ending in `-setup` means: run it once, then use what it installed, and `upgrade` it when `setup-status` says so. The other two you run whenever you need them.
+The first two run on the model of your session, the others on Opus.
+
+A name ending in `-setup` means: run it once, then use what it installed.
 
 <ModPromo variant="strip" />
 
@@ -39,20 +41,20 @@ Write what you want after the command, in any language. A mode word may stand an
 
 ### No questions: auto
 
-`auto`, or "ask me nothing" in any language, works in every setup and in `e2e`. The skill takes the answer it would recommend, finishes the work and ends its report with `Decided for you:` and `Open:`. It is never a yes to a deletion: without your yes nothing of yours is deleted.
+`auto`, or "ask me nothing" in any language, works in every setup and in `e2e`:
 
 ```text
 /brewcode:teams-setup install auto fast
 /brewcode:convention-setup install without questions, as thorough as possible
 ```
 
-Use auto mode (Shift+Tab) with it. In the other modes Claude Code itself still asks for permissions.
+- The skill takes the answer it would recommend and finishes the work. Its report ends with `Decided for you:` and `Open:`.
+- It is never a yes to a deletion: without your yes nothing of yours is deleted.
+- Use auto mode (Shift+Tab) with it. In the other modes [Claude Code itself still asks](/brewcode/skills/setup-status/#when-it-does-not-start) for permissions.
 
 ### Size: fast and max
 
-`convention-setup`, `teams-setup`, `superreview-setup` and [`memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) take a size. `fast` does less and costs less, `max` is the most thorough, no word means the standard. What each size does: [setup-status](/brewcode/skills/setup-status/#in-your-own-words).
-
-To run all setups this way with one command: [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/).
+`convention-setup`, `teams-setup`, `superreview-setup` and [`memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) take a size. `fast` does less and costs less, `max` is the most thorough, no word means the standard. [What each size does](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## Modes of a setup
 
@@ -62,18 +64,12 @@ To run all setups this way with one command: [`/brewcode:setup-status apply`](/b
 | `install` | writes the setup into this project |
 | `upgrade` | brings the files to your plugin version; your edits stay, for the rules of the task board as saved copies |
 | `enable`, `disable` | switches it on or off; nothing is deleted |
-| `uninstall` | removes it; each page says what stays. `apply` then leaves this setup out until you name it or install it again |
-| `purge` | also removes what `uninstall` keeps; every setup but `semble-setup` and `teams-setup` has it |
+| `uninstall` | removes it; each page says what stays |
+| `purge` | also removes what `uninstall` keeps. `semble-setup` has no `purge`; in `teams-setup` it is the same as `uninstall` |
 
-A plugin update does not touch files in your projects. After one, run [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) in each project.
+`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
-<Spoiler id="delegation" title="Delegation: how the skills use subagents">
-
-`convention-setup`, `teams-setup`, `superreview-setup` and `e2e` start subagents for large work: several at once, each with one bounded part. Every subagent gets the same six points, because it knows nothing of your conversation: the goal, what it owns and must not touch, the paths, what is already known, who uses the result, and when it is done.
-
-In a normal session they work in the background: the skill ends its turn and goes on by itself when they report.
-
-</Spoiler>
+A plugin update does not touch files in your projects. After one, run [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) in each project. It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`.
 
 ## Related
 
@@ -81,11 +77,11 @@ In a normal session they work in the background: the skill ends its turn and goe
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
     The plugin in one page.
   </Card>
-  <Card title="Agents" icon="robot" href="/brewcode/agents/">
-    Build your own skills, agents, hooks and mods.
-  </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills">
     Source of the six skills.
+  </Card>
+  <Card title="Agents" icon="robot" href="/brewcode/agents/">
+    Build your own skills, agents, hooks and mods.
   </Card>
 </CardGrid>
 

@@ -7,20 +7,29 @@ Requirement: the mods need Claude Code 2.1.333 or newer. Run `claude --version`;
 ## Docs
 
 - [Install or update, written for an LLM](https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/UPDATE.md): exact commands for a first install and for an update, which ones only the user can type, what to tell the user after.
+- [Quick Start](https://doc-claude.brewcode.app/quickstart/): from a finished installation to the first review and the first project setup.
 - [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/): install once, set up each project, work a task with `++m`, review with `++r`, share.
 - [Mods overview](https://doc-claude.brewcode.app/mods/overview/): the three Claude Code mods, what each does, how to install them.
-- [Prompt placeholders mod](https://doc-claude.brewcode.app/mods/placeholders/): `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, `++c`, `+++` and your own, with `/placeholders`. `++fast` is for work that is slow or grew beyond the request: a separate agent finds needless tasks, tests and reviews, and the session drops them.
+- [Prompt placeholders mod](https://doc-claude.brewcode.app/mods/placeholders/): `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, `++c`, `+++` and your own, with `/placeholders`. `++fast` drops tasks, tests and reviews that nobody needs.
+- [Write your own placeholder](https://doc-claude.brewcode.app/mods/placeholders-own/): add, change and remove a `++` word, and the files behind it.
+- [Placeholders in detail](https://doc-claude.brewcode.app/mods/placeholders-details/): permissions with `++go`, the hand-over of `++end` and `++take`, limits, commands, troubleshooting.
 - [Console recording of placeholders](https://brewcode.app/mods/placeholders.gif): `++` typeahead, the text shown before Enter, a `++r` review, adding your own with `/placeholders`, plan mode.
 - [Plan-mode effort mod](https://doc-claude.brewcode.app/mods/plan-effort/): plan mode raises the effort to `xhigh` by default; `/plan-effort` sets the level.
 - [Reminders mod](https://doc-claude.brewcode.app/mods/reminders/): reminders kept in the repo; once due, they show above the prompt and run with `**1`. Kinds: action, note, someday.
 - [Console recording of reminders](https://brewcode.app/mods/reminders.gif): adding, firing and running reminders in a terminal.
 - [Getting started](https://doc-claude.brewcode.app/getting-started/): what each plugin contains.
-- [Installation](https://doc-claude.brewcode.app/installation/): requirements, install by hand or for a team, troubleshooting.
+- [Installation](https://doc-claude.brewcode.app/installation/): requirements, install by hand or for a team, updating, removing, troubleshooting.
 - [Full setup](https://doc-claude.brewcode.app/full-setup/): one command for all seven project setups, or each by hand, and the files each one writes.
 - [FAQ](https://doc-claude.brewcode.app/faq/): updating, removing, what is sent out.
+- [Brewcode overview](https://doc-claude.brewcode.app/brewcode/overview/): project setups, `/superreview`, end-to-end tests, and agents that build skills, agents, hooks, mods and scripts.
+- [Brewtools overview](https://doc-claude.brewcode.app/brewtools/overview/): updates, shorter prompts, natural texts, a task board, a time limit for subagents, releases and deployments.
+- [Brewdoc overview](https://doc-claude.brewcode.app/brewdoc/overview/): `/memory-sync` and publishing.
 - [Plugin update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/): `/brewtools:plugin-update` updates every installed plugin and mod without questions, summarizes the changes in your language and lists the ones still available to install.
 - [Setup status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/): `/brewcode:setup-status` shows the state of every setup in a project; `/brewcode:setup-status apply` installs, repairs and upgrades all of them without a question, needs auto mode, `fast` or `max` sets the size, `.claude/setup-skip.txt` keeps a setup out.
+- [/superreview](https://doc-claude.brewcode.app/brewcode/skills/review/): the review command of a project; it writes one report and fixes nothing.
+- [Task board](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/): tasks as folders in the repository, moved and listed by a script.
 - [Memory sync](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/): the project command `/memory-sync` keeps CLAUDE.md, rules, agents, skills and, if included, documentation true to the code; Claude starts it after a large task.
+- [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/): `/brewdoc:publish` puts a page, a file or a built site on BrewPage and returns the link.
 - [How the setups read a prompt](https://doc-claude.brewcode.app/brewcode/skills/): shared modes, `auto` for no questions, sizes `fast` and `max`.
 - [Approaches](https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/APPROACHES.md): the techniques behind the plugins, each with the problem it solves and the source file.
 

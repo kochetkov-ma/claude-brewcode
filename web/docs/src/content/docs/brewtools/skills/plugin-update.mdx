@@ -1,50 +1,67 @@
 ---
-title: "Plugin Update"
+title: "plugin-update"
 description: "Update every installed claude-brewcode plugin with one command and read what changed, what to run next and what is new in the marketplace"
 order: 3119
 ---
 import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# Plugin Update
+# plugin-update
+
+One command brings every installed plugin and mod of the `claude-brewcode` marketplace up to date, each in the scope where it is installed, and tells you what changed. It asks nothing.
+
+## When to use
+
+A new version is out, or you want to know whether there is one. The command needs brewtools and Node.js; without brewtools update [by hand](#by-hand).
 
 {/* Stable deep link, shared outside the docs: /brewtools/skills/plugin-update/#demo. Keep the id. */}
 <span id="demo"></span>
+
+## Example
 
 ```text
 /brewtools:plugin-update
 ```
 
-One command brings every installed plugin and mod of the `claude-brewcode` marketplace up to date, each in the scope where it is installed. It asks nothing. Text after the command only sets the language of the report.
+This is what the report is made of, taken from a real update of two plugins. The quotes come from the release notes and are shortened:
 
-## The report
+| Plugin | Version | Status |
+|---|---|---|
+| brewtools | 8.3.0 -> 8.4.0 | updated |
+| brewmod-placeholders | 8.3.0 -> 8.4.0 | updated |
 
-It has these parts, in this order; a part with nothing to say is left out.
+- **What you have to change yourself:** "Your own `fast.md` keeps its text and wins over the built-in one. … give it a `header` of its own."
+- **What is new:** "Make slow work lean with `++fast`. Type it when a session plans, tests or reviews more than your request needs. …"
+- **Next step:** `/reload-plugins`
+- **Plugins you do not have:** brewcode, brewdoc, brewmod-plan-effort and brewmod-reminders, each with its install command
 
-| Part | What it tells |
-|---|---|
-| Plugins | one line per install: version before and after, and `updated`, `current`, `unknown`, `failed` or `orphan` (its project folder is gone) |
-| What changed | from the release notes between your old and new version: steps you have to take, what was removed, the main changes. Steps for setups that need no work in this project are one line with a link |
-| Problems | each command that failed, with its error; the others still ran |
-| Next steps | `/reload-plugins`, then the setups of this project that need work, with the command for each and the one that does it all |
-| Marketplace | plugins you do not have yet, and installed ones that left the marketplace, each with its command |
-
-It never installs or removes a plugin and never edits your settings: those commands are yours to run.
+A script collects these facts, and Claude writes them down in your language. The skill never installs or removes a plugin and never edits your settings: those commands are yours to run.
 
 ## After the update
 
-```text
-/reload-plugins
-```
-
-An update does not touch files that a setup wrote into your projects. In each project with such files let [setup-status](/brewcode/skills/setup-status/) do it:
+1. Type `/reload-plugins`, so that the open session uses the new version.
+2. Upgrade the files that setups wrote into your projects; an update of the plugins does not touch them. In each such project, in auto mode (Shift+Tab):
 
 ```text
 /brewcode:setup-status apply
 ```
 
-It repairs and upgrades every setup that needs it, without a question, and also installs the ones that are missing. What you edited, switched off or removed stays as it is; only the task board replaces its rule files as one set and saves your versions first. It needs auto mode (Shift+Tab). To choose yourself, type `/brewcode:setup-status`: it changes nothing and prints a command for each row that needs one. Run `broken` rows before `stale` ones.
+It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`.
 
-To let Claude Code update the plugins by itself: `/plugin`, then Marketplaces, `claude-brewcode`, Enable auto-update.
+Without brewcode run the `upgrade` of each setup you use:
+
+```text
+/brewtools:task-board-setup upgrade
+```
+
+```text
+/brewtools:agent-deadline-setup upgrade
+```
+
+```text
+/brewdoc:memory-sync-setup upgrade
+```
+
+What you edited, switched off or removed stays as it is; only the task board replaces its rule files as one set and saves your versions first.
 
 ## By hand
 
@@ -55,21 +72,25 @@ claude plugin update brewtools@claude-brewcode --scope user
 
 One name per call. A plugin installed with the scope `project` or `local` is updated from the folder of its project, with that scope.
 
+To let Claude Code update the plugins by itself: `/plugin`, then Marketplaces, `claude-brewcode`, Enable auto-update.
+
 ## If something goes wrong
 
 | The report says | Meaning |
 |---|---|
 | nothing was updated | the list of installed plugins could not be read; the error stands under Problems |
 | the marketplace refresh failed | `current` only means "as of the last refresh"; run the command again when you are online |
-| `failed` | the install is still below the newest version; the error stands under Problems |
+| `failed` | the install is still below the newest version; the error stands under Problems, the other plugins were updated |
+| `unknown` | the newest version could not be read |
 | `orphan` | the project folder of this install no longer exists; the report has the command that removes it |
+| a plugin is no longer in the marketplace | it gets no updates any more; the report has the command that removes it |
 
 ## Related
 
 <CardGrid>
-  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">The next step after an update, once per project.</Card>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/plugin-update">The skill and its script.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/plugin-update">The skill and its script.</Card>
+  <Card title="setup-status" icon="clipboard" href="/brewcode/skills/setup-status/">The next step after an update, once per project.</Card>
 </CardGrid>
 
 <UpdateNotice />

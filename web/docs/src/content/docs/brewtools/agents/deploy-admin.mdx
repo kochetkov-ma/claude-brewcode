@@ -3,13 +3,11 @@ title: "deploy-admin"
 description: "Agent for releases, CI/CD, container images and Linux servers over SSH: changes nothing remote until you allow it, then finishes in one run"
 order: 3213
 ---
-import { Callout, Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Callout, Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Deploy Admin
+# deploy-admin
 
 Makes releases, writes and repairs GitHub Actions workflows, builds and deploys container images, and looks after Linux servers over SSH. It reads and prepares freely. A push, a change on a server, a secret or a deletion needs your word first.
-
-<SourceLink path="brewtools/agents/deploy-admin.md" kind="file" label="View agent file on GitHub" />
 
 ## Example
 
@@ -20,7 +18,13 @@ Also delete the old tag v0.0.9.
 
 In a test repository the agent made the release and checked CI in one run. The deletion was not part of the authorization, so it came back as a request.
 
-Without an authorization nothing is committed or pushed: the version and the changelog are ready in your working tree, and each remaining step comes back as a request.
+Without an authorization nothing is committed or pushed: the version and the changelog are ready in your working tree, and each remaining step comes back as a request. A question changes nothing at all:
+
+```text
+Use brewtools:deploy-admin: why did the last workflow run of acme/widget fail?
+```
+
+The agent cannot ask you anything while it works. A decision or a fact it needs stands in its report; answer, and Claude starts it again. It runs on the model of your session.
 
 ## Allow something
 
@@ -65,9 +69,9 @@ Whoever fetched it keeps it. If a release went wrong, make the next patch versio
   - shop: deploy@shop.example.com:22 key=~/.ssh/shop dir=/srv/shop
   ```
 
-- One repository, service or server per run. For several, ask for several agents.
+- One repository, service or server per run. Given several, it returns a list of separate tasks.
 
-It never prints the value of a secret. The report starts with one line such as `acme/widget — release v0.1.1 — success — highest level: SERVICE`; long logs and the list of finished steps go to `.claude/reports/<time>_deploy/`.
+It never prints the value of a secret. The report starts with one line such as `acme/widget — release v0.1.1 — success — highest level: SERVICE` (`SERVICE`: something remote was changed); long logs and the list of finished steps go to `.claude/reports/<time>_deploy/`.
 
 <Spoiler id="rules" title="Rules it works by">
 
@@ -82,8 +86,9 @@ It never prints the value of a secret. The report starts with one line such as `
 ## Related
 
 <CardGrid>
-  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills of the plugin.</Card>
-  <Card title="Task Board Setup" icon="clipboard" href="/brewtools/skills/task-board-setup/">Tasks in plain files, a folder for each.</Card>
+  <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">The plugin in one page.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewtools/agents/deploy-admin.md">The file with the instructions of this agent.</Card>
+  <Card title="Brewcode agents" icon="robot" href="/brewcode/agents/">Five agents that build skills, agents, hooks, mods and scripts.</Card>
 </CardGrid>
 
 <UpdateNotice />

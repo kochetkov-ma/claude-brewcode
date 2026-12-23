@@ -31,19 +31,25 @@ The plugin itself runs no hooks. `agent-deadline-setup` adds two to a project wh
 
 ## Quick start
 
-```text
-/brewtools:text-optimize CLAUDE.md
-/brewtools:task-board-setup install
-/brewtools:agent-deadline-setup install 20
-```
+| Type | What you get |
+|---|---|
+| `/brewtools:text-optimize CLAUDE.md` | a shorter `CLAUDE.md`, and a list of what was dropped |
+| `/brewtools:task-board-setup install` | the commands `/task-board` and `/task-spec` in this project |
+| `/brewtools:agent-deadline-setup install 20` | 20 minutes for every subagent of this project |
 
-With brewcode installed, `/brewcode:setup-status apply` runs the two setups together with the five others: [setup-status](/brewcode/skills/setup-status/).
+With brewcode installed, `/brewcode:setup-status apply` runs both setups together with the five others: [setup-status](/brewcode/skills/setup-status/).
 
 <ModPromo variant="strip" />
 
 ## Remove
 
-Run `uninstall` of `task-board-setup` and `agent-deadline-setup` in each project that uses them, then `claude plugin uninstall brewtools@claude-brewcode`. What a setup wrote stays in the project until its own `uninstall` removes it.
+What the two setups wrote goes on working without the plugin. If you do not want to keep it, first run `/brewtools:task-board-setup uninstall` and `/brewtools:agent-deadline-setup uninstall` in each project. Your tasks and the config of the time limit stay; `purge` deletes them too. Then:
+
+```bash
+claude plugin uninstall brewtools@claude-brewcode
+```
+
+Everything about removing: [Installation](/installation/#remove).
 
 ## Related
 
@@ -51,11 +57,11 @@ Run `uninstall` of `task-board-setup` and `agent-deadline-setup` in each project
   <Card title="Skills" icon="book" href="/brewtools/skills/">
     How to start them, and which ones Claude starts itself.
   </Card>
-  <Card title="Brewcode" icon="document" href="/brewcode/overview/">
-    Code search, conventions, agent teams and review.
-  </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/">
     Source code of the plugin.
+  </Card>
+  <Card title="Brewcode" icon="document" href="/brewcode/overview/">
+    Code search, conventions, agent teams and review.
   </Card>
 </CardGrid>
 

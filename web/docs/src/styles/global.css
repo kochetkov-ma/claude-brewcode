@@ -8,7 +8,7 @@
   }
 
   /* JetBrains Mono joins `++` into one sign: people copy these words, so show each character */
-  code, pre {
+  code, pre, .font-mono {
     font-variant-ligatures: none;
   }
 }
@@ -47,6 +47,22 @@
   --tw-prose-hr: #3D3826;
   --tw-prose-th-borders: #4a4535;
   --tw-prose-td-borders: #3D3826;
+}
+
+/* daisyUI sets the link colour on `:root .prose`, so the value above loses without this rule */
+:root .prose {
+  --tw-prose-links: #EBBB40;
+}
+
+:root [data-kind='mod'],
+:root [data-kind='mod'] .prose {
+  --tw-prose-links: var(--mod);
+}
+
+/* Callout and Steps are not-prose: typography does not colour their links */
+.alert a,
+.steps-timeline a {
+  color: var(--tw-prose-links);
 }
 
 .prose a {

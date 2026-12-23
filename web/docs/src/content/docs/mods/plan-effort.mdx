@@ -3,7 +3,7 @@ title: "Plan-mode effort"
 description: "xhigh while Claude plans, your session effort everywhere else. A row above the prompt in the plan-mode color shows when the raise is active."
 order: 42
 ---
-import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
+import { Badge, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
 
 # Plan-mode effort
 
@@ -21,13 +21,9 @@ A plan is worth more thinking than the typing that follows. This mod sends the m
 
 ## Install
 
-<Callout type="warning" title="Update Claude Code first">
-  The mod needs Claude Code 2.1.333 or newer; an older one refuses to install it. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code.
-</Callout>
+The mod needs Claude Code 2.1.333 or newer, which the prompt checks, and no Node.js.
 
 <InstallPrompt plugin="brewmod-plan-effort" mode="install" />
-
-It needs no Node.js.
 
 <Spoiler title="Update, remove, try without installing" id="update">
 
@@ -54,9 +50,19 @@ A short notice says that the effort is raised, and a row above the prompt stays 
 | Plan mode: the footer says `plan mode on` | Every message until you leave plan mode | `plan mode · effort xhigh for this mode · change: /plan-effort <level>` |
 | A sidebar with the plan and a **Start** button | The turn that writes the plan | `plan · effort xhigh for this turn · change: /plan-effort <level>` |
 
-Plan mode also works with `Shift+Tab`. The [sidebar](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar) comes with Claude Code 2.1.346 or newer in fullscreen terminals at least 110 columns wide, but not with Haiku 5.5. Plan mode stays off there and `Shift+Tab` skips it, so the mod knows that you are planning only from `/plan <your request>`, sent while Claude is idle: one that waits for a running turn is not raised. A plan you ask for in other words, your comments on the plan and the work after **Start** run at the effort of your session.
+Plan mode also works with `Shift+Tab`.
 
-To get plan mode instead of the sidebar, start with `claude --permission-mode plan`, or switch off `cc-plugin-plan` in `/plugin`, tab **Built-in**.
+### With the sidebar
+
+**Plan mode is off there:** Claude can take [any action your current mode allows, including edits, while it plans](https://code.claude.com/docs/en/permission-modes#plan-in-a-sidebar).
+
+| Question | Answer |
+|---|---|
+| When do I get it? | With Claude Code 2.1.346 or newer in a fullscreen terminal at least 110 columns wide, but not with Haiku 5.5 |
+| What is raised? | Only the turn that `/plan <your request>` starts, sent while Claude is idle. A plan you ask for in other words, your comments on it and the work after **Start** run at the effort of your session |
+| How do I get plan mode instead? | Start with `claude --permission-mode plan`, or switch off `cc-plugin-plan` in `/plugin`, tab **Built-in** |
+
+### Another level
 
 To plan at another level, type `/plan-effort max`. The choice is `medium`, `high`, `xhigh` or `max`, and it is kept for later sessions; `Plan effort` in `/config` is the same setting.
 
@@ -71,7 +77,6 @@ Claude Code sends the effort with your message, and models of the 5.x family kee
 | You approve the plan with "Yes, and use auto mode" | Back at the session effort at once |
 | You approve it with "Yes, manually approve edits" | Still `xhigh` until this turn ends. Your next message is back at the session effort |
 | You reject the plan | `xhigh`: you are still in plan mode |
-| You send `/plan <your request>` and the sidebar opens | `xhigh` until this turn ends |
 
 An older model such as Opus 4.8 takes the effort with every request, so there it changes together with the mode.
 

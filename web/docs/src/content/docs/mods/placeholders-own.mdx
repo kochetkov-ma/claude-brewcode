@@ -1,0 +1,118 @@
+---
+title: "Write your own placeholder"
+description: "Save an instruction once and send it with a short word: add, change and remove your own ++ placeholders for Claude Code in plain words or by hand."
+order: 42
+---
+
+import { Badge, Card, CardGrid, SourceLink, UpdateNotice } from '../../../components/mdx';
+
+# Write your own placeholder
+
+<Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="primary" text="brewmod-placeholders" />
+
+Turn an instruction you type again and again into a word of your own, such as `++db`. Say it once: Claude writes the text, asks and saves it. You need the [placeholders mod](/mods/placeholders/#install).
+
+## Make your own
+
+```text
+/placeholders add ++db: always use the staging DB
+```
+
+One dialog asks `Save ++db as drafted?` and where to save it. The answer names the file:
+
+```text
+saved ++db (global): ~/.claude/placeholders/db.md
+```
+
+Now `++db why is this order missing?` works like a built-in one, and `++dbm` is `++db ++m`.
+
+| You type, in any language | What happens |
+|---|---|
+| `/placeholders project add ++lint: run npm run lint first` | Saved for this project only. A first word `global` or `project` answers the "where" question |
+| `/placeholders add ++ship: run the tests; in plan mode also list the release steps` | Two files: `ship.md` is sent in every mode, `ship.plan.md` is added in plan mode |
+| `/placeholders make ++r shorter` | Your version replaces the built-in one |
+| `/placeholders remove ++db` | One question, then the file is gone |
+
+**Global** placeholders work in every project, **project** ones only where they are saved. If both exist, the project one wins. Commit `.claude/placeholders/` to share them with your team.
+
+In `claude -p` there is no dialog: see [how to change one there](/mods/placeholders-details/#in-claude-p).
+
+## A name that is built in
+
+A file with the name of a built-in placeholder replaces its text. Remove your file, and the built-in text is back.
+
+- **Switch one off:** create an empty file with its name by hand, for example `~/.claude/placeholders/r.md`. `/placeholders` cannot do that, it saves no empty text, and the built-in ones cannot be removed.
+- **Use the name for something else:** what your file leaves out stays as it was, also the first line and the part for plan mode. Your own `go.md` with rules for the Go language would still tell Claude that it works alone. Give it a first line of its own, the `header`:
+
+```text
+---
+header: "Go rules:"
+---
+Use Go 1.25 and the standard library.
+```
+
+Next to it save a `go.plan.md` with the same `header` line and `plan: add`. Its text is what plan mode adds; without a text it adds nothing.
+
+## Write the files by hand
+
+A placeholder is one Markdown file, and the next prompt reads your change. The file name is the word: letters, digits and `_`, or only punctuation, up to 32 characters.
+
+| File | Meaning |
+|---|---|
+| `~/.claude/placeholders/<name>.md` | Global. With `CLAUDE_CONFIG_DIR` set, that folder replaces `~/.claude` |
+| `.claude/placeholders/<name>.md` | This project, in the folder where you start Claude Code |
+| `<name>.plan.md` next to it | The part added in plan mode, with `plan: add` at the top |
+
+The text alone is enough. Settings are optional and stand between two `---` lines at the top. This is `ship.plan.md`:
+
+```text
+---
+description: "Run the tests; in plan mode also list the release steps"
+plan: add
+---
+also list the release steps
+```
+
+If your file replaces another one, a setting you leave out keeps its value.
+
+| Setting | Default | Effect |
+|-----|---------|--------|
+| `description` | none | Shown in the list and above the prompt |
+| `insert` | `context` | `context` sends the text next to your prompt. `inline` puts it in place of the word, for example for a long path; such a word does not join others |
+| `header` | none | First line of the text; `{token}` becomes the word, for example `++db` |
+| `order` | `100` | Lower numbers come first when a prompt has several |
+| `group`, `priority` | none, `0` | Of several placeholders in one group only the one with the highest `priority` is sent |
+| `plan` | none | `add`, only in `<name>.plan.md` |
+| `name` | the file name | Another word than the file name. Leave it out |
+
+If a file contains fenced code blocks, only the text inside them is sent. A prompt has [room for 9,000 characters](/mods/placeholders-details/#limits) of placeholder texts.
+
+## Files of brewtools
+
+Did you change a `++` word with a prompt file of the brewtools plugin? The mod still reads these two folders, and a file there replaces the text of its word:
+
+| For | Folder |
+|---|---|
+| one project | `.claude/brewtools/manager/prompts/` |
+| all projects | `~/.claude/manager/prompts/` |
+
+| File | Word |
+|---|---|
+| `full.md`, `planmode.md` | `++m`, and the part it adds in plan mode |
+| `architect.md` | `++a` |
+| `review-double.md` | `++r` |
+| `review-regression.md` | `++rr` |
+| `cron-plan.md` | the part `+++` adds in plan mode |
+
+No other word has such a file. An empty file switches its text off. If several files change the same word, the first of these wins: `.claude/placeholders/`, the project folder above, `~/.claude/placeholders/`, the folder for all projects.
+
+<SourceLink path="brewmod-placeholders/placeholders" label="Built-in texts on GitHub" variant="mod" />
+
+## Related
+
+<CardGrid>
+  <Card variant="mod" title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">The ten built-in words and when to type which.</Card>
+  <Card variant="mod" title="Placeholders in detail" icon="document" href="/mods/placeholders-details/">Commands, limits, and what to do when something looks wrong.</Card>
+</CardGrid>
+
+<UpdateNotice />

@@ -75,9 +75,18 @@
   :global(.steps-timeline > li > div),
   :global(.steps-timeline > li > p) {
     grid-column: 2;
+    min-width: 0; /* a long code line scrolls instead of widening the page */
     color: oklch(var(--bc) / 0.9);
     font-size: 0.925rem;
     line-height: 1.6;
+  }
+
+  /* not-prose leaves a code block without background and padding: same look as on the rest of the page */
+  :global(.steps-timeline pre) {
+    margin: 0.5rem 0;
+    padding: 0.75rem 1rem;
+    border-radius: 0.375rem;
+    background-color: var(--tw-prose-pre-bg);
   }
 
   /* Restore default list markers for nested lists inside a step body. */

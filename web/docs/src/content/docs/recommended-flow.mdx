@@ -1,14 +1,14 @@
 ---
 title: "Recommended flow"
 description: "How the mods, setups and commands work together: install once, set up a project, run a task with ++m, review each phase, share the result."
-order: 1.5
+order: 3.5
 ---
 
 import { Card, CardGrid, Callout, Icon, UpdateNotice } from '../../components/mdx';
 
 # Recommended flow
 
-Five steps from the installation to a reviewed change. Steps 1 and 2 happen once, steps 3 and 4 repeat with every bigger task. For a small fix just ask Claude; you need none of this.
+Five steps from the installation to a reviewed change. For a small fix just ask Claude; you need none of this.
 
 <div class="not-prose my-8 flex flex-col gap-2" role="group" aria-label="Recommended flow: five steps in three stages">
   <div class="rounded-lg border border-base-300 bg-base-200 p-4">
@@ -53,26 +53,19 @@ Five steps from the installation to a reviewed change. Steps 1 and 2 happen once
 
 ## Step 1: Install
 
-Paste the prompt from the [Installation](/installation/) page into Claude Code. The mods need Claude Code 2.1.333 or newer.
+Paste the prompt from the [Installation](/installation/) page into Claude Code.
 
 ## Step 2: Set up the project
 
-Switch to auto mode with Shift+Tab and let one command do it:
+In auto mode Claude Code works without asking for each step; Shift+Tab switches it on. Then let one command do it:
 
 ```text
 /brewcode:setup-status apply
 ```
 
-[It asks nothing](/brewcode/skills/setup-status/) and runs all seven setups; name the ones you want if you do not want all. Commit what it writes. If you would rather run them by hand, these four matter most for this flow, one per session:
+It runs all seven setups and [asks nothing](/brewcode/skills/setup-status/); name the ones you want if you do not want all. Commit what it writes and start a new session. The next steps use the code search, the conventions, the project agents and the review command `/superreview`.
 
-| Command | What later steps get from it |
-|---------|--------------|
-| [`/brewcode:semble-setup install`](/brewcode/skills/semble-setup/) | agents find code by its meaning |
-| [`/brewcode:convention-setup install`](/brewcode/skills/convention-setup/) | new code follows the patterns you have |
-| [`/brewcode:teams-setup install`](/brewcode/skills/teams-setup/) | project agents to hand the work to |
-| [`/brewcode:superreview-setup install`](/brewcode/skills/superreview-setup/) | the command `/superreview` for step 4 |
-
-All seven, with the reasons for each: [Full Setup](/full-setup/).
+One by one, with the reasons for each: [Full Setup](/full-setup/).
 
 ## Step 3: Plan and run
 
@@ -82,15 +75,17 @@ Type `++m` anywhere in the prompt:
 ++m Add CSV export to the invoice list; follow the existing export
 ```
 
-Claude now works as a manager: it makes a list of tasks and gives them to agents, so that your conversation stays free for decisions. After every large part and at the end the work gets a round: simplify, review, fix. To read what `++m` tells it, put the cursor on the token.
+Claude now works as a manager: it makes a list of tasks and gives them to agents, so that your conversation stays free for decisions. After every large part and at the end comes a round: one agent simplifies, another reviews, confirmed problems are fixed. To read what `++m` tells Claude, put the cursor on it.
 
-- **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it, the rounds included. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
-- **It will take hours:** add `+++`. Claude sets a timer, hourly by default, that compares the work with the goal and reports to you.
-- **It takes too long, or grew beyond your request:** type `++fast`. A separate agent looks for tasks, tests and reviews that nobody needs, Claude drops them, tests only what changed and ends with one round instead of several. What you asked for and failing checks stay. It goes with `++m`, `++go` and `++r`; `++mfast` starts lean from the first prompt: [Work faster](/mods/placeholders/#work-faster).
-- **You will be away:** add `++go`. Claude asks nothing and delivers by the flow of your project. In auto mode also write "Deliver to production", otherwise it stops before that step: [Autonomous work](/mods/placeholders/#autonomous-work).
-- **The limit is near:** type `++end` before the session stops. Claude starts nothing new, lets running agents finish, writes a hand-over and gives you the prompt for the next session at once and, if agents were running, again when the last one is back: [End a session](/mods/placeholders/#end-a-session).
-- **A session has already hit its limit:** paste its last screen into a new one with `++take ++go`. Claude finds the old session, restores its tasks and finishes the work: [Take over a session](/mods/placeholders/#take-over-a-session).
-- **It will take days:** keep the tasks in Git with a [task board](/brewtools/skills/task-board-setup/). Each one has a folder for its spec, notes and files.
+| Situation | Add | What changes |
+|-----------|-----|--------------|
+| You want to see the design first | `/plan` in front: `/plan ++m Add CSV export` | The plan names every task, who does it, and the rounds. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans |
+| It will take hours | `+++` | A timer, hourly by default, compares the work [with the goal](/mods/placeholders/#anti-drift-cron) and reports to you |
+| It takes too long, or grew beyond your request | `++fast` | Claude drops tasks, tests and reviews that nobody needs: [Work faster](/mods/placeholders/#work-faster) |
+| You will be away | `++go` | Claude asks nothing and delivers by the flow of your project. In auto mode also write "Deliver to production", otherwise it stops before that step: [Autonomous work](/mods/placeholders/#autonomous-work) |
+| The usage limit is near | `++end` | Claude starts nothing new and writes a hand-over and the prompt for the next session: [End a session](/mods/placeholders/#end-a-session) |
+| A session has already hit its limit | `++take ++go` and its last screen, in a new session | Claude finds the old session, restores its tasks and finishes the work: [Take over a session](/mods/placeholders/#take-over-a-session) |
+| It will take days | a [task board](/brewtools/skills/task-board-setup/) | The tasks stay in Git, each with a folder for its spec, notes and files |
 
 <Callout type="tip" title="Task list missing?">
   Claude Code gives current models no task tools, and Claude then writes the list as text. `"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"` under `env` in your settings turns them on.
@@ -114,15 +109,7 @@ More on the last one: [/superreview](/brewcode/skills/review/).
 
 returns a link to a web page. Anyone who has the link can open it; more in [publish](/brewdoc/skills/publish/).
 
-From time to time type these, the last one in each project, in auto mode:
-
-```text
-/brewtools:plugin-update
-/reload-plugins
-/brewcode:setup-status apply
-```
-
-An update does not change files that a setup wrote into a project; `apply` brings them up to date and keeps your edits, for the rules of the task board as saved copies.
+From time to time [update the plugins](/installation/#update) and the files that the setups wrote.
 
 With [memory-sync](/brewdoc/skills/memory-sync-setup/) installed, Claude usually checks `CLAUDE.md`, rules and agents against the code after a large task. Type `/memory-sync` to do it now.
 

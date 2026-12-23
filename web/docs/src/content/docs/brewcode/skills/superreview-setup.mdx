@@ -3,15 +3,19 @@ title: "superreview-setup"
 description: "Writes a review skill into your project, /superreview, with your own agents, rules, build commands and task tracker."
 order: 1108
 ---
-import { Callout, Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# Superreview Setup
+# superreview-setup
 
 `/brewcode:superreview-setup` reads your project and writes a review skill into it. After that [`/superreview`](/brewcode/skills/review/) reviews your changes: with the agents that know each part of the code, by your rules, with your build and test commands, and against the task that asked for the change. It fits any stack, and the written review works without this plugin.
 
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+
 ## When to use
 
-Run it once in a project whose changes you review often. It gets better with something to build on, so run [convention-setup](/brewcode/skills/convention-setup/) and [teams-setup](/brewcode/skills/teams-setup/) first if you want them. For a single review without any setup, Claude Code has `/code-review`.
+Run it once in a project whose changes you review often, best after [convention-setup](/brewcode/skills/convention-setup/) and [teams-setup](/brewcode/skills/teams-setup/): the review uses both. Without any setup, Claude Code has `/code-review`.
+
+It takes one to three minutes if your project has agents for its code; each new expert adds to that.
 
 ## Example
 
@@ -32,24 +36,14 @@ The project then has these files:
     .baseline          the templates these files were made from
 ```
 
-Commit these files, then start a review and name a folder, branch or commit: `/superreview src/billing`. Without one it takes your uncommitted files or the last two commits. It reviews its own folder only if you name that.
+Commit them, then start a review and name a folder, branch or commit: `/superreview src/billing`. [What it answers](/brewcode/skills/review/#example).
 
-Outside auto mode a review asks for permission before it stores its report. The final report of `install` names the rule that ends this question, with the path of your project:
+`upgrade` needs `slots.txt` and `.baseline` too, to tell your edits from new template text. Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that.
+
+Outside auto mode a review asks for permission before it stores its report. The final report of `install` names the rule that ends this question, with the path of your project. It goes into `.claude/settings.local.json`; a review in `claude -p` works without it:
 
 ```json
 { "permissions": { "allow": ["Bash(bash \"/path/to/project/.claude/skills/superreview/scripts/review.sh\" *)"] } }
-```
-
-It goes into `.claude/settings.local.json`. A review in `claude -p` works without it.
-
-<Callout type="note" title="Commit all of it">
-`upgrade` needs `slots.txt` and `.baseline` to tell your edits from new template text. Without them a clone cannot be upgraded.
-</Callout>
-
-If your Git ignores `.claude/`, add the files once by force:
-
-```bash
-git add -f .claude/skills/superreview .claude/agents/intent-guard.md
 ```
 
 ## Modes
@@ -58,26 +52,18 @@ git add -f .claude/skills/superreview .claude/agents/intent-guard.md
 /brewcode:superreview-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]
 ```
 
-Write the prompt in any language and put the mode anywhere in it. Without a prompt you get `status` if the review is installed, else `install`.
+Without a prompt you get `status` if the review is installed, else `install`.
 
 | Mode | What it does |
 |---|---|
-| `status` | shows whether the review is installed, enabled and complete, or installed in a folder above; changes nothing |
+| `status` | shows whether the review is installed, enabled and complete; changes nothing |
 | `install` | writes the review. Wishes in the prompt set what it looks at first |
 | `upgrade` | brings the files to the current version and keeps your edits, see below |
 | `disable`, `enable` | hides `/superreview` and shows it again; deletes nothing |
 | `uninstall` | deletes the review folder with your edits in it, after one question. Reports and `intent-guard.md` stay |
-| `purge` | the same, and deletes all reports of the review under `.claude/reports/` |
+| `purge` | the same, and deletes all reports of the review under `.claude/reports/`. `intent-guard.md` stays, because teams use it too: delete it by hand |
 
-A review you removed stays removed: `uninstall` and `purge` write a line into `.claude/setup-skip.txt`, and [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) then leaves this setup alone unless you name it. `install` takes the line out again.
-
-## Without questions, smaller or larger
-
-```text
-/brewcode:superreview-setup install auto max
-```
-
-`auto`, or "ask me nothing" in any language, skips every question. The skill takes the answer it would recommend and lists its decisions in the report. What the project does not tell, such as the tracker, is entered as `none` and named as open. `auto` is never a yes to a deletion.
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). What the project does not tell, such as the tracker, is then entered as `none` and named as open.
 
 The size decides what happens to parts of the code that no project agent knows:
 
@@ -87,18 +73,35 @@ The size decides what happens to parts of the code that no project agent knows:
 | no word | for the three such parts with the most source files |
 | `max` | for each of them |
 
+`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+
 ## What install does
 
 <Steps>
   <li><div><strong>Read the project</strong><p>A script lists agents, folders, build files, CI, rules and task board. Nothing is written yet.</p></div></li>
-  <li><div><strong>Find the experts</strong><p>Source files are sorted into groups, and each group needs a project agent whose description claims these paths. A group without one is reviewed by a general agent and marked `DEGRADED` in every report.</p></div></li>
+  <li><div><strong>Find the experts</strong><p>Source files are sorted into groups, and each group needs a project agent whose description claims these paths.</p></div></li>
   <li><div><strong>Ask once</strong><p>You get at most four questions, only about what the project does not tell: whether to create the missing experts, where work is requested, which files everyone depends on, which commands are your build checks.</p></div></li>
   <li><div><strong>Write</strong><p>The missing experts are created first. Then a script checks all values and writes the files. If one value is wrong, it writes nothing.</p></div></li>
 </Steps>
 
+| Your project has no | Then |
+|---|---|
+| task board or tracker | the review judges by your request in the chat; findings of the scope check are P2 at most |
+| build, lint or test command | the review runs without these checks and says so |
+
 ## Upgrade
 
 You can edit the review files by hand. `upgrade` compares three texts for every file: yours, the old template and the new one. It shows the changes first and writes them after you agree. With `auto` it writes them at once, keeps every edit of yours and leaves conflicts to you.
+
+When a fact about the project changes, name it. Only the files that use this value change:
+
+```text
+/brewcode:superreview-setup upgrade, the database code moved to infra/db
+```
+
+`/superreview` finds such facts itself and prints the command as a `SETUP DRIFT` line.
+
+<Spoiler id="upgrade-lines" title="The lines of an upgrade: MERGE, CONFLICT, NO-BASELINE">
 
 ```text
 MERGE .claude/skills/superreview/SKILL.md +1 -1
@@ -116,46 +119,24 @@ UPDATE .claude/agents/intent-guard.md +1 -1
 | `ORPHAN` | the file is no longer part of the review: delete it or keep it as your own |
 | `NO-BASELINE` | there is no old template to compare with. A single file stays as it is; for the whole review see below |
 
-A review without `.baseline` was made by version 6.16.1 or older, or the file was never committed. If Git has the file, restore it. Otherwise `upgrade` offers to replace the review: it takes your project's values and your own rules from the old files, writes the current version and puts your rules back in. The old text is then only in Git, so with `auto` this happens only if Git holds all of it unchanged; else nothing changes and the report says so.
+A review without `.baseline` was made by version 6.16.1 or older, or the file was never committed. If Git has the file, restore it. Otherwise `upgrade` offers to write the current version and to put your values and rules back in. With `auto` this happens only if Git holds the old text unchanged.
 
-When a fact about the project changes, name it. Only the files that use this value change:
-
-```text
-/brewcode:superreview-setup upgrade, the database code moved to infra/db
-```
-
-`/superreview` finds such facts itself and prints the command as a `SETUP DRIFT` line.
+</Spoiler>
 
 ## intent-guard
 
 The agent `.claude/agents/intent-guard.md` answers one question: is this what was asked for? It runs in every review and is the only agent of a quick one. It reads the request, file names, diff size and dependency changes; it runs no build and edits nothing.
 
-What was asked comes from these sources, the strongest first:
+What was asked comes from the request (ticket, issue or your own words), then the spec, then the plan or task board, then `CLAUDE.md` and rules. Your latest explicit correction always counts as part of the request. The verdict is `ALIGNED`, `MINOR DRIFT` or `MAJOR DRIFT`; if the request cannot be read, it is `not run`, never `ALIGNED`. The [kinds of drift](/brewcode/skills/review/#finding-ids) are on the review page.
 
-1. the request: ticket, issue or your own words;
-2. the spec or design document;
-3. the plan or task board;
-4. `CLAUDE.md`, rules and conventions;
-5. corrections and approvals during the session.
-
-Your latest explicit correction always counts as part of the request. The verdict is `ALIGNED`, `MINOR DRIFT` or `MAJOR DRIFT`; if the request cannot be read, it is `not run`, never `ALIGNED`. The [kinds of drift](/brewcode/skills/review/#finding-ids) are on the review page.
-
-[teams-setup](/brewcode/skills/teams-setup/) uses the same agent. If your project already had this file, `install` and `upgrade` leave it as it is. `status` warns when such a file has the text of an older version or points to a heading that the review no longer has.
-
-## When something is missing
-
-| Your project has no | Then |
-|---|---|
-| agents of its own | general agents review everything, marked `DEGRADED` |
-| task board or tracker | the review judges by your request in the chat; findings of the scope check are P2 at most |
-| build, lint or test command | the review runs without these checks and says so |
+[teams-setup](/brewcode/skills/teams-setup/) uses the same agent. If your project already had this file, `install` and `upgrade` leave it as it is; `status` warns when its text is from an older version.
 
 ## Related
 
 <CardGrid>
-  <Card title="/superreview" icon="search" href="/brewcode/skills/review/">How to run the review and read its report.</Card>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/superreview-setup">The skill, its script and the templates.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/superreview-setup">The skill, its script and the templates.</Card>
+  <Card title="/superreview" icon="search" href="/brewcode/skills/review/">How to run the review and read its report.</Card>
 </CardGrid>
 
 <UpdateNotice />

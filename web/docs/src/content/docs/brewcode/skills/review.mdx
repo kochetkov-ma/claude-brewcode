@@ -1,25 +1,55 @@
 ---
-title: "/superreview, the review in your project"
+title: "/superreview"
 description: "How to run the review that superreview-setup wrote into your project: quick or deep, what it reviews, and how to read its report."
 order: 1115
 ---
-import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../components/mdx';
 
 # /superreview
 
 `/superreview` reviews your changes and writes one report. It changes no project file and fixes nothing. It does not come with the plugin: [superreview-setup](/brewcode/skills/superreview-setup/) writes it into your project, as `.claude/skills/superreview/`, and fits it to your agents, rules and commands.
 
+## When to use
+
+Before a merge, or when a piece of work is done. The project needs `/brewcode:superreview-setup install` first.
+
 ## Example
 
 ```text
-/superreview src/billing
-/superreview deep review of src/billing
-/superreview deep review of feat/42-payment-retry, focus on reuse
+/superreview deep review of feat/partial-refunds before the merge
 ```
 
-The first line runs a quick review, the others a deep one.
+The answer of a real run on a small shop, shortened: 6 files, 6 agents, 3 minutes 20 seconds. Before it the review asked once whether the changed shipping limit had been agreed.
 
-| Part | Quick | Deep |
+```text
+DEEP (named in the prompt): EXPLICIT, branch feat/partial-refunds, 6 files, focus default order (correctness first), 6 agents
+
+Don't merge yet: there are three P0 problems, although lint and tests both pass.
+
+1. SQL injection (src/refunds.js:11-13): the word of GET /refunds is joined into the query.
+   The validator reproduced reading customer names and order totals this way. Bind it as a ?
+   parameter and reject a missing word.
+2. Free-shipping limit lowered from 50.00 to 40.00 (src/shipping.js:1): the task excludes
+   shipping changes, and test/orders.test.js was rewritten to match. You confirmed it is not
+   sanctioned, so restore 5000 and the old test.
+3. Refunds are barely checked (src/refunds.js:3-8):
+   - Two refunds of 4000 on a 6000 order both succeed.
+   - Amounts of -100, 0, 12.5 and 'abc' are stored.
+   …
+DRIFT: MAJOR DRIFT — the refund total limit across one order is missing, and the
+free-shipping limit was changed although the task excludes shipping
+…
+VERDICT: REWORK
+Gates: lint OK / test OK
+…
+P0 3 / P1 0 / P2 1 / P3 0, of them scope 1, intent 3, over-complexity 0; dropped 14
+```
+
+`Gates` are your build, lint and test commands. The full report is in `.claude/reports/<time>_superreview/REPORT.md`.
+
+## Quick or deep
+
+| Part | Quick: `/superreview src/billing` | Deep: `/superreview deep review of src/billing` |
 |---|---|---|
 | Your build, lint, type and test commands | yes | yes |
 | Intent: is this what was asked for? | yes | yes |
@@ -27,7 +57,9 @@ The first line runs a quick review, the others a deep one.
 | Scope: work nobody asked for, work left undone | no | yes |
 | A second agent tries to refute what the agents and the scope check found | no | yes |
 
-Write the prompt in any language. A wish for depth, such as "deep", "thorough" or "before the merge", starts the deep review; everything else is quick. Write `auto` or "ask nothing" if no question may come. A quick review looks at the checks and the request only; it does not say that the code is good. If it knows no request for the change, as after a bare `/superreview` in a new session, Claude reads the change itself, up to 50 files. The report says so and marks these findings `UNVALIDATED`: no second agent tried to refute them.
+A wish for depth in any language, such as "deep", "thorough" or "before the merge", starts the deep review; everything else is quick. Write `auto` or "ask nothing" if no question may come.
+
+A quick review does not say that the code is good. If it knows no request for the change, as after a bare `/superreview` in a new session, Claude reads the change itself, up to 50 files. The report says so and marks these findings `UNVALIDATED`: no second agent tried to refute them.
 
 ## What it reviews
 
@@ -37,39 +69,27 @@ Write the prompt in any language. A wish for depth, such as "deep", "thorough" o
 | a commit, branch, folder or file | exactly that; a branch is compared with the main branch, or with `develop` if it was cut from there | `EXPLICIT` |
 | the whole project | all files of the types below; of the documents only instruction files such as `CLAUDE.md` | `FULL_PROJECT` |
 
-All other words are the focus: they come first in every check. A deep review of more than 50 files asks whether to narrow it down, unless you asked for the whole project.
+All other words are the focus, such as "focus on reuse". A deep review of more than 50 files asks whether to narrow it down, unless you asked for the whole project.
 
 | Files | Reviewed |
 |---|---|
 | code, build and CI files | the types that the setup listed for your project |
-| Markdown, `.claude/**`, `.mcp.json` | yes. A model follows these texts word for word, so a deep review checks whether paths and commands in them are true, whether a rule got lost and whether two texts contradict each other |
+| Markdown, `.claude/**`, `.mcp.json` | yes. A deep review checks whether paths and commands in them are true, whether a rule got lost and whether two texts contradict each other |
 | any other changed file, a change log or a licence | no; the report says how many there are and names the first five |
 | what Git ignores or the setup excluded, the task board, the review's own folder | no. Name the folder of the review to review it |
 
-If you changed only files of the third row, the answer is "Nothing to review" with their names, and `/superreview HEAD` takes the last commit. New files of that kind alone do not count: then the last two commits are reviewed.
+If you changed only files of the third row, the answer is "Nothing to review" with their names; `/superreview HEAD` takes the last commit.
 
 ## How it runs
 
 <Steps>
   <li><div><strong>Collect</strong><p>A script lists the files. For a deep review it also reads the task behind the change and, with the GitHub CLI `gh`, its issue and pull request.</p></div></li>
-  <li><div><strong>Check and read</strong><p>Your commands run beside the agents. A note, `Review started`, shows which files are reviewed and who reviews them. The review goes on when all are back.</p></div></li>
+  <li><div><strong>Check and read</strong><p>Your commands run beside the agents. A note, `Review started`, shows which files are reviewed and who reviews them.</p></div></li>
   <li><div><strong>Refute</strong><p>In a deep review, agents that did not write a finding check it against the real code. What is wrong, already fixed or vague is dropped.</p></div></li>
-  <li><div><strong>Ask</strong><p>If a deep review finds work that nobody asked for, it may ask you once whether that was agreed.</p></div></li>
-  <li><div><strong>Report</strong><p>You get a summary in the chat and the full report in `.claude/reports/<time>_superreview/REPORT.md`.</p></div></li>
+  <li><div><strong>Ask and report</strong><p>If a deep review finds work that nobody asked for, it may ask you once whether that was agreed. Then you get the report.</p></div></li>
 </Steps>
 
 ## Read the result
-
-The summary has these lines, among others; values in braces are filled in:
-
-```text
-{QUICK | DEEP} ({named in the prompt | by meaning | default}): {MODE}, branch {BRANCH}, {COUNT} files, focus {FOCUS}, {N} agents
-
-DRIFT: {verdict of intent-guard, verbatim | not run — <reason>}
-VERDICT: {APPROVED | CONDITIONAL | REWORK}{ - INCOMPLETE (reason)}
-Gates: {name OK | FAIL | not run (what)} / ...
-{Not reviewed: {n} files, no pattern takes them: {names of the WARN line}}
-```
 
 | Verdict | Meaning |
 |---|---|
@@ -78,9 +98,16 @@ Gates: {name OK | FAIL | not run (what)} / ...
 | `REWORK` | at least one P0 |
 | `INCOMPLETE` added | a part did not run or a finding could not be checked; the reason stands beside it |
 
+| Priority | Meaning |
+|---|---|
+| P0 | a broken border of the architecture, a bypassed hard rule, critical security, a part of the task that is missing, or somebody else's files changed without need |
+| P1 | confirmed wrong behavior, or a feature nobody asked for |
+| P2 | missed reuse, needless complexity, weak tests |
+| P3 | small things: style, warnings |
+
 Fix P0 and P1 first, in a new session, then review again. A line `SETUP DRIFT` names something the installed review has wrong, such as a new agent or a moved folder, with the command that corrects it.
 
-## Finding ids
+<Spoiler id="finding-ids" title="Finding ids: intent#... and scope#...">
 
 Findings cite your own rules, such as `avoid#4`, or one of these ids.
 
@@ -110,12 +137,14 @@ Findings cite your own rules, such as `avoid#4`, or one of these ids.
 | `scope#C2` | the pull request closes an issue it does not fully own | P1 |
 | `scope#C1`, `scope#C3`, `scope#C4` | thin pull request text, no closing comment on the issue, AI attribution | P2 |
 
+</Spoiler>
+
 ## Related
 
 <CardGrid>
-  <Card title="superreview-setup" icon="settings" href="/brewcode/skills/superreview-setup/">Install, upgrade or remove the review.</Card>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/superreview-setup/references">The templates the review is made from.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/superreview-setup/references">The templates the review is made from.</Card>
+  <Card title="superreview-setup" icon="settings" href="/brewcode/skills/superreview-setup/">Install, upgrade or remove the review.</Card>
 </CardGrid>
 
 <UpdateNotice />

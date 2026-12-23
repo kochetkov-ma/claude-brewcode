@@ -1,15 +1,13 @@
 ---
-title: "Agent Creator"
+title: "agent-creator"
 description: "Agent that writes or improves a Claude Code subagent: a description Claude selects by, the fewest tools it needs, a turn limit and a short report"
 order: 1206
 ---
-import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Agent Creator
+# agent-creator
 
 Writes a subagent for one role, or improves one that Claude does not pick, picks too often, or that floods the conversation with long reports.
-
-<SourceLink path="brewcode/agents/agent-creator.md" kind="file" label="View agent file on GitHub" />
 
 ## Example
 
@@ -19,7 +17,7 @@ changed endpoints with docs/openapi.yaml and reports each break. Read-only.
 Users say "review the API change".
 ```
 
-The head of such a file:
+You get the file. Its head looks like this:
 
 ```yaml
 name: api-reviewer
@@ -29,19 +27,13 @@ maxTurns: 60
 tools: Read, Bash
 ```
 
-A new or changed agent counts from your next message on, without a restart. The report has this form:
-
-```text
-=== AGENT ===
-Path: <file> | Role: <one line> | Scope: project | user | plugin
-Frontmatter: model <m> | maxTurns <n> | tools <list>
-Validation: pass | FAIL <checklist item>; `claude plugin validate` rc
-Assumptions | checks not run
-```
-
-The agent reads reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
+You can use a new or changed agent from your next message on, without a restart. The report names the files, each check with its result, and what was not checked.
 
 For a whole team of agents use [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/): it finds the domains and starts this agent for you.
+
+## What to put into the brief
+
+The one job of the agent, what it must not touch, whether it may write, and a sentence a user would say to get it. Ask for [one agent per run](/brewcode/agents/#scope-guard).
 
 ## What a generated agent has
 
@@ -79,8 +71,9 @@ All fields, tools and limits are in the `agent-*.md` files of [brewcode/referenc
 ## Related
 
 <CardGrid>
-  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
-  <Card title="Skill Creator" icon="puzzle" href="/brewcode/agents/skill-creator/">The same for slash commands.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/agent-creator.md">The file with the instructions of this agent.</Card>
+  <Card title="skill-creator" icon="puzzle" href="/brewcode/agents/skill-creator/">The same for slash commands.</Card>
 </CardGrid>
 
 <UpdateNotice />

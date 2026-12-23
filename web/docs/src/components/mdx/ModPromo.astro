@@ -19,7 +19,6 @@ assertModPages((await getCollection('docs')).map((e) => e.id));
       {mods.map((m) => (
         <Card variant="mod" size="lg" icon={m.icon} title={m.name} href={`/mods/${m.slug}/`} meta={`Try: ${m.try}`}>
           <p>{m.pitch}</p>
-          <p class="mt-1 text-xs text-base-content/60">Requires {m.requires}</p>
         </Card>
       ))}
     </div>

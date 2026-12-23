@@ -8,22 +8,27 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../components/mdx';
 
 # Quick Start
 
-You need the mods and plugins from the [Installation](/installation/) page and a project with some code in Git.
+You need:
+
+- the mods and plugins from the [Installation](/installation/) page
+- Node.js 20 and, for the code search, uv (`brew install uv`): [Requirements](/installation/#requirements)
+- a project with some code in Git
 
 <Steps>
   <li>
     <div>
       <strong>Review your last change</strong>
-      <p>Works in any project, without setup. Claude has one agent simplify the change and others review it, reproduces each finding and fixes only the confirmed ones. Before you press Enter, a band above the prompt shows the instruction that <code>++r</code> adds.</p>
+      <p>Works in any project, without setup. One agent simplifies the change, others review it. Claude has each finding reproduced and fixes only the confirmed ones. Before you press Enter, a line above the prompt shows the instruction that <code>++r</code> adds.</p>
       <pre><code>++r review my last commit</code></pre>
     </div>
   </li>
   <li>
     <div>
       <strong>Set the project up</strong>
-      <p>Press Shift+Tab until Claude Code shows auto mode, then type the command. Claude names the time and the price and works alone: code search, written conventions, project agents, a task board, a review command, a command that keeps the instructions true, and a time limit for subagents. A small project takes 10 to 25 minutes.</p>
+      <p>In auto mode Claude Code works without asking for each step; Shift+Tab switches it on. Then type the command:</p>
       <pre><code>/brewcode:setup-status apply</code></pre>
-      <p>Only a part of it? Name what you want: <code>apply only conventions and the review</code>.</p>
+      <p>Claude names the time and the price and works alone. You get code search by meaning, written conventions, project agents, a task board, a review command, a command that checks CLAUDE.md and the rules against the code, and a time limit for subagents.</p>
+      <p>About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; <code>fast</code> is cheaper: <a href="/brewcode/skills/setup-status/#time-and-price">Time and price</a>. Only a part of it? Name what you want: <code>apply only conventions and the review</code>.</p>
     </div>
   </li>
   <li>
@@ -35,22 +40,23 @@ You need the mods and plugins from the [Installation](/installation/) page and a
   <li>
     <div>
       <strong>Use the review</strong>
-      <p>Name a folder, a branch or a commit to review. Without a name the review takes your uncommitted work, else the last two commits. The first line is a quick review, the second calls the experts as well.</p>
+      <p>Name a folder, a branch or a commit to review. Without a name the review takes your uncommitted work, else the last two commits. The first line is a quick review, the second calls the experts as well. It reports and fixes nothing.</p>
       <pre><code>{"/superreview src/billing\n/superreview deep review of src/billing"}</code></pre>
     </div>
   </li>
 </Steps>
 
+Something stopped? [Troubleshooting](/installation/#troubleshooting).
+
 ## What next
 
 | You want | Page |
 |------|---------|
-| the way these pieces work together every day | [Recommended flow](/recommended-flow/) |
+| to use these pieces together every day | [Recommended flow](/recommended-flow/) |
 | to choose the setups and answer their questions yourself | [Full Setup](/full-setup/) |
-| prices, sizes, and what the command leaves alone | [setup-status](/brewcode/skills/setup-status/) |
 | shorter prompts and rules | [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) |
 | a file as a link for a colleague | [`/brewdoc:publish`](/brewdoc/skills/publish/) |
-| your own `++` texts | [Prompt placeholders](/mods/placeholders/) |
+| your own `++` texts | [Write your own placeholder](/mods/placeholders-own/) |
 
 <CardGrid>
   <Card title="Recommended flow" icon="refresh-cw" href="/recommended-flow/">

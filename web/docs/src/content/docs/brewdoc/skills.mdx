@@ -10,10 +10,10 @@ import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 | Skill | What it is for | Who starts it | Model |
 |-------|----------------|---------------|-------|
-| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | run once per project; writes the command `/memory-sync` | you, or Claude when you ask for this setup | session |
-| [`/brewdoc:publish`](/brewdoc/skills/publish/) | run whenever you want to share something as a link | you, or Claude when you ask for a link | haiku |
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | run once per project; writes the command `/memory-sync` | you, or Claude when you ask for this setup | the one of your session |
+| [`/brewdoc:publish`](/brewdoc/skills/publish/) | run whenever you want to share something as a link | you, or Claude when you ask for a link | Haiku |
 
-`/memory-sync` belongs to your project, not to the plugin. You start it, or Claude does: when you ask it to sync the memory, and after a large task, because the setup writes one line into `CLAUDE.md` that asks for it.
+`/memory-sync` belongs to your project, not to the plugin. You start it, or Claude does: when you ask it to sync the memory, and after a large task.
 
 ## Arguments
 
@@ -23,7 +23,7 @@ import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
                  [--ttl N] [--entry filename] [--delivery-mode path|subdomain] [--state JSON] [--domain hostname] [auto]
 ```
 
-Both take a free text in any language, and you can leave out modes and options: "share dist as a link for two days" works. With `auto` no question comes. What the modes of a setup, `auto` and the sizes mean everywhere: [brewcode skills](/brewcode/skills/#modes-of-a-setup).
+You need none of this syntax: "share dist as a link for two days" works in any language. `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). The words `status` to `purge` mean the same in every setup: [modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
 ## Related
 
@@ -31,11 +31,11 @@ Both take a free text in any language, and you can leave out modes and options: 
   <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">
     The plugin in one page.
   </Card>
-  <Card title="Text Optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">
-    Shortens instruction files without losing facts.
-  </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills">
     Source of the two skills.
+  </Card>
+  <Card title="text-optimize" icon="sparkle" href="/brewtools/skills/text-optimize/">
+    Shortens instruction files without losing facts.
   </Card>
 </CardGrid>
 

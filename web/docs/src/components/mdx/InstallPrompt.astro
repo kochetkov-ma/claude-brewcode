@@ -11,11 +11,11 @@ const { plugin = 'all', mode = 'install', compact = true, collapsed = false } = 
 const allPlugins = ['brewcode', 'brewdoc', 'brewtools'] as const;
 const allMods = ['brewmod-placeholders', 'brewmod-plan-effort', 'brewmod-reminders'] as const;
 
-const EXECUTE = 'Execute these commands in this Claude Code session, one by one, show full output for each, do not skip any, do not summarize:';
-const RELOAD = 'After all commands succeed, tell me to type `/reload-plugins`, or `exit` and `claude` if that command is unavailable.';
+// Same wording as the prompt in the root README
+const EXECUTE = 'Run these in order and show the full output:';
+const RELOAD = 'At the end tell me to type `/reload-plugins`.';
 const UPGRADE_SETUPS = 'Then, if brewcode is installed, tell me to switch to auto mode (Shift+Tab) and type `/brewcode:setup-status apply` in each project that has brewcode setups: it upgrades and repairs them without questions and installs the missing ones.';
-const RUN_NOW = 'Run the commands now.';
-const VERSION_CHECK = 'First run `claude --version`. The mods need Claude Code 2.1.333 or newer. If it is lower, stop and tell me to run `claude update`, restart Claude Code (type `exit`, then run `claude`) and paste this prompt again.';
+const EXECUTE_MODS = 'Run `claude --version`; below 2.1.333 stop and tell me to run `claude update`. Then run these in order and show the full output:';
 const NOT_INSTALLED = 'If a command fails because that plugin is not installed, say so, treat it as done and continue with the next one.';
 
 function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'install' | 'update'): string {
@@ -32,17 +32,14 @@ function buildPrompt(plugin: NonNullable<typeof Astro.props['plugin']>, mode: 'i
     : [plugin];
   const needsVersionCheck = plugin === 'all' || plugin === 'mods' || plugin.startsWith('brewmod-');
   const commands = [marketplaceCmd, ...names.map((name) => `claude plugin ${verb} ${name}@claude-brewcode`)];
-  const skipNote = isUpdate && names.length > 1 ? [NOT_INSTALLED, ''] : [];
+  const skipNote = isUpdate && names.length > 1 ? [NOT_INSTALLED] : [];
   // Only suite plugins ship setups; mods have nothing to upgrade
   const hasSetups = plugin === 'all' || plugin === 'brewcode' || plugin === 'brewdoc' || plugin === 'brewtools';
-  const closing = [RELOAD, ...(isUpdate && hasSetups ? [UPGRADE_SETUPS] : []), RUN_NOW].join(' ');
+  const closing = [RELOAD, ...(isUpdate && hasSetups ? [UPGRADE_SETUPS] : [])].join(' ');
 
   return [
-    ...(needsVersionCheck ? [VERSION_CHECK, ''] : []),
-    EXECUTE,
-    '',
+    needsVersionCheck ? EXECUTE_MODS : EXECUTE,
     ...commands.map((cmd, i) => `${i + 1}. ${cmd}`),
-    '',
     ...skipNote,
     closing,
   ].join('\n');
@@ -55,7 +52,7 @@ const icon = isUpdate
   ? 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'
   : 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z';
 const preClass = compact
-  ? 'bg-base-300 rounded-lg px-3 py-2 text-xs leading-snug max-h-48 overflow-auto whitespace-pre-wrap'
+  ? 'bg-base-300 rounded-lg px-3 py-2 text-xs leading-snug whitespace-pre-wrap' + (isUpdate ? ' max-h-48 overflow-auto' : '')
   : 'bg-base-300 rounded-lg p-4 text-sm overflow-x-auto whitespace-pre-wrap';
 ---
 

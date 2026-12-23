@@ -1,9 +1,11 @@
-# Agent deadline
+# agent-deadline-setup
 
 A soft time limit for subagents, which Claude Code itself does not have. At 80% of the time a subagent is told to finish; once the time is spent, only the tools it needs to save and report still work. Nothing is killed.
 
+20 minutes for every subagent in this project:
+
 ```text
-/brewtools:agent-deadline-setup 20     # 20 minutes for every subagent in this project
+/brewtools:agent-deadline-setup install 20
 ```
 
 | Mode | What it does |

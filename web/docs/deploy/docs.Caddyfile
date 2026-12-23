@@ -16,6 +16,7 @@
     redir /brewcode/skills/rules* /brewcode/skills/convention-setup/ permanent
     redir /brewcode/skills/agents* /brewcode/agents/agent-creator/ permanent
     redir /brewcode/skills/skills* /brewcode/agents/skill-creator/ permanent
+    redir /brewtools/prompt-injection* /mods/placeholders-own/ permanent
     redir /brewtools/skills/deploy* /brewtools/agents/deploy-admin/ permanent
     redir /brewtools/skills/ssh* /brewtools/agents/deploy-admin/ permanent
     redir /brewtools/skills/agent-router-setup* /brewtools/skills/ permanent
