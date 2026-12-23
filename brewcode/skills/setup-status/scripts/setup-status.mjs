@@ -89,7 +89,7 @@ export function pluginRoot(plugin, { project, plugins, self }) {
     const dirs = names(cache).filter((d) => V.test(d) && !existsSync(join(cache, d, '.orphaned_at'))).sort(cmp);
     found = dirs.length && join(cache, dirs.at(-1));
   }
-  return found || own;
+  return found || (plugin === 'brewcode' ? self : null); // a folder beside it that is no plugin = not installed
 }
 
 // content_version from frontmatter, a header table, a `brewcode-meta:` line or JSON; null = unstamped.
