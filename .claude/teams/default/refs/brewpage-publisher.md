@@ -47,6 +47,22 @@ The version belongs to the package and is independent of the plugin version.
 4. Run the suite `standalone`. It compares the three places, but it cannot know whether the number was raised.
 5. Give docs-site the fact that the package is ready in this version, for the release notes.
 
+## The small ClawHub skill `brewpage-share`
+
+`openclaw/brewpage-share/` holds only `SKILL.md`, `README.md` and `LICENSE`: two commands, one upload, one receipt file that the user chooses. No sync writes it.
+
+1. New version: `version` in the frontmatter and `OpenClawShare/<version>` in the `curl` line of `SKILL.md`. `bash brewdoc/skills/publish/tests/run.sh share` compares them and runs both commands against the fake `curl`.
+2. `README.md` is the promotion page: no superlatives, no number of storage days, "unlisted" instead of "private". `SKILL.md` names the days.
+3. After a change of an instruction run it with Haiku against a fake `curl`: without a yes nothing is sent, with a password in the file nothing is sent, after a timeout nothing is sent again.
+
+## Scan a package as ClawHub does
+
+ClawHub runs NVIDIA SkillSpector. It pins the commit as `SKILLSPECTOR_REF` in `docker/clawscan-runtime/Dockerfile` of `openclaw/clawscan`, at the commit named in `scripts/security/clawscan-source-commit.txt` of `openclaw/clawhub`. Install that commit and its `shfmt` outside the repository.
+
+- Copy the package into a folder with a neutral name such as `skill` first: under its own name the scanner skips the rule for foreign skill paths and reports too little.
+- `--no-llm` needs no key. `SKILLSPECTOR_PROVIDER=claude_cli` adds the model stage through the login of the local `claude`; its findings vary, so run it more than once.
+- Control: `brewpage-publish` 1.1.7 gives 7 findings and score 68 without the model stage; ClawHub showed 8 and 74.
+
 ## Release of Skillstore Safe
 
 1. Raise `skills/brewpage-publish-safe/VERSION`. The runner reads the file and builds its User-Agent from it.

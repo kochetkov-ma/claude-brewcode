@@ -504,6 +504,7 @@ def main():
                     raise ValueError('history is tracked by git; remove it from the index before publishing')
                 if git(root, ['ls-files', '--error-unmatch', '--', recovery_relative]).returncode == 0:
                     raise ValueError('recovery receipt is tracked by git; remove it from the index before publishing')
+            # Keeps the key files out of Git: adds their missing names to .gitignore, as the owner-key question says.
             ignore = read(directory, '.gitignore')
             if ignore is not None and len(ignore) > LIMIT:
                 raise ValueError('ignore file exceeds local 8 MiB limit')
