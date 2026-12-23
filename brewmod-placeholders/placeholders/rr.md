@@ -18,5 +18,5 @@ Every significant phase gets a round in this order: simplify, review, fix.
 3) Fix confirmed findings only, then review the fix; much code changed: whole
    round again.
 After several phases: a last round on the whole change, regression first.
-In Plan mode put these steps into the plan. Brief each agent with goal,
-area, acceptance and what is reviewed; it returns the verdict first.
+Wait for all agents of 1) before 2), of 2) before 3). In Plan mode plan these
+steps. Brief agents: goal, area, acceptance, what is reviewed; verdict first.
