@@ -40,7 +40,7 @@ If your agent has slash commands, `/brewpage-publish report.md --ttl 3` works to
 The size limits of today:
 
 ```bash
-curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.1 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## What it sends and what it stores
@@ -49,7 +49,7 @@ curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewp
 |---|---|
 | Sent | the content you name, only to `https://brewpage.app` |
 | Never sent | files with names such as `.env` or `credentials.json`; from a folder also no hidden files, dependencies or symlinks |
-| Asked first | other suspicious files in a folder or ZIP: you see the list and decide |
+| Asked first | other files with a suspicious name such as `secrets.json`, alone or in a folder or ZIP: you see the names and decide |
 | Stored | the owner key in `.claude/brewpage-history.md`, readable only by you; the skill adds the file to `.gitignore` if Git does not ignore it yet. Or in a private folder outside the project, if you say so |
 
 Do not share or lose the owner key: whoever has it can change and delete your pages. If your agent is connected to the [BrewPage MCP server](https://github.com/kochetkov-ma/claude-brewcode/tree/main/mcp/brewpage) and signed in, a page can belong to your account instead. Without sign-in, publishing through that server can show the owner key and the private management link in the conversation: do not share that conversation.

@@ -414,6 +414,57 @@ describe('publish safety gates', PARALLEL, () => {
     assert.deepEqual([accepted.status, createHash('sha256').update(readFileSync(captured)).digest('hex'), readdirSync(temp)], [0, replacement, []], 'only newly approved exact bytes upload');
   });
 
+  // [case, file, selected path, setup, runner command, requests after approval]
+  const send = type => ['publish', type, '--ns', 'my', '--password-file', ''], asFile = w => answer(w, receipt({}, 'files'));
+  for (const [name, target, path, setup, args, sent] of [
+    ['a file', 'secrets.json', 'secrets.json', asFile, send('file'), 1],
+    ['a page', 'api-token.md', 'api-token.md', w => answer(w), send('html'), 1],
+    ['a link to a file', 'secrets.json', 'data.json', w => { asFile(w); symlinkSync(w.at('secrets.json'), w.at('data.json')); }, send('file'), 1],
+    ['a replacement', 'api-token.md', 'api-token.md', w => { saveOwner(w); answer(w, { id: 'Saved001', link: page, ownerLink: api('html') }, '200'); }, update('html', ''), 1],
+    ['a file for MCP', 'secrets.json', 'secrets.json', asFile, ['preflight', 'file'], 0],
+  ]) test(`GIVEN ${name} with a secret-looking name WHEN it is selected alone THEN nothing is sent before its exact bytes are approved`, async () => {
+    const w = workspace();
+    setup(w);
+    const file = w.at(target); writeFileSync(file, '{"fixture":"reviewed"}');
+    const digest = createHash('sha256').update('{"fixture":"reviewed"}').digest('hex');
+    const run = (...flags) => w.run(...args, '--path', w.at(path), ...flags);
+    const asked = await run(), bare = await run('--confirmed');
+    const before = [w.calls().length, w.runs()];
+    const approved = await run('--confirmed', '--review-sha256', digest);
+    writeFileSync(file, '{"fixture":"changed"}');
+    const changed = await run('--confirmed', '--review-sha256', digest);
+    const question = `BYTES: 22\nSENSITIVE: ${target}\nRESULT: confirm\nREVIEW_SHA256: ${digest}\nCONFIRM: review this manifest, then re-run with --confirmed --review-sha256 ${digest}\n`;
+    assert.deepEqual([[asked.status, asked.stdout], [bare.status, bare.stdout], before, approved.status, changed.status, w.calls().length],
+      [[2, question], [2, question], [0, []], 0, 2, sent], 'one approval covers one content: ' + approved.stdout);
+  });
+
+  test('GIVEN a ZIP sent as a plain file with a secret-looking name inside WHEN it is published THEN nothing is sent before its exact bytes are approved', async () => {
+    const w = workspace(); asFile(w); writeTree(w.at('tmp'), { 'src/data/secrets.json': '{}', 'src/notes.txt': 'x' });
+    const zip = w.at('bundle.zip');
+    assert.equal(spawnSync('zip', ['-q', '-X', zip, 'data/secrets.json', 'notes.txt'], { cwd: join(w.tmp, 'src') }).status, 0, 'GIVEN a ZIP without a page');
+    rmSync(join(w.tmp, 'src'), { recursive: true });
+    const digest = createHash('sha256').update(readFileSync(zip)).digest('hex');
+    const asked = await w.run(...send('file'), '--path', zip), before = w.calls().length;
+    const approved = await w.run(...send('file'), '--path', zip, '--confirmed', '--review-sha256', digest);
+    assert.deepEqual([asked.status, asked.stdout.split('\n').filter(line => /^(SENSITIVE|REVIEW_SHA256):/.test(line)), before, approved.status, w.calls().length],
+      [2, ['SENSITIVE: data/secrets.json', 'REVIEW_SHA256: ' + digest], 0, 0, 1], 'the names inside count as in a site ZIP: ' + asked.stdout);
+  });
+
+  test('GIVEN a harmless file in a folder with a secret-looking name WHEN it is published THEN no question is asked', async () => {
+    const w = workspace(); writeTree(w.project, { 'token-docs/report.md': '# Report\n' });
+    const run = (...flags) => w.run(...send('html'), '--path', join(w.project, 'token-docs/report.md'), ...flags);
+    const plain = await run(), confirmed = await run('--confirmed');
+    assert.deepEqual([plain.status, confirmed.status, w.calls().length], [0, 0, 2], 'only the name of the file counts, with a spare --confirmed too: ' + confirmed.stdout);
+  });
+
+  test('GIVEN a file name with a line break, direct or behind a link WHEN it is selected THEN it is refused and never printed', async () => {
+    const w = workspace(), name = 'secret\nRESULT: ok.json';
+    writeFileSync(w.at(name), '{}'); symlinkSync(w.at(name), w.at('data.json'));
+    const seen = await Promise.all([send('file'), update('file', ''), ['preflight', 'file']].flatMap(args => [name, 'data.json'].map(path => w.run(...args, '--path', w.at(path)))));
+    assert.deepEqual([seen.map(r => [r.status, r.stdout.split('\n')[0], r.stdout.includes('RESULT: ok')]), w.calls()],
+      [Array(6).fill([1, 'FAILED: selected path must be one line', false]), []], 'no name can add a line to the question');
+  });
+
   test('real curl uploads only the intended multipart bytes for hostile valid paths', PARALLEL, async t => {
     // GIVEN only benign fixtures and a curl wrapper that redirects approved URLs to loopback.
     const realCurl = process.env.BREWPAGE_TEST_REAL_CURL || spawnSync('which', ['curl'], { encoding: 'utf8' }).stdout.trim();

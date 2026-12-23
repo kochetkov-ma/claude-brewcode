@@ -233,6 +233,15 @@ bp_selected_site() {
   bp_archive_gate "$rc" "$manifest" "$CHECKED_PATH"
 }
 
+# A single file passes the same gate as an archive: a flagged name waits for the digest of its bytes.
+bp_checked_file() {
+  local rc=0
+  bp_selected_file "$1" "$BP_RUN_DIR/checked" || rc=$?
+  [ "$rc" != 1 ] || return 1
+  [ "$rc$BREWPAGE_REVIEW_SHA256" != 0 ] || return 0
+  bp_archive_gate "$rc" "" "$CHECKED_PATH"
+}
+
 cmd_preflight() {
   local type="${1:-}" path="" pwfile="" ownerfile="" mcp_out="" ENTRY="" CHECKED_PATH=""
   local -a exclusions=()
@@ -254,7 +263,7 @@ cmd_preflight() {
   [ -n "$path" ] || die "preflight needs --path"
   check_review
   case "$type" in
-    file) [ -z "$ENTRY$BREWPAGE_REVIEW_SHA256" ] || die "entry and review SHA256 apply to sites only" ;;
+    file) [ -z "$ENTRY" ] || die "entry applies to sites only" ;;
     site-dir | site-zip) : ;;
     *) die "preflight type must be file, site-dir or site-zip" ;;
   esac
@@ -263,7 +272,7 @@ cmd_preflight() {
   bp_run_dir "${BP_FRESH##*/}" || exit 1
   trap 'exit 1' HUP INT TERM
   case "$type" in
-    file) bp_selected_file "$path" "$BP_RUN_DIR/checked" || exit 1 ;;
+    file) bp_checked_file "$path" || exit $? ;;
     site-dir) mcp_out="$BP_RUN_DIR/mcp-files.json"; bp_selected_site "$type" "$path" "$mcp_out" || exit $? ;;
     site-zip) bp_selected_site "$type" "$path" || exit $? ;;
   esac
@@ -359,8 +368,9 @@ cmd_publish() {
     case "$type" in html | html-file | site-dir | site-zip) : ;; *) die "--domain applies to HTML and site creates only" ;; esac
     python3 -I -S -c 'import re,sys; s=sys.argv[1]; sys.exit(0 if len(s)<=253 and "." in s and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",p) for p in s.split(".")) else 1)' "$domain" || die "--domain must be a lowercase ASCII hostname"
   fi
-  case "$type" in site-dir | site-zip) : ;; *) [ -z "$BREWPAGE_REVIEW_SHA256" ] || die "review SHA256 applies to sites only" ;; esac
+  [ -n "$path" ] || [ -z "$BREWPAGE_REVIEW_SHA256" ] || die "review SHA256 applies to --path only"
   if [ -n "$path" ]; then
+    case "$path" in *$'\n'* | *$'\r'*) die "selected path must be one line" ;; esac
     case "$type" in site-dir) [ -d "$path" ] || die "not a directory: $path" ;; *) [ -f "$path" ] || die "not a file: $path" ;; esac
   fi
   # Slot errors fail before the run is touched, so a staged run survives any bad flag or password file.
@@ -399,7 +409,7 @@ cmd_publish() {
     case "$type" in
       site-dir | site-zip) bp_selected_site "$type" "$path" || exit $?; resolved_entry="$ENTRY" ;;
       *)
-        bp_selected_file "$path" "$BP_RUN_DIR/checked" || exit 1
+        bp_checked_file "$path" || exit $?
         content="$CHECKED_PATH"
         case "$type" in
           html | html-file)

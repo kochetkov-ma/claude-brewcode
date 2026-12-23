@@ -61,7 +61,7 @@ ClawHub runs NVIDIA SkillSpector. It pins the commit as `SKILLSPECTOR_REF` in `d
 
 - Copy the package into a folder with a neutral name such as `skill` first: under its own name the scanner skips the rule for foreign skill paths and reports too little.
 - `--no-llm` needs no key. `SKILLSPECTOR_PROVIDER=claude_cli` adds the model stage through the login of the local `claude`; its findings vary, so run it more than once.
-- Control: `brewpage-publish` 1.1.7 gives 7 findings and score 68 without the model stage; ClawHub showed 8 and 74.
+- Control: `brewpage-publish` 1.1.9 gives 5 findings and score 56 without the model stage. A credential file name such as `secrets.json` in the OpenClaw README adds a finding (PE3) and raises it to 73: describe such files there without an example name.
 
 ## Release of Skillstore Safe
 
