@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { PARALLEL, RUN, STATUS_ARGS, TEXT, TOKEN, UA, executable, exec, fill, folder, lib, publishSlots, receipt, workspace } from './harness.mjs';
+import { LIMIT_ARGS, PARALLEL, RUN, STATUS_ARGS, TEXT, TOKEN, UA, executable, exec, fill, folder, lib, publishSlots, receipt, workspace } from './harness.mjs';
 
 const password = 'fixture-$(id)-пароль';
 const unsafeDir = 'FAILED: publish run directory must be owned, private and non-symlink\n';
-const payloadArgs = url => ['-q', '-s', '-A', UA, '-X', 'POST', url, '-H', 'Content-Type: application/json', '-d'];
+const payloadArgs = url => ['-q', '-s', '-A', UA, '-X', 'POST', url, ...LIMIT_ARGS, '-H', 'Content-Type: application/json', '-d'];
 const text = (content, extra) => fill(TEXT, publishSlots({ content, ...extra }));
 const staged = (run_id, password_file = '', extra = {}) => fill(RUN, publishSlots({ password_file, run_id, ...extra }));
 const stage = (run_id, chunk) => fill('stage --run', { run_id, chunk });
@@ -158,7 +158,7 @@ describe('publish isolation', PARALLEL, () => {
     assert.deepEqual([results.map(r => [r.status, r.stdout]), w.calls().map(call => call.args)], [[
       [0, 'REQUEST_MAX_MB: 25\nSITE_MAX_FILES: 300\nSITE_MAX_FILE_MB: 5\nSITE_MAX_TOTAL_MB: 20\nSITE_MAX_ARCHIVE_EXPANSION_MB: 40\nPATH_MAX_CHARS: 380\nPATH_MAX_BYTES: 900\nNAME_MAX_BYTES: 200\n'],
       ...Array(2).fill([1, 'FAILED: limits unavailable (unexpected response)\n']),
-    ], Array(3).fill(['-q', '-s', '-A', UA, 'https://brewpage.app/api/limits'])], 'one GET per call; a changed body is never half-printed, an empty one never reads as success');
+    ], Array(3).fill(['-q', '-s', '-A', UA, ...LIMIT_ARGS, 'https://brewpage.app/api/limits'])], 'one GET per call; a changed body is never half-printed, an empty one never reads as success');
   });
 
   test('GIVEN a .claude that belongs to a profile WHEN the history path is resolved THEN the key never goes into the global profile', async () => {

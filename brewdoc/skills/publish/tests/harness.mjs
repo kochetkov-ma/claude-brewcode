@@ -14,6 +14,7 @@ export const lib = join(scripts, 'brewpage-lib.sh');
 // Shipped User-Agent: ClaudeCode/<brewdoc plugin version> (+https://brewpage.app).
 export const UA = `ClaudeCode/${JSON.parse(readFileSync(join(repo, 'brewdoc/.claude-plugin/plugin.json'), 'utf8')).version} (+https://brewpage.app)`;
 export const TOKEN = 'A'.repeat(32);
+export const LIMIT_ARGS = ['--connect-timeout', '10', '--max-time', '300'];
 export const STATUS_ARGS = ['-w', '\nBP_HTTP_STATUS:%{http_code}'];
 // Independent tests of one suite overlap; every test owns its workspace.
 export const PARALLEL = { concurrency: 4 };

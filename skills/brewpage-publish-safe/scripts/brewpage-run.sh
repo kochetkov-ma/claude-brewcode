@@ -137,7 +137,7 @@ cmd_limits() {
   [ "$#" -eq 0 ] || die "limits takes no arguments"
   command -v jq >/dev/null || die "jq required"
   local body
-  body=$(bp_curl -s -A "$BP_UA" https://brewpage.app/api/limits) || die "limits request failed"
+  body=$(bp_curl -s -A "$BP_UA" https://brewpage.app/api/limits) || die "limits request $(bp_curl_reason $?)"
   # -s: jq 1.6 -e returns 0 on an empty body.
   printf '%s' "$body" | jq -ser '.[0] | (.sites // empty) as $s | def mb: . / 1048576 * 10 | round / 10;
     "REQUEST_MAX_MB: \(.requestMaxBytes | mb)", "SITE_MAX_FILES: \($s.maxFiles)", "SITE_MAX_FILE_MB: \($s.maxFileBytes | mb)",
@@ -256,6 +256,20 @@ bp_selected_site() {
       --history-file "$HISTORY_FILE" --password-file "$pwfile" --password-identity "$password_identity" ${exclusions[@]+"${exclusions[@]}"}) || rc=$?
   fi
   bp_archive_gate "$rc" "$manifest" "$CHECKED_PATH"
+}
+
+# curl exit 5, 6, 7 = no connection, nothing sent: drop the pending create. Any other: the page may exist.
+write_failed() {
+  local rc="" unknown="outcome unknown, reconcile this write before trying again"
+  if [ -f "$BP_RUN_DIR/curl-exit.txt" ]; then rc=$(cat "$BP_RUN_DIR/curl-exit.txt"); fi
+  case "$rc" in
+    '') die "request failed; $unknown" ;;
+    5 | 6 | 7)
+      if [ "$method" = POST ]; then bp_history clear || exit 1; fi
+      die "could not connect to brewpage.app (curl exit $rc); nothing was sent, so nothing was published"
+      ;;
+    *) die "request $(bp_curl_reason "$rc"); $unknown: it may already be published, and a second run can publish it twice" ;;
+  esac
 }
 
 cmd_publish() {
@@ -399,7 +413,6 @@ cmd_publish() {
     endpoint="https://brewpage.app/api/$kind?ns=$NS&ttl=$DAYS"
   fi
 
-  local unknown="request failed; outcome unknown, reconcile this write before trying again"
   case "$type" in
     html | html-file)
       local format=markdown
@@ -411,18 +424,18 @@ cmd_publish() {
         case "$endpoint" in *\?*) endpoint="$endpoint&verbatim=true" ;; *) endpoint="$endpoint?verbatim=true" ;; esac
       fi
       bp_operation_request "$method" "$endpoint" "$kind" "$BP_RUN_DIR/payload.json" || die "cannot preserve request fingerprint before dispatch"
-      response=$(bp_request "$method" "$endpoint" -H "Content-Type: application/json" --data-binary @"$BP_RUN_DIR/payload.json") || die "$unknown"
+      response=$(bp_request "$method" "$endpoint" -H "Content-Type: application/json" --data-binary @"$BP_RUN_DIR/payload.json") || write_failed
       bp_finish "$response" "$DAYS" html "$method" "$endpoint"
       ;;
     json)
       jq empty "$content" 2>/dev/null || die "payload is not valid JSON"
       bp_operation_request "$method" "$endpoint" "$kind" "$content" || die "cannot preserve request fingerprint before dispatch"
-      response=$(bp_request "$method" "$endpoint" -H "Content-Type: application/json" --data-binary @"$content") || die "$unknown"
+      response=$(bp_request "$method" "$endpoint" -H "Content-Type: application/json" --data-binary @"$content") || write_failed
       bp_finish "$response" "$DAYS" json "$method" "$endpoint"
       ;;
     file)
       bp_operation_request "$method" "$endpoint" "$kind" "$content" || die "cannot preserve request fingerprint before dispatch"
-      response=$(bp_request "$method" "$endpoint" -F "$(form_file file "$content")") || die "$unknown"
+      response=$(bp_request "$method" "$endpoint" -F "$(form_file file "$content")") || write_failed
       bp_finish "$response" "$DAYS" file "$method" "$endpoint"
       ;;
     site-dir | site-zip)
@@ -439,7 +452,7 @@ cmd_publish() {
       fi
       endpoint="$endpoint${separator}entry=$(jq -nr --arg e "$ENTRY" '$e | @uri')"
       bp_operation_request "$method" "$endpoint" "$kind" "$CHECKED_PATH" "$state" || die "cannot preserve request fingerprint before dispatch"
-      response=$(bp_request "$method" "$endpoint" -F "$(form_file archive "$CHECKED_PATH")" ${state:+--form-string "state=$state"}) || die "$unknown"
+      response=$(bp_request "$method" "$endpoint" -F "$(form_file archive "$CHECKED_PATH")" ${state:+--form-string "state=$state"}) || write_failed
       bp_finish "$response" "$DAYS" site "$method" "$endpoint"
       ;;
   esac

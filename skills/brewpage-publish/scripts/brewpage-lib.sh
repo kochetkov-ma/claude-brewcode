@@ -195,6 +195,11 @@ bp_begin() {
   fi
 }
 
+# $1 = curl's exit code; the numbers repeat the limits of the requests.
+bp_curl_reason() {
+  if [ "$1" = 28 ]; then echo 'timed out (limits: 10 s to connect, 300 s in total)'; else echo "failed (curl exit $1)"; fi
+}
+
 # curl reads the header file; neither shell argv nor output contains the password.
 # A function has its own positional parameters, so no `set --` juggling is needed.
 bp_request() {
@@ -218,7 +223,7 @@ bp_request() {
   fi
   local output status
   : > "$BP_RUN_DIR/http-status.txt" || return 1
-  output=$(curl -q -s -A "$BP_UA" -X "$method" "$url" "$@" -w $'\nBP_HTTP_STATUS:%{http_code}') || return 1
+  output=$(curl -q -s -A "$BP_UA" -X "$method" "$url" --connect-timeout 10 --max-time 300 "$@" -w $'\nBP_HTTP_STATUS:%{http_code}') || { printf '%s' "$?" > "$BP_RUN_DIR/curl-exit.txt"; return 1; }
   status="${output##*$'\n'BP_HTTP_STATUS:}"
   case "$status" in
     [0123456789][0123456789][0123456789])
