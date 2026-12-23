@@ -188,8 +188,8 @@ const R_ROWS = [
   '   Finding = defect with path:line, evidence (failing command or input).',
   '   Double-check: someone other than its finder reproduces each finding.',
   '3) Fix confirmed findings only, re-check; much code changed: whole round again.',
-  'Wait for all agents of 1) before 2), of 2) before 3). In Plan mode plan these',
-  'steps. Brief agents: goal, area, acceptance, what is covered; verdict first.',
+  'Wait for all agents of 1) before 2), of 2) before 3). In Plan mode plan',
+  'these. Brief: goal, area, acceptance, what is covered; verdict first.',
 ]
 // Focus head: the token, then the receives label instead of the description.
 const RECV = ' · Claude receives these lines now:'
