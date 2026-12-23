@@ -30,7 +30,7 @@ Update, all plugins at once, troubleshooting: [Installation](https://doc-claude.
 | [`/brewdoc:memory-sync-setup`](skills/memory-sync-setup/README.md) | writes the project command `/memory-sync`, which corrects `CLAUDE.md`, rules, agents, skills and, if you include it, documentation against the code. Claude starts `/memory-sync` itself after a large task | `/brewdoc:memory-sync-setup install` |
 | [`/brewdoc:publish`](skills/publish/README.md) | puts a file, a text or a built site on [BrewPage](https://brewpage.app) and returns the link; also updates a page or only prepares a draft | `/brewdoc:publish report.md --ttl 1` |
 
-Publishing without Claude Code: [`brewpage-publish`](../skills/brewpage-publish/) for other agents, the [OpenClaw package](../openclaw/brewpage-publish/), the [MCP server](../mcp/brewpage/).
+Publishing without Claude Code: [`brewpage-publish`](../skills/brewpage-publish/) for other agents, the [OpenClaw package](../openclaw/brewpage-publish/) and its [small version for one page or file](../openclaw/brewpage-share/), the [MCP server](../mcp/brewpage/).
 
 ## Documentation
 
