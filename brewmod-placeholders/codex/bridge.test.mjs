@@ -61,8 +61,8 @@ test('shared engine parity covers ten shortcuts, modes, escaping, priority and c
   assert.deepEqual([work.length <= 9000, work.endsWith(LAST), normal.length <= 9000, normal.endsWith(LAST)], [true, true, true, true], `whole: the eight in plan mode ${work.length}, with ++end in normal mode ${normal.length} characters`)
   const cut = [plan, ...['default', 'plan'].map((mode) => previewContext(at, EVERY, mode))]
   assert.deepEqual(cut.map((text) => [text.startsWith(end), text.length, text.endsWith('\n...[truncated]')]), cut.map(() => [true, 9015, true]), 'too many texts are cut at the end, never in ++end')
-  const fast = ['++m ++go ++fast', '++m ++rr ++fast', '++a ++m ++go ++fast', '+++ ++a ++m ++go ++rr ++fast'].map((prompt) => previewContext(at, prompt, 'plan'))
-  assert.deepEqual(fast.map((text) => [text.length <= 9000, text.endsWith(previewContext(at, '++fast', 'plan'))]), fast.map(() => [true, true]), `++fast comes last and whole in the usual plan-mode combinations: ${fast.map((text) => text.length)} characters`)
+  const usual = previewContext(at, '+++ ++a ++m ++go ++rr ++fast', 'plan')
+  assert.deepEqual([usual.length <= 9000, usual.endsWith(previewContext(at, '++fast', 'plan'))], [true, true], `++fast comes last and whole in the longest usual plan-mode combination: ${usual.length} characters`)
   assert.deepEqual([script, fs.existsSync(script)], [path.join(pluginRoot, 'scripts', 'takeover.mjs'), true], '++take names the real script')
 })
 

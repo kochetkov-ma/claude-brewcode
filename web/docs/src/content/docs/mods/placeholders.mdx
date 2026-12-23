@@ -229,17 +229,19 @@ In plan mode `++m` stays read-only and puts the role, the task graph and the rou
 1. A separate agent looks at the goal, the tasks or the plan, the other agents, the tests and the reviews. It only reads and runs no tests. Until it is back, Claude starts no new long run; needed work goes on.
 2. It returns a list: what to drop, narrow, merge, run in parallel or keep, with a reason for each.
 3. Claude waits for that list, compares it with the goal and applies it. Agents that are at work are told what to skip.
-4. From then on only what changed is tested, and end-to-end tests run only for the functions that were touched. One round at the end closes the work: one agent simplifies, another one reviews, then come the fixes.
+4. From then on only what changed is tested, and end-to-end tests run only for the functions that were touched. One round at the end closes the work: one agent simplifies, another one reviews, then come the fixes. If such a round is already done and nothing changed since, it counts.
 
 At the end a few lines say what was cut and what is unchecked.
 
 | Good to know | |
 |---|---|
-| What is never cut | What you asked for, a failing check, a permission you have to give, the round at the end. A check that your project demands before a merge or a release runs once, on the final state |
-| Push, deploy, delete | `++fast` gives no right to do it, and none to stop an agent |
-| In plan mode | The agent checks the plan before you see it. You get the lean one; it carries the rules for tests and the single round with it and has a line on what was cut |
+| What is never cut | What you asked for, a failing check, a permission you have to give, the round at the end |
+| Checks your project demands | A check before a merge or a release runs once, right before it, on the final state. All others stay, for example one before every commit |
+| Defects outside your request | Claude names them at the end and does not fix them, also with `++m` or `++go` |
+| Push, deploy, delete | Only if you asked for it. The same goes for stopping an agent or what others run |
+| In plan mode | The agent checks the plan before you see it. You get the lean one, with a line on what was cut. The rules from step 4 on and the list of what is never cut stand in the plan, so they also hold when the work starts |
 | With `++m` | Claude stays the manager, with one round at the end instead of one after every large part. `++mfast` is both in one word |
-| With `++go` | Claude asks nothing and still delivers by the flow of your project, with less work on the way |
+| With `++go` | Claude asks nothing and still delivers by the flow of your project, but leaves defects outside your request alone |
 | With `++r` or `++rr` | They say how the round runs, `++fast` that there is only one |
 
 ### Clean-up
@@ -299,7 +301,7 @@ Global placeholders work in every project, project ones only where they are save
 
 ### A name that is built in
 
-A file with the name of a built-in placeholder replaces its text. What the file leaves out stays as it was, the `header` line for example, and plan mode still adds the built-in plan part. Your own `go.md`, for example with rules for the Go language, would tell Claude that autonomous mode is on, and your own `fast.md` would start with our line about lean, fast work. Give such a file a header of its own:
+A file with the name of a built-in placeholder replaces its text. What the file leaves out stays as it was, the `header` line for example, and plan mode still adds the built-in plan part. Your own `go.md`, for example with rules for the Go language, would tell Claude that autonomous mode is on. Give it a header of its own:
 
 ```text
 ---

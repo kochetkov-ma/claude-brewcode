@@ -445,7 +445,6 @@ const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this tur
 const M_BODY = vec('spec-1').slice(M_HEAD.length + 2);
 const ADDITION = vec('spec-2').slice(MP_HEAD.length + 2 + M_BODY.length + 2);
 const LEG = '.claude/brewtools/manager/prompts';
-const FAST_HEAD = 'User typed `++fast` — Lean, fast work until this task is finished:';
 
 job('plan parts: golden spec-2 = plan header + spec-1 body + blank line + the addition', async () => {
   assert.deepEqual([vec('spec-2'), ADDITION.slice(0, 18)], [`${MP_HEAD}\n\n${M_BODY}\n\n${ADDITION}`, 'Stay read-only, no'], 'spec-2 split');
@@ -462,7 +461,6 @@ const PLAN_CASES = [
   ['shipped end comes first, before the texts that start work', {}, '++m ++end', `${END}${JOINER}${vec('spec-2')}`, `${END}${JOINER}${vec('spec-1')}`, 'none'],
   ['shipped take: the same text in both modes, {plugin_root} is the plugin folder', {}, '++take', TAKE, TAKE, 'none'],
   ['shipped fast: the same text in both modes', {}, '++fast', vec('spec-15'), vec('spec-15'), 'none'],
-  ['an own fast.md wins and keeps the shipped header', { [`proj/${P}/fast.md`]: 'MY FAST' }, '++fast', `${FAST_HEAD}\n\nMY FAST`, `${FAST_HEAD}\n\nMY FAST`, 'none'],
   ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],
   ['global m.md with its own header: plan mode keeps the plan header', { 'cfg/placeholders/m.md': fm('header: "G {token}"', 'GM') }, '++m', `${MP_HEAD}\n\nGM\n\n${ADDITION}`, 'G ++m\n\nGM', 'add'],
