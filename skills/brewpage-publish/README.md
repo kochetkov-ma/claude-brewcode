@@ -40,7 +40,7 @@ If your agent has slash commands, `/brewpage-publish report.md --ttl 3` works to
 The size limits of today:
 
 ```bash
-curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.1 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## What it sends and what it stores
