@@ -216,7 +216,7 @@ In plan mode `++m` stays read-only and puts the role, the task graph and the rou
 
 ### Anti-regression review
 
-[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, with an agent of its own to simplify, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
+[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, with an agent of its own to simplify, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed, and the fixes are reviewed too. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
 
 ### Clean-up
 
