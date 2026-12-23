@@ -70,7 +70,7 @@ const job = (name, fn) => jobs.push(fn().then(() => report(name), (e) => report(
 job('golden: group counts', async () => {
   const counts = {};
   for (const v of VECTORS) counts[v.group] = (counts[v.group] ?? 0) + 1;
-  assert.deepEqual(counts, { spec: 14, edge: 16, extra: 29, override: 26, cap: 5, 'launch-dir': 3, 'custom-prefix': 11 }, 'vectors per group');
+  assert.deepEqual(counts, { spec: 16, edge: 16, extra: 29, override: 26, cap: 5, 'launch-dir': 3, 'custom-prefix': 11 }, 'vectors per group');
 });
 
 // ---- 1. Golden vectors: defaults from the real placeholders/, overrides from the vector
@@ -300,6 +300,8 @@ const COMBOS = [
   ['++dbdb', ['db', 'd', 'b']],
   // a defined name wins
   ['++go ++take ++end ++rr ++cram', ['go', 'take', 'end', 'rr', 'cram']],
+  ['++mfast ++gofast ++fastgo', ['m', 'fast', 'go', 'fast', 'fast', 'go']],
+  ['+++fast ++fastest ++fastfast', ['+', 'fast', '?fastest', '?fastfast']],
   ['++mend ++cend ++send', ['m', 'end', 'c', 'end', '?send']],
   ['+++cram', ['+', 'cram']],
   // a rest: unknown as a whole
@@ -319,6 +321,8 @@ const COMBOS = [
   ['+++c; +++arr[i] +++a.b +++m)x', []],
   // single names keep their own bounds
   ['++c; ++a[i] ++r.x ++go(1) ++m-1 ++m\u00e9 +++;', ['c', 'a', 'r', 'go', 'm', 'm', '+']],
+  // C code that counts up a variable named like a placeholder names it, `end` and `fast` alike
+  ['while (++fast != end) *++fast = ++end; ++fast->next ++fast_ptr ++it;', ['fast', 'fast', 'end', 'fast', '?fast_ptr', '?it']],
   ['++++arm +++++arm ++ arm', []],
   ['++r++m ++a+++m', ['r', 'a']],
 ];
@@ -456,6 +460,7 @@ const PLAN_CASES = [
   ['shipped end: the same text in both modes, {plugin_root} is the plugin folder', {}, '++end', END, END, 'none'],
   ['shipped end comes first, before the texts that start work', {}, '++m ++end', `${END}${JOINER}${vec('spec-2')}`, `${END}${JOINER}${vec('spec-1')}`, 'none'],
   ['shipped take: the same text in both modes, {plugin_root} is the plugin folder', {}, '++take', TAKE, TAKE, 'none'],
+  ['shipped fast: the same text in both modes', {}, '++fast', vec('spec-15'), vec('spec-15'), 'none'],
   ['shipped m: plan mode is the golden text', {}, '++m', vec('spec-2'), vec('spec-1'), 'add'],
   ['project m.md override flows into plan mode with the shipped addition', { [`proj/${P}/m.md`]: 'MY M' }, '++m', `${MP_HEAD}\n\nMY M\n\n${ADDITION}`, `${M_HEAD}\n\nMY M`, 'add'],
   ['global m.md with its own header: plan mode keeps the plan header', { 'cfg/placeholders/m.md': fm('header: "G {token}"', 'GM') }, '++m', `${MP_HEAD}\n\nGM\n\n${ADDITION}`, 'G ++m\n\nGM', 'add'],

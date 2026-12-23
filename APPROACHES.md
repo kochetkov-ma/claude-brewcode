@@ -27,6 +27,9 @@ Files: [`brewmod-placeholders/placeholders/m.md`](brewmod-placeholders/placehold
 **The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and holds the whole task graph, the rounds of simplify, review and fix included. The last round uses the checks of the project itself, if it has them: `/superreview` as its review, then `/memory-sync`.
 Files: [`brewmod-placeholders/placeholders/m.plan.md`](brewmod-placeholders/placeholders/m.plan.md)
 
+**Cut by somebody else.** A session that planned too much defends its own plan: every task and every test run looks needed to the one who wrote it down. `++fast` gives the goal and the task list to a separate agent that only reads. It says what to drop, narrow, merge or run in parallel, and the session applies the list before it goes on. What the user asked for, failing checks and permissions are never cut.
+Files: [`brewmod-placeholders/placeholders/fast.md`](brewmod-placeholders/placeholders/fast.md)
+
 **An envelope instead of a question.** A subagent cannot ask you, so it either guesses or runs something it should not. Before a push, a deploy or a delete, `deploy-admin` returns the exact command, its effect, the way back and what must still hold. The session answers with the numbers it approves. A prompt that says you authorized the release and names version, repository and branch counts as approval.
 Files: [`brewtools/agents/deploy-admin.md`](brewtools/agents/deploy-admin.md)
 

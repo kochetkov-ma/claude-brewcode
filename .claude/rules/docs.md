@@ -20,4 +20,4 @@ paths:
 
 ## Release notes
 
-`## vX.Y.Z (YYYY-MM-DD)`, then `> Docs:` links, then `**What changed for you**` with 2-5 bullets, then `**Removed**` and `**Migration:**` where needed: `plugin-update` reads these exact labels. The file keeps 6.7.0 and newer. Over 150 KB: cut the oldest minor versions, GitHub Releases keep them, and move the line under the title.
+`## vX.Y.Z (YYYY-MM-DD)`, then `> Docs:` links, then `**What changed for you**` with 2-5 bullets, then `**Removed**` and `**Migration:**` where needed: `plugin-update` reads these exact labels. Over 150 KB: cut the oldest minor versions, GitHub Releases keep them, and put the oldest version left into the line under the title.

@@ -65,7 +65,7 @@ A private page can become public later, if you ask for it. It stays the same pub
 
 ## Who owns the page
 
-**Without an account**, BrewPage gives you an owner key with the first page. Claude asks first where to save it. The usual place is `.claude/brewpage-history.md`: only your user can read that file, and Git ignores it (the file names are added to `.gitignore` if needed). Later pages reuse the key. Whoever has it can change every page made with it, and BrewPage cannot restore a lost one.
+**Without an account**, BrewPage gives you an owner key with the first page. Claude asks first where to save it. The usual place is `.claude/brewpage-history.md`: only your user can read that file, and Git ignores it. If your `.gitignore` does not cover the key files yet, it gets lines for them, and the question says so. Later pages reuse the key. Whoever has it can change every page made with it, and BrewPage cannot restore a lost one.
 
 - You do not want the key in the project: name an existing folder outside of it that only you can open (`chmod 700`) and that is not in a Git repository. The key is then in `brewpage-recovery.json` there. Name that file when you update the page; the key is not copied into the project. For a further page made with this key, keep the `OWNER API` address from the report too: a later update needs it.
 - The page is online, but its key could not be saved: Claude says both. The key is then in `.claude/brewpage-recovery.json`, and Claude can import it from there.
@@ -94,7 +94,7 @@ Without an account a bundled script sends the page, because the answer of the MC
 All limits of today:
 
 ```bash
-curl -fsS --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.3.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -fsS --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Pages that save answers

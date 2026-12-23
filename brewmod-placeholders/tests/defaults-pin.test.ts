@@ -10,6 +10,7 @@ const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
   'a.plan': { sha256: 'b80bc3765fe118d371d522488d5f44d756ef1dea98b8533348d814cb164afed6', len: 211 },
   c: { sha256: '0d469fe137d18ebb094d6852a13c9e5b54cc4ae96925a5d67996ca0d762b75c8', len: 1086 },
   end: { sha256: '962e0832afba28d4b861fa60b9de390f483a57dfedc160d67bbdade638a1d2a7', len: 1268 },
+  fast: { sha256: 'b009f43566cbcba0b202e7eb1e3026462a85206e54659cf1308da373b6cb9d47', len: 1681 },
   go: { sha256: 'd8965161cb38710557f795e7cede767f7e45d5df971085135da16bf43571df28', len: 596 },
   'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
   m: { sha256: 'e4747824d819c5149d9c26fb67cb1793148e0387c91f1afb8c29bd44eaf4eafb', len: 1986 },
@@ -22,7 +23,7 @@ const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
 const sha256 = async (s: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-test('GIVEN the thirteen default definitions WHEN their bodies are hashed THEN each sha256 and length equals the pinned spec', async () => {
+test('GIVEN the fourteen default definitions WHEN their bodies are hashed THEN each sha256 and length equals the pinned spec', async () => {
   const actual: Record<string, { sha256: string; len: number }> = {}
   for (const file of Object.keys(PLACEHOLDER_FILES)) {
     const body = bodyOf(file)

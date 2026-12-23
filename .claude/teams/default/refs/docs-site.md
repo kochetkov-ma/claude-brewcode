@@ -28,8 +28,8 @@ Full description: `assets/demos/src/README.md`.
 - The reader in `brewtools/skills/plugin-update/scripts/update.mjs` ends a list at the first line after a bullet that is neither a bullet, nor blank, nor indented. A paragraph between two bullets therefore hides all bullets after it. Indent a continuation line.
 - It shows at most 5 bullets per version and 40 in total from `**What changed for you**`; entries of `**Removed**` and `**Migration:**` are never cut. What a user must do belongs into `**Migration:**`.
 - Write the section before the version bump. `bash .github/scripts/validate-release.sh plugins` checks the section of the version in `.claude-plugin/marketplace.json`, so before the bump it says nothing about the new one.
-- Size limit 150 KB. At v8.1.1 the file has 143,528 bytes, so one of the next sections reaches it. Then cut the oldest minor versions and correct the line under the title: the version it starts with, and its second link, which must name a tag whose file still holds the cut versions.
-- That cut turns `brewtools/skills/plugin-update/tests/suite-flow.mjs` red, because it pins the bullet counts of 6.7.0, 6.8.0, 6.9.5 and 6.9.6. The suite belongs to text-tools: agree on it before you cut.
+- Size limit 150 KB: `wc -c RELEASE-NOTES.md` before you add a section. Over it, cut the oldest minor versions and correct the line under the title: the oldest version left, and its second link, which must name a tag whose file still holds the cut versions (v6.16.1 holds everything before 6.16.2).
+- `brewtools/skills/plugin-update/tests/suite-flow.mjs` checks every version left. It goes red if the line under the title does not name the oldest one, or if a paragraph hides bullets.
 - A release-notes text already released may be corrected on `main`, but the published GitHub release keeps the old text.
 
 ## Values that stand in many documents

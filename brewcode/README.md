@@ -2,7 +2,7 @@
 
 Prepares a repository for work with Claude Code: code search by meaning, conventions, a team of project agents, a review command, end-to-end tests. Plus agents that build your own skills, agents, hooks, mods and shell scripts.
 
-| Version | 8.3.0 |
+| Version | 8.4.0 |
 |---|---|
 
 ## Install

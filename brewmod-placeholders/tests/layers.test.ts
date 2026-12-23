@@ -19,7 +19,7 @@ test('GIVEN only the shipped defaults WHEN the registry loads THEN it equals the
   expect([reg.defs, reg.issues, [...reg.sources]], 'registry').toEqual([
     defaultDefs(PLUG),
     [],
-    [['+', 'default'], ['+.plan', 'default'], ['a', 'default'], ['a.plan', 'default'], ['c', 'default'], ['end', 'default'], ['go', 'default'], ['go.plan', 'default'], ['m', 'default'], ['m.plan', 'default'], ['r', 'default'], ['rr', 'default'], ['take', 'default']],
+    [['+', 'default'], ['+.plan', 'default'], ['a', 'default'], ['a.plan', 'default'], ['c', 'default'], ['end', 'default'], ['fast', 'default'], ['go', 'default'], ['go.plan', 'default'], ['m', 'default'], ['m.plan', 'default'], ['r', 'default'], ['rr', 'default'], ['take', 'default']],
   ])
 })
 
@@ -115,7 +115,7 @@ test('GIVEN a legacy file with an unknown name and a directory entry WHEN loaded
   })
   const reg = await loadRegistry(io, ROOTS, newRegistryCache())
 
-  expect([calls.read.filter((p) => p.startsWith(ROOT)), reg.defs.length], 'project reads, def count').toEqual([[], 13])
+  expect([calls.read.filter((p) => p.startsWith(ROOT)), reg.defs.length], 'project reads, def count').toEqual([[], 14])
 })
 
 test('GIVEN a bad front matter and an empty explicit name WHEN loaded THEN issues name the layer and file and the good fields survive', async () => {
@@ -141,7 +141,7 @@ test('GIVEN an unchanged listing WHEN the registry loads again THEN nothing is r
   const readsAfterFirst = calls.read.length
   const second = await loadRegistry(io, ROOTS, cache)
 
-  expect([readsAfterFirst, calls.read.length, second === first], 'reads after first, reads after second, same object').toEqual([13, 13, true])
+  expect([readsAfterFirst, calls.read.length, second === first], 'reads after first, reads after second, same object').toEqual([14, 14, true])
 })
 
 test('GIVEN one file whose mtime moves WHEN the registry loads again THEN only that file is re-read and the new text shows', async () => {
@@ -221,7 +221,7 @@ test('GIVEN no config dir and no root WHEN layer specs are built THEN only the d
 test('GIVEN a registry with a plan variant and a duplicate name WHEN editor entries are built THEN the first def per name wins', async () => {
   const reg = await load({})
 
-  expect(toEditorEntries(reg.defs).map((e) => e.name), 'names').toEqual(['+', 'a', 'c', 'end', 'go', 'm', 'r', 'rr', 'take'])
+  expect(toEditorEntries(reg.defs).map((e) => e.name), 'names').toEqual(['+', 'a', 'c', 'end', 'fast', 'go', 'm', 'r', 'rr', 'take'])
 })
 
 // ---- fail-soft loader: one bad file never costs the registry
@@ -241,8 +241,8 @@ test('GIVEN native files with hyphen, dot, 33-char and unicode names WHEN loaded
   expect([reg.issues, reg.skipped, reg.defs.map((d) => d.name), [...reg.sources.keys()]], 'issues, skipped, names, sources').toEqual([
     [NAME_ISSUE('caf\u00e9.md', 'caf\u00e9'), NAME_ISSUE('foo.bar.md', 'foo.bar'), NAME_ISSUE('my-thing.md', 'my-thing'), NAME_ISSUE(`${long}.md`, long)],
     ['project/caf\u00e9.md', 'project/foo.bar.md', 'project/my-thing.md', `project/${long}.md`],
-    ['+', '+', 'a', 'a', 'c', 'end', 'go', 'go', 'm', 'm', 'r', 'rr', 'take', 'good'],
-    ['+', '+.plan', 'a', 'a.plan', 'c', 'end', 'go', 'go.plan', 'm', 'm.plan', 'r', 'rr', 'take', 'good'],
+    ['+', '+', 'a', 'a', 'c', 'end', 'fast', 'go', 'go', 'm', 'm', 'r', 'rr', 'take', 'good'],
+    ['+', '+.plan', 'a', 'a.plan', 'c', 'end', 'fast', 'go', 'go.plan', 'm', 'm.plan', 'r', 'rr', 'take', 'good'],
   ])
 })
 
@@ -288,7 +288,7 @@ test('GIVEN one unreadable file next to good ones WHEN loaded THEN the registry 
     ['project/dangling.md: unreadable (ENOENT dangling)'],
     ['project/dangling.md'],
     ['F'],
-    14,
+    15,
   ])
 })
 

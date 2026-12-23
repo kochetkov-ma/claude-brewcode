@@ -1,4 +1,4 @@
-// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.355, 88x30 main-screen TUI, mod 8.3.0): times in s.
+// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.355, 88x30 main-screen TUI, mod 8.3.0, the list screen ft-2-plusplus: mod 8.4.0): times in s.
 // Same renderer and gates as placeholders.story.js; window = this story's loop bounds for record-gifs.mjs --check.
 window.PH_STORY = {
   term: { cols: 88, rows: 30 },
@@ -42,6 +42,7 @@ window.PH_STORY = {
     { screen: 'ft-3-m', has: '❯\u00a0++m\n', why: '++m typed, caret on it' },
     { screen: 'ft-3-m', has: '++m · Claude receives these lines now:', why: 'focus head (band.tsx)' },
     { screen: 'ft-2-plusplus', has: '    ++end    End the session: start nothing new, write a hand-over and the prompt for…\n', why: '++end in the list' },
+    { screen: 'ft-2-plusplus', has: '    ++fast   Work faster: an agent finds needless tasks, tests and reviews, then only…\n', why: '++fast in the list' },
     { screen: 'ft-3-m', has: '  that; rerun a check only to verify a report.\n', why: 'the ++m text of 8.3.0' },
     { screen: 'ft-3-m', has: '  ... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]\n', why: 'cut row (band.tsx)' },
     { screen: 'ft-3-m', has: '  not sent now · plan mode adds 15 lines\n', why: 'plan note' },

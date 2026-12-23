@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { cmp, parseNotes, releaseNotes } from '../scripts/update.mjs';
+import { parseNotes, releaseNotes } from '../scripts/update.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const NOTES = `# Release Notes
@@ -75,15 +75,20 @@ test('GIVEN release notes WHEN a version range is sliced THEN bullets, caps, mig
     'a sub-bullet joins its bullet; a migration bullet shows once; only the newest requirement is kept; technical sections never appear');
 });
 
-test('GIVEN the real RELEASE-NOTES.md WHEN linting every version from 6.7.0 up THEN each has a 2-5 bullet block and exact labels', () => {
+test('GIVEN the real RELEASE-NOTES.md WHEN linting every version THEN each has 2-5 bullets, none is hidden from the slicer and the labels are exact', () => {
   const text = readFileSync(join(REPO, 'RELEASE-NOTES.md'), 'utf8');
-  const recent = text.split(/^## v6\.6\.\d+/m)[0];
-  const all = parseNotes(text).filter(s => cmp(s.version, '6.7.0') !== -1);
-  const pinned = ['6.9.6', '6.9.5', '6.8.0', '6.7.0'];
+  const all = parseNotes(text);
+  // All bullets between a label and the next label, heading or rule: a paragraph between two bullets hides the rest from the slicer.
+  const plain = (section, label) => (section.split(`\n${label}\n`)[1]?.split(/^(?:\*\*(?:Removed|Migration)|#|---)/m)[0].match(/^- /gm) ?? []).length;
   assert.deepEqual({
+    oldest: all.at(-1).version,
     violations: all.filter(v => v.fallback || ![2, 3, 4, 5].includes(v.bullets.length)).map(v => v.version),
-    counts: Object.fromEntries(all.filter(v => pinned.includes(v.version)).map(v => [v.version, [v.bullets.length, v.migration.length]])),
-    labels: recent.split('\n').filter(l => /^\*\*(Removed|Migration)/i.test(l.trim()) && !['**Removed**', '**Migration:**'].includes(l.trim())),
-  }, { violations: [], counts: { '6.9.6': [5, 0], '6.9.5': [4, 0], '6.8.0': [4, 5], '6.7.0': [5, 0] }, labels: [] },
-  'every release from 6.7.0 needs a What-changed block of 2-5 bullets and the exact Removed/Migration labels the slicer reads');
+    counts: all.map(v => [v.version, v.bullets.length, v.migration.length]),
+    labels: text.split('\n').filter(l => /^\*\*(Removed|Migration)/i.test(l.trim()) && !['**Removed**', '**Migration:**'].includes(l.trim())),
+  }, {
+    oldest: /^Before (\S+): /m.exec(text)[1],
+    violations: [],
+    counts: text.split(/^## v/m).slice(1).map(s => [s.split(' ')[0], plain(s, '**What changed for you**'), plain(s, '**Migration:**')]),
+    labels: [],
+  }, 'the title names the oldest version; every version needs 2-5 bullets without a paragraph between them and the exact Removed/Migration labels');
 });
