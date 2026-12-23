@@ -9,15 +9,16 @@ legacy: planmode
 ---
 Stay read-only, no task or board writes either; agents only explore.
 
-This text is gone after approval, so the plan contains, short, in English and
+This text is gone after approval, so the plan contains, in short English
 without code:
-- first "[ROLE: MANAGER]" with the five protocol steps, word for word
+- first "[ROLE: MANAGER]" and its five steps, word for word
 - STEP 0, first after approval, word for word: "Re-assume the MANAGER role. Call
-  TaskList; no graph: create the ENTIRE TaskGraph now with TaskCreate, or the
-  numbered checklist without task tools. Then delegate."
-- the full TaskGraph: each task's subject, acceptance, owner agent and scope;
-  dependencies, parallel branches, critical path
-- its last tasks, after step 5, before delivery and clean-up, run by you:
-  `/superreview` on the whole change as final review, then `/memory-sync`, each
-  only if the project has it; without memory-sync, a task that updates docs and
-  instruction files
+  TaskList; no graph: create the ENTIRE TaskGraph now with TaskCreate, else as
+  a numbered checklist. Then delegate."
+- the full TaskGraph: per task subject, acceptance, owner agent, scope and
+  dependencies; parallel branches, critical path
+- in it the rounds of step 5 as tasks, after large parts and at the end:
+  simplify, review, fix. Without them the plan is not finished
+- `/superreview`, run by you, is the review of the last round, not an extra one;
+  after its fixes `/memory-sync`, delivery, clean-up. If missing: a reviewer
+  agent; a task for docs and instruction files

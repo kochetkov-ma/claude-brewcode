@@ -34,15 +34,17 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 14 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
-const PLAN_NOTE = 'not sent now · plan mode adds 14 lines'
+// planNote(m): 15 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
+const PLAN_NOTE = 'not sent now · plan mode adds 15 lines'
 // planNote(+): 1 = lines of the +.plan.md addition.
 const PLUS_NOTE = 'not sent now · plan mode adds 1 line'
 // placeholders/*.md: headers ({token} = ++name) and body anchors.
 const R_HEAD = 'User typed `++r` — Two-phase review discipline is active for this turn:'
-const R_TOP = 'Every significant change: simplify it first'
+const R_TOP = 'Every significant change gets a round in this order'
+// The first band row of ++r that a menu-capped 80x24 band leaves out.
+const R_ROW4 = '1) Simplify, always: cut over-engineering'
 const R_LAST = 'returns the verdict first.'
-const RR_TOP = 'Every significant phase: simplify it first'
+const RR_TOP = 'Every significant phase gets a round in this order'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const M_PLAN_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_TOP = '[ROLE: MANAGER]'
@@ -339,14 +341,14 @@ export const CASES = [
   ...hx('hx-hist', 'show ++m, show ++r sent; Up recalls show ++r: no menu, uncapped band; Up again to show ++m: uncapped ++m band, not stuck', (fs, small) => [
     t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(1)], debugForbid: [SUBMITTED] }),
     t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(2)], debugForbid: [SUBMITTED] }),
-    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW(R_ROW4))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
     k('Up'), c([P('/placeholders show ++m'), B(RECV('++m')), B(FOCUS('++m')), ...(!fs && small ? [B(BAND_ROW('You orchestrate. Never code'))] : [])], [B(FOCUS('++r')), M(RR_MENU)]),
   ]),
   // Esc drops the rows, the band stays capped; Left goes inside the name, where no list opens: the band grows by itself (80x24 default: capped 8 more, grown shows row 4).
   ...hx('hx-esc-move', '++r with the ++rr row, Esc drops it, Left into the name: the band grows by itself', (fs, small) => [
     t('++r'), c([B(RECV('++r')), M(RR_MENU)]),
-    k('Escape'), c([B(RECV('++r'))], [M(RR_MENU)]),
-    k('Left'), c([X(4), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+    k('Escape'), c([B(RECV('++r')), ...(!fs && small ? [B(R_CAPPED24)] : [])], [M(RR_MENU)]),
+    k('Left'), c([X(4), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW(R_ROW4))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
   ]),
   // Inside a complete name no list opens under the band that has just grown: at 120x40 its top rows used to scroll away (7 of 10 on 7.0.1).
   ...hx('hx-inside', '++a ++r ++rr, then Left letter by letter through ++rr: full band with its top, no name list', () => [

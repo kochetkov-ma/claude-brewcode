@@ -182,14 +182,14 @@ const move = ($: any, to: number) => $.prompt.edit({ origin: { kind: 'composer' 
 const R_ROWS = [
   'User typed `++r` — Two-phase review discipline is active for this turn:',
   ' ',
-  'Every significant change: simplify it first, then a review by several matching',
-  'reviewer agents, else general-purpose; split a big one by area.',
-  '1) Review: a finding is a defect with path:line and evidence (a failing command',
-  '   or input).',
-  '2) Double-check: someone other than its finder reproduces each finding.',
-  '3) Fix confirmed findings only.',
-  'Brief each agent with goal, area, acceptance and what is already covered; it',
-  'returns the verdict first.',
+  'Every significant change gets a round in this order: simplify, review, fix.',
+  '1) Simplify, always: cut over-engineering, needless code; same behavior.',
+  '2) Review by several matching agents, else general-purpose; a big one by area.',
+  '   Finding = defect with path:line, evidence (failing command or input).',
+  '   Double-check: someone other than its finder reproduces each finding.',
+  '3) Fix confirmed findings only, re-check; much code changed: whole round again.',
+  'In Plan mode put these steps into the plan. Brief each agent with goal,',
+  'area, acceptance and what is covered; it returns the verdict first.',
 ]
 // Focus head: the token, then the receives label instead of the description.
 const RECV = ' · Claude receives these lines now:'
@@ -211,8 +211,8 @@ test('GIVEN a first line one cell too wide for its row WHEN the band cuts there 
   await boot($, on)
   await typed($, '++r')
 
-  expect(await bandTexts($, 24, 'terminal', 79), '++r under the menu at 80x24').toEqual(
-    ['++r', RECV, ...R_ROWS.slice(0, 2), 'Every significant change: simplify it first, then a review by several', '... 8 more lines · whole text: /placeholders show ++r', R_FOOT],
+  expect(await bandTexts($, 24, 'terminal', 75), '++r under the menu, its first line one cell too wide').toEqual(
+    ['++r', RECV, ...R_ROWS.slice(0, 2), 'Every significant change gets a round in this order: simplify, review,', '... 8 more lines · whole text: /placeholders show ++r', R_FOOT],
   )
 })
 
@@ -439,7 +439,7 @@ test('GIVEN an empty box WHEN a history recall puts fix ++m back (caret at its e
   await boot($, on)
   await changed($, 'fix ++m', { kind: 'history' })
 
-  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 25 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
+  expect(await bandTexts($, 40), 'recalled focus band').toEqual(['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 26 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT])
 })
 
 test('GIVEN box changes from the engine, history, undo and a plugin fill WHEN prompt.change runs THEN the atoms follow every change and are written only when they change', async ($, on) => {
@@ -481,13 +481,13 @@ const R_MENU24 = ['++r', RECV, ...R_ROWS.slice(0, 3), '... 7 more lines · type 
 const RR_ROWS = [
   'User typed `++rr` — Anti-regression review discipline is active for this turn:',
   ' ',
-  'Every significant phase: simplify it first, then one review by a matching',
-  'reviewer agent, else general-purpose; split a large one by area.',
-  'Axes: 1) no regression (primary): existing behavior stays intact; 2) the',
-  "project's conventions and patterns; 3) the new functionality works.",
-  'a) Review: a finding is a defect on an axis with path:line and evidence (a',
-  '   failing command or input, or a broken caller).',
-  'b) Double-check: someone other than its finder reproduces each finding.',
+  'Every significant phase gets a round in this order: simplify, review, fix.',
+  '1) Simplify, always: cut over-engineering, needless code; same behavior.',
+  '2) One review by a matching agent, else general-purpose; a large one by area.',
+  '   Axes: no regression (primary), project conventions and patterns, new',
+  '   functionality works. Finding = defect on an axis with path:line and evidence',
+  '   (failing command or input, broken caller).',
+  '   Double-check: someone other than its finder reproduces each finding.',
 ]
 const RR_FOOT = 'close: move the caret off ++rr · send as typed: ++/'
 
@@ -670,7 +670,7 @@ const slowFocus = (on: On, clock: { sleep: (ms: number) => Promise<void> }, ms: 
   })
   return writes
 }
-const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 4 more lines · whole text: /placeholders show ++rr', RR_FOOT]
+const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 5 more lines · whole text: /placeholders show ++rr', RR_FOOT]
 
 test('GIVEN ++r? held and our empty answer releasing it WHEN Backspace brings back ++r and its ++rr row while the release write is in flight THEN the menu focus goes out after it and the band stays capped', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
@@ -748,13 +748,13 @@ test('GIVEN ++r with its menu open and the focus write for the space after it re
       { name: null, isQuery: false, isMenuOpen: false },
       { name: 'rr', isQuery: false, isMenuOpen: false },
     ],
-    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 5 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
+    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 6 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
   })
 })
 
 // ---- plan part: m.plan.md (`plan: add`) = an addition joined to the m.md body in plan mode (design-a2 sections 1-2)
 
-// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 36 rows, m.plan.md's addition 14.
+// The first rows of the ++m text as sent (source lines, a blank line as ' '); m.md's body is 37 rows, m.plan.md's addition 15.
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const MP_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_BODY = [
@@ -763,25 +763,25 @@ const M_BODY = [
   'You orchestrate. Never code, build, test or debug in the main context: agents do',
   'that; rerun a check only to verify a report.',
   ' ',
-  '1. Call TaskList. Reuse an existing graph, else create the whole graph with',
-  '   TaskCreate before any work.',
-  '2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in',
-  '   parallel.',
+  '1. Call TaskList. Reuse its graph, else create it all with TaskCreate before any',
+  '   work.',
+  '2. Use addBlockedBy only for a real data handoff; the rest runs in parallel.',
   '3. Set the owner with TaskUpdate, then launch the best-matching expert, else',
   '   general-purpose.',
+  '4. Check and integrate every report. Completed means truly done. No loose ends',
 ]
 const M_ADDITION = [
   'Stay read-only, no task or board writes either; agents only explore.',
   ' ',
-  'This text is gone after approval, so the plan contains, short, in English and',
+  'This text is gone after approval, so the plan contains, in short English',
   'without code:',
-  '- first "[ROLE: MANAGER]" with the five protocol steps, word for word',
+  '- first "[ROLE: MANAGER]" and its five steps, word for word',
   '- STEP 0, first after approval, word for word: "Re-assume the MANAGER role. Call',
 ]
 // Compact head: the description gives way to plan + and the receives label.
 const M_DESC = '  Manager mode: orchestrate and delegate, never code i…'
 const M_FOOT = 'close: move the caret off ++m · send as typed: ++/'
-const M_NOTE = 'not sent now · plan mode adds 14 lines'
+const M_NOTE = 'not sent now · plan mode adds 15 lines'
 const XX = {
   [`${ROOT}/.claude/placeholders/xx.md`]: file('xx', 'Ex mode', 'XX BODY'),
   [`${ROOT}/.claude/placeholders/xx.plan.md`]: '---\nname: "xx"\ndescription: "Ex mode"\nwhen: plan\n---\nXX PLAN\nSECOND',
@@ -796,7 +796,7 @@ test('GIVEN plan mode and ++m under the caret WHEN the band mounts THEN the head
   await ui.unmount()
 
   expect({ texts: await bandTexts($, 40), mark }, 'plan focus').toEqual({
-    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 32 more lines', 'plan mode adds:', ...M_ADDITION, '... 8 more lines · whole text: /placeholders show ++m', M_FOOT],
+    texts: ['++m', RECV, MP_HEAD, ' ', ...M_BODY.slice(0, 4), '... 33 more lines', 'plan mode adds:', ...M_ADDITION, '... 9 more lines · whole text: /placeholders show ++m', M_FOOT],
     mark: { color: 'planMode', wrap: 'truncate-end' },
   })
 })
@@ -808,8 +808,8 @@ test('GIVEN default mode and ++m WHEN the band mounts focused and compact THEN t
   await typed($, '++m ')
 
   expect({ focused, compact: await bandTexts($, 40) }, 'default mode').toEqual({
-    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 25 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
-    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 28 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
+    focused: ['++m', RECV, M_HEAD, ' ', ...M_BODY, '... 26 more lines · whole text: /placeholders show ++m', M_NOTE, M_FOOT],
+    compact: ['placeholders 1', '++m', M_DESC, ' plan +', RECV, M_HEAD, ' ', ...M_BODY.slice(0, 8), '... 29 more lines · whole text: /placeholders show ++m', M_NOTE, 'more: put the caret on ++m · send as typed: ++/ · help: /placeholders help'],
   })
 })
 
@@ -831,10 +831,10 @@ test('GIVEN plan mode and a compact band WHEN it mounts THEN the head says plan 
     MP_HEAD,
     ' ',
     ...M_BODY.slice(0, 2),
-    '... 34 more lines',
+    '... 35 more lines',
     'plan mode adds:',
     ...M_ADDITION.slice(0, 3),
-    '... 11 more lines · whole text: /placeholders show ++m',
+    '... 12 more lines · whole text: /placeholders show ++m',
     'more: put the caret on ++yy · send as typed: ++/ · help: /placeholders help',
   ])
 })
@@ -992,7 +992,7 @@ test('GIVEN plan mode and ++m focused WHEN the band mounts THEN the normal rows 
     sent: [MP_HEAD, ' ', ...M_BODY.slice(0, 4)],
     plansent: M_ADDITION,
     plan: ['plan mode adds:'],
-    dim: [RECV, '... 32 more lines', '... 8 more lines · whole text: ', 'close: ', ' · send as typed: '],
+    dim: [RECV, '... 33 more lines', '... 9 more lines · whole text: ', 'close: ', ' · send as typed: '],
     act: ['/placeholders show ++m', 'move the caret off ++m', '++/'],
   })
 })
@@ -1002,16 +1002,16 @@ const PLUS_ROWS = [
   'User typed `+++` — Anti-drift cron is active for this turn:',
   ' ',
   'Now announce and create one session cron for the current task with the native scheduling tools,',
-  "hourly unless the user names another interval. Its prompt carries the goal, the task's",
-  'methodology, the anti-drift rules, the report format and the stop rule. Record its ID, timezone',
-  'and tick count. Without scheduling tools report the gap and claim no schedule.',
+  'hourly unless told otherwise. Its prompt carries the goal, method, anti-drift rules, report format',
+  'and stop rule. Record its ID, timezone and tick count. Without scheduling tools say so, claim no',
+  'schedule.',
   ' ',
-  'Each tick: reread the goal and the rules; collect updates from active agents; reconcile task',
-  'statuses, dependencies and remaining work in the task graph (every unfinished task, only the',
-  'latest 10 completed, older evidence outside it); check the delivered work against the goal and',
-  'correct drift.',
+  'Each tick: reread goal and rules; collect agent updates; update status and dependencies in the',
+  'task graph (all open tasks, the latest 10 completed, older evidence outside); check delivered work',
+  'against the goal and correct drift.',
   ' ',
-  'Then an extremely compact report, empty rows omitted, no other symbols:',
+  'Then a very short report, no empty rows or other symbols:',
+  '`HH:MM TZ · tick N · elapsed`',
 ]
 
 test('GIVEN default mode WHEN ++m (plan part not sent), +++ and ++/ ++m (escaped) bands mount THEN only the ++m and +++ normal rows are bold text colour', async ($, on) => {

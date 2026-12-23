@@ -14,7 +14,10 @@ The order stands in `AGENTS.md`, section "Release". What it does not say:
 
 ## Profiles after a release
 
-- `bash .claude/scripts/update-plugin.sh --dry-run` shows what would happen. The real run changes the installed plugins of the owner: only when the task asks for it, one profile per call.
+- The step is `bash .claude/scripts/update-everywhere.sh <ssh host>...`. It changes the installed plugins of the owner: only when the task asks for it. `--check` only reads: one line per host and profile, rc 1 if one install is not at the version on GitHub `main`.
+- It sends its own copy of the scripts to each host and never uses a checkout there. GitHub may serve the old version for a minute after the merge.
+- An install for a deleted project folder keeps its profile at `FAIL`: in an update run the log below the line holds the command that removes it.
+- One profile alone: `bash .claude/scripts/update-plugin.sh`, with `--dry-run` to see what would happen.
 - For the default profile leave `CLAUDE_CONFIG_DIR` unset. Set to the default folder, Claude Code reads another settings file; the script corrects that for itself, other `claude` commands do not.
 - `claude plugin update` can end with rc 0 without installing anything, for example when the new version needs a newer Claude Code. The script looks into the cache for this reason and ends with rc 1 and a `FAILED` line. Report that line, not the rc of a single `claude` call.
 

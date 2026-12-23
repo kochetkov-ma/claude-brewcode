@@ -8,4 +8,4 @@ header: "User typed `{token}` in Plan mode — the design is part of the plan:"
 ---
 Stay read-only; design agents only read. Finish the design before you show the
 plan and write it in: the points above, the path of each reused part, what you
-rejected and why, who implements which part in which order.
+rejected and why, who implements what in which order.

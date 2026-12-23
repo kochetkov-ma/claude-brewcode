@@ -44,7 +44,7 @@ Owner ruling: full tests run only locally, and a new suite goes into `test-full.
 - Version: `bash .claude/scripts/bump-version.sh X.Y.Z`, never by hand. Order: the section in `RELEASE-NOTES.md`, bump, commit `feat(release): vX.Y.Z <summary>` (`fix(release):` for fixes only), full suite on that commit, merge to `main` (from here on users get the plugins), then tag `vX.Y.Z`: the tag publishes the GitHub release and the docs, and their links lead to `main`.
 - Docs without a product release: `gh workflow run docs.yml --ref main -f publish=true`.
 - Claude Code releases by the owner's delivery rule. Codex releases only when asked.
-- After a release, once per Claude profile: `bash .claude/scripts/update-plugin.sh` with `CLAUDE_CONFIG_DIR` set to the profile, unset for `~/.claude`. Codex work never needs it.
+- After every release, all Claude profiles on all of the owner's Macs: `bash .claude/scripts/update-everywhere.sh <ssh host>...`. This Mac is always included, the owner names the other hosts (never write one into this public repository). Done only with rc 0; `--check` only reads. Codex work never needs it.
 - `gh` account: `kochetkov-ma` (`gh auth switch --user kochetkov-ma`); `mkochetkov_tfin` has no access here.
 
 ## Codex
