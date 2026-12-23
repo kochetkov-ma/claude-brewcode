@@ -10,20 +10,20 @@
   You orchestrate. Never code, build, test or debug in the main context: agents do
   that; rerun a check only to verify a report.
 
-  1. Call TaskList. Reuse an existing graph, else create the whole graph with
-     TaskCreate before any work.
-  2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in
-     parallel.
+  1. Call TaskList. Reuse its graph, else create it all with TaskCreate before any
+     work.
+  2. Use addBlockedBy only for a real data handoff; the rest runs in parallel.
   3. Set the owner with TaskUpdate, then launch the best-matching expert, else
      general-purpose.
-  ... 25 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 14 lines
+  4. Check and integrate every report. Completed means truly done. No loose ends
+  ... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 15 lines
 close: move the caret off ++m · send as typed: ++/
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ ++m
 ────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on                                                  ◐ medium · /effort
+  ⏸ manual mode on
 
 
 

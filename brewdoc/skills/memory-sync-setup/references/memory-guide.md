@@ -1,4 +1,4 @@
-<!-- brewcode-meta: version=8.2.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.3.0 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 # Memory Guide
 
 Where a fact belongs, how to shorten it, what is never kept.

@@ -4,18 +4,18 @@ import { bodyOf, golden } from './fixtures'
 
 // Body sha256 + length of placeholders/*.md, front matter stripped; the kit cannot read the real files.
 const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
-  '+': { sha256: '4a130bdf8b2a35ff390026242c7b64e05d41f0b33ba09f817051ebae6921d9a6', len: 944 },
-  '+.plan': { sha256: 'ac045761984fae0d43a6448a721f831ab565599bc149b6e1f379daf8ed2209df', len: 165 },
-  a: { sha256: 'd1a58ed459471ed929aed6dfe9ae1a607dfb041ed053ecd1aff10a149a53268d', len: 724 },
-  'a.plan': { sha256: 'a5e5271c1465db688aeb1ecab7b85394370c0965098e0778cd70442fe403328c', len: 217 },
-  c: { sha256: 'fa1bd9f2b5a19a2e9bb627f9023ed20dacdfda1b2ff6c5affdbd1021b80dad56', len: 1164 },
+  '+': { sha256: '959231f709a7faeb9796b0134c2538892d430a273f5e83352966274ab248190f', len: 789 },
+  '+.plan': { sha256: 'e41c0498898501eb2ee60786bdd8f126806c8087e9647b60cc9543e3fb621c55', len: 133 },
+  a: { sha256: '27a38fadd1ab742a76302b1324dee4ab3826ab26f73df7608267f54f7ab2656f', len: 582 },
+  'a.plan': { sha256: 'b80bc3765fe118d371d522488d5f44d756ef1dea98b8533348d814cb164afed6', len: 211 },
+  c: { sha256: '0d469fe137d18ebb094d6852a13c9e5b54cc4ae96925a5d67996ca0d762b75c8', len: 1086 },
   end: { sha256: '962e0832afba28d4b861fa60b9de390f483a57dfedc160d67bbdade638a1d2a7', len: 1268 },
   go: { sha256: 'd8965161cb38710557f795e7cede767f7e45d5df971085135da16bf43571df28', len: 596 },
   'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
-  m: { sha256: '817372a010b1f847567e321104532e53e0733bfb10217676292650e8e80c646f', len: 1758 },
-  'm.plan': { sha256: 'd98a0c7ac1fd7948eea80ab3675dd1cd6a195b3be2fd5d8b062cd23a00a7b396', len: 828 },
-  r: { sha256: '52d7d428642e4e3872c79ffc3eae3fa07cd1f9388223c0ef5f4d0a9d1943b372', len: 444 },
-  rr: { sha256: 'b9976ec885e9108375d4da782a6bb482da4f1ea23b84df59d2eb0e26a71c7b7a', len: 700 },
+  m: { sha256: 'e4747824d819c5149d9c26fb67cb1793148e0387c91f1afb8c29bd44eaf4eafb', len: 1986 },
+  'm.plan': { sha256: '5eacb01b3c26f9a716bc3ce885378723ec169cea19879df58487fb6f3590d265', len: 893 },
+  r: { sha256: '146eded0ca6371b98d91c7049804ae7ebcebbc6eb83802f4348676e18e7cc90c', len: 599 },
+  rr: { sha256: '86f3fa56380f26fc128a3868b2bda1b54271ad095e98b0b3447dfbb8e8cdcafa', len: 809 },
   take: { sha256: 'e0536f22dd93f0b3f920548c2ca5dd4be7933a098ef987eb0dbd37dfc49b0384', len: 826 },
 }
 

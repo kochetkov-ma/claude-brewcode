@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# update-everywhere.sh [--check] [<ssh host>...] - update claude-brewcode in every Claude profile here and on each host, then read the versions back; --check only reads.
+# Exit 0 = every install has its version from marketplace.json on GitHub main, 1 = some profile or host has not, 2 usage. Needs gh here, jq and claude on every host.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+CHECK="" ON_HOST=0 HOSTS=(this-mac)
+for arg in "$@"; do
+  case "$arg" in
+    --check) CHECK=--check ;;
+    --on-host) ON_HOST=1 ;; # internal: this copy was sent to the host, with the marketplace.json of main
+    -h|--help) sed -n '2,3s/^# //p' "$0"; exit 0 ;;
+    -*|'') echo "Unknown argument '$arg'. Use --check, --help or ssh hosts" >&2; exit 2 ;;
+    *) HOSTS+=("$arg") ;;
+  esac
+done
+
+# With a template: macOS mktemp ignores TMPDIR otherwise.
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/update-everywhere.XXXXXX")
+trap 'rm -rf -- "$WORK"' EXIT
+
+# Runs function $1 once per further argument, all at the same time; prints the outputs in order. rc 1 if one failed.
+side_by_side() {
+  local job="$1" pids=() i rc=0
+  shift
+  for arg in "$@"; do "$job" "$arg" > "$WORK/$job.${#pids[@]}" 2>&1 & pids+=($!); done
+  for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || rc=1
+    cat "$WORK/$job.$i"
+  done
+  return "$rc"
+}
+
+# Updates the profile folder $1 unless --check, then compares each of its installs with marketplace.json.
+profile() {
+  local name="${1##*/}" log="$WORK/${1##*/}.log" rc=0 state
+  if [[ -z "$CHECK" ]]; then
+    CLAUDE_CONFIG_DIR="$1" BREWCODE_UPDATE_LOG="$log" bash "$REPO/.claude/scripts/update-plugin.sh" > /dev/null 2>> "$log" || rc=$?
+  fi
+  state=$(jq -er --slurpfile market "$REPO/.claude-plugin/marketplace.json" '
+    ($market[0].plugins | map({key: .name, value: .version}) | from_entries) as $want
+    | [.plugins | to_entries[] | select(.key | endswith("@claude-brewcode")) | (.key | rtrimstr("@claude-brewcode")) as $name | .value[]
+      | {name: $name, have: (.version // "?"), want: ($want[$name] // "not in the marketplace"), project: (if .projectPath then " (\(.projectPath))" else "" end)}]
+    | map(select(.have != .want)) as $old
+    | if $old == [] then "PASS \(map(.have) | unique | join(", ") | if . == "" then "no plugin" else . end), installs: \(length)"
+      else "FAIL " + ($old | map("\(.name) \(.have) -> \(.want)\(.project)") | join(", ")) end' "$1/plugins/installed_plugins.json") || state="FAIL cannot read installed_plugins.json"
+  ((rc == 0)) || state="FAIL ${state#* }; update rc $rc, its log:"
+  echo "${state%% *} $name: ${state#* }"
+  [[ "$state" != PASS* ]] || return 0
+  [[ ! -f "$log" ]] || sed 's/^/  /' "$log"
+  return 1
+}
+
+if ((ON_HOST)); then
+  # A shell started by ssh has no ~/.local/bin in its PATH.
+  export PATH="$PATH:$HOME/.local/bin"
+  PROFILES=()
+  for dir in "$HOME/.claude" "$HOME"/.claude-*; do
+    # The marketplace list too: a broken or empty install list names nothing.
+    if grep -Eqs '[@"]claude-brewcode"' "$dir"/plugins/{known_marketplaces,installed_plugins}.json; then PROFILES+=("$dir"); fi
+  done
+  [[ ${#PROFILES[@]} -gt 0 ]] || { echo "FAIL no profile has claude-brewcode installed"; exit 1; }
+  side_by_side profile "${PROFILES[@]}"
+  exit
+fi
+
+MARKET="$WORK/.claude-plugin/marketplace.json"
+mkdir "${MARKET%/*}"
+gh api -H 'Accept: application/vnd.github.raw+json' 'repos/kochetkov-ma/claude-brewcode/contents/.claude-plugin/marketplace.json?ref=main' > "$MARKET" &&
+  jq -e '.plugins[0].version' "$MARKET" > /dev/null || { echo "ERROR: cannot read marketplace.json on GitHub main; nothing was changed" >&2; exit 1; }
+
+# shellcheck disable=SC2016 # expands on the host
+UNPACK='d=$(mktemp -d "${TMPDIR:-/tmp}/update-everywhere.XXXXXX") || exit 1; tar -xf - -C "$d" && bash "$d/.claude/scripts/update-everywhere.sh" --on-host '"$CHECK"'; rc=$?; rm -rf -- "$d"; exit "$rc"'
+
+# Every host, this Mac too, unpacks and runs the same copy: the scripts of this checkout and the marketplace.json of main.
+host() {
+  local rc=0 shell=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$1")
+  [[ "$1" != this-mac ]] || shell=(sh -c)
+  tar -cf - -C "$REPO" .claude/scripts/{update-everywhere,update-plugin,clean-plugin-cache}.sh -C "$WORK" .claude-plugin/marketplace.json |
+    "${shell[@]}" "$UNPACK" 2>&1 | while IFS= read -r line; do printf '%s: %s\n' "$1" "$line"; done || rc=$?
+  [[ $rc -ne 255 ]] || echo "$1: FAIL no answer over ssh, or the connection broke (rc 255)"
+  return "$rc"
+}
+side_by_side host "${HOSTS[@]}"

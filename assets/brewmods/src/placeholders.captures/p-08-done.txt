@@ -1,30 +1,30 @@
-⏺ The review found three bugs in batches.js and four test gaps. I reproduced all of them
-  and fixed them. All 8 tests pass, and nothing is committed.
 
   Bugs fixed in batches.js
-  1. SQL injection in findBatch: x' OR '1'='1 returned batch 1, and a name like brewer's
-     gold was never found. The name is now passed as a bound parameter.
-  2. Half-finished writes in bottle: if the tank update failed, the batch was marked
-     bottled but still occupied its tank. Both updates now run in one transaction, as in
-     startBatch.
-  3. One query per batch in listWithTastings: 100 batches took 101 queries. It now
-     always takes two.
 
-  Test gaps closed in batches.test.js
-  - bottle: nothing checked that it frees the right tank and leaves other batches alone.
-    I also added a rollback test.
-  - findBatch: it had no tests at all. The new one includes the injection input.
-  - listWithTastings: only the first batch was checked. The new test covers every batch,
-    one with no tastings, and the query count.
-  - averageScore: the case with no tastings wasn't covered.
+  ┌──────────────────┬────────────────────────────────────────┬─────────────────────┐
+  │      Where       │                Problem                 │         Now         │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ The name was pasted into the SQL.      │                     │
+  │ findBatch        │ brewer's gold threw a syntax error,    │ Uses a query        │
+  │                  │ and x' OR '1'='1 returned the wrong    │ parameter           │
+  │                  │ batch.                                 │                     │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ If the connection dropped between its  │ Both updates run in │
+  │ bottle           │ two updates, the batch was bottled but │  one transaction    │
+  │                  │  its tank still showed as occupied.    │                     │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ It ran one query per batch: 5,001      │ 2 statements, about │
+  │ listWithTastings │ statements for 5,000 batches, or about │  0.04 s of round    │
+  │                  │  100 s at the README's 20 ms each.     │ trips               │
+  └──────────────────┴────────────────────────────────────────┴─────────────────────┘
 
-  To check the new tests, I broke the code in nine ways in a scratch copy, and the suite
-  caught each one. The reviewers saw the code before these fixes; I checked the fixes
-  myself with the tests, not with a second agent review.
+  Tests: the original tests still passed when I broke the code in eight ways, such as
+  bottle emptying every tank or findBatch always returning null. The new tests catch all
+  eight, and they also cover a bottle that fails partway and the two-statement limit.
 
-  I also shortened listWithTastings, averageScore and findBatch before the review, so
-  your diff looks different from what you wrote.
+  How it was reviewed: one agent simplified the code first without changing its
+  behavior, then two others reviewed separate areas. I reproduced their findings with my
+  own scripts before fixing them, and reran the scripts afterwards. I didn't run a
+  second round of agents on the fixes because they were small.
 
-  listWithTastings now uses Map.groupBy, which needs Node 21 or later. You're on v24,
-  but package.json doesn't set a minimum version, so check this if you deploy on
-  something older.
+  Your call: bottle with an unknown batch id still does nothing and reports no error, so

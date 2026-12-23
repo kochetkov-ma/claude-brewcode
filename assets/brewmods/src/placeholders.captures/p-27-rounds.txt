@@ -1,0 +1,30 @@
+ #: 3
+ Task: Simplify
+ Scope: Files of 1 and 2
+ Acceptance: Less code or "nothing to cut"; same behavior; npm test passes
+ After: 1, 2
+ ────────────────────────────────────────
+ #: 4
+ Task: Review by an agent that wrote none of it
+ Scope: Same files, read-only
+ Acceptance: Verdict first; each finding has path:line and a failing command or
+   input
+ After: 3
+ ────────────────────────────────────────
+ #: 5
+ Task: Reproduce each finding, by someone other than its finder
+ Scope: Read-only, scripts in the scratchpad
+ Acceptance: Each finding confirmed or rejected with output
+ After: 4
+ ────────────────────────────────────────
+ #: 6
+ Task: Fix confirmed findings and re-check
+ Scope: Files of 1 and 2
+ Acceptance: Reproductions no longer fail; npm test passes; much code changed:
+   repeat 3 to 6
+ After: 5
+ ────────────────────────────────────────
+ #: 7
+ Task: Clean up and report
+ Scope: Only scratch files this work created
+ Acceptance: git status shows only the intended files; the changes are left

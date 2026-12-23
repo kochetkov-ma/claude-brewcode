@@ -87,13 +87,14 @@ Without an account a bundled script sends the page, because the answer of the MC
 - Files are checked on your machine first. From a folder the check leaves out hidden files, known credential files and types that BrewPage does not serve. It refuses a ZIP with credentials in it. If a file only looks sensitive, for example `secrets.json`, Claude shows you the list and asks.
 - A site can have 300 files and 20 MB in total, 5 MB per file and 20 MB per video. A larger one is not sent, and the message names the limit: `site is over a BrewPage limit: b.png is 6 MB, at most 5 MB`.
 - A refused upload is not tried again another way. If the answer to an upload got lost, it is not sent again until it is clear whether the page exists.
+- A dead connection does not hang Claude: the script gives each request 10 seconds to connect and 300 seconds in total, upload included. The error says what is known. `nothing was sent, so nothing was published`: try again. `it may already be published, and a second run can publish it twice`: let Claude find out first.
 - When Claude starts the skill itself, it asks you first, except in auto mode. A headless run (`claude -p`) refuses that start unless your settings allow `Skill(brewdoc:publish *)`.
 - In a headless run nobody can answer where to keep a new key. Name the place in the prompt or add `auto`, else nothing is published.
 
 All limits of today:
 
 ```bash
-curl -fsS -A "ClaudeCode/8.2.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -fsS --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.3.0 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Pages that save answers

@@ -21,10 +21,10 @@ Files: [`brewcode/hooks/`](brewcode/hooks/)
 
 ## Working with subagents
 
-**A brief with six fields.** A subagent starts with an empty context, so a one-line task gives a wrong or repeated result. Every brief names GOAL, ROLE, SCOPE, CONTEXT, CONSUMER and DONE. The placeholder `++m` gives this form to the main session, together with a size limit: one deliverable, about five files.
+**A brief with six fields.** A subagent starts with an empty context, so a one-line task gives a wrong or repeated result. Every brief names GOAL, ROLE, SCOPE, CONTEXT, CONSUMER and DONE. The placeholder `++m` gives this form to the main session, together with a size limit: one deliverable, at most five files.
 Files: [`brewmod-placeholders/placeholders/m.md`](brewmod-placeholders/placeholders/m.md)
 
-**The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and the whole task graph and closes with the checks of the project itself: `/superreview` on the whole change, then `/memory-sync`, each if the project has it.
+**The manager role written into the plan.** The rules of a planning turn are gone once the plan is approved. In plan mode `++m` therefore asks for a plan that opens with the role and holds the whole task graph, the rounds of simplify, review and fix included. The last round uses the checks of the project itself, if it has them: `/superreview` as its review, then `/memory-sync`.
 Files: [`brewmod-placeholders/placeholders/m.plan.md`](brewmod-placeholders/placeholders/m.plan.md)
 
 **An envelope instead of a question.** A subagent cannot ask you, so it either guesses or runs something it should not. Before a push, a deploy or a delete, `deploy-admin` returns the exact command, its effect, the way back and what must still hold. The session answers with the numbers it approves. A prompt that says you authorized the release and names version, repository and branch counts as approval.
@@ -57,6 +57,9 @@ Files: [`brewtools/skills/task-board-setup/templates/tasks.mjs`](brewtools/skill
 Files: [`brewtools/skills/text-optimize/scripts/text-guard.sh`](brewtools/skills/text-optimize/scripts/text-guard.sh)
 
 ## Review
+
+**Simplify, review, fix, in this order.** Code that is cleaned up after the review was never reviewed in its final form, and before the clean-up there is more of it to read. `++m`, `++r` and `++rr` put the simplification first, so that the review also catches what it broke. If the fixes change much code, the whole round runs again.
+Files: [`brewmod-placeholders/placeholders/m.md`](brewmod-placeholders/placeholders/m.md), [`brewmod-placeholders/placeholders/r.md`](brewmod-placeholders/placeholders/r.md), [`brewmod-placeholders/placeholders/rr.md`](brewmod-placeholders/placeholders/rr.md)
 
 **Review with proof.** Reviewers report things that are not bugs. A finding needs a place and evidence, a second agent tries to refute it, and only confirmed ones are fixed.
 Files: [`brewmod-placeholders/placeholders/r.md`](brewmod-placeholders/placeholders/r.md), [`brewcode/skills/superreview-setup/references/validator.md`](brewcode/skills/superreview-setup/references/validator.md)

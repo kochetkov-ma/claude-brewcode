@@ -355,7 +355,7 @@ class Run {
       if (r.status !== 0) fail2(`rsync failed: ${r.stderr}`)
     }
     if (this.installedDir !== null && !fs.existsSync(path.join(this.installedDir, 'hooks', 'hooks.json'))) fail2(`no installed cache at ${this.installedDir}`)
-    this.env = { ...process.env, [ISO_ENV]: this.cfg }
+    this.env = { ...process.env, [ISO_ENV]: this.cfg, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' }
     if (this.cfgSet) this.env.CLAUDE_CONFIG_DIR = this.cfg
     else delete this.env.CLAUDE_CONFIG_DIR
     for (const k of SCRUB) delete this.env[k]

@@ -34,15 +34,17 @@ const NO_BUTTON = [B('Show text'), B('Hide text'), B('ctrl+x')]
 const PLAN_HEAD = '· plan mode'
 const PLAN_PLUS = 'plan +'
 const PLAN_ADDS = 'plan mode adds:'
-// planNote(m): 14 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
-const PLAN_NOTE = 'not sent now · plan mode adds 14 lines'
+// planNote(m): 15 = lines of the m.plan.md addition (plan: add); shown outside plan mode only.
+const PLAN_NOTE = 'not sent now · plan mode adds 15 lines'
 // planNote(+): 1 = lines of the +.plan.md addition.
 const PLUS_NOTE = 'not sent now · plan mode adds 1 line'
 // placeholders/*.md: headers ({token} = ++name) and body anchors.
 const R_HEAD = 'User typed `++r` — Two-phase review discipline is active for this turn:'
-const R_TOP = 'Every significant change: simplify it first'
-const R_LAST = 'returns the verdict first.'
-const RR_TOP = 'Every significant phase: simplify it first'
+const R_TOP = 'Every significant change gets a round in this order'
+// The first band row of ++r that a menu-capped 80x24 band leaves out.
+const R_ROW4 = '1) Simplify, always by a separate agent'
+const R_LAST = 'what is covered; verdict first.'
+const RR_TOP = 'Every significant phase gets a round in this order'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
 const M_PLAN_HEAD = 'User typed `++m` — Manager + Plan Mode is active for this turn:'
 const M_TOP = '[ROLE: MANAGER]'
@@ -166,7 +168,7 @@ const matrix = (base, cp, title, build, { fam = 'm', tuis = ['default', 'fullscr
 export const CASES = [
   // CP1/CP4: band in both TUIs.
   ...matrix('r-end-menu', 1, '++r, caret at end, typeahead open: focus, whole r text, ++rr row', () => [t('++r'), focusR([B(R_LAST), M('++rr')])]),
-  ...matrix('r-space', 1, '++r then space: compact, nothing cut, no Button', (fs) => [t('++r '), c([B('placeholders 1'), B(COMPACT('++r')), B(fs ? /returns the verdict first\.|more lines · whole text: \/placeholders show \+\+r/ : R_LAST)], [B(FOCUS_ANY), B('Show text')])]),
+  ...matrix('r-space', 1, '++r then space: compact, nothing cut, no Button', (fs) => [t('++r '), c([B('placeholders 1'), B(COMPACT('++r')), B(fs ? /what is covered; verdict first\.|more lines · whole text: \/placeholders show \+\+r/ : R_LAST)], [B(FOCUS_ANY), B('Show text')])]),
   ...matrix('caret-left', 1, 'fix ++r now: compact, Left x4 onto ++r: focus', () => [t('fix ++r now'), compactR(), k('Left', 4), focusR([B(R_LAST)])]),
   ...matrix('r-query', 1, '++r? forces the whole text, typeahead closed', () => [t('++r?'), c([B(R_HEAD), B(FOCUS('++r')), B(R_LAST)], [B(COMPACT_ANY), B(QUERY_R), M(RR_ROW)])]),
   ...matrix('also-row', 4, 'caret view of ++r ++m: also row names the other token, both ways', () => [t('++r ++m'), c([B(M_HEAD), B('also: ++r'), B(FOCUS('++m'))], [B(R_HEAD)]), k('Left', 4), c([B(R_HEAD), B('also: ++m'), B(FOCUS('++r'))], [B(M_HEAD)])]),
@@ -326,7 +328,7 @@ export const CASES = [
     { id: 'smoke-p1-fill', title: 'Enter on ++r? alone: dropped, box filled with the show command, no typeahead row (no second Enter)', steps: [t('++r?'), c([B(FOCUS('++r'))]), k('Enter'), c([`${DROPPED}++r? = /placeholders show ++r · ${NOT_SENT}`, P('/placeholders show ++r')], [B(FOCUS_ANY), M(RR_ROW)], { debugForbid: [SUBMITTED] })] },
     { id: 'smoke-escape', title: '++/ ++r: escaped band, nothing sent', steps: [t('++/ ++r'), c([B('++/  placeholders off: this message is sent exactly as typed'), B('++r  (not sent: ++/ in this message)'), B('turn back on: delete ++/')], [B(R_TOP), B(FOCUS_ANY)], { debugForbid: [SUBMITTED] })] },
     { id: 'smoke-status', title: '/placeholders: status rows, answered locally', steps: [t('/placeholders'), enter(), c([H(STATUS_HEAD), H('Two-phase review: review every significant change'), H('Anti-regression review: regression'), H(/\+\+lpinl\s+project\s+inline/)], [H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
-    { id: 'smoke-show-r', title: '/placeholders show ++r: the whole r text, answered locally', steps: [t('/placeholders show ++r'), enter(), c([H(SHOW_HEAD('++r')), H('++r · plugin'), H(/returns\s+the\s+verdict\s+first\./)], [H('++m · plugin'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
+    { id: 'smoke-show-r', title: '/placeholders show ++r: the whole r text, answered locally', steps: [t('/placeholders show ++r'), enter(), c([H(SHOW_HEAD('++r')), H('++r · plugin'), H(W(R_LAST))], [H('++m · plugin'), H(HANDOFF)], { debugForbid: [SUBMITTED] })] },
   ].map((x) => ({ ...x, cp: 5, session: 'smoke' })),
 
   // Hotfix 6.9.3: caret band on ++r / ++m, ++r? with the menu open then closed, P1 fill without a typeahead row, manual show still suggests, status/help wording.
@@ -339,14 +341,14 @@ export const CASES = [
   ...hx('hx-hist', 'show ++m, show ++r sent; Up recalls show ++r: no menu, uncapped band; Up again to show ++m: uncapped ++m band, not stuck', (fs, small) => [
     t('/placeholders show ++m'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(1)], debugForbid: [SUBMITTED] }),
     t('/placeholders show ++r'), enter(), c([P(/^❯\s*$/m)], [], { debugExpect: [RAN(2)], debugForbid: [SUBMITTED] }),
-    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+    k('Up'), c([P('/placeholders show ++r'), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW(R_ROW4))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
     k('Up'), c([P('/placeholders show ++m'), B(RECV('++m')), B(FOCUS('++m')), ...(!fs && small ? [B(BAND_ROW('You orchestrate. Never code'))] : [])], [B(FOCUS('++r')), M(RR_MENU)]),
   ]),
   // Esc drops the rows, the band stays capped; Left goes inside the name, where no list opens: the band grows by itself (80x24 default: capped 8 more, grown shows row 4).
   ...hx('hx-esc-move', '++r with the ++rr row, Esc drops it, Left into the name: the band grows by itself', (fs, small) => [
     t('++r'), c([B(RECV('++r')), M(RR_MENU)]),
-    k('Escape'), c([B(RECV('++r'))], [M(RR_MENU)]),
-    k('Left'), c([X(4), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW('Every significant change: simplify it first'))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
+    k('Escape'), c([B(RECV('++r')), ...(!fs && small ? [B(R_CAPPED24)] : [])], [M(RR_MENU)]),
+    k('Left'), c([X(4), B(RECV('++r')), B(FOCUS('++r')), ...(!fs && small ? [B(BAND_ROW(R_ROW4))] : [])], [M(RR_MENU), ...(!fs && small ? [B(R_CAPPED24)] : [])]),
   ]),
   // Inside a complete name no list opens under the band that has just grown: at 120x40 its top rows used to scroll away (7 of 10 on 7.0.1).
   ...hx('hx-inside', '++a ++r ++rr, then Left letter by letter through ++rr: full band with its top, no name list', () => [
@@ -374,7 +376,7 @@ export const CASES = [
   ...hx('hx-p1', 'Enter on ++r? alone: dropped, box filled, no typeahead row; Enter prints ++r; no model turn', (fs) => [
     t('++r?'), c([B(FOCUS('++r'))]),
     k('Enter'), c([W(`${DROPPED}++r? = /placeholders show ++r`), P('/placeholders show ++r')], [B(FOCUS_ANY), M(RR_ROW), M('++rr')], { debugForbid: [SUBMITTED] }),
-    k('Enter'), c([fs ? W(R_LAST) : H(SHOW_HEAD('++r')), fs ? W(R_LAST) : H(R_LAST), P(/^❯\s*$/)], [B(FOCUS_ANY), P('++rr')], { debugForbid: [SUBMITTED] }),
+    k('Enter'), c([fs ? W(R_LAST) : H(SHOW_HEAD('++r')), fs ? W(R_LAST) : H(W(R_LAST)), P(/^❯\s*$/)], [B(FOCUS_ANY), P('++rr')], { debugForbid: [SUBMITTED] }),
   ]),
   ...hx('hx-manual-show', 'typing /placeholders show ++ by hand still offers the names; ++r still offers ++rr', () => [
     t('/placeholders show ++'), c([M('++a'), M('Architecture-first'), P('/placeholders show ++')]),

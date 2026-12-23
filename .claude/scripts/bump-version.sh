@@ -258,4 +258,4 @@ echo "  $(echo "$PLUGINS" | wc -l | tr -d ' ') plugin manifests, $MARKETPLACE (m
 echo "  $STAMP_COUNT stamps, $(echo "$DOCS" | wc -l | tr -d ' ') shipped docs, Codex copies regenerated and checked"
 echo "Changed content, content_version is now $NEW (existing installs read stale until their upgrade):"
 printf '%s\n' "${MOVED:-  none}"
-echo "Next, per profile: env -u CLAUDE_CONFIG_DIR (or CLAUDE_CONFIG_DIR=<dir>) bash .claude/scripts/update-plugin.sh"
+echo "After the release: bash .claude/scripts/update-everywhere.sh <ssh host>..."

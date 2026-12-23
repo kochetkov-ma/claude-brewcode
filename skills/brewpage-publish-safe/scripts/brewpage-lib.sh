@@ -160,11 +160,20 @@ bp_request() {
   if [ -n "${BP_HEADER_FILE:-}" ]; then
     set -- -H "@$BP_HEADER_FILE" "$@"
   fi
-  local output status
+  local output status rc=0
+  # Emptied before the pending record: a reason left by an earlier request must never clear it.
+  : > "$BP_RUN_DIR/curl-exit.txt" || return 1
   : > "$BP_RUN_DIR/http-status.txt" || return 1
   if [ "$method" = POST ]; then printf '%s' "$BP_OPERATION_REQUEST" | bp_history pending || return 1; fi
-  output=$(bp_curl -s -A "$BP_UA" -X "$method" "$url" "$@" -w $'\nBP_HTTP_STATUS:%{http_code}') || { printf '%s' "$?" > "$BP_RUN_DIR/curl-exit.txt"; return 1; }
+  output=$(bp_curl -s -A "$BP_UA" -X "$method" "$url" "$@" -w $'\nBP_HTTP_STATUS:%{http_code} %{time_appconnect}') || rc=$?
   status="${output##*$'\n'BP_HTTP_STATUS:}"
+  if [ "$rc" -ne 0 ]; then
+    # No answer and no finished TLS handshake with the API (behind a proxy too) = no byte of the request left.
+    case "$status" in '000 0'[.,]000000) rc="$rc unsent" ;; esac
+    printf '%s' "$rc" > "$BP_RUN_DIR/curl-exit.txt"
+    return 1
+  fi
+  status="${status%% *}"
   case "$status" in
     [0123456789][0123456789][0123456789])
       printf '%s' "$status" > "$BP_RUN_DIR/http-status.txt" || return 1

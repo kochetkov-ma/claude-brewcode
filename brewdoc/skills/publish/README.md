@@ -21,6 +21,6 @@ Everybody with the link can open the page unless you set a password; a public pa
 
 Type the command, or let Claude start it: outside auto mode it asks you first, and `claude -p` refuses that start unless your settings allow `Skill(brewdoc:publish *)`.
 
-Uses a bundled script, or the BrewPage MCP server for a connected account and when you ask for it. The script introduces itself as `ClaudeCode/8.2.0 (+https://brewpage.app)`.
+Uses a bundled script, or the BrewPage MCP server for a connected account and when you ask for it. The script introduces itself as `ClaudeCode/8.3.0 (+https://brewpage.app)`.
 
 Full text: [publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/). Installation: [brewdoc](../../README.md). Tests: `bash brewdoc/skills/publish/tests/run.sh`.

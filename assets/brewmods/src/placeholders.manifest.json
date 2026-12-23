@@ -1,25 +1,25 @@
 {
   "gif": {
     "file": "placeholders.gif",
-    "bytes": 3454152,
-    "sha256": "f58e25a481d3d3d9eaa2dfe6c04a0783d1b61da5f367e66fddc22d60eef091f8",
+    "bytes": 3241424,
+    "sha256": "a2a155294d313a223702d83b144069428b936566b1f46e14b8734c698d1d92ca",
     "width": 1152,
     "height": 1024,
-    "seconds": 36.4,
-    "colors": 64,
-    "lossy": 20
+    "seconds": 37.9,
+    "colors": 32,
+    "lossy": 30
   },
   "still": {
     "file": "placeholders-still.png",
-    "sha256": "f32ac70561cd261a81c95697cc89a7646d430525ae417a51aae09d87118b4632",
+    "sha256": "e3aeb865018ce4349a9f4e7ce141886c9922234bf2d7d37351cca4e9ad7b5aeb",
     "width": 1152,
     "height": 1024,
     "t": 6.6
   },
   "bottle": {
     "file": "placeholders-bottle.gif",
-    "bytes": 438923,
-    "sha256": "930752db4506d561b61d47c60fd0650f9d0de9d4bdd45f2a3be779b20b75e1ec",
+    "bytes": 447793,
+    "sha256": "d969ca5581cb43c5dde936743e4da7edbb562b32c16ee033876e7875bccf0ce4",
     "width": 420,
     "height": 628,
     "seconds": 5,
@@ -27,8 +27,8 @@
   },
   "sources": {
     "render.html": "0042136b38cdd12bc06b7590461d71dfa22b5489e6934f37a1719647e16cd107",
-    "placeholders.story.js": "756374fee0d24ccc2d18f42a1343ed62a25e242e971d51c8e92698594afe2984",
-    "placeholders.data.js": "dac2cb946540ce4a21efa8775cb6a33e1160f9c0cc73978fae8e79d13844fb3a",
+    "placeholders.story.js": "c8665f3d1a3c29e23d25014a4a6a721bb699e9007a93b9f7ef5bd1b6f0a84e07",
+    "placeholders.data.js": "9615be3e40a57f70e6817e7d9e18d41a170ff04829f427f895b86f0139e491ce",
     "record-gifs.mjs": "474008a1813b4d4cf425f0039dd718da53e44f1505cab7721009d3b888e0b055"
   },
   "ccVersion": "2.1.355",
@@ -38,5 +38,5 @@
     "gifsicle": "1.98",
     "node": "v24.15.0"
   },
-  "recorded": "2026-12-22T23:14:52.904Z"
+  "recorded": "2026-12-23T11:08:41.258Z"
 }

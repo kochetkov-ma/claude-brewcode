@@ -1,30 +1,30 @@
-[38;5;231m⏺[39m The review found three bugs in [38;5;153mbatches.js[39m and four test gaps. I reproduced all of them
-  and fixed them. All 8 tests pass, and nothing is committed.
 
   [1mBugs fixed in [38;5;153mbatches.js[0m
-  1. [1mSQL injection in [38;5;153mfindBatch[39m:[0m [38;5;153mx' OR '1'='1[39m returned batch 1, and a name like [38;5;153mbrewer's
-[39m     [38;5;153mgold[39m was never found. The name is now passed as a bound parameter.
-  2. [1mHalf-finished[0m [1mwrites[0m [1min[0m [1m[38;5;153mbottle[39m:[0m if the tank update failed, the batch was marked
-     [38;5;153mbottled[39m but still occupied its tank. Both updates now run in one transaction, as in
-     [38;5;153mstartBatch[39m.
-  3. [1mOne[0m [1mquery[0m [1mper[0m [1mbatch[0m [1min[0m [1m[38;5;153mlistWithTastings[39m:[0m 100 batches took 101 queries. It now
-     always takes two.
 
-  [1mTest[0m [1mgaps[0m [1mclosed[0m [1min[0m [1m[38;5;153mbatches.test.js[0m
-  - [1m[38;5;153mbottle[39m:[0m nothing checked that it frees the right tank and leaves other batches alone.
-    I also added a rollback test.
-  - [1m[38;5;153mfindBatch[39m:[0m it had no tests at all. The new one includes the injection input.
-  - [1m[38;5;153mlistWithTastings[39m:[0m only the first batch was checked. The new test covers every batch,
-    one with no tastings, and the query count.
-  - [1m[38;5;153maverageScore[39m:[0m the case with no tastings wasn't covered.
+  ┌──────────────────┬────────────────────────────────────────┬─────────────────────┐
+  │      Where       │                Problem                 │         Now         │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ The name was pasted into the SQL.      │                     │
+  │ [38;5;153mfindBatch[39m        │ [38;5;153mbrewer's[39m [38;5;153mgold[39m threw a syntax error,    │ Uses a query        │
+  │                  │ and [38;5;153mx'[39m [38;5;153mOR[39m [38;5;153m'1'='1[39m returned the wrong    │ parameter           │
+  │                  │ batch.                                 │                     │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ If the connection dropped between its  │ Both updates run in │
+  │ [38;5;153mbottle[39m           │ two updates, the batch was bottled but │  one transaction    │
+  │                  │  its tank still showed as occupied.    │                     │
+  ├──────────────────┼────────────────────────────────────────┼─────────────────────┤
+  │                  │ It ran one query per batch: 5,001      │ 2 statements, about │
+  │ [38;5;153mlistWithTastings[39m │ statements for 5,000 batches, or about │  0.04 s of round    │
+  │                  │  100 s at the README's 20 ms each.     │ trips               │
+  └──────────────────┴────────────────────────────────────────┴─────────────────────┘
 
-  To check the new tests, I broke the code in nine ways in a scratch copy, and the suite
-  caught each one. The reviewers saw the code before these fixes; I checked the fixes
-  myself with the tests, not with a second agent review.
+  [1mTests:[0m the original tests still passed when I broke the code in eight ways, such as
+  [38;5;153mbottle[39m emptying every tank or [38;5;153mfindBatch[39m always returning [38;5;153mnull[39m. The new tests catch all
+  eight, and they also cover a [38;5;153mbottle[39m that fails partway and the two-statement limit.
 
-  I also shortened [38;5;153mlistWithTastings[39m, [38;5;153maverageScore[39m and [38;5;153mfindBatch[39m before the review, so
-  your diff looks different from what you wrote.
+  [1mHow[0m [1mit[0m [1mwas[0m [1mreviewed:[0m one agent simplified the code first without changing its
+  behavior, then two others reviewed separate areas. I reproduced their findings with my
+  own scripts before fixing them, and reran the scripts afterwards. I didn't run a
+  second round of agents on the fixes because they were small.
 
-  [38;5;153mlistWithTastings[39m now uses [38;5;153mMap.groupBy[39m, which needs Node 21 or later. You're on v24,
-  but [38;5;153mpackage.json[39m doesn't set a minimum version, so check this if you deploy on
-  something older.
+  [1mYour[0m [1mcall:[0m [38;5;153mbottle[39m with an unknown batch id still does nothing and reports no error, so

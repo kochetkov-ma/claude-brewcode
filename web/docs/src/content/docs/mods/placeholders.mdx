@@ -18,7 +18,7 @@ A placeholder is a short word such as `++r` that adds a saved text to your promp
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
-  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; the ++r review finds three DB bugs, which are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and adds a task graph." width="800" height="711" loading="lazy" />
+  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
   <br /><small>Pick <code>++r</code>, read its text, send: the review finds DB bugs. Then add <code>++db</code> in one line and use it. Real session, sped up where the title bar shows ⏩.</small>
 </p>
 
@@ -52,19 +52,14 @@ Type `++r` anywhere in a prompt and send it:
 ++r check the diff
 ```
 
-Your prompt goes out as typed. Next to it Claude gets the text behind `++r`:
+Your prompt goes out as typed. Next to it Claude gets the text behind `++r`, which begins like this:
 
 ```text
 User typed `++r` — Two-phase review discipline is active for this turn:
 
-Every significant change: simplify it first, then a review by several matching
-reviewer agents, else general-purpose; split a big one by area.
-1) Review: a finding is a defect with path:line and evidence (a failing command
-   or input).
-2) Double-check: someone other than its finder reproduces each finding.
-3) Fix confirmed findings only.
-Brief each agent with goal, area, acceptance and what is already covered; it
-returns the verdict first.
+Every significant change gets a round in this order: simplify, review, fix.
+1) Simplify, always by a separate agent: cut over-engineering, same behavior.
+...
 ```
 
 The text goes along with this message only and is not shown in the transcript, not even with `ctrl+o`. Several placeholders in one prompt work together, for example `++go ++m`. This also works in `claude -p`.
@@ -199,7 +194,17 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Manager mode
 
-[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. Failures, findings of medium severity or higher and defects in the code it touches are fixed in the same run; only trifles that lie outside and affect nothing are skipped. This gives Claude no right to push, deploy or delete. In plan mode it stays read-only and puts the role and the task graph into the plan, so that they still hold after you approve it. The last tasks of that graph are `/superreview` on the whole change and then `/memory-sync`, each if the project has the skill ([Superreview Setup](/brewcode/skills/superreview-setup/), [Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)). Without `/memory-sync` the plan gets a task that updates the docs and instruction files.
+[`++m`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/m.md) is for a task too big for one pass. The main session stops writing code. It builds the full task graph, gives each task to a matching agent with a written brief, checks the reports and goes on until the whole job is done. Failures, findings of medium severity or higher and defects in the code it touches are fixed in the same run; only trifles that lie outside and affect nothing are skipped. This gives Claude no right to push, deploy or delete.
+
+Rounds of three steps are part of the task graph, always in this order:
+
+1. **Simplify:** cut what is over-engineered or not needed. The behavior stays the same.
+2. **Review:** by an agent that did not write the code.
+3. **Fix:** only confirmed findings, then check again. If much code changed, the whole round runs again.
+
+Simplifying comes first because then there is less to review, and the review sees what the simplification broke. One round follows every large part except the last, and one covers the whole change at the end. A small change gets only this one. `++r` or `++rr` in the same message adds no rounds: it says how each one runs.
+
+In plan mode `++m` stays read-only and puts the role, the task graph and the rounds as tasks into the plan, so that they still hold after you approve it. The review of the last round is `/superreview`, or a reviewer agent if the project does not have it ([Superreview Setup](/brewcode/skills/superreview-setup/)). After its fixes comes `/memory-sync`, or a task that updates the docs and instruction files ([Memory Sync Setup](/brewdoc/skills/memory-sync-setup/)).
 
 ### Architecture-first
 
@@ -207,11 +212,11 @@ Claude finds the old session with one call and gets a short brief instead of the
 
 ### Two-phase review
 
-[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) simplifies every significant change, has agents review it and fixes only confirmed findings: someone other than the finder reproduces each one first.
+[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) gives every significant change a round: an agent of its own simplifies it, then several others review it, then come the fixes. Someone other than the finder reproduces each finding, and only confirmed ones are fixed. If the fixes change much code, the round starts again. In plan mode these steps go into the plan.
 
 ### Anti-regression review
 
-[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter review: first that nothing that worked is broken, then project conventions, then the new behavior. Here too someone other than the finder reproduces each finding before it is fixed. Fixes are reviewed again, and the task ends with one review across all phases. With both `++r` and `++rr` in a message, only `++rr` is sent.
+[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, with an agent of its own to simplify, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed, and the fixes are reviewed too. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
 
 ### Clean-up
 
@@ -235,8 +240,8 @@ As soon as a placeholder is in the box, the rows above the prompt show what it s
 
   [ROLE: MANAGER]
   ...
-  ... 25 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 14 lines
+  ... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  not sent now · plan mode adds 15 lines
 close: move the caret off ++m · send as typed: ++/
 ```
 

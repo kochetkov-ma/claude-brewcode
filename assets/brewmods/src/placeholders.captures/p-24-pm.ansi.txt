@@ -1,9 +1,9 @@
-[38;5;231m⏺[39m Validate every score (1-10) first, then in one [38;5;153mdb.transaction[39m read the highest
-  [38;5;153mtastings[39m id once and write all rows with a single multi-row [38;5;153mINSERT INTO tastings (id,
-[39m  [38;5;153mbatch_id, score) VALUES (?, ?, ?), (?, ?, ?), …[39m with every value bound, so a failed
-  import leaves nothing behind.
+  [38;5;153mVALUES (?, ?), (?, ?), …[39m and every value bound, so a file is one 20 ms round trip
+  rather than one per row and either imports completely or not at all (split it into
+  large chunks inside the same transaction only if a file exceeds the database's
+  parameter limit).
 
-[38;5;248m✻[39m [38;5;248mCooked for 3s · done 11:11 PM[39m
+[38;5;248m✻[39m [38;5;248mCogitated for 5s · done 11:03 AM[39m
 [1m[38;5;153m++m[0m[38;5;248m · Claude receives these lines now:[39m                                              [38;5;248m[-][39m
   [1m[38;5;231mUser typed `++m` — Manager + Plan Mode is active for this turn:[0m
   [1m[38;5;231m [0m
@@ -11,15 +11,15 @@
   [1m[38;5;231m [0m
   [1m[38;5;231mYou orchestrate. Never code, build, test or debug in the main context: agents do[0m
   [1m[38;5;231mthat; rerun a check only to verify a report.[0m
-  [38;5;248m... 32 more lines[39m
-  [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds:[39m
-  [1m[38;5;73mStay[0m [1m[38;5;73mread-only,[0m [1m[38;5;73mno[0m [1m[38;5;73mtask[0m [1m[38;5;73mor[0m [1m[38;5;73mboard[0m [1m[38;5;73mwrites[0m [1m[38;5;73meither;[0m [1m[38;5;73magents[0m [1m[38;5;73monly[0m [1m[38;5;73mexplore.[0m
+  [38;5;248m... 33 more lines[39m
+  [38;5;73mplan mode adds:[39m
+  [1m[38;5;73mStay read-only, no task or board writes either; agents only explore.[0m
   [1m[38;5;73m [0m
-  [1m[38;5;73mThis[0m [1m[38;5;73mtext[0m [1m[38;5;73mis[0m [1m[38;5;73mgone[0m [1m[38;5;73mafter[0m [1m[38;5;73mapproval,[0m [1m[38;5;73mso[0m [1m[38;5;73mthe[0m [1m[38;5;73mplan[0m [1m[38;5;73mcontains,[0m [1m[38;5;73mshort,[0m [1m[38;5;73min[0m [1m[38;5;73mEnglish[0m [1m[38;5;73mand[0m
-  [1m[38;5;73mwithout[0m [1m[38;5;73mcode:[0m
-  [1m[38;5;73m-[0m [1m[38;5;73mfirst[0m [1m[38;5;73m"[ROLE:[0m [1m[38;5;73mMANAGER]"[0m [1m[38;5;73mwith[0m [1m[38;5;73mthe[0m [1m[38;5;73mfive[0m [1m[38;5;73mprotocol[0m [1m[38;5;73msteps,[0m [1m[38;5;73mword[0m [1m[38;5;73mfor[0m [1m[38;5;73mword[0m
+  [1m[38;5;73mThis text is gone after approval, so the plan contains, in short English[0m
+  [1m[38;5;73mwithout code:[0m
+  [1m[38;5;73m- first "[ROLE: MANAGER]" and its five steps, word for word[0m
   [1m[38;5;73m-[0m [1m[38;5;73mSTEP[0m [1m[38;5;73m0,[0m [1m[38;5;73mfirst[0m [1m[38;5;73mafter[0m [1m[38;5;73mapproval,[0m [1m[38;5;73mword[0m [1m[38;5;73mfor[0m [1m[38;5;73mword:[0m [1m[38;5;73m"Re-assume[0m [1m[38;5;73mthe[0m [1m[38;5;73mMANAGER[0m [1m[38;5;73mrole.[0m [1m[38;5;73mCall[0m
-  [38;5;248m...[39m [38;5;248m8[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
+  [38;5;248m...[39m [38;5;248m9[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
 [38;5;248malso:[39m [1m[38;5;153m++db[0m
 [38;5;248mclose:[39m [4m[38;5;231mmove the caret off ++m[0m[38;5;248m ·[39m [38;5;248msend[39m [38;5;248mas[39m [38;5;248mtyped:[39m [4m[38;5;231m++/[0m
 

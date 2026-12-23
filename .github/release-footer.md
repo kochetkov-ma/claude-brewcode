@@ -1,4 +1,4 @@
-**Claude Code mods.** Type `++r` before your request and Claude reviews each significant change, double-checks every finding and fixes only the confirmed ones. [Watch it in the console (GIF)](https://brewcode.app/mods/placeholders.gif) · [Prompt placeholders](https://brewcode.app/mods/placeholders/)
+**Claude Code mods.** Type `++r` before your request and Claude simplifies each significant change, has it reviewed, double-checks every finding and fixes only the confirmed ones. [Watch it in the console (GIF)](https://brewcode.app/mods/placeholders.gif) · [Prompt placeholders](https://brewcode.app/mods/placeholders/)
 
 ❗ **Update Claude Code first:** the mods need Claude Code 2.1.333 or newer. Run `claude update`, restart Claude Code (exit, run `claude`), check with `claude --version`.
 
