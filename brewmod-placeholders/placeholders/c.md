@@ -10,5 +10,5 @@ Only your own things from this work, by exact name; no `prune`, no wildcard over
 1) Remove: temp files and folders, background processes, timers; containers, volumes and networks you started; images you pulled or built only for this; extra builds; your temporary reports, unless still needed or kept by an instruction.
 2) Git: the work is merged into the main branch and visible on the remote. Only then delete the worktree, the local branch and the remote branch. Not merged: finish that first; not possible or not allowed: keep them and say why.
 3) Close: the board task, archived as the board does it; the pull request; the issue, with the result and a link.
-4) Check, never assume: git status, worktrees, local and remote branches, open PRs and issues, containers, processes.
+4) Check: git status, worktrees, local and remote branches, open PRs and issues, containers, processes.
 Report briefly: removed, closed, kept and why.

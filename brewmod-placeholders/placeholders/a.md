@@ -14,8 +14,7 @@ The design
 - fits the existing architecture, patterns and rules, breaks nothing
 - reuses the closest well-built counterpart; a new pattern or abstraction only
   where nothing fits
-- is as simple as possible, still scales, has clean boundaries, is easy to
-  change
+- is as simple as possible, still scales, has clean boundaries
 
-Before coding, hand the implementers a short plan: components, boundaries, data
-flow, reused and new, trade-offs.
+Hand the implementers a short plan: components, boundaries, data flow, reused
+and new, trade-offs.

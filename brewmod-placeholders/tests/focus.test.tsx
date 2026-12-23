@@ -211,7 +211,7 @@ test('GIVEN a first line one cell too wide for its row WHEN the band cuts there 
   await boot($, on)
   await typed($, '++r')
 
-  expect(await bandTexts($, 24, 'terminal', 75), '++r under the menu, its first line one cell too wide').toEqual(
+  expect(await bandTexts($, 24, 'terminal', 76), '++r under the menu, its first line one cell too wide').toEqual(
     ['++r', RECV, ...R_ROWS.slice(0, 2), 'Every significant change gets a round in this order: simplify, review,', '... 8 more lines · whole text: /placeholders show ++r', R_FOOT],
   )
 })
@@ -670,7 +670,7 @@ const slowFocus = (on: On, clock: { sleep: (ms: number) => Promise<void> }, ms: 
   })
   return writes
 }
-const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 4 more lines · whole text: /placeholders show ++rr', RR_FOOT]
+const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 5 more lines · whole text: /placeholders show ++rr', RR_FOOT]
 
 test('GIVEN ++r? held and our empty answer releasing it WHEN Backspace brings back ++r and its ++rr row while the release write is in flight THEN the menu focus goes out after it and the band stays capped', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
@@ -748,7 +748,7 @@ test('GIVEN ++r with its menu open and the focus write for the space after it re
       { name: null, isQuery: false, isMenuOpen: false },
       { name: 'rr', isQuery: false, isMenuOpen: false },
     ],
-    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 5 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
+    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 6 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
   })
 })
 
@@ -1003,8 +1003,7 @@ const PLUS_ROWS = [
   ' ',
   'Now announce and create one session cron for the current task with the native scheduling tools,',
   'hourly unless told otherwise. Its prompt carries the goal, method, anti-drift rules, report format',
-  'and stop rule. Record its ID, timezone and tick count. Without scheduling tools say so, claim no',
-  'schedule.',
+  'and stop rule. Record its ID, timezone and tick count. Without scheduling tools say so.',
   ' ',
   'Each tick: reread goal and rules; collect agent updates; update status and dependencies in the',
   'task graph (all open tasks, the latest 10 completed, older evidence outside); check delivered work',
@@ -1012,6 +1011,7 @@ const PLUS_ROWS = [
   ' ',
   'Then a very short report, no empty rows or other symbols:',
   '`HH:MM TZ · tick N · elapsed`',
+  '`🟢 completed`',
 ]
 
 test('GIVEN default mode WHEN ++m (plan part not sent), +++ and ++/ ++m (escaped) bands mount THEN only the ++m and +++ normal rows are bold text colour', async ($, on) => {

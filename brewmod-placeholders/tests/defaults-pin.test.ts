@@ -4,18 +4,18 @@ import { bodyOf, golden } from './fixtures'
 
 // Body sha256 + length of placeholders/*.md, front matter stripped; the kit cannot read the real files.
 const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
-  '+': { sha256: 'd4562f369fbf686497caba53b1676c9b6e97f354db10c8aa73cc8c1630bd0b9c', len: 808 },
+  '+': { sha256: '959231f709a7faeb9796b0134c2538892d430a273f5e83352966274ab248190f', len: 789 },
   '+.plan': { sha256: 'e41c0498898501eb2ee60786bdd8f126806c8087e9647b60cc9543e3fb621c55', len: 133 },
-  a: { sha256: 'fa60b51350dd27ce02c23439919fb79052d51b00e0570382c421d2baf8020429', len: 618 },
+  a: { sha256: '27a38fadd1ab742a76302b1324dee4ab3826ab26f73df7608267f54f7ab2656f', len: 582 },
   'a.plan': { sha256: 'b80bc3765fe118d371d522488d5f44d756ef1dea98b8533348d814cb164afed6', len: 211 },
-  c: { sha256: 'ede52200e684490627fd99e028d78a668497f84c4601eb1241de026243c523dd', len: 1100 },
+  c: { sha256: '0d469fe137d18ebb094d6852a13c9e5b54cc4ae96925a5d67996ca0d762b75c8', len: 1086 },
   end: { sha256: '962e0832afba28d4b861fa60b9de390f483a57dfedc160d67bbdade638a1d2a7', len: 1268 },
   go: { sha256: 'd8965161cb38710557f795e7cede767f7e45d5df971085135da16bf43571df28', len: 596 },
   'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
-  m: { sha256: '2fe4ab22ef9bf0102178dc1fe0cb79881e7c558d6e10fe1f957e295b5be3647f', len: 1983 },
-  'm.plan': { sha256: '45d641b4266b300489b6c305e599cddb6523224f4213dfe02c526a15d9398ad3', len: 881 },
+  m: { sha256: 'e4747824d819c5149d9c26fb67cb1793148e0387c91f1afb8c29bd44eaf4eafb', len: 1986 },
+  'm.plan': { sha256: '5eacb01b3c26f9a716bc3ce885378723ec169cea19879df58487fb6f3590d265', len: 893 },
   r: { sha256: '38805d06ab3770d6cfaf2b7f6c6344f653af4400c64accd754e85e1322e5fc41', len: 597 },
-  rr: { sha256: 'f5ea6dde5ba88bca7a098541896a745fcf90df4e2be0fb60e7db0dbb8407c6bf', len: 793 },
+  rr: { sha256: '52cfaace0ddbbe4f88b11fc50469dfe6d10b9b4fef1a9208f98e05b76e2e37e0', len: 807 },
   take: { sha256: 'e0536f22dd93f0b3f920548c2ca5dd4be7933a098ef987eb0dbd37dfc49b0384', len: 826 },
 }
 

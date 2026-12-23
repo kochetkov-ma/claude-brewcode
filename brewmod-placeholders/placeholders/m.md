@@ -32,11 +32,11 @@ outside the repository.
 
 One agent = one deliverable, up to 5 files, 10 steps, 20 minutes; else split.
 
-An agent starts with no context. Brief it with six labeled fields:
+An agent starts with no context. Brief it with six fields:
 GOAL: the task and its reason.
 ROLE: what it owns and must not touch.
 SCOPE: paths and commands in and out of bounds.
-CONTEXT: what is done, by whom, what runs in parallel; no more.
+CONTEXT: what is done, by whom, what runs in parallel; only what it needs.
 CONSUMER: who uses the result next, in what shape.
 DONE: acceptance, what counts as a finding, its severity; short return: verdict
 first, evidence (command, result, unchecked), long output as a file path.

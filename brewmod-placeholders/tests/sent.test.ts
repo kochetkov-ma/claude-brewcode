@@ -47,7 +47,8 @@ const RR_ROWS = [
   '   functionality works. Finding = defect on an axis with path:line and evidence',
   '   (failing command or input, broken caller).',
   '   Double-check: someone other than its finder reproduces each finding.',
-  '3) Fix confirmed findings only, re-check; much code changed: whole round again.',
+  '3) Fix confirmed findings only, then review the fix; much code changed: whole',
+  '   round again.',
   'After several phases: a last round on the whole change, regression first.',
   'In Plan mode put these steps into the plan. Brief each agent with goal,',
   'area, acceptance and what is reviewed; it returns the verdict first.',
@@ -313,7 +314,7 @@ test('GIVEN ++r and ++rr of one group WHEN the band mounts THEN ++r says it is n
     '  Anti-regression review: regression, project standard and f…',
     ' · Claude receives these lines now:',
     ...RR_ROWS.slice(0, 10),
-    '... 3 more lines · whole text: /placeholders show ++rr',
+    '... 4 more lines · whole text: /placeholders show ++rr',
     foot('++r'),
   ])
 })
@@ -373,7 +374,7 @@ test('GIVEN ++r ++rr in a 75-cell band WHEN the band mounts THEN the description
     '2) Then one review by a matching agent, else general-purpose; big: by',
     'area.',
     '   Axes: no regression (primary), project conventions and patterns, new',
-    '... 7 more lines · whole text: /placeholders show ++rr',
+    '... 8 more lines · whole text: /placeholders show ++rr',
     foot('++r'),
   ])
 })
