@@ -19,6 +19,7 @@ You own the way from a user's file to a BrewPage link, in every package that shi
 - `brewdoc/skills/publish/`: the source, with README and tests.
 - `skills/brewpage-publish/` and `openclaw/brewpage-publish/`: generated from the source. Only their `README.md` and `LICENSE` are written by hand.
 - `skills/brewpage-publish-safe/`: the separate package for Skillstore.
+- `openclaw/brewpage-share/`: the small ClawHub skill without scripts, written by hand.
 - `.codex/scripts/sync-brewpage-publish.mjs`, which writes the copies, and `.codex/tests/brewpage-publish-safe.test.mjs`.
 - `mcp/brewpage/README.md`: setup notes for the MCP server. The server itself lives in another repository.
 - `brewdoc/README.md`, also when the change comes from the other skill of this plugin.
@@ -63,7 +64,7 @@ Run from the repository root.
 | Changed | Command | Proof |
 |---|---|---|
 | anything in the source or in a generated copy | `node .codex/scripts/sync-brewpage-publish.mjs --check` | rc 0 and no output; a difference is listed as `Publishing package differs` |
-| the source, a copy, one of their READMEs, the sync script | `bash brewdoc/skills/publish/tests/run.sh` | rc 0, `all suites passed` with 9 suites; a name runs one of them, for example `standalone` |
+| the source, a copy, one of their READMEs, the sync script | `bash brewdoc/skills/publish/tests/run.sh` | rc 0, `all suites passed` with 10 suites; a name runs one of them, for example `standalone` |
 | Safe, or `history.py` and the runner of the source | `node .codex/tests/brewpage-publish-safe.test.mjs` | rc 0, `fail 0`; about 2 minutes. One of its tests runs the regular packages |
 | a `SKILL.md` | `bash brewcode/scripts/validate-skill.sh <skill folder>` for each of the packages | rc 0 |
 | a command shown in a `SKILL.md` or a reference | `bash .claude/scripts/check-skill-fences.sh` | rc 0 |
