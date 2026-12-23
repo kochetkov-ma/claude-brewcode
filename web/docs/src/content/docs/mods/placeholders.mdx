@@ -29,7 +29,7 @@ A placeholder is a short word such as `++r` that sends a saved instruction along
 | It takes too long or grew too big | [`++fast`](#work-faster) | drop tasks, tests and reviews nobody needs |
 | The usage limit is near | [`++end`](#end-a-session) | write a hand-over and the prompt for the next session |
 | A session has already stopped | [`++take`](#take-over-a-session) | find it and finish its work |
-| The work is merged | [`++c`](#clean-up) | remove what it left behind and check that all is closed |
+| The work is done | [`++c`](#clean-up) | finish the merge if it is still open and allowed, remove what the work left behind, check that all is closed |
 
 To stop one early, say so: `stop the manager mode`, `delete the hourly timer`.
 
@@ -73,6 +73,8 @@ Every significant change gets a round in this order: simplify, review, fix.
 
 The word can stand anywhere in the prompt. It works in every permission mode and in `claude -p`.
 
+The text goes only with the message that contains the word. Type it again when a later message needs it; `++go` and `++fast` hold until the task is finished.
+
 | You want | You type |
 |---|---|
 | The list of names while you type | `++`, then arrows and `Tab` |
@@ -89,7 +91,7 @@ Put them side by side, `++go ++m`, or write the names behind one `++`: `++arm` i
 |---|---|
 | A large feature with a design and strict reviews | `++arm Add discount codes to the cart` |
 | The same, but you want to approve the plan first | `/plan ++arm Add discount codes to the cart` |
-| Overnight, up to production | `+++armgo Add discount codes. Deliver to production.` |
+| Overnight, up to production, in auto mode | `+++armgo Add discount codes. Deliver to production.` |
 | A large task, but lean from the start | `++mfast Add CSV export` |
 
 The order of the letters does not matter. [How a word is read](/mods/placeholders-details/#how-a-word-is-read) explains the rare cases.
@@ -136,7 +138,7 @@ Each name links to its text on GitHub. In plan mode they become part of the plan
 
 ### Anti-drift cron
 
-[`+++`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/+.md) sets a timer for the task, hourly unless you name another interval. Each time Claude reads the goal again, corrects what went off course and prints a short report. It removes the timer when the task ends.
+[`+++`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/+.md) sets a timer for the task, hourly unless you name another interval. Each time Claude reads the goal again, corrects what went off course and prints a short report. It removes the timer when the task ends. The timer runs only while the session is open, so do not close it.
 
 ```text
 +++ ++m Migrate the tests to Vitest
@@ -150,7 +152,7 @@ Each name links to its text on GitHub. In plan mode they become part of the plan
 Add discount codes to the cart. Deliver to production. ++go
 ```
 
-Say "Deliver to production" in your own words. In auto mode `++go` alone stops before that step: [how far it goes in each mode](/mods/placeholders-details/#go-and-permissions).
+Switch to auto mode before you leave (Shift+Tab), else Claude Code waits at the first permission question. Say "Deliver to production" in your own words: in auto mode `++go` alone stops before that step. See [how far it goes in each mode](/mods/placeholders-details/#go-and-permissions).
 
 ### Work faster
 
@@ -182,7 +184,7 @@ Claude finds the old session, checks what it said against the files and Git, cre
 
 ### Clean-up
 
-[`++c`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/c.md) removes only what this work created: temp files, processes, containers, extra builds. Once the merge is visible on the remote, it deletes the branch and worktree. It closes the task, pull request and issue, and reports what it removed and kept.
+[`++c`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/c.md) removes only what this work created: temp files, processes, containers, extra builds. If the work is not merged yet, Claude finishes that first where it is allowed to; otherwise branch and worktree stay, and the report says why. Once the merge is visible on the remote, it deletes them. It closes the task, pull request and issue, and reports what it removed and kept.
 
 ```text
 ++c the feature is merged, wrap up

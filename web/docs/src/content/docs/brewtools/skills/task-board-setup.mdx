@@ -160,7 +160,7 @@ Without a mode you get `status` if there is a board, else `install`. A path in t
     .gitignore                   keeps local/ out of Git
 ```
 
-Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that. A board installed before you added them never deletes a task; set `"archive": 30` in `.kit.json` to have old tasks cleaned up.
+Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) make `features/` visible to it; add the agent, the two skills and the rule with `git add -f`. A board installed before you added the lines never deletes a task; set `"archive": 30` in `.kit.json` to have old tasks cleaned up.
 
 ## Good to know
 

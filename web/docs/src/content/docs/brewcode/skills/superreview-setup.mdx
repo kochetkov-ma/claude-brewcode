@@ -38,7 +38,7 @@ The project then has these files:
 
 Commit them, then start a review and name a folder, branch or commit: `/superreview src/billing`. [What it answers](/brewcode/skills/review/#example).
 
-`upgrade` needs `slots.txt` and `.baseline` too, to tell your edits from new template text. Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that.
+`upgrade` needs `slots.txt` and `.baseline` too, to tell your edits from new template text. Git ignores `.claude/` in your project? Add the files with `git add -f`; the report names the command.
 
 Outside auto mode a review asks for permission before it stores its report. The final report of `install` names the rule that ends this question, with the path of your project. It goes into `.claude/settings.local.json`; a review in `claude -p` works without it:
 

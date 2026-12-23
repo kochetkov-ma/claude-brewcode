@@ -49,7 +49,7 @@ You can publish text, Markdown, HTML, JSON, any single file, a built folder with
 
 Claude then decides itself: only people with the link can open the page, and a new key is saved in this project. A missing file, an unclear page to update or a file that looks sensitive is not decided for you: that part is not sent, and the report names it.
 
-In scripts (`claude -p`) nobody can answer: name the place of the key or add `auto`, else nothing is published. For a start by Claude itself, your settings must allow `Skill(brewdoc:publish *)`.
+In scripts (`claude -p`) nobody can answer: name the place of the key or add `auto`, else nothing is published. When Claude starts the skill itself, it asks you first, except in auto mode; in scripts your settings must allow `Skill(brewdoc:publish *)` for that.
 
 ## Who can open it
 

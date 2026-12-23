@@ -68,7 +68,7 @@ Each part works alone: leave out the lines you do not want.
 | `++a` | settle the architecture before it writes code |
 | `++r` | simplify the change, review it, reproduce every finding, fix only the confirmed ones |
 | `++rr` | do the same, but review for regressions first, then project standards, then correctness |
-| `++c` | clean up after the work and check that it is merged and closed |
+| `++c` | clean up after the work: finish an open merge where that is allowed, remove leftovers, check that all is closed |
 | `+++` | check on a timer that a long task still follows its goal |
 
 Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/placeholders add ++ship: run the tests, then list the release steps`. All about them: [mods](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/).
@@ -134,7 +134,7 @@ The publishing skill for other hosts: [`skills/brewpage-publish`](skills/brewpag
 
 1. **Once per project:** `/brewcode:setup-status apply`, then commit what it writes. Or choose the setups [by hand](https://doc-claude.brewcode.app/full-setup/).
 2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first. Simplifying, review and fixes are part of it.
-3. **Review:** `++r` after a change made without `++m`, `/superreview` before the merge.
+3. **Review:** `++r` after a change made without `++m`, `/superreview` with the name of your branch before the merge; without a name it takes only uncommitted work, or if there is none, the last two commits.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.
 
 With examples: [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/).

@@ -78,14 +78,14 @@ All other words are the focus, such as "focus on reuse". A deep review of more t
 | any other changed file, a change log or a licence | no; the report says how many there are and names the first five |
 | what Git ignores or the setup excluded, the task board, the review's own folder | no. Name the folder of the review to review it |
 
-If you changed only files of the third row, the answer is "Nothing to review" with their names; `/superreview HEAD` takes the last commit.
+If you changed only files of the third row, the answer is "Nothing to review" with their names; `/superreview HEAD` takes the last commit. If all of them are new files that Git does not track yet, the last two commits are reviewed instead.
 
 ## How it runs
 
 <Steps>
   <li><div><strong>Collect</strong><p>A script lists the files. For a deep review it also reads the task behind the change and, with the GitHub CLI `gh`, its issue and pull request.</p></div></li>
   <li><div><strong>Check and read</strong><p>Your commands run beside the agents. A note, `Review started`, shows which files are reviewed and who reviews them.</p></div></li>
-  <li><div><strong>Refute</strong><p>In a deep review, agents that did not write a finding check it against the real code. What is wrong, already fixed or vague is dropped.</p></div></li>
+  <li><div><strong>Refute</strong><p>In a deep review, agents that did not write a finding check it against the real code. What is wrong, already fixed or vague is dropped. The number `dropped` in the report also counts duplicates that were merged into another finding.</p></div></li>
   <li><div><strong>Ask and report</strong><p>If a deep review finds work that nobody asked for, it may ask you once whether that was agreed. Then you get the report.</p></div></li>
 </Steps>
 

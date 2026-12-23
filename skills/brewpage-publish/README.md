@@ -52,7 +52,7 @@ curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewp
 | Asked first | other suspicious files in a folder or ZIP: you see the list and decide |
 | Stored | the owner key in `.claude/brewpage-history.md`, readable only by you; the skill adds the file to `.gitignore` if Git does not ignore it yet. Or in a private folder outside the project, if you say so |
 
-Do not share or lose the owner key: whoever has it can change and delete your pages. If your agent is connected to the [BrewPage MCP server](https://github.com/kochetkov-ma/claude-brewcode/tree/main/mcp/brewpage) and signed in, a page can belong to your account instead.
+Do not share or lose the owner key: whoever has it can change and delete your pages. If your agent is connected to the [BrewPage MCP server](https://github.com/kochetkov-ma/claude-brewcode/tree/main/mcp/brewpage) and signed in, a page can belong to your account instead. Without sign-in, publishing through that server can show the owner key and the private management link in the conversation: do not share that conversation.
 
 The skill cannot see every secret. Look at the content yourself before you publish it.
 

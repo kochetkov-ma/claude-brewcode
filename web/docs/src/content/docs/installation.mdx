@@ -56,6 +56,8 @@ Commit that file. Each colleague adds the marketplace and runs the same command 
 
 ## Update
 
+**Coming from 6.x?** Read [UPDATE.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/UPDATE.md#update) first: two old setups no longer exist, and you remove them while 6.x is still installed.
+
 Type these one after the other:
 
 ```text
@@ -66,7 +68,7 @@ Type these one after the other:
 
 [`plugin-update`](/brewtools/skills/plugin-update/) updates every installed plugin and mod and tells you what changed for you; `/reload-plugins` loads the new versions. Neither touches the files that a setup wrote into your projects. That is what [`apply`](/brewcode/skills/setup-status/) is for: run it in auto mode, in each project with setups. It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`.
 
-Without brewtools paste this prompt instead. It also works for a very old installation:
+Without brewtools paste this prompt instead:
 
 <InstallPrompt plugin="all" mode="update" />
 
@@ -87,7 +89,8 @@ What stays:
 | conventions, tasks, review reports, `agent-deadline.json` after `uninstall` | `purge` of that setup |
 | `.claude/agents/intent-guard.md`, `.claude/setup-skip.txt`, `.claude/e2e/` | by hand |
 | `.claude/brewpage-history.md`, the key to the pages you published | by hand, when you no longer want to change those pages |
-| the line `"<name>@claude-brewcode"` in `.claude/settings.json` of a project where the plugin had project scope | by hand, for the whole team |
+| the line `"<name>@claude-brewcode"` in `.claude/settings.json` of a project where the plugin had project scope, unless you ran step 2 in that project | by hand, for the whole team |
+| `<file>.bak.<time>`, copies of files you had edited | by hand. `.mcp.json.bak.<time>` can hold keys: never commit it |
 | the downloaded search packages, about 400 MB in the cache of uv | other projects may use them |
 
 ## Troubleshooting

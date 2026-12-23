@@ -68,7 +68,7 @@ Without a prompt you get `status` if the search is set up here, else `install`.
 | `.sembleignore` | what the search skips, on top of `.gitignore`; add your own lines |
 | `.claude/agents/*.md` | the two tool names, only in agents that have a `tools:` list, and never in the agent of the [task board](/brewtools/skills/task-board-setup/) |
 
-All of it is meant to be committed: a clone or a worktree then has the search too, and a teammate needs only `uv`. Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that.
+All of it is meant to be committed: a clone or a worktree then has the search too, and a teammate needs only `uv`. Git ignores `.claude/` in your project? Add the files with `git add -f`; the report names the commands.
 
 A file you edited stays as it is, and the report names it as `KEPT` with a `diff` command. What the modes do with your edits:
 
@@ -78,6 +78,8 @@ A file you edited stays as it is, and the report names it as `KEPT` with a `diff
 | the rule `semble-first.md` | stays | renamed to `semble-first.md.bak.<time>` |
 | the server entry in `.mcp.json` | stays, only the version is renewed | copied to `.mcp.json.bak.<time>` |
 | a hook of an old version | renamed to `<file>.bak.<time>` | the same |
+
+An entry that starts the server with a command of your own is left alone in every mode.
 
 The copy of the server entry holds its environment variables, keys included: move it out of the project or delete it, and never commit it.
 
