@@ -1,24 +1,24 @@
-                                               description: "Database rules: bound
-                                               params, no query in a loop,
-                                               transactions", text: "bind SQL params, no
-                                               query in a loop, use transactions")
   ⎿  saved ++db (global): ~/.claude/placeholders/db.md
 
-⏺ ++db is saved globally in ~/.claude/placeholders/db.md, so it works in all your
-  projects. Type ++db anywhere in a prompt to insert:
+⏺ ++db is saved globally, so it works in all your projects. Type ++db anywhere in a
+  prompt and it adds:
 
   ▎ bind SQL params, no query in a loop, use transactions
 
-✻ Sautéed for 6s · done 11:11 PM
+  The file is ~/.claude/placeholders/db.md. To change the text later, use /placeholders
+  change ++db: <new text>.
+
+✻ Worked for 9s · done 11:03 AM
 
 ❯ how should the tasting import write rows? one line ++db
 
-⏺ Validate every score (1-10) first, then in one db.transaction read the highest
-  tastings id once and write all rows with a single multi-row INSERT INTO tastings (id,
-  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, so a failed
-  import leaves nothing behind.
+⏺ In one db.transaction, with a single multi-row INSERT INTO tastings (batch_id, score)
+  VALUES (?, ?), (?, ?), … and every value bound, so a file is one 20 ms round trip
+  rather than one per row and either imports completely or not at all (split it into
+  large chunks inside the same transaction only if a file exceeds the database's
+  parameter limit).
 
-✻ Cooked for 3s · done 11:11 PM
+✻ Cogitated for 5s · done 11:03 AM
 ++db · Claude receives these lines now:                                             [-]
   bind SQL params, no query in a loop, use transactions
 close: move the caret off ++db · send as typed: ++/

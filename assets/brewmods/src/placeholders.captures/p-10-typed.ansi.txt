@@ -1,13 +1,13 @@
-  myself with the tests, not with a second agent review.
+  [1mHow[0m [1mit[0m [1mwas[0m [1mreviewed:[0m one agent simplified the code first without changing its
+  behavior, then two others reviewed separate areas. I reproduced their findings with my
+  own scripts before fixing them, and reran the scripts afterwards. I didn't run a
+  second round of agents on the fixes because they were small.
 
-  I also shortened [38;5;153mlistWithTastings[39m, [38;5;153maverageScore[39m and [38;5;153mfindBatch[39m before the review, so
-  your diff looks different from what you wrote.
+  [1mYour[0m [1mcall:[0m [38;5;153mbottle[39m with an unknown batch id still does nothing and reports no error, so
+  a mistyped id looks like success. The README doesn't say what should happen, so I
+  left it. Do you want it to throw instead?
 
-  [38;5;153mlistWithTastings[39m now uses [38;5;153mMap.groupBy[39m, which needs Node 21 or later. You're on v24,
-  but [38;5;153mpackage.json[39m doesn't set a minimum version, so check this if you deploy on
-  something older.
-
-[38;5;248m✻[39m [38;5;248mSautéed[39m [38;5;248mfor[39m [38;5;248m1m[39m [38;5;248m34s[39m [38;5;248m·[39m [38;5;248mdone[39m [38;5;248m11:10[39m [38;5;248mPM[39m
+[38;5;248m✻[39m [38;5;248mBaked for 1m 51s[39m [38;5;248m· done[39m [38;5;248m11:02 AM[39m
 [38;5;248mplaceholders 1[39m                                                                      [38;5;248m[-][39m
 [1m[38;5;220m++db[0m[38;5;248m  unknown placeholder[39m
 [38;5;248mmore: [4m[38;5;231mput the caret on ++db[0m[38;5;248m · send as typed: [4m[38;5;231m++/[0m[38;5;248m · help: [4m[38;5;231m/placeholders help[0m

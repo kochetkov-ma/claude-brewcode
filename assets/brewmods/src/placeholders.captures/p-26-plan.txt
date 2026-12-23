@@ -1,30 +1,30 @@
- 2. One transaction, five statements for any file size:
-    - look up the file's hash in imports; found: throw "already imported"
-    - read batches once; reject rows with an unknown batch id
-    - read tastings once; the next id is the highest id + 1, or 1 if empty (the
-      db.js stand-in has no MAX)
-    - add all rows with one multi-row INSERT, every value bound
-    - record the hash in imports, bound
- 3. Any error rolls everything back, so a corrected file can be imported again.
+ Design
 
- Decision to check: how "imported once" is enforced. Nothing records imports
- today, so a second run would silently duplicate scores. The plan adds an imports
- table (id = SHA-256 of the file content) to the seed in db.js. A hash rather
- than the file name, because the next file may also be called tastings.csv. Two
- files with identical content count as the same file. The real database behind the
- stand-in would need the same table; that migration is outside this repo.
-
- Not included: a command-line entry point (the database is in memory, so its result
- would be lost on exit), and splitting very large files into several INSERTs.
+ - New file tastings.js exports importTastings(db, csv). It takes the CSV text (the
+   caller reads the file) and returns the number of imported rows.
+ - Parse and validate before any SQL. The header must be batch_id,score. Each row needs
+   exactly two integers, with a score from 1 to 10. Accept CRLF and a trailing
+   newline. An error names the line number.
+ - Header only: return 0 and send no SQL.
+ - Write in one db.transaction (db.js), using tx as startBatch in batches.js does:
+   a. One query reads the ids of existing batches. Unknown ids throw an error that
+      lists them, because the schema has no foreign key to catch them.
+   b. One multi-row insert writes all rows in file order, with every value bound.
+ - Database rules: bind SQL params, no query in a loop, use transactions.
+ - No duplicate detection: the README says each file is imported once. A failed import
+   rolls back, so retrying it is safe.
+ - Size limit: one insert is bound by the database's parameter limit (two per row). A
+   file above it fails and writes nothing. No chunking until a real file needs it.
+ - Out of scope: a command-line entry point, schema changes, changes to db.js.
 
  TaskGraph
 
- ┌─────┬────────────────────┬────────────────────┬─────────────────────┬─────────┐
- │  #  │        Task        │       Owner        │        Scope        │ Blocked │
- │     │                    │                    │                     │    by   │
- ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤
- │     │                    │                    │ tastings.js,        │         │
- │ 1   │ Build the importer │ general-purpose    │ tastings.test.js    │ none    │
- │     │  and its tests     │                    │ (new), db.js (seed  │         │
- │     │                    │                    │ only)               │         │
- ├─────┼────────────────────┼────────────────────┼─────────────────────┼─────────┤
+ All owners are general-purpose agents. Nobody stages or commits. batches.js and
+ batches.test.js carry uncommitted work (staged feature, unstaged review fixes) and
+ stay untouched.
+
+ #: 1
+ Task: Write the import and its tests
+ Scope: tastings.js, tastings.test.js; style of batches.js and batches.test.js
+ Acceptance: All cases under Verification are tested; npm test passes
+ After: none

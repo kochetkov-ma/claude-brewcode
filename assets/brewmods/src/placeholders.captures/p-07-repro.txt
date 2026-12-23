@@ -1,27 +1,27 @@
-     d' }
-     … +13 lines (ctrl+o to expand)
+  When they report, each finding gets reproduced by someone other than its finder, and
+  I'll fix only the confirmed ones.
 
-⏺ I reproduced all three findings in batches.js:
+✻ Waiting for 2 background agents to finish
 
-  1. SQL injection in findBatch (line 27): x' OR '1'='1 returns batch 1. A real name
-     with an apostrophe, such as brewer's gold, isn't found.
-  2. No transaction in bottle (lines 31-32): if the tank update fails, the batch is
-     marked bottled but still occupies its tank.
-  3. One query per batch in listWithTastings (lines 15-17): listing 100 batches takes
-     101 queries.
+⏺ Agent "Review correctness and security" finished · 24s
 
-  I haven't fixed them yet, because the test reviewer is still running and changing
-  batches.js now could skew its results. Once it reports, I'll check its findings, then
-  fix everything confirmed in one pass.
+⏺ The correctness reviewer reports two defects, both already in your staged version:
+  - SQL injection: findBatch puts the name straight into the SQL, so a name with an
+    apostrophe also breaks it (batches.js:22).
+  - Non-atomic update: bottle runs its two updates without a transaction, so a failure
+    between them leaves the tank occupied by a bottled batch (batches.js:26-27).
+
+  Neither has been double-checked yet. I'm waiting for the performance and test
+  reviewer, then I'll reproduce all the findings together before fixing anything.
 
 ✻ Waiting for 1 background agent to finish
 
-⏺ Agent "Review test coverage of diff" finished · 44s
+⏺ Agent "Review performance and tests" finished · 37s
 
-⏺ The test reviewer reported four coverage gaps. I'll reproduce those in a scratch copy
-  before changing anything.
+⏺ Both reviews are in. I didn't find any of these, so I'll do the double-check myself
+  with my own script instead of rerunning theirs.
 
-· Tempering… (3s · ↓ 323 tokens · thought for 2s)
+✽ Crafting… (3s · ↓ 289 tokens · thought for 1s)
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ 

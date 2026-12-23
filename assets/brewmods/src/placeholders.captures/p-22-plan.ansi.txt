@@ -1,27 +1,27 @@
-[38;5;248m  ⎿  · Save ++db as drafted? → Save as drafted (Recommended)[39m
-
-[38;5;114m⏺[39m [1mbrewmod-placeholders - save_placeholder (MCP)[0m(name: "db", scope: "global",
-                                               description: "Database rules: bound
-                                               params, no query in a loop,
-                                               transactions", text: "bind SQL params, no
-                                               query in a loop, use transactions")
+                                               loop, use transactions", scope: "global",
+                                               text: "bind SQL params, no query in a
+                                               loop, use transactions")
 [38;5;248m  ⎿  [39msaved ++db (global): ~/.claude/placeholders/db.md
 
-[38;5;231m⏺[39m [38;5;153m++db[39m is saved globally in [38;5;153m~/.claude/placeholders/db.md[39m, so it works in all your
-  projects. Type [38;5;153m++db[39m anywhere in a prompt to insert:
+[38;5;231m⏺[39m [38;5;153m++db[39m is saved globally, so it works in all your projects. Type [38;5;153m++db[39m anywhere in a
+  prompt and it adds:
 
   [2m▎[0m [3mbind SQL params, no query in a loop, use transactions[0m
 
-[38;5;248m✻[39m [38;5;248mSautéed for 6s ·[39m [38;5;248mdone 11:11 PM[39m
+  The file is [38;5;153m~/.claude/placeholders/db.md[39m. To change the text later, use [38;5;153m/placeholders
+[39m  [38;5;153mchange[39m [38;5;153m++db:[39m [38;5;153m<new[39m [38;5;153mtext>[39m.
+
+[38;5;248m✻[39m [38;5;248mWorked for 9s · done 11:03 AM[39m
 
 [38;5;248m[48;5;236m❯ [38;5;231mhow should the tasting import write rows? one line ++db[39m
 
-[38;5;231m[49m⏺[39m Validate every score (1-10) first, then in one [38;5;153mdb.transaction[39m read the highest
-  [38;5;153mtastings[39m id once and write all rows with a single multi-row [38;5;153mINSERT INTO tastings (id,
-[39m  [38;5;153mbatch_id, score) VALUES (?, ?, ?), (?, ?, ?), …[39m with every value bound, so a failed
-  import leaves nothing behind.
+[38;5;231m[49m⏺[39m In one [38;5;153mdb.transaction[39m, with a single multi-row [38;5;153mINSERT INTO tastings (batch_id, score)
+[39m  [38;5;153mVALUES (?, ?), (?, ?), …[39m and every value bound, so a file is one 20 ms round trip
+  rather than one per row and either imports completely or not at all (split it into
+  large chunks inside the same transaction only if a file exceeds the database's
+  parameter limit).
 
-[38;5;248m✻[39m [38;5;248mCooked for 3s · done 11:11 PM[39m
+[38;5;248m✻[39m [38;5;248mCogitated for 5s · done 11:03 AM[39m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────
 [39m❯ plan the tasting import

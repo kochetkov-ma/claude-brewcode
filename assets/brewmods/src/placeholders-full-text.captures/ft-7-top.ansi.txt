@@ -17,14 +17,14 @@
      [38;5;153mYou orchestrate. Never code, build, test or debug in the main context: agents do[39m
      [38;5;153mthat; rerun a check only to verify a report.[39m
 
-     [38;5;153m1. Call TaskList. Reuse an existing graph, else create the whole graph with[39m
-        [38;5;153mTaskCreate before any work.[39m
-     [38;5;153m2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in[39m
-        [38;5;153mparallel.[39m
+     [38;5;153m1. Call TaskList. Reuse its graph, else create it all with TaskCreate before any[39m
+        [38;5;153mwork.[39m
+     [38;5;153m2. Use addBlockedBy only for a real data handoff; the rest runs in parallel.[39m
      [38;5;153m3. Set the owner with TaskUpdate, then launch the best-matching expert, else[39m
         [38;5;153mgeneral-purpose.[39m
      [38;5;153m4. Check and integrate every report. Completed means truly done. No loose ends[39m
         [38;5;153munless told otherwise: every failure, finding of medium severity or higher[39m
         [38;5;153mand defect in touched code becomes a task of this graph now; skip silently[39m
-        [38;5;153mwhat[39m [38;5;153maffects[39m [38;5;153mnothing[39m [38;5;153mand[39m [38;5;153mlies[39m [38;5;153moutside.[39m [38;5;153mFinish[39m [38;5;153monly[39m [38;5;153mwhen[39m [38;5;153mnothing[39m [38;5;153mis[39m [38;5;153mopen[39m [38;5;153mbut[39m
+        [38;5;153mwhat affects nothing and lies outside. Finish only when nothing is open but[39m
         [38;5;153mwhat[39m [38;5;153monly[39m [38;5;153mthe[39m [38;5;153muser[39m [38;5;153mcan[39m [38;5;153mdo.[39m [38;5;153mThis[39m [38;5;153mgives[39m [38;5;153mno[39m [38;5;153mright[39m [38;5;153mto[39m [38;5;153mpush,[39m [38;5;153mdeploy[39m [38;5;153mor[39m [38;5;153mdelete.[39m
+     [38;5;153m5.[39m [38;5;153mMandatory[39m [38;5;153mrounds,[39m [38;5;153mas[39m [38;5;153mtasks[39m [38;5;153min[39m [38;5;153mthis[39m [38;5;153morder:[39m [38;5;153msimplify,[39m [38;5;153mreview,[39m [38;5;153mfix.[39m [38;5;153mSimplify:[39m

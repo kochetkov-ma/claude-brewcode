@@ -1,102 +1,108 @@
 # session transcript rows and driver log (local time, Europe/Lisbon) behind the ⏩ factors in placeholders.story.js: real span / shown seconds
-# run 93.94/2.0=47.0 (enter+0.4 -> last TEXT), dialog 4.11/0.5=8.2 (enter+0.2 -> AskUserQuestion), save 2.51/0.4=6.3 (enter+0.1 -> TEXT), plan-mode answer 2.89/0.6=4.8 (enter+0.4 -> TEXT)
-# two tokens 26.51/0.4=66.3 (enter+0.4 -> plan dialog on screen, SEEN row)
-23:08:46.083 CAPTURE p-00-start
-23:08:47.788 CAPTURE p-01-plus
-23:08:49.508 CAPTURE p-02-menu
-23:08:49.525 KEY Up
-23:08:51.247 CAPTURE p-03-up1
-23:08:51.264 KEY Up
-23:08:52.945 CAPTURE p-04-up2
-23:08:52.962 KEY Up
-23:08:54.645 CAPTURE p-04-up3
-23:08:54.662 KEY Tab
-23:08:56.449 CAPTURE p-05-tab
-23:08:56.467 USER review the diff with agents ++r
-23:08:56.470 KEY Enter
-23:08:56.848 CAPTURE p-06-send
-23:08:58.055 TEXT I'll look at the diff first so I can size the revi
-23:08:58.868 TOOL Bash
-23:08:59.204 TOOL Read
-23:08:59.212 RESULT
-23:08:59.542 TOOL Read
-23:08:59.551 RESULT
-23:08:59.554 RESULT
-23:09:00.632 TOOL Read
-23:09:00.637 RESULT
-23:09:01.248 TOOL Bash
-23:09:01.428 RESULT
-23:09:05.941 TEXT The diff is small: four new functions and two test
-23:09:09.871 TOOL Edit
-23:09:09.880 RESULT
-23:09:10.356 TOOL Bash
-23:09:10.524 RESULT
-23:09:15.267 TOOL Agent (Review batches.js data access)
-23:09:15.272 RESULT
-23:09:18.618 TOOL Agent (Review test coverage of diff)
-23:09:18.623 RESULT
-23:09:20.146 TEXT Two reviewers are now running in the background: o
-23:09:30.984 NOTIFY agent finished
-23:09:32.580 TEXT The production-code reviewer reported three findin
-23:09:37.055 TOOL Bash
-23:09:37.123 RESULT
-23:09:40.382 TEXT I reproduced all three findings in `batches.js`:
-23:10:03.071 NOTIFY agent finished
-23:10:05.870 TEXT The test reviewer reported four coverage gaps. I'l
-23:10:06.000 CAPTURE p-07-repro (2 s sample)
-23:10:09.566 TOOL Bash
-23:10:10.083 RESULT
-23:10:11.015 TEXT All four gaps are confirmed: every mutation surviv
-23:10:12.768 TOOL Edit
-23:10:12.780 RESULT
-23:10:13.754 TOOL Edit
-23:10:13.765 RESULT
-23:10:15.383 TOOL Edit
-23:10:15.399 RESULT
-23:10:20.693 TOOL Edit
-23:10:20.709 RESULT
-23:10:25.047 TOOL Bash
-23:10:25.899 RESULT
-23:10:30.806 TEXT The review found three bugs in `batches.js` and fo
-23:10:51.769 CAPTURE p-08-done up=8
-23:10:54.074 CAPTURE p-09-cmd
-23:10:57.404 CAPTURE p-10-typed
-23:10:57.422 KEY Enter
-23:10:57.674 USER Placeholder helper. My request: <request>global add ++db: bi
-23:10:57.694 CAPTURE p-11-handoff
-23:10:58.909 TOOL ToolSearch
-23:10:58.911 RESULT
-23:10:59.754 TOOL mcp__brewmod-placeholders__list_placeholders
-23:10:59.758 RESULT
-23:11:01.734 TOOL AskUserQuestion
-23:11:03.453 CAPTURE p-12-dialog
-23:11:03.462 RESULT
-23:11:03.470 KEY Enter
-23:11:03.743 CAPTURE p-13-confirm
-23:11:05.009 TOOL mcp__brewmod-placeholders__save_placeholder
-23:11:05.022 RESULT
-23:11:06.082 TEXT `++db` is saved globally in `~/.claude/placeholder
-23:11:08.422 CAPTURE p-14-saved
-23:11:08.439 KEY BTab
-23:11:10.077 CAPTURE p-15-btab1
-23:11:10.096 KEY BTab
-23:11:11.741 CAPTURE p-16-btab2
-23:11:13.731 CAPTURE p-17-q
-23:11:15.519 CAPTURE p-18-qdb
-23:11:15.529 USER how should the tasting import write rows? one line ++db
-23:11:15.537 KEY Enter
-23:11:15.805 CAPTURE p-19-qsent
-23:11:18.825 TEXT Validate every score (1-10) first, then in one `db
-23:11:22.139 CAPTURE p-20-answer
-23:11:27.197 CAPTURE p-22-plan
-23:11:28.977 CAPTURE p-23-pdb
-23:11:30.753 CAPTURE p-24-pm
-23:11:30.764 USER plan the tasting import ++db ++m
-23:11:30.771 KEY Enter
-23:11:31.041 CAPTURE p-25-psent
-23:11:56.661 TOOL Write
-23:11:56.669 RESULT
-23:11:56.893 TOOL ToolSearch
-23:11:56.896 RESULT
-23:11:57.676 SEEN plan dialog on screen
-23:12:09.160 CAPTURE p-26-plan up=57
+# run 110.97/2.4=46.2 (enter+0.4 -> last TEXT), dialog 5.35/0.5=10.7 (enter+0.2 -> AskUserQuestion), save 3.79/0.4=9.5 (enter+0.1 -> TEXT), plan-mode answer 4.55/0.6=7.6 (enter+0.4 -> TEXT)
+# two tokens 26.68/0.4=66.7 (enter+0.4 -> plan dialog on screen, SEEN row); p-07-simplified and p-07-repro are 2 s samples taken during the turn, p-08-done, p-26-plan and p-27-rounds scrolled views
+11:00:27.280 CAPTURE p-00-start
+11:00:29.500 CAPTURE p-01-plus
+11:00:31.094 CAPTURE p-02-menu
+11:00:31.094 KEY Up
+11:00:32.675 CAPTURE p-03-up1
+11:00:32.675 KEY Up
+11:00:34.254 CAPTURE p-04-up2
+11:00:34.254 KEY Up
+11:00:35.842 CAPTURE p-04-up3
+11:00:35.842 KEY Tab
+11:00:37.556 CAPTURE p-05-tab
+11:00:37.557 KEY Enter
+11:00:37.571 USER review the diff with agents ++r
+11:00:37.991 CAPTURE p-06-send
+11:00:39.857 TEXT I'll look at the staged diff first so I can brief 
+11:00:40.480 TOOL Bash
+11:00:41.052 TOOL Bash
+11:00:41.123 RESULT
+11:00:41.177 RESULT
+11:00:41.343 TOOL Glob
+11:00:41.362 RESULT
+11:00:42.861 TOOL Bash
+11:00:43.240 RESULT
+11:00:45.431 TEXT The tests pass at baseline. The `++r` order is sim
+11:00:48.929 TOOL Agent (Simplify the staged diff)
+11:00:48.934 RESULT
+11:00:50.348 TEXT A separate agent is now simplifying the staged cod
+11:01:02.274 NOTIFY agent finished
+11:01:05.677 TEXT Simplification is finished. Next, two reviewers wi
+11:01:06.436 TOOL Bash
+11:01:06.721 RESULT
+11:01:10.434 TOOL Agent (Review correctness and security)
+11:01:10.440 RESULT
+11:01:14.220 TOOL Agent (Review performance and tests)
+11:01:14.226 RESULT
+11:01:16.370 TEXT The simplification holds up: I read its diff and t
+11:01:17.098 CAPTURE p-07-simplified (2 s sample)
+11:01:34.969 NOTIFY agent finished
+11:01:37.687 TEXT The correctness reviewer reports two defects, both
+11:01:51.335 NOTIFY agent finished
+11:01:53.710 TEXT Both reviews are in. I didn't find any of these, s
+11:01:54.649 CAPTURE p-07-repro (2 s sample)
+11:02:02.009 TOOL Bash
+11:02:02.394 TOOL Read
+11:02:02.679 TOOL Read
+11:02:03.172 RESULT
+11:02:03.190 RESULT
+11:02:03.191 RESULT
+11:02:05.245 TEXT I reproduced every finding. Now I'll fix those and
+11:02:07.539 TOOL Edit
+11:02:07.553 RESULT
+11:02:08.587 TOOL Edit
+11:02:08.599 RESULT
+11:02:10.489 TOOL Edit
+11:02:10.504 RESULT
+11:02:11.540 TOOL Edit
+11:02:11.603 RESULT
+11:02:17.624 TOOL Edit
+11:02:17.634 RESULT
+11:02:19.726 TOOL Bash
+11:02:21.220 RESULT
+11:02:28.923 TEXT The review found three real bugs and several test 
+11:02:47.223 CAPTURE p-09-cmd
+11:02:51.044 CAPTURE p-10-typed
+11:02:51.044 KEY Enter
+11:02:51.327 USER Placeholder helper. My request: <request>global add ++db: bind SQL params, no qu
+11:02:51.394 CAPTURE p-11-handoff
+11:02:52.945 TOOL ToolSearch
+11:02:52.950 RESULT
+11:02:54.204 TOOL mcp__brewmod-placeholders__list_placeholders
+11:02:54.214 RESULT
+11:02:56.595 TOOL AskUserQuestion
+11:02:58.377 CAPTURE p-12-dialog
+11:02:58.377 KEY Enter
+11:02:58.393 RESULT
+11:02:58.727 CAPTURE p-13-confirm
+11:03:00.454 TOOL mcp__brewmod-placeholders__save_placeholder
+11:03:00.531 RESULT
+11:03:02.271 TEXT `++db` is saved globally, so it works in all your 
+11:03:04.682 CAPTURE p-14-saved
+11:03:04.682 KEY BTab
+11:03:06.384 CAPTURE p-15-btab1
+11:03:06.385 KEY BTab
+11:03:08.054 CAPTURE p-16-btab2
+11:03:11.205 CAPTURE p-17-q
+11:03:13.336 CAPTURE p-18-qdb
+11:03:13.336 KEY Enter
+11:03:13.360 USER how should the tasting import write rows? one line ++db
+11:03:13.880 CAPTURE p-19-qsent
+11:03:18.284 TEXT In one `db.transaction`, with a single multi-row `
+11:03:22.606 CAPTURE p-20-answer
+11:03:25.366 CAPTURE p-22-plan
+11:03:27.702 CAPTURE p-23-pdb
+11:03:30.542 CAPTURE p-24-pm
+11:03:30.543 KEY Enter
+11:03:30.578 USER plan the tasting import ++db ++m
+11:03:31.407 CAPTURE p-25-psent
+11:03:37.124 TEXT I already know this code from the review, so I onl
+11:03:38.146 TOOL Bash
+11:03:39.779 RESULT
+11:03:55.913 TOOL Write
+11:03:55.967 RESULT
+11:03:56.040 TOOL ToolSearch
+11:03:56.064 RESULT
+11:03:57.622 SEEN plan dialog on screen

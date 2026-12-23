@@ -53,7 +53,7 @@ Each part works alone: leave out the lines you do not want.
 | [brewmod-reminders](brewmod-reminders/README.md) | `/remind every weekday 9:00 check prod` writes a file; a later session shows it when it is due, and `**1` runs it |
 
 <p align="center">
-  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; the ++r review finds three DB bugs, which are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and adds a task graph.">
+  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks.">
 </p>
 
 | Placeholder | Claude will |

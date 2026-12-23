@@ -1,13 +1,13 @@
-  myself with the tests, not with a second agent review.
+  How it was reviewed: one agent simplified the code first without changing its
+  behavior, then two others reviewed separate areas. I reproduced their findings with my
+  own scripts before fixing them, and reran the scripts afterwards. I didn't run a
+  second round of agents on the fixes because they were small.
 
-  I also shortened listWithTastings, averageScore and findBatch before the review, so
-  your diff looks different from what you wrote.
+  Your call: bottle with an unknown batch id still does nothing and reports no error, so
+  a mistyped id looks like success. The README doesn't say what should happen, so I
+  left it. Do you want it to throw instead?
 
-  listWithTastings now uses Map.groupBy, which needs Node 21 or later. You're on v24,
-  but package.json doesn't set a minimum version, so check this if you deploy on
-  something older.
-
-✻ Sautéed for 1m 34s · done 11:10 PM
+✻ Baked for 1m 51s · done 11:02 AM
 
 ────────────────────────────────────────────────────────────────────────────────────────
 ❯ /placeholders global add

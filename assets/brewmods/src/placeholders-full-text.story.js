@@ -49,6 +49,7 @@ window.PH_STORY = {
     { screen: 'ft-5-fill', has: '++m? = /placeholders show ++m · not sent to Claude ·', why: 'P1 notice (show.ts)' },
     { screen: 'ft-5-fill', has: '❯\u00a0/placeholders show ++m\n', why: 'P1 fill in the box' },
     { screen: 'ft-6-print', has: 'instruction files\n', why: 'last line of the m.plan.md part' },
+    { screen: 'ft-6-print', has: '     - in it the rounds of step 5 as tasks, after large parts and at the end:\n       simplify, review, fix. Without them the plan is not finished\n', why: 'the rounds of 8.3.0 in the plan part' },
     { screen: 'ft-6-print', has: '⏸ manual mode on · ? for shortcuts', why: 'idle footer: no Claude turn running' },
     { screen: 'ft-7-top', has: '❯ /placeholders show ++m\n', why: 'the command that printed it' },
     { screen: 'ft-7-top', has: 'brewmod-placeholders: ++m · full text as sent · plan mode off', why: 'show output head (show.ts)' },

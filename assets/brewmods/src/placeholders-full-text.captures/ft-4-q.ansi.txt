@@ -10,14 +10,14 @@
   [1m[38;5;231mYou orchestrate. Never code, build, test or debug in the main context: agents do[0m
   [1m[38;5;231mthat; rerun a check only to verify a report.[0m
   [1m[38;5;231m [0m
-  [1m[38;5;231m1. Call TaskList. Reuse an existing graph, else create the whole graph with[0m
-  [1m[38;5;231m   TaskCreate before any work.[0m
-  [1m[38;5;231m2. Use addBlockedBy/addBlocks only for a real data handoff; the rest runs in[0m
-  [1m[38;5;231m   parallel.[0m
+  [1m[38;5;231m1. Call TaskList. Reuse its graph, else create it all with TaskCreate before any[0m
+  [1m[38;5;231m   work.[0m
+  [1m[38;5;231m2. Use addBlockedBy only for a real data handoff; the rest runs in parallel.[0m
   [1m[38;5;231m3. Set the owner with TaskUpdate, then launch the best-matching expert, else[0m
   [1m[38;5;231m   general-purpose.[0m
-  [38;5;248m...[39m [38;5;248m25[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
-  [38;5;73mnot[39m [38;5;73msent[39m [38;5;73mnow[39m [38;5;73m·[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds[39m [38;5;73m14[39m [38;5;73mlines[39m
+  [1m[38;5;231m4. Check and integrate every report. Completed means truly done. No loose ends[0m
+  [38;5;248m...[39m [38;5;248m26[39m [38;5;248mmore[39m [38;5;248mlines[39m [38;5;248m·[39m [38;5;248mwhole[39m [38;5;248mtext:[39m [4m[38;5;231m/placeholders show ++m[0m[38;5;248m or[39m [4m[38;5;231m++m?[0m[38;5;248m alone[39m [38;5;231m[Enter][39m
+  [38;5;73mnot[39m [38;5;73msent[39m [38;5;73mnow[39m [38;5;73m·[39m [38;5;73mplan[39m [38;5;73mmode[39m [38;5;73madds[39m [38;5;73m15[39m [38;5;73mlines[39m
 [38;5;248mclose:[39m [4m[38;5;231mmove the caret off ++m[0m[38;5;248m ·[39m [38;5;248msend[39m [38;5;248mas[39m [38;5;248mtyped:[39m [4m[38;5;231m++/[0m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@ A placeholder is a short word such as `++r` that adds a saved text to your promp
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
-  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; the ++r review finds three DB bugs, which are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and adds a task graph." width="800" height="711" loading="lazy" />
+  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
   <br /><small>Pick <code>++r</code>, read its text, send: the review finds DB bugs. Then add <code>++db</code> in one line and use it. Real session, sped up where the title bar shows ⏩.</small>
 </p>
 
@@ -58,6 +58,7 @@ Your prompt goes out as typed. Next to it Claude gets the text behind `++r`, whi
 User typed `++r` — Two-phase review discipline is active for this turn:
 
 Every significant change gets a round in this order: simplify, review, fix.
+1) Simplify, always by a separate agent: cut over-engineering, same behavior.
 ...
 ```
 
@@ -211,11 +212,11 @@ In plan mode `++m` stays read-only and puts the role, the task graph and the rou
 
 ### Two-phase review
 
-[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) gives every significant change a round: simplify it, have several agents review it, fix. Someone other than the finder reproduces each finding, and only confirmed ones are fixed. If the fixes change much code, the round starts again. In plan mode these steps go into the plan.
+[`++r`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/r.md) gives every significant change a round: an agent of its own simplifies it, then several others review it, then come the fixes. Someone other than the finder reproduces each finding, and only confirmed ones are fixed. If the fixes change much code, the round starts again. In plan mode these steps go into the plan.
 
 ### Anti-regression review
 
-[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, simplify, review, fix, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
+[`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, with an agent of its own to simplify, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
 
 ### Clean-up
 

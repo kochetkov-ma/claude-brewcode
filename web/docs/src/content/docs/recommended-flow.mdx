@@ -99,7 +99,7 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 
 | When | Type | What happens |
 |------|------|--------------|
-| after a change made without `++m` | `++r check the diff` | the change is simplified, agents review it, someone other than the finder reproduces each finding, only confirmed ones are fixed |
+| after a change made without `++m` | `++r check the diff` | one agent simplifies the change, others review it, someone other than the finder reproduces each finding, only confirmed ones are fixed |
 | after a phase of a larger task | `++rr review phase 1` | the same, with one question first: does everything that worked still work? |
 | before the merge | `/superreview deep review of the CSV export` | your checks run, domain experts read their files, one pass compares the result with your request. It reports and fixes nothing |
 

@@ -1,9 +1,9 @@
-⏺ Validate every score (1-10) first, then in one db.transaction read the highest
-  tastings id once and write all rows with a single multi-row INSERT INTO tastings (id,
-  batch_id, score) VALUES (?, ?, ?), (?, ?, ?), … with every value bound, so a failed
-  import leaves nothing behind.
+  VALUES (?, ?), (?, ?), … and every value bound, so a file is one 20 ms round trip
+  rather than one per row and either imports completely or not at all (split it into
+  large chunks inside the same transaction only if a file exceeds the database's
+  parameter limit).
 
-✻ Cooked for 3s · done 11:11 PM
+✻ Cogitated for 5s · done 11:03 AM
 ++m · Claude receives these lines now:                                              [-]
   User typed `++m` — Manager + Plan Mode is active for this turn:
 
@@ -11,15 +11,15 @@
 
   You orchestrate. Never code, build, test or debug in the main context: agents do
   that; rerun a check only to verify a report.
-  ... 32 more lines
+  ... 33 more lines
   plan mode adds:
   Stay read-only, no task or board writes either; agents only explore.
 
-  This text is gone after approval, so the plan contains, short, in English and
+  This text is gone after approval, so the plan contains, in short English
   without code:
-  - first "[ROLE: MANAGER]" with the five protocol steps, word for word
+  - first "[ROLE: MANAGER]" and its five steps, word for word
   - STEP 0, first after approval, word for word: "Re-assume the MANAGER role. Call
-  ... 8 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
+  ... 9 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
 also: ++db
 close: move the caret off ++m · send as typed: ++/
 
