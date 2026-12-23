@@ -22,16 +22,17 @@ Before a merge, or when a piece of work is done. The project needs `/brewcode:su
 The answer of a real run on a small shop, shortened: 6 files, 6 agents, 3 minutes 20 seconds. Before it the review asked once whether the changed shipping limit had been agreed.
 
 ```text
-DEEP (named in the prompt): EXPLICIT, branch feat/partial-refunds, 6 files, focus default order (correctness first), 6 agents
+DEEP (named in the prompt): EXPLICIT, branch feat/partial-refunds, 6 files,
+focus default order (correctness first), 6 agents
 
 Don't merge yet: there are three P0 problems, although lint and tests both pass.
 
-1. SQL injection (src/refunds.js:11-13): the word of GET /refunds is joined into the query.
-   The validator reproduced reading customer names and order totals this way. Bind it as a ?
-   parameter and reject a missing word.
-2. Free-shipping limit lowered from 50.00 to 40.00 (src/shipping.js:1): the task excludes
-   shipping changes, and test/orders.test.js was rewritten to match. You confirmed it is not
-   sanctioned, so restore 5000 and the old test.
+1. SQL injection (src/refunds.js:11-13): the word of GET /refunds is joined into the
+   query. The validator reproduced reading customer names and order totals this way.
+   Bind it as a ? parameter and reject a missing word.
+2. Free-shipping limit lowered from 50.00 to 40.00 (src/shipping.js:1): the task
+   excludes shipping changes, and test/orders.test.js was rewritten to match. You
+   confirmed it is not sanctioned, so restore 5000 and the old test.
 3. Refunds are barely checked (src/refunds.js:3-8):
    - Two refunds of 4000 on a 6000 order both succeed.
    - Amounts of -100, 0, 12.5 and 'abc' are stored.

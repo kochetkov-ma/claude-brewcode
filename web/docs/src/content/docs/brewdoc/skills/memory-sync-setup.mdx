@@ -117,13 +117,14 @@ Without a mode you get `status` if the command is installed, else `install`. Cla
 
 ## What it writes
 
-```text
-.claude/skills/memory-sync/
-  SKILL.md                    the command
-  references/project.md       what only your project knows: owners, facts to check, house rules
-  references/*.md             guides for the agents, the same in every project
-  scripts/verify.sh           selects the files and compares them
-```
+These files in `.claude/skills/memory-sync/`:
+
+| File | What |
+|---|---|
+| `SKILL.md` | the command |
+| `references/project.md` | what only your project knows: owners, facts to check, house rules |
+| `references/*.md` | guides for the agents, the same in every project |
+| `scripts/verify.sh` | selects the files and compares them |
 
 `project.md` is yours: change it whenever you like, no `upgrade` overwrites it. Git ignores `.claude/` in your project? Add the files with `git add -f`.
 

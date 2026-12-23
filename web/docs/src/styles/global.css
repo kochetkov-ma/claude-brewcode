@@ -56,7 +56,6 @@
 :root [data-kind='mod'],
 :root [data-kind='mod'] .prose {
   --tw-prose-links: var(--mod);
-  --tw-prose-code: var(--mod);
 }
 
 /* Callout and Steps are not-prose: typography does not colour their links */
@@ -147,7 +146,7 @@ article > div > table {
 
 .prose td,
 .prose th {
-  @apply px-3 py-2;
+  @apply px-2 py-1.5 sm:px-3 sm:py-2;
 }
 
 .prose ol {

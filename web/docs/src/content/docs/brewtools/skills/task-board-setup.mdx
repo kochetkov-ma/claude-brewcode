@@ -145,20 +145,18 @@ Without a mode you get `status` if there is a board, else `install`. A path in t
 
 ## What it writes
 
-```text
-.claude/
-  agents/task-tracker.md         keeps the board for other agents or in the background
-  skills/task-board/SKILL.md     the command /task-board
-  skills/task-spec/SKILL.md      the command /task-spec
-  rules/tasks.md                 points to the rules when a file of the board is touched
-  features/
-    board.md                     the list, written by the script
-    TRACKER.md                   all rules of the board
-    tasks.mjs                    the script
-    templates/                   the skeletons of a new task and a new spec
-    .kit.json                    limits, and what was installed
-    .gitignore                   keeps local/ out of Git
-```
+| In `.claude/` | What |
+|---|---|
+| `agents/task-tracker.md` | keeps the board for other agents or in the background |
+| `skills/task-board/SKILL.md` | the command `/task-board` |
+| `skills/task-spec/SKILL.md` | the command `/task-spec` |
+| `rules/tasks.md` | points to the rules when a file of the board is touched |
+| `features/board.md` | the list, written by the script |
+| `features/TRACKER.md` | all rules of the board |
+| `features/tasks.mjs` | the script |
+| `features/templates/` | the skeletons of a new task and a new spec |
+| `features/.kit.json` | limits, and what was installed |
+| `features/.gitignore` | keeps `local/` out of Git |
 
 Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) make `features/` visible to it; add the agent, the two skills and the rule with `git add -f`. A board installed before you added the lines never deletes a task; set `"archive": 30` in `.kit.json` to have old tasks cleaned up.
 

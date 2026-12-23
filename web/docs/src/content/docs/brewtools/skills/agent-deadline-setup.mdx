@@ -62,13 +62,12 @@ Without a mode you get `status` if the limit is installed, else `install`.
 
 ## What it writes
 
-```text
-.claude/
-  agent-deadline.json                the config
-  settings.json                      two hook entries are added
-  hooks/agent-deadline-guard.mjs     checks the time before each tool call
-  hooks/agent-deadline-cleanup.mjs   notes when a subagent stops
-```
+| In `.claude/` | What |
+|---|---|
+| `agent-deadline.json` | the config |
+| `settings.json` | two hook entries are added |
+| `hooks/agent-deadline-guard.mjs` | checks the time before each tool call |
+| `hooks/agent-deadline-cleanup.mjs` | notes when a subagent stops |
 
 It works at once, without a restart, and needs Node.js on your `PATH`. Commit all four files: a clone that has the hook entries but no config runs without a limit, and you get a message about it once per session. Git ignores `.claude/` in your project? Add the files with `git add -f`.
 

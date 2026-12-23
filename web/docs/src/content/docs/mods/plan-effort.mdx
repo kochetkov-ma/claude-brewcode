@@ -3,7 +3,7 @@ title: "Plan-mode effort"
 description: "xhigh while Claude plans, your session effort everywhere else. A row above the prompt in the plan-mode color shows when the raise is active."
 order: 42
 ---
-import { Badge, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
+import { Badge, Card, CardGrid, Console, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
 
 # Plan-mode effort
 
@@ -14,7 +14,7 @@ A plan is worth more thinking than the typing that follows. This mod sends the m
 {/* Stable deep link, shared outside the docs: /mods/plan-effort/#demo. Keep the id. */}
 <p align="center" id="demo">
   <img src="/brewmods/plan-effort.gif" alt="Claude Code terminal, new session at effort high: Shift+Tab into plan mode, the first prompt shows a toast and a teal row above the prompt, plan mode, effort xhigh for this mode; Shift+Tab out removes the row." width="800" height="546" loading="lazy" />
-  <br /><small>Real session at effort <code>high</code>, sped up where the title bar shows ⏩.</small>
+  <br /><small>Real session at effort <code>high</code>, sped up in places.</small>
 </p>
 
 <SourceLink path="brewmod-plan-effort/README.md" anchor="plan-mode-effort" variant="mod" />
@@ -90,13 +90,11 @@ The mod only raises. If your session already runs at the plan level or above, no
 | `/plan-effort <level>` | Sets the plan level: `plan effort: xhigh -> max` |
 | `/plan-effort help` | The status with a short explanation |
 
-```text
-plan effort  xhigh  (medium | high | xhigh | max)
+<Console text={`plan effort  xhigh  (medium | high | xhigh | max)
 session      medium -> raised to xhigh in plan mode
 mode now     plan
 /plan-effort <level>   set the plan-mode effort
-/plan-effort           show this status
-```
+/plan-effort           show this status`} />
 
 In a session with the sidebar, `mode now` adds `(plan sidebar: only the turn that /plan <request> starts is raised)`.
 

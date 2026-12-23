@@ -23,18 +23,15 @@ It takes one to three minutes if your project has agents for its code; each new 
 /brewcode:superreview-setup install, weight reuse highest
 ```
 
-The project then has these files:
+The project then has the agent `.claude/agents/intent-guard.md`, which compares what was asked with what was delivered, and these files in `.claude/skills/superreview/`:
 
-```text
-.claude/
-  agents/intent-guard.md
-  skills/superreview/
-    SKILL.md
-    references/        agent-prompt.md, report-template.md, scope.md, validator.md
-    scripts/review.sh
-    slots.txt          your project's values: agents, paths, commands, tracker
-    .baseline          the templates these files were made from
-```
+| File | What |
+|---|---|
+| `SKILL.md` | the command `/superreview` |
+| `references/` | `agent-prompt.md`, `report-template.md`, `scope.md`, `validator.md` |
+| `scripts/review.sh` | the script of the command |
+| `slots.txt` | your project's values: agents, paths, commands, tracker |
+| `.baseline` | the templates these files were made from |
 
 Commit them, then start a review and name a folder, branch or commit: `/superreview src/billing`. [What it answers](/brewcode/skills/review/#example).
 

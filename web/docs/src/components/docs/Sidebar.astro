@@ -12,7 +12,7 @@ const inMods = modSlugs.includes(currentSlug);
 const isActivePlugin = (slug?: string) =>
   !!slug && !inMods && currentSlug.startsWith(`${slug.split('/')[0]}/`);
 const linkClass = (active: boolean, mod: boolean) => [
-  'rounded-lg min-h-10 lg:min-h-0',
+  'rounded-lg min-h-10 lg:min-h-0 content-center',
   active
     ? mod
       ? 'active bg-mod/15 text-mod font-medium'
@@ -27,7 +27,7 @@ const linkClass = (active: boolean, mod: boolean) => [
       const isMod = section.kind === 'mod';
       const visible = section.items.filter((item) => !item.hidden);
       const body = (
-        <ul>
+        <ul class:list={[isMod && 'pr-1']}>
           {visible.map((item) =>
             item.children && item.children.length > 0 ? (
               <li>
@@ -73,7 +73,7 @@ const linkClass = (active: boolean, mod: boolean) => [
       return (
         <>
           {section.eyebrow && (
-            <li class="mt-6 mb-1 px-3 text-[0.6875rem] font-headline uppercase tracking-widest text-base-content/50" aria-hidden="true">
+            <li class="mt-6 mb-1 px-3 text-[0.6875rem] font-headline uppercase tracking-widest text-base-content/60" aria-hidden="true">
               {section.eyebrow}
             </li>
           )}
