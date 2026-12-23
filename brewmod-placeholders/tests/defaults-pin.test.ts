@@ -14,8 +14,8 @@ const SPEC_BODIES: Record<string, { sha256: string; len: number }> = {
   'go.plan': { sha256: '6cb6e955a98fa738532e41f81ea05f5c5ba75583695b4c319fef8e56d6d4d115', len: 372 },
   m: { sha256: '2fe4ab22ef9bf0102178dc1fe0cb79881e7c558d6e10fe1f957e295b5be3647f', len: 1983 },
   'm.plan': { sha256: '45d641b4266b300489b6c305e599cddb6523224f4213dfe02c526a15d9398ad3', len: 881 },
-  r: { sha256: 'a75745a91e7f65be99a2a3bc55dfde29ba29d26011b8e693648f1d8c178f8aa9', len: 592 },
-  rr: { sha256: '7a0f87b1ac97f47c0eca86411efae28794dd28047f5a23a0cf77d0354a4b1e91', len: 806 },
+  r: { sha256: '38805d06ab3770d6cfaf2b7f6c6344f653af4400c64accd754e85e1322e5fc41', len: 597 },
+  rr: { sha256: 'f5ea6dde5ba88bca7a098541896a745fcf90df4e2be0fb60e7db0dbb8407c6bf', len: 793 },
   take: { sha256: 'e0536f22dd93f0b3f920548c2ca5dd4be7933a098ef987eb0dbd37dfc49b0384', len: 826 },
 }
 

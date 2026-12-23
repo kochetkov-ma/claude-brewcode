@@ -183,8 +183,8 @@ const R_ROWS = [
   'User typed `++r` — Two-phase review discipline is active for this turn:',
   ' ',
   'Every significant change gets a round in this order: simplify, review, fix.',
-  '1) Simplify, always: cut over-engineering, needless code; same behavior.',
-  '2) Review by several matching agents, else general-purpose; a big one by area.',
+  '1) Simplify, always by a separate agent: cut over-engineering, same behavior.',
+  '2) Then review by several matching agents, else general-purpose; big: by area.',
   '   Finding = defect with path:line, evidence (failing command or input).',
   '   Double-check: someone other than its finder reproduces each finding.',
   '3) Fix confirmed findings only, re-check; much code changed: whole round again.',
@@ -482,8 +482,8 @@ const RR_ROWS = [
   'User typed `++rr` — Anti-regression review discipline is active for this turn:',
   ' ',
   'Every significant phase gets a round in this order: simplify, review, fix.',
-  '1) Simplify, always: cut over-engineering, needless code; same behavior.',
-  '2) One review by a matching agent, else general-purpose; a large one by area.',
+  '1) Simplify, always by a separate agent: cut over-engineering, same behavior.',
+  '2) Then one review by a matching agent, else general-purpose; big: by area.',
   '   Axes: no regression (primary), project conventions and patterns, new',
   '   functionality works. Finding = defect on an axis with path:line and evidence',
   '   (failing command or input, broken caller).',
@@ -670,7 +670,7 @@ const slowFocus = (on: On, clock: { sleep: (ms: number) => Promise<void> }, ms: 
   })
   return writes
 }
-const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 5 more lines · whole text: /placeholders show ++rr', RR_FOOT]
+const RR_GROWN24 = ['++rr', RECV, ...RR_ROWS, '... 4 more lines · whole text: /placeholders show ++rr', RR_FOOT]
 
 test('GIVEN ++r? held and our empty answer releasing it WHEN Backspace brings back ++r and its ++rr row while the release write is in flight THEN the menu focus goes out after it and the band stays capped', async ($, on) => {
   const clock = mock.clock(on, { now: 0 })
@@ -748,7 +748,7 @@ test('GIVEN ++r with its menu open and the focus write for the space after it re
       { name: null, isQuery: false, isMenuOpen: false },
       { name: 'rr', isQuery: false, isMenuOpen: false },
     ],
-    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 6 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
+    band: ['++rr', RECV, ...RR_ROWS.slice(0, 8), '... 5 more lines · whole text: /placeholders show ++rr', 'also: ++r', RR_FOOT],
   })
 })
 

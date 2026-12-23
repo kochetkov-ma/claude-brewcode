@@ -9,8 +9,8 @@ header: "User typed `{token}` — Two-phase review discipline is active for this
 legacy: review-double
 ---
 Every significant change gets a round in this order: simplify, review, fix.
-1) Simplify, always: cut over-engineering, needless code; same behavior.
-2) Review by several matching agents, else general-purpose; a big one by area.
+1) Simplify, always by a separate agent: cut over-engineering, same behavior.
+2) Then review by several matching agents, else general-purpose; big: by area.
    Finding = defect with path:line, evidence (failing command or input).
    Double-check: someone other than its finder reproduces each finding.
 3) Fix confirmed findings only, re-check; much code changed: whole round again.

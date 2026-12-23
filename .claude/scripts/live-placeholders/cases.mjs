@@ -42,7 +42,7 @@ const PLUS_NOTE = 'not sent now · plan mode adds 1 line'
 const R_HEAD = 'User typed `++r` — Two-phase review discipline is active for this turn:'
 const R_TOP = 'Every significant change gets a round in this order'
 // The first band row of ++r that a menu-capped 80x24 band leaves out.
-const R_ROW4 = '1) Simplify, always: cut over-engineering'
+const R_ROW4 = '1) Simplify, always by a separate agent'
 const R_LAST = 'returns the verdict first.'
 const RR_TOP = 'Every significant phase gets a round in this order'
 const M_HEAD = 'User typed `++m` — Manager mode is active for this turn:'
