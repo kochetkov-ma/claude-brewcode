@@ -55,7 +55,7 @@ For other flagged site contents, review the manifest, then rerun with `--confirm
 For current site limits, run the helper's `limits` command or query the public API.
 
 ```bash
-curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.3.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -s --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Ownership and updates

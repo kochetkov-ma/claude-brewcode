@@ -7,7 +7,7 @@ argument-hint: "[prompt] [status|install|upgrade|enable|disable|uninstall|purge]
 allowed-tools: [Read, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/generate.sh *)', Agent, AskUserQuestion]
 license: MIT
 ---
-<!-- brewcode-meta: version=8.3.0 content_version=8.1.1 generated_by=brewdoc:memory-sync-setup -->
+<!-- brewcode-meta: version=8.4.0 content_version=8.1.1 generated_by=brewdoc:memory-sync-setup -->
 
 # Memory Sync Setup
 
