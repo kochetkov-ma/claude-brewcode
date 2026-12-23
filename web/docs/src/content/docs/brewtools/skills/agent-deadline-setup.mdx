@@ -1,13 +1,19 @@
 ---
-title: "Agent Deadline Setup"
+title: "agent-deadline-setup"
 description: "Give subagents a time limit in this project: a notice at 80% of the budget, and only tools to save and report once it is spent"
 order: 3128
 ---
 import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# Agent Deadline Setup
+# agent-deadline-setup
 
-Claude Code has no time limit for subagents: one that loses its way goes on and on, and one that hits `maxTurns` returns only a part of its result. `/brewtools:agent-deadline-setup` adds a soft limit. At 80% of the time a subagent is told to finish; once the time is spent, only the tools it needs to save and report still work. Nothing is killed: the subagent writes its report itself.
+After this setup every subagent of your project has a time limit, which Claude Code itself does not have. At 80% of the time a subagent is told to finish; once the time is spent, only the tools it needs to save and report still work. Nothing is killed: the subagent writes its report itself.
+
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
+
+## When to use
+
+Subagents in your project lose their way and go on and on, or hit `maxTurns` and return only a part of their result. It does not limit the main session, and it does not cut a single long command short. The setup takes about a minute.
 
 ## Example
 
@@ -22,9 +28,7 @@ Time budget notice (agent-deadline hook): 16 of 20 min used. Start no new work.
 Finish the edit already open or undo it, so that every file is left working, and
 open no other. Run your last check now: Bash is blocked once the budget is spent.
 Save results to a file if the task expects one. Then return. Final report: done,
-not done, files left half-changed (or "none"), next steps. After the budget only
-these tools stay available: Read, Write, Edit, NotebookEdit, TodoWrite,
-TaskUpdate, SubagentHandback.
+not done, files left half-changed (or "none"), next steps. […]
 ```
 
 ## What happens when
@@ -35,7 +39,7 @@ TaskUpdate, SubagentHandback.
 | 100% | only `Read`, `Write`, `Edit`, `NotebookEdit`, `TodoWrite`, `TaskCreate`, `TaskUpdate` and `SubagentHandback`; `Bash`, `Agent`, `WebFetch` and the like are refused with the reason |
 | 200% | only `Write`, `Edit` and `SubagentHandback` |
 
-An agent of a workflow can always return its result. The main session has no limit.
+An agent of a workflow can always return its result.
 
 ## Modes
 
@@ -43,7 +47,7 @@ An agent of a workflow can always return its result. The main session has no lim
 /brewtools:agent-deadline-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [minutes] [auto]
 ```
 
-Write the prompt in any language. Without one you get `status` if the limit is installed, else `install`. With `auto`, or "ask me nothing", no question comes: the budget is then 20 minutes unless you name another.
+Without a mode you get `status` if the limit is installed, else `install`.
 
 | Mode | What it does |
 |---|---|
@@ -54,19 +58,18 @@ Write the prompt in any language. Without one you get `status` if the limit is i
 | `uninstall` | removes the hooks and their registration, keeps the config. A hook you edited stays as `<file>.bak.<time>` |
 | `purge` | removes the config and edited hooks too |
 
-After either of them [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) leaves the limit out unless you name it: the config that `uninstall` keeps says that you removed it, and `purge` writes a line into `.claude/setup-skip.txt`, which `install` takes out again.
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here the budget is then 20 minutes unless you name another.
 
 ## What it writes
 
-```text
-.claude/
-  agent-deadline.json                the config
-  settings.json                      two hook entries are added
-  hooks/agent-deadline-guard.mjs     checks the time before each tool call
-  hooks/agent-deadline-cleanup.mjs   notes when a subagent stops
-```
+| In `.claude/` | What |
+|---|---|
+| `agent-deadline.json` | the config |
+| `settings.json` | two hook entries are added |
+| `hooks/agent-deadline-guard.mjs` | checks the time before each tool call |
+| `hooks/agent-deadline-cleanup.mjs` | notes when a subagent stops |
 
-It works at once, without a restart, and needs Node.js on your `PATH`. Commit all four files: a clone that has the hook entries but no config runs without a limit, and you get a message about it once per session.
+It works at once, without a restart, and needs Node.js on your `PATH`. Commit all four files: a clone that has the hook entries but no config runs without a limit, and you get a message about it once per session. Git ignores `.claude/` in your project? Add the files with `git add -f`.
 
 ## Config
 
@@ -84,7 +87,7 @@ Change `.claude/agent-deadline.json` by hand; the next tool call uses it. Exampl
 | `hardStopRatio` | the multiple of the budget where the shortest tool list starts; 2 if missing |
 | `readOnlyAgentTypes` | types that cannot write and are never told to save files; replaces the default `["Explore", "Plan"]` |
 
-## Limits
+## Good to know
 
 - The time is checked only before a tool call. One long `Bash` command is not cut short; `BASH_MAX_TIMEOUT_MS` does that.
 - The clock starts at the first tool call, and the time a permission prompt waits for you counts. A subagent that is resumed within 5 minutes keeps its old clock, later it gets a new one.
@@ -96,8 +99,8 @@ Change `.claude/agent-deadline.json` by hand; the next tool call uses it. Exampl
 
 <CardGrid>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
-  <Card title="Setup Status" icon="clipboard" href="/brewcode/skills/setup-status/">Shows every setup in a project and what to run next.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/agent-deadline-setup">The skill, its script and both hooks.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/agent-deadline-setup">The skill, its script and both hooks.</Card>
+  <Card title="setup-status" icon="clipboard" href="/brewcode/skills/setup-status/">Shows every setup in a project and what to run next.</Card>
 </CardGrid>
 
 <UpdateNotice />

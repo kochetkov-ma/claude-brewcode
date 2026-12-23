@@ -1,13 +1,19 @@
 ---
-title: "Task Board Setup"
+title: "task-board-setup"
 description: "A task board in plain files inside your repository: one folder per task, a script keeps the list, Git keeps the history, no server and no account"
 order: 3125
 ---
-import { Callout, Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Task Board Setup
+# task-board-setup
 
-`/brewtools:task-board-setup` puts a task board into your repository. Every task has a folder of its own with everything that belongs to it: the task, its spec, notes, scripts and the files you gave. A small script moves tasks and writes the list; Claude writes only the content. The next session and your colleagues see what is done, what is open and what comes next. After the install the board needs only Node.js, not this plugin.
+After this setup your repository has a task board. Every task has a folder with everything that belongs to it: the task, its spec, notes, scripts and the files you gave. A small script moves tasks and writes the list; Claude writes only the content. The next session and your colleagues see what is done, what is open and what comes next.
+
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
+
+## When to use
+
+Work in your repository spans several sessions or people. The board does not sync with GitHub Issues or Jira. It needs Node.js and is set up in one to three minutes; then it works without this plugin.
 
 ## Example
 
@@ -15,15 +21,13 @@ import { Callout, Card, CardGrid, UpdateNotice } from '../../../../components/md
 /brewtools:task-board-setup install
 ```
 
-It looks at your project and asks two things at most: are these the parts of your code (they become a part of the ids, as `API` in `T-API-REFUNDS`), and shall the tasks of a `TODO.md`, a backlog or a roadmap move onto the board? The old documents are not changed. With `auto` in the prompt it asks nothing, moves nothing and tells you what it decided.
-
-Commit what it writes; the setup itself never commits. The new commands work from your next message:
+It asks two things at most: are these the parts of your code (they become a part of the ids, as `API` in `T-API-REFUNDS`), and shall the tasks of a `TODO.md`, a backlog or a roadmap move onto the board? The old documents are not changed. Commit what it writes; the setup itself never commits. From your next message on you can type:
 
 ```text
 /task-board add refunds for the payments API, P1, the rules are in docs/refund-rules.md
 ```
 
-One call later the task is on the board, with a folder:
+The task is on the board, with a folder:
 
 ```text
 .claude/features/tasks/T-API-REFUNDS/
@@ -43,11 +47,7 @@ One call later the task is on the board, with a folder:
 | `/task-board backlog maybe export to CSV` | keeps a raw idea in your words |
 | `/task-board groom` | goes through the ideas: each becomes a task, joins another one, goes, or stays with a question |
 
-Plain words work too: "what is in progress?", "take the next task", "park it until the designer answers". Add `auto` if Claude should ask nothing. An id is a prefix (`T` feature, `BUG` defect, `M` maintenance, `EPIC` group), mostly a part of your code, and a short name.
-
-<Callout type="note" title="Permission questions">
-Every change to the board goes through a shell command. `/task-board` and `/task-spec` bring the permission for it. When Claude uses the board without them, `default` and `acceptEdits` mode ask each time; the allow rule `Bash(node .claude/features/tasks.mjs *)` answers most of these questions.
-</Callout>
+Plain words work too: "what is in progress?", "take the next task". An id starts with `T` for a feature, `BUG` for a defect, `M` for maintenance or `EPIC` for a group.
 
 ## The folder of a task
 
@@ -59,13 +59,11 @@ Every change to the board goes through a shell command. `/task-board` and `/task
 | scripts, drafts, results | whatever the work produces | yes |
 | `local/` | what you gave: files, screenshots, a pasted chat | never |
 
-Name a file in your request, and it is copied to `local/`; a link is listed in the task; pasted text is saved word for word. `local/` can hold private things, so it exists only on your computer: a clone or another worktree does not have it.
-
-The status is a line in the task file. A task keeps its folder while its status changes, so links to it stay valid until it goes to the archive.
+Name a file in your request, and it is copied to `local/`; pasted text is saved there word for word. The folder exists only on your computer, because it can hold private things: a clone or another worktree does not have it.
 
 ## Specs
 
-Claude chooses the level when it adds the task, and `short` when in doubt. Your words win: "no spec", "with architects".
+A spec comes before the first line of code. Claude chooses its level when it adds the task, and `short` when in doubt. Your words win: "no spec", "with architects".
 
 | Level | For | Who writes it |
 |---|---|---|
@@ -75,12 +73,9 @@ Claude chooses the level when it adds the task, and `short` when in doubt. Your 
 
 ```text
 /task-spec T-API-REFUNDS
-/task-spec full T-API-REFUNDS
 ```
 
-The first line uses the level of the task, the second one sets it. The architects are your project agents where they fit, else the built-in `Plan`. The result is one `spec.md`: approach, decisions, design, steps, what is left out, questions. Run the same command again when the scope changes: the spec is updated, and its numbers stay.
-
-A spec comes before the first line of code. `/task-board` names the tasks that still need one, and so does the start.
+This uses the level of the task; `/task-spec full T-API-REFUNDS` sets it. The architects are your project agents where they fit, else the built-in `Plan`.
 
 ## Close a task
 
@@ -90,41 +85,28 @@ A task closes when every acceptance box is ticked and no question marked as bloc
 ERROR T-API-REFUNDS stays progress: open boxes 1, blocking questions 1
 BOX T-API-REFUNDS 2 [ ] S2 a second refund of the same payment returns 409
 QUESTION T-API-REFUNDS Q1 blocking: partial refunds too?
-NEXT finish them, tick boxes with --done, or add --force '<reason>'; nothing written
+…
 ```
 
-To cancel a task or accept a gap, say so; the reason goes into its note.
-
-The close is one commit on the current branch: the work and the board. Nothing is pushed. Adding and starting a task needs no commit, the next close takes these changes along.
+To cancel a task or accept a gap, say so; the reason goes into its note. The close is one commit on the current branch, and nothing is pushed. Adding and starting a task needs no commit, the next close takes these changes along.
 
 ## Old tasks
 
-The board shows 30 tasks; ideas do not count. When a close goes above that, the oldest closed tasks move to `archive/`, ten at a time. The archive keeps another 30. Older ones are deleted. The five newest closed tasks and an epic with open tasks always stay on the board. If more than 30 tasks are open, Claude tells you.
+The board shows 30 tasks; ideas do not count. When a close goes above that, the oldest closed tasks move to `archive/`, which keeps another 30. Older ones are deleted, but only after Git has their last state. To keep all, set `"archive": "all"` in `.claude/features/.kit.json`.
 
-If Git has your board, a task is deleted only after its last state is committed. This finds it and brings it back:
+To get a deleted task back, ask Claude: "bring T-API-REFUNDS back from Git". The files in its `local/` were never in Git and are gone.
 
-```bash
-git log --oneline --diff-filter=D --name-only -- .claude/features/archive/T-API-N01
-```
-
-```text
-747fc7a c2
-.claude/features/archive/T-API-N01/T-API-N01.md
-```
+<Spoiler title="Bring a deleted task back by hand">
 
 ```bash
-git checkout 747fc7a~1 -- .claude/features/archive/T-API-N01
-node .claude/features/tasks.mjs set T-API-N01 --status todo
+git log --oneline --diff-filter=D --name-only -- .claude/features/archive/T-API-REFUNDS
+git checkout <commit>~1 -- .claude/features/archive/T-API-REFUNDS
+node .claude/features/tasks.mjs set T-API-REFUNDS --status todo
 ```
 
-The last line puts it back on the board. Left in `archive/`, it is deleted again by a later close. The files in its `local/` were never in Git: they are gone for good.
+The first line prints the commit that deleted the task. The last one puts it back on the board; left in `archive/`, a later close deletes it again.
 
-To keep more, change the limits in `.claude/features/.kit.json`; `"archive": "all"` deletes nothing. If Git does not have your board, the setup writes that itself, and no task is deleted.
-
-```json
-"cap": 30,
-"archive": 30,
-```
+</Spoiler>
 
 ## Epics and methods
 
@@ -132,10 +114,13 @@ Both appear only when you ask for them:
 
 ```text
 /task-board create an epic for the two refund tasks, both need the same rule: refunds only within 90 days
+```
+
+```text
 /task-board for all tasks: run npm test before a close
 ```
 
-An epic holds once what its tasks share. A method says how you want work to be done: for all tasks in `commons/METHODOLOGY.md`, or in the folder of an epic or a task. Claude gets both when it starts a task; if two methods differ, the nearest one wins. Put your own rules there: an upgrade never touches them.
+An epic holds once what its tasks share. A method says how you want work to be done, for all tasks, for an epic or for one task; the nearest one wins. Put your own rules there: an upgrade never touches them.
 
 ## Modes
 
@@ -143,81 +128,50 @@ An epic holds once what its tasks share. A method says how you want work to be d
 /brewtools:task-board-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [target repo path]
 ```
 
-Write the prompt in any language. Without a mode you get `status` if there is a board, else `install`. A path in the prompt names another repository.
+Without a mode you get `status` if there is a board, else `install`. A path in the prompt names another repository.
 
 | Mode | What it does |
 |---|---|
 | `status` | task counts, limits, the state of each installed file, the next command |
 | `install` | writes a new board, or finishes an install that was interrupted |
-| `upgrade` | brings the board to your plugin version, and brings back what is missing or was removed by `uninstall`; never deletes a task |
+| `upgrade` | brings the board to your plugin version, and brings back what is missing or was removed by `uninstall`. It never deletes a task; a rule file you edited is saved in `archive/` before it is replaced |
 | `disable`, `enable` | hides the agent, the commands and the rule, and brings them back |
 | `uninstall` | removes the agent, the commands and the rule; `.claude/features/` stays |
 | `purge` | removes all of it, tasks too, after one question |
 
-`uninstall` and `purge` refuse while a file with changes of yours is not committed, and name it. Files that Git ignores do not stop `purge`: `local/`, or the whole board if Git ignores `.claude/`. The question gives their number; they are gone for good.
+`uninstall` and `purge` refuse while a file with changes of yours is not committed, and name it. What Git ignores, such as `local/`, is gone for good after `purge`; the question gives the number of these files.
 
-## What install writes
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here `install` then moves no old tasks.
 
-```text
-.claude/
-  agents/task-tracker.md         keeps the board for other agents or in the background
-  skills/task-board/SKILL.md     the command /task-board
-  skills/task-spec/SKILL.md      the command /task-spec
-  rules/tasks.md                 points to the rules when a file of the board is touched
-  features/
-    board.md                     the list, written by the script
-    TRACKER.md                   all rules of the board
-    tasks.mjs                    the script
-    templates/                   the skeletons of a new task and a new spec
-    .kit.json                    limits, and what was installed
-    .gitignore                   keeps local/ out of Git
-```
+## What it writes
 
-`tasks/`, `archive/` and `commons/` appear with the first file in them. You can change the two templates and the text around the list in `board.md`.
+| In `.claude/` | What |
+|---|---|
+| `agents/task-tracker.md` | keeps the board for other agents or in the background |
+| `skills/task-board/SKILL.md` | the command `/task-board` |
+| `skills/task-spec/SKILL.md` | the command `/task-spec` |
+| `rules/tasks.md` | points to the rules when a file of the board is touched |
+| `features/board.md` | the list, written by the script |
+| `features/TRACKER.md` | all rules of the board |
+| `features/tasks.mjs` | the script |
+| `features/templates/` | the skeletons of a new task and a new spec |
+| `features/.kit.json` | limits, and what was installed |
+| `features/.gitignore` | keeps `local/` out of Git |
 
-## Upgrade
-
-`upgrade` replaces the rule files as one set, because they point to each other. If you edited one of them, your version is saved first:
-
-```text
-current 5 of 8 kit files
-new     rules/tasks.md
-yours   features/TRACKER.md: edited, or from a kit without a record; replaced, the copies go to features/archive/KIT-2026-12-22/
-kept    features/templates/task.md: edited, stays
-```
-
-No upgrade and no close deletes these copies. If Git has your board, but an ignore rule hides new files in it, `upgrade` changes nothing, names the rule and shows the lines your `.gitignore` needs. If Git hides files of an old board, such as `specs/`, and would show them at their new places, `upgrade` stops and names them, so that nothing private gets into a commit.
-
-A board from version 7 or older gets its folders this way; the [release notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/RELEASE-NOTES.md) say what changes for you.
-
-## The script
-
-You can use the board without Claude:
-
-```bash
-node .claude/features/tasks.mjs view
-```
-
-```text
-COUNTS progress 0, todo 1, backlog 1, closed 0, archive 0
-TODO T-API-REFUNDS P1: Refunds for the payments API
-OWED spec short for T-API-REFUNDS: /task-spec writes .claude/features/tasks/T-API-REFUNDS/spec.md before any code
-```
-
-The other commands are `add`, `set`, `put` and `check`; a wrong call prints how to use them. After a merge run `check`: it writes `board.md` again from the tasks, so a conflict in that file needs no work by hand. It also applies the limits, so it can archive and delete like a close.
+Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) make `features/` visible to it; add the agent, the two skills and the rule with `git add -f`. A board installed before you added the lines never deletes a task; set `"archive": 30` in `.kit.json` to have old tasks cleaned up.
 
 ## Good to know
 
-- The agent `task-tracker` needs neither of the two commands and never commits.
-- A board also works in the subfolders of its repository. If you start the setup in one, it names the board further up and writes a second one only if you ask for it.
-- If Git ignores `.claude/`, nobody else gets the board, and a close commits only the work. [Full Setup](/full-setup/#what-they-write) has the lines that change that.
+- You can use the board without Claude: `node .claude/features/tasks.mjs view` prints it, a wrong call prints the other commands.
+- After a merge run `node .claude/features/tasks.mjs check`: it writes `board.md` again from the tasks, so a conflict in that file needs no work by hand.
+- Every change to the board goes through a shell command. When Claude uses the board without `/task-board` or `/task-spec`, `default` and `acceptEdits` mode ask each time; the allow rule `Bash(node .claude/features/tasks.mjs *)` answers most of these questions.
 
 ## Related
 
 <CardGrid>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
-  <Card title="Teams Setup" icon="user" href="/brewcode/skills/teams-setup/">Project agents, one per part of the code; they also write the designs.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/task-board-setup">The skill, its scripts and the templates.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/task-board-setup">The skill, its scripts and the templates.</Card>
+  <Card title="teams-setup" icon="user" href="/brewcode/skills/teams-setup/">Project agents, one per part of the code; they also write the designs.</Card>
 </CardGrid>
 
 <UpdateNotice />

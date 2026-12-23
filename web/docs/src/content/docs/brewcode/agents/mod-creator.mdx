@@ -1,17 +1,15 @@
 ---
-title: "Mod Creator"
+title: "mod-creator"
 description: "Agent that builds, tests and ships a Claude Code mod: a plugin that changes the prompt bar, commands or behavior from inside Claude Code"
 order: 1209
 ---
-import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Mod Creator
+# mod-creator
 
 Builds a mod: a plugin whose TypeScript module runs inside Claude Code. A mod can draw above the prompt, complete what you type, add commands, change the effort level or refuse a tool call. The three [brewcode mods](/mods/overview/) are examples.
 
-Mods are an early feature of Claude Code, and their interface changes from release to release. So every run starts with a comparison of the agent's notes with the version you have installed.
-
-<SourceLink path="brewcode/agents/mod-creator.md" kind="file" label="View agent file on GitHub" />
+Mods are an early feature of Claude Code, and their interface changes from release to release. So every run first compares the agent's notes with the version you have installed; the report lists the differences.
 
 ## Example
 
@@ -21,14 +19,7 @@ above the prompt while plan mode is on. Nothing else, no git.
 Done when all four checks pass.
 ```
 
-You get the mod folder with `plugin.json`, `hooks/hooks.json`, `hooks/register.ts` and tests, and this report:
-
-```text
-=== MOD ===  Path | Role (one line) | CC version
-Step 0: verdict line of mods-ref-check (rc) | DRIFT rows, each loud (first 10 inline; rest + count in report file) | `NOT RUN (<reason>)`
-Gates (rc, unpiped): validate --strict | tsc | plugin test | live (-p, stderr has no `hooks module did not load`)
-Assumptions | gates not run, with reason
-```
+You get the mod folder with `plugin.json`, `hooks/hooks.json`, `hooks/register.ts` and tests. The report names the files, each check with its result, and what was not checked.
 
 Try the mod with `claude --plugin-dir ./my-mod`. An interactive session reloads it when you save.
 
@@ -39,7 +30,7 @@ Try the mod with `claude --plugin-dir ./my-mod`. An interactive session reloads 
 - "Add tests for the mod in ./my-mod."
 - "Add the mod to our marketplace." It publishes only what the brief asks for.
 
-One mod per run ([scope guard](/brewcode/agents/#scope-guard)).
+Ask for [one mod per run](/brewcode/agents/#scope-guard).
 
 ## The four checks
 
@@ -63,8 +54,9 @@ Its notes are the `mods-*.md` files in [brewcode/references](https://github.com/
 ## Related
 
 <CardGrid>
-  <Card title="Brewcode mods" icon="puzzle" href="/mods/overview/">Three finished mods to try and to copy from.</Card>
-  <Card title="Hook Creator" icon="link" href="/brewcode/agents/hook-creator/">When a plain hook is enough.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/mod-creator.md">The file with the instructions of this agent.</Card>
+  <Card title="hook-creator" icon="link" href="/brewcode/agents/hook-creator/">When a plain hook is enough.</Card>
 </CardGrid>
 
 <UpdateNotice />

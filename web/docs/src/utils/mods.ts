@@ -4,7 +4,6 @@ export interface ModInfo {
   slug: string;
   pitch: string;
   try: string;
-  requires: string;
   icon: string;
 }
 
@@ -14,15 +13,13 @@ export const mods: ModInfo[] = [
     slug: 'placeholders',
     pitch: 'Type ++r, get a whole instruction block.',
     try: '++r',
-    requires: 'Claude Code 2.1.333+',
     icon: 'puzzle',
   },
   {
     name: 'Plan-mode effort',
     slug: 'plan-effort',
     pitch: 'xhigh while Claude plans, your session effort everywhere else.',
-    try: '/plan-effort max',
-    requires: 'Claude Code 2.1.333+',
+    try: '/plan add CSV export to the invoice list',
     icon: 'brain',
   },
   {
@@ -30,7 +27,6 @@ export const mods: ModInfo[] = [
     slug: 'reminders',
     pitch: 'Say it once: a file in your repo, shown above the prompt when due, run with **1.',
     try: 'remind me tomorrow at 9 to check prod',
-    requires: 'Claude Code 2.1.333+',
     icon: 'clock',
   },
 ];

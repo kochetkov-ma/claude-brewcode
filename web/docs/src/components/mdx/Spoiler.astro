@@ -9,14 +9,14 @@ interface Props {
 const { title, id, open = false, meta } = Astro.props;
 ---
 
-<details class="spoiler not-prose my-3" id={id} open={open}>
+<details class="spoiler my-3" id={id} open={open}>
   <summary class="spoiler-summary">
     <span class="spoiler-icon" aria-hidden="true">▶</span>
     <span class="spoiler-title">{title}</span>
     {meta && <span class="spoiler-meta">{meta}</span>}
     {id && <a class="spoiler-permalink" href={`#${encodeURIComponent(id)}`} aria-label={`Link to ${title}`}>#</a>}
   </summary>
-  <div class="spoiler-content prose">
+  <div class="spoiler-content prose max-w-none">
     <slot />
   </div>
 </details>

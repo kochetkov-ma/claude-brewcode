@@ -12,21 +12,19 @@ A skill is a slash command. Write what you want after it, in any language; modes
 
 | Skill | Arguments | Model |
 |-------|-----------|-------|
-| [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | `[prompt] [standard (people read it)\|deep (only models read it)] [auto] [max] [--to-en] [files or folder]` | session |
-| [`/brewtools:text-human`](/brewtools/skills/text-human/) | `[prompt] [text, file, folder or commit] [auto] [--typos\|--no-typos]` | session |
-| [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | `[prompt] [mode] [auto] [target repo path]` | sonnet |
-| [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | `[prompt] [mode] [minutes] [auto]` | sonnet |
-| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | `[prompt]` | sonnet |
+| [`/brewtools:text-optimize`](/brewtools/skills/text-optimize/) | `[prompt] [standard (people read it)\|deep (only models read it)] [auto] [max] [--to-en] [files or folder]` | the one of your session |
+| [`/brewtools:text-human`](/brewtools/skills/text-human/) | `[prompt] [text, file, folder or commit] [auto] [--typos\|--no-typos]` | the one of your session |
+| [`/brewtools:task-board-setup`](/brewtools/skills/task-board-setup/) | `[prompt] [mode] [auto] [target repo path]` | Sonnet |
+| [`/brewtools:agent-deadline-setup`](/brewtools/skills/agent-deadline-setup/) | `[prompt] [mode] [minutes] [auto]` | Sonnet |
+| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | `[prompt]` | Sonnet |
 
 `text-optimize` and `text-human` Claude may also start itself, when you ask for such a change in your own words. The other three run only when you type them.
 
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto).
+
+`mode` of the two setups is one of `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall` and `purge`: [what they mean](/brewcode/skills/#modes-of-a-setup).
+
 <ModPromo variant="strip" />
-
-The two setups share the modes `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall` and `purge`; they mean the same as in [brewcode](/brewcode/skills/#modes-of-a-setup). [`/brewcode:setup-status`](/brewcode/skills/setup-status/) shows both beside the setups of the other plugins; with `apply` it installs and upgrades them all.
-
-`auto` means: ask nothing, decide yourself, name the decisions in the report.
-
-The codewords `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` belong to the [placeholders mod](/mods/placeholders/).
 
 ## Related
 
@@ -34,11 +32,11 @@ The codewords `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, 
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">
     The plugin in one page.
   </Card>
-  <Card title="Agents" icon="robot" href="/brewtools/agents/">
-    deploy-admin, for releases and servers.
-  </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills">
     Source of the five skills.
+  </Card>
+  <Card title="deploy-admin" icon="robot" href="/brewtools/agents/deploy-admin/">
+    The agent for releases and servers.
   </Card>
 </CardGrid>
 

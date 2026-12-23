@@ -1,15 +1,13 @@
 ---
-title: "Bash Expert"
+title: "bash-expert"
 description: "Agent that writes one bash or sh script for macOS and Linux, with strict mode, a usage line, cleanup and a clean ShellCheck run"
 order: 1208
 ---
-import { Card, CardGrid, SourceLink, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# Bash Expert
+# bash-expert
 
-Writes a shell script that runs unchanged on macOS, whose `/bin/bash` is version 3.2, and on Linux: installers, CI helpers, maintenance scripts.
-
-<SourceLink path="brewcode/agents/bash-expert.md" kind="file" label="View agent file on GitHub" />
+Writes a shell script that runs unchanged on macOS and on Linux: an installer, a CI helper, a maintenance script.
 
 ## Example
 
@@ -19,41 +17,40 @@ database to a folder given as argument. macOS and Linux, with --dry-run.
 Done when ShellCheck is clean and a second run changes nothing.
 ```
 
-You get an executable script built on this frame, and a report with each check and its exit code:
+You get the script, and this answer, here shortened, from a run in a small project with PostgreSQL:
 
-```bash
-#!/usr/bin/env bash
-# script.sh [--dry-run] <target> - one-line purpose. Exit 0 ok, 1 failure, 2 usage.
-set -euo pipefail
-usage() { echo "Usage: ${0##*/} [--dry-run] <target>"; }
-main() {
-  local dry=0
-  case "${1:-}" in
-    -h|--help) usage; return 0 ;;
-    --dry-run) dry=1; shift ;;
-  esac
-  [ -n "${1:-}" ] || { usage >&2; return 2; }
-  TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-  if [ "$dry" -eq 1 ]; then echo "would process: $1"; return 0; fi
-  echo "processed: $1"
-}
-main "$@"
+```text
+`scripts/backup-db.sh` is written, ShellCheck is clean (I re-ran it: `rc=0`), and a second run changed nothing in the subagent's test on macOS. It is not committed.
+…
+Verified by the `brewcode:bash-expert` subagent (macOS, bash 3.2, temporary PostgreSQL 18 cluster)
+- `bash -n` passed, and the dry run wrote nothing.
+- The second run left the file's contents and metadata identical. …
+- A failed `pg_dump` left the existing output untouched.
+
+Not verified
+- Linux, and `pg_dump` versions other than 18.
+…
 ```
 
-## What it takes care of
+Read the last part: those checks are left for you.
 
-- **Checks:** `bash -n`, `shellcheck -x`, a run under the old `/bin/bash` on macOS, `--help`, one wrong input that must end with exit code 2, and a second run. A tool that is not installed is named in the report.
+## What to put into the brief
+
+The path of the script, its arguments, the systems it must run on, and how you see that it is done. The agent gives every script that changes something a `--dry-run`. Ask for [one script per run](/brewcode/agents/#scope-guard), with its tests.
+
+## What it checks
+
+- **Tests:** `bash -n`, `shellcheck -x`, a run under the old bash 3.2 of macOS, `--help`, one wrong input that must end with exit code 2, and a second run. A tool that is not installed is named in the report.
 - **Platforms:** `sed -i`, `timeout`, `readlink -f` and the Homebrew folder differ between the two systems. JSON is read with `jq` or Python, not with regular expressions.
-- **Silent failures:** an exit code read through a pipe, `local x=$(cmd)`, an empty array under `set -u`, an unquoted pattern in zsh.
-- **Secrets:** from a prompt, a file or stdin, never as an argument.
-
-Ask for one script per run, with its tests ([scope guard](/brewcode/agents/#scope-guard)).
+- **Errors nobody sees:** an exit code read through a pipe, `local x=$(cmd)`, an empty array under `set -u`, an unquoted pattern in zsh.
+- **Secrets:** from a prompt, a file or standard input, never as an argument.
 
 ## Related
 
 <CardGrid>
-  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
-  <Card title="Hook Creator" icon="link" href="/brewcode/agents/hook-creator/">For a script that Claude Code runs on an event.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/bash-expert.md">The file with the instructions of this agent.</Card>
+  <Card title="hook-creator" icon="link" href="/brewcode/agents/hook-creator/">For a script that Claude Code runs on an event.</Card>
 </CardGrid>
 
 <UpdateNotice />

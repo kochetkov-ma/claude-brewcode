@@ -34,7 +34,7 @@ const trail = kind === 'mod' ? ['brewcode mods'] : kind === 'plugin' ? [first, .
         <div class="flex w-full max-w-[90rem] px-4 lg:px-8">
           <!-- Article content -->
           <article class="prose flex-1 max-w-5xl py-8 min-w-0" data-kind={kind} data-pagefind-body>
-            {/* Pagefind: title x30 at weight 10 (sr-only), body at 0.2 so the title dominates; no data-pagefind-meta=title (it would overwrite the h1 title) */}
+            {/* Pagefind: title x30 at weight 10 (sr-only) so it dominates, headings and body at the default weights; no data-pagefind-meta=title (it would overwrite the h1 title) */}
             <span class="sr-only" aria-hidden="true">
               <span data-pagefind-weight="10">{Array(30).fill(title).join(' ')}</span>
             </span>
@@ -45,7 +45,7 @@ const trail = kind === 'mod' ? ['brewcode mods'] : kind === 'plugin' ? [first, .
             <div data-pagefind-ignore>
               <TableOfContents headings={headings} variant="inline" />
             </div>
-            <div data-pagefind-weight="0.2" style="display: contents">
+            <div style="display: contents">
               <slot />
             </div>
           </article>

@@ -14,42 +14,55 @@ Brewdoc has two skills. One gives your project a command that keeps `CLAUDE.md`,
 
 <InstallPrompt plugin="brewdoc" mode="install" />
 
+`/brewdoc:publish` needs `bash`, `curl`, `jq`, Python 3 and Node.js, for a site also `zip` and `unzip`.
+
 ## What you get
 
 | Skill | What it does |
 |-------|--------------|
-| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | writes the project command `/memory-sync`, which corrects your instruction files and, if you include it, your documentation. Claude starts it after a large task |
+| [`/brewdoc:memory-sync-setup`](/brewdoc/skills/memory-sync-setup/) | writes the project command `/memory-sync`, which corrects your instruction files and, if you include it, your documentation |
 | [`/brewdoc:publish`](/brewdoc/skills/publish/) | publishes a file, a text or a site on [BrewPage](https://brewpage.app), or updates a page that is already there |
 
-The plugin has no agents and no hooks. Only `/memory-sync` starts without you, because the setup writes one line into `CLAUDE.md` that asks for it; delete the line and it stays out.
+The plugin has no agents and no hooks. Claude starts `/memory-sync` itself after a large task, because the setup writes one line into `CLAUDE.md` that asks for it, and `publish` when you ask for a link.
 
 <ModPromo variant="strip" />
 
 ## Quick start
 
+Once per project:
+
 ```text
-/brewdoc:memory-sync-setup install    once per project
-/memory-sync                          any time; after a large task Claude starts it
-/brewdoc:publish report.md --ttl 1    a link that works for one day
+/brewdoc:memory-sync-setup install
 ```
 
-Who can start which skill, and all arguments: [Skills](/brewdoc/skills/).
+| Then type | What you get |
+|---|---|
+| `/memory-sync` | instruction files that match the code, and a report of what was wrong |
+| `/brewdoc:publish report.md --ttl 1` | a link that works for one day |
+
+All arguments: [Skills](/brewdoc/skills/).
 
 ## Remove
 
-Run `/brewdoc:memory-sync-setup uninstall` in each project if you do not want to keep `/memory-sync`: it works without the plugin. Then run `claude plugin uninstall brewdoc@claude-brewcode`. Published pages stay online until they expire; [how to delete one](/brewdoc/skills/publish/#remove).
+`/memory-sync` works without the plugin. If you do not want to keep it, run `/brewdoc:memory-sync-setup uninstall` in each project first. Then:
+
+```bash
+claude plugin uninstall brewdoc@claude-brewcode
+```
+
+Published pages stay online until they expire; [how to delete one](/brewdoc/skills/publish/#remove). Everything about removing: [Installation](/installation/#remove).
 
 ## Related
 
 <CardGrid>
-  <Card title="Full setup" icon="settings" href="/full-setup/">
-    All setups of all three plugins, in order.
-  </Card>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
     Code search, conventions, agent teams, review.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc">
     Source code of the plugin.
+  </Card>
+  <Card title="Full setup" icon="settings" href="/full-setup/">
+    All setups of all three plugins, in order.
   </Card>
 </CardGrid>
 

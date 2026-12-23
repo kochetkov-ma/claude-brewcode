@@ -11,7 +11,7 @@ import { mods } from '../../../utils/mods';
 
 <Badge variant="mod" text="early access" /> <Badge variant="mod" text="Claude Code 2.1.333+" />
 
-A mod is a small plugin that changes Claude Code itself: a row above the prompt, a new command, a different effort. Each one adds one feature, works right after the install and does not need the brewcode plugins.
+A mod is a small plugin that changes Claude Code itself. Each of these three adds one feature, works right after the install and does not need the brewcode plugins.
 
 <p align="center" id="demo">
   <img src="/brewmods/hub-mini-dark.gif" alt="A brewcode tap pours into a glass that slides in; the beer rises, a foam head forms, the glass is served" width="560" height="217" loading="lazy" />
@@ -27,6 +27,14 @@ A mod is a small plugin that changes Claude Code itself: a row above the prompt,
   ))}
 </CardGrid>
 
+What you see is a row above the prompt, for example this one while Claude plans:
+
+```text
+plan mode · effort xhigh for this mode · change: /plan-effort <level>
+```
+
+Apart from such rows each mod adds one command: `/placeholders`, `/plan-effort`, `/remind`.
+
 ## Install all
 
 <Callout type="warning" title="Update Claude Code first">
@@ -37,7 +45,7 @@ A mod is a small plugin that changes Claude Code itself: a row above the prompt,
 
 For a single mod, use the prompt on its page. To remove one, run `claude plugin uninstall <name>@claude-brewcode` in a terminal, for example with `brewmod-reminders`. The placeholders and reminders you made are plain files and stay.
 
-Mods run on Claude Code's hooks module API, which is early access and can change between releases. They also work on Team organizations; Enterprise was not tested.
+Mods run on Claude Code's hooks module API, which is early access and can change between releases. They also work on Team accounts, with [one exception](/mods/placeholders-details/#troubleshooting); Enterprise is untested.
 
 ## Node runtime
 
@@ -52,7 +60,7 @@ brewmod-placeholders: hooks are off, no Node.js >=14.13.1 found. Install one, e.
 | Without Node.js | What stops | What still works |
 |---|---|---|
 | Prompt placeholders | Claude does not get the text of `++r` and the others, although the rows above the prompt still show it | `/placeholders` |
-| Reminders | Claude does not mention fired reminders; old closed files are not deleted | The rows above the prompt, `/remind`, `**1` |
+| Reminders | Claude does not mention reminders that are due; old closed files are not deleted | The rows above the prompt, `/remind`, `**1` |
 | brewcode | [The session-start check](/brewcode/hooks/) and the skills `setup-status`, `semble-setup` and `teams-setup` | The other three skills, the agents, the reminder after a compaction |
 
 Install Node.js and send the next prompt: the search runs again each time.

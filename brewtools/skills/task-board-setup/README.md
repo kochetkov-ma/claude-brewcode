@@ -1,13 +1,16 @@
-# Task board setup
+# task-board-setup
 
 Puts a task board into your repository. Every task is a folder in `.claude/features/tasks/` with the task, its spec, notes and files. A script moves tasks and writes the list, Claude writes only the content, Git keeps the history.
 
 ```text
 /brewtools:task-board-setup install
-/task-board add refunds for the payments API
-/task-board                                    # in work, next, specs to write, open questions
-/task-spec T-API-REFUNDS                       # only for larger tasks: how to solve it, before any code
 ```
+
+| Then type | What you get |
+|---|---|
+| `/task-board add refunds for the payments API` | a task with context and acceptance criteria |
+| `/task-board` | what is in work, what comes next, specs to write, open questions |
+| `/task-spec T-API-REFUNDS` | for larger tasks: how to solve it, before any code |
 
 | Mode | What it does |
 |---|---|

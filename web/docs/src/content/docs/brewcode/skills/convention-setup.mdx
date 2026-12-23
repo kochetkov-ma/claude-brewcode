@@ -5,7 +5,7 @@ order: 1105
 ---
 import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# Convention Setup
+# convention-setup
 
 `/brewcode:convention-setup` reads your repository and writes three short documents about how code is written in it. Later sessions read the matching document before they write or review code, so they copy the right file instead of guessing.
 
@@ -15,11 +15,15 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx'
 | `testing-conventions.md` | the form that most tests share, test bases, helpers and their traps |
 | `project-architecture.md` | where things live, build, generated code, deliberate deviations |
 
-The documents hold only what a model would get wrong without them: no copies of code, no general advice, nothing that your `CLAUDE.md` or a linter already says.
+They hold only what a model would get wrong without them: no copies of code, no general advice, nothing that your `CLAUDE.md` or a linter already says.
+
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
-Run it in a project that has code worth copying, before [teams-setup](/brewcode/skills/teams-setup/) and [superreview-setup](/brewcode/skills/superreview-setup/): the agents and the review they create use these documents. A folder without source files gives it nothing to do, and it stops.
+Take it when new code does not look like the rest of the project. Run it before [teams-setup](/brewcode/skills/teams-setup/) and [superreview-setup](/brewcode/skills/superreview-setup/): the agents and the review they create use these documents. It took 3 minutes in a small project and 5 in one with 700 files.
+
+It reads Java, Kotlin, Groovy, Scala, Clojure, JavaScript, TypeScript, Vue, Svelte, Astro, Python, Go, Rust, C#, F#, Ruby, Elixir, PHP, Swift, Objective-C, C, C++, Dart, Lua, Haskell, SQL and shell. In a folder without such files it stops.
 
 ## Example
 
@@ -38,7 +42,7 @@ In a small TypeScript service, `reference-patterns.md` then holds rows like thes
 | Money | `src/lib/money.ts::Cents` | the only type for amounts, never a float |
 ```
 
-At the end you get the number of rows per document, the rejected rows with the reason, the rules that were added, and what makes sessions read the documents. Commit the files; new sessions use them. If your Git ignores `.claude/`, the report names the `git add -f` command.
+The report names the number of rows per document, the rejected rows with the reason, and the rules that were added. Commit the files; new sessions use them. Git ignores `.claude/` in your project? Add the files with `git add -f`; the report names the command.
 
 ## Modes
 
@@ -46,78 +50,48 @@ At the end you get the number of rows per document, the rejected rows with the r
 /brewcode:convention-setup [prompt] [status|install|upgrade|enable|disable|uninstall|purge] [auto] [fast|max]
 ```
 
-Write the prompt in any language and put the mode anywhere in it. Without a prompt you get `status` if the documents exist, else `install`.
+Without a prompt you get `status` if the documents exist, else `install`.
 
 | Mode | What it does |
 |---|---|
 | `status` | says which documents exist and what makes sessions read them; changes nothing |
-| `install` | writes the documents and the loading rule. `install only src/billing, no rules` limits it to one folder and skips the question about rules. It finishes a run that was stopped; in the first ten minutes only if you add that no other session is at work. If all three documents exist, it goes on as `upgrade`; with a folder named it adds rows for that folder |
+| `install` | writes the documents and the loading rule. If all three documents exist, it goes on as `upgrade` |
+| `install only src/billing, no rules` | the same for one folder, without the question about rules. If the documents exist, it adds rows for that folder |
 | `upgrade` | finds rows whose file or symbol is gone, shows old and new, and repairs them. Your wording and all other rows stay. It also renews the loading rule, unless you edited it |
 | `upgrade, read the code again` | also reads the files that changed since the last update and adds new rows under `## Added <date>` |
 | `disable`, `enable` | parks the loading rule as `convention.md.disabled` and restores it |
 | `uninstall` | removes the loading rule and keeps the documents |
 | `purge` | also deletes the three documents, after one question. To start over, run `purge`, then `install` |
 
-After `uninstall` or `purge`, [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) leaves this setup out unless you name it: a line in `.claude/setup-skip.txt` says so, and `install` takes it out again.
+An `install` that was stopped is finished by the next one; in the first ten minutes only if you add that no other session is at work.
 
-## Without questions, faster or more thorough
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Rules it would propose are then listed in the report and not written.
 
-```text
-/brewcode:convention-setup install auto fast
-```
-
-`auto`, or "ask me nothing" in any language, means no question. Rules it would propose are then listed in the report and not written. The size is a second word:
-
-| Size | Who writes | Who checks the rows |
-|---|---|---|
-| `fast` | one agent on Sonnet writes all three documents from a smaller selection of files | only the script |
-| no word | one to three agents on Opus | the script and an agent on Sonnet |
-| `max` | one to three agents on Opus | the script and an agent on Opus |
+`fast`: one agent on Sonnet writes, no second agent checks the rows. `max`: the check runs on Opus. [All sizes](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## What install does
 
 <Steps>
-  <li><div><strong>Pick files</strong><p>A script ranks your source files by commits in the last 12 months and by how many files seem to import them, judged by the name. It leaves out folders named vendor, third_party, target, build, dist or generated, and languages it does not know.</p></div></li>
-  <li><div><strong>Write</strong><p>One to three agents, depending on the size of the project, read the best files and write the rows.</p></div></li>
+  <li><div><strong>Pick files</strong><p>A script ranks your source files by commits in the last 12 months and by how many files seem to import them, judged by the name. It leaves out folders named vendor, third_party, target, build, dist or generated.</p></div></li>
+  <li><div><strong>Write</strong><p>One to three agents read the best files and write the rows.</p></div></li>
   <li><div><strong>Check</strong><p>The script looks up every path and symbol. Then another agent opens each cited line and rejects a row that is false or that your rules already state.</p></div></li>
   <li><div><strong>Offer rules</strong><p>If something must hold even when nobody opens the documents, you are asked which of these rules to keep. They go into the file in `.claude/rules/` that fits, else into `avoid.md`.</p></div></li>
-  <li><div><strong>Load</strong><p>`.claude/rules/convention.md` tells sessions when to open which document, see below. It is not written if your `CLAUDE.md` already names `.claude/convention/` and all three documents. A mention in `AGENTS.md` does not count.</p></div></li>
+  <li><div><strong>Load</strong><p>`.claude/rules/convention.md`, a table of a few lines, tells new sessions when to open which document. It is not written if your `CLAUDE.md` already names `.claude/convention/` and all three documents.</p></div></li>
 </Steps>
-
-## The loading rule
-
-New sessions load this table from `.claude/rules/convention.md`. It costs a few lines of context; the documents themselves are opened only when they are needed:
-
-```markdown
-| Document | Open it when |
-|---|---|
-| `.claude/convention/reference-patterns.md` | you add or change code |
-| `.claude/convention/testing-conventions.md` | you add or change a test |
-| `.claude/convention/project-architecture.md` | you add a file, a setting or a migration |
-
-Open it before the first edit. On a conflict the project rule wins; say so.
-```
-
-Installs from before 8.1 have an older text. `upgrade` replaces it; a rule you edited stays, and the report says where our text is.
-
-## The form of a test
-
-If most tests of the project share a form that no rule and no linter states, for example the name pattern or GIVEN/WHEN/THEN comments, it becomes the first row of `testing-conventions.md`: `Form of every test`, a clean example file, and the form with its count.
 
 ## Good to know
 
-- While it works, Claude Code asks for permission to run the script, unless you use auto mode. Claude names the rules that end these questions; they hold until the next plugin update.
-- In a subfolder of a repository whose top folder has the documents, `status` prints `ABOVE=<that folder>`. Nothing is installed a second time without a question.
+- Outside auto mode Claude Code asks for permission to run the script. Claude names the rules that end these questions; they hold until the next plugin update.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
-- Rules that you accepted stay in every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
+- Rules that you accepted stay after every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.
 
 ## Related
 
 <CardGrid>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/convention-setup">The skill, its script and the brief of the writing agents.</Card>
   <Card title="Full setup" icon="settings" href="/full-setup/">The order in which the setups build on each other.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/convention-setup">The skill, its script and the brief of the writing agents.</Card>
 </CardGrid>
 
 <UpdateNotice />

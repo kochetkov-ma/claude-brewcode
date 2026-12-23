@@ -1,4 +1,4 @@
-# E2E tests
+# e2e
 
 Writes, runs and reviews end-to-end tests from BDD scenarios that you approve first. Works with the framework your project already has, in any stack, and installs nothing.
 

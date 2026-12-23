@@ -11,7 +11,7 @@ const mod = Astro.url.pathname.startsWith('/mods/');
 
 {filtered.length > 0 && variant === 'rail' && (
   <nav class="sticky top-20 py-8" aria-label="Table of contents">
-    <p class="text-xs font-headline uppercase tracking-wider text-base-content/50 mb-3">On this page</p>
+    <p class="text-xs font-headline uppercase tracking-wider text-base-content/60 mb-3">On this page</p>
     <ul id="toc-list" class="space-y-1 text-sm">
       {filtered.map((heading) => (
         <li>
@@ -29,9 +29,10 @@ const mod = Astro.url.pathname.startsWith('/mods/');
 )}
 
 {filtered.length >= 4 && variant === 'inline' && (
-  <details class="toc-inline xl:hidden not-prose mb-6 rounded-lg border border-base-300 bg-base-200">
-    <summary class="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+  <details class="toc-inline group xl:hidden not-prose mb-6 rounded-lg border border-base-300 bg-base-200">
+    <summary class="flex min-h-11 cursor-pointer items-center justify-between px-4 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
       On this page
+      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0 group-open:rotate-180"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" /></svg>
     </summary>
     <nav class="px-4 pb-3" aria-label="Table of contents (inline)">
       <ul class="text-sm">
@@ -58,29 +59,27 @@ const mod = Astro.url.pathname.startsWith('/mods/');
     const tocLinks = document.querySelectorAll('#toc-list a[data-heading]');
     if (tocLinks.length === 0) return;
 
+    const headings = [...document.querySelectorAll('article h2[id], article details.spoiler[id]')];
+    const visible = new Set<Element>();
+    const linkFor = (heading: Element) => document.querySelector(`#toc-list a[data-heading="${heading.id}"]`);
+
     const tocObserver = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            tocLinks.forEach((link) => {
-              link.classList.remove('toc-active');
-              link.removeAttribute('aria-current');
-            });
-            const active = document.querySelector(`#toc-list a[data-heading="${entry.target.id}"]`);
-            if (active) {
-              active.classList.add('toc-active');
-              active.setAttribute('aria-current', 'location');
-            }
-          }
+        entries.forEach((entry) => (entry.isIntersecting ? visible.add(entry.target) : visible.delete(entry.target)));
+        const top = headings.find((heading) => visible.has(heading) && linkFor(heading));
+        if (!top) return;
+        tocLinks.forEach((link) => {
+          link.classList.remove('toc-active');
+          link.removeAttribute('aria-current');
         });
+        const active = linkFor(top);
+        active?.classList.add('toc-active');
+        active?.setAttribute('aria-current', 'location');
       },
-      { rootMargin: '0px 0px -66% 0px' }
+      // Top: an entry behind the sticky header does not count (anchors land at 80px)
+      { rootMargin: '-76px 0px -66% 0px' }
     );
 
-    document
-      .querySelectorAll('article h2[id], article details.spoiler[id]')
-      .forEach((heading) => {
-        tocObserver.observe(heading);
-      });
+    headings.forEach((heading) => tocObserver.observe(heading));
   });
 </script>

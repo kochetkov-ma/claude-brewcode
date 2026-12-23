@@ -20,9 +20,9 @@ export const navigation: NavSection[] = [
     kind: 'start',
     items: [
       { title: 'Introduction', slug: 'getting-started' },
-      { title: 'Recommended flow', slug: 'recommended-flow' },
       { title: 'Installation', slug: 'installation' },
       { title: 'Quick Start', slug: 'quickstart' },
+      { title: 'Recommended flow', slug: 'recommended-flow' },
       { title: 'Full Setup', slug: 'full-setup' },
       { title: 'FAQ', slug: 'faq' },
     ],
@@ -33,9 +33,10 @@ export const navigation: NavSection[] = [
     items: [
       { title: 'All mods', slug: 'mods/overview' },
       { title: 'Prompt placeholders', slug: 'mods/placeholders' },
+      { title: 'Write your own placeholder', slug: 'mods/placeholders-own' },
+      { title: 'Placeholders in detail', slug: 'mods/placeholders-details' },
       { title: 'Plan-mode effort', slug: 'mods/plan-effort' },
       { title: 'Reminders', slug: 'mods/reminders' },
-      { title: 'Codewords', slug: 'brewtools/prompt-injection' },
     ],
   },
   {
@@ -50,12 +51,12 @@ export const navigation: NavSection[] = [
         slug: 'brewcode/skills',
         children: [
           { title: 'setup-status', slug: 'brewcode/skills/setup-status' },
-          { title: 'superreview-setup', slug: 'brewcode/skills/superreview-setup' },
-          { title: 'teams-setup', slug: 'brewcode/skills/teams-setup' },
+          { title: 'semble-setup', slug: 'brewcode/skills/semble-setup' },
           { title: 'convention-setup', slug: 'brewcode/skills/convention-setup' },
+          { title: 'teams-setup', slug: 'brewcode/skills/teams-setup' },
+          { title: 'superreview-setup', slug: 'brewcode/skills/superreview-setup' },
           { title: '/superreview', slug: 'brewcode/skills/review' },
           { title: 'e2e', slug: 'brewcode/skills/e2e' },
-          { title: 'semble-setup', slug: 'brewcode/skills/semble-setup' },
         ],
       },
       {
@@ -65,8 +66,8 @@ export const navigation: NavSection[] = [
           { title: 'skill-creator', slug: 'brewcode/agents/skill-creator' },
           { title: 'agent-creator', slug: 'brewcode/agents/agent-creator' },
           { title: 'hook-creator', slug: 'brewcode/agents/hook-creator' },
-          { title: 'bash-expert', slug: 'brewcode/agents/bash-expert' },
           { title: 'mod-creator', slug: 'brewcode/agents/mod-creator' },
+          { title: 'bash-expert', slug: 'brewcode/agents/bash-expert' },
         ],
       },
       { title: 'Hooks', slug: 'brewcode/hooks' },

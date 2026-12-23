@@ -8,7 +8,7 @@
   }
 
   /* JetBrains Mono joins `++` into one sign: people copy these words, so show each character */
-  code, pre {
+  code, pre, .font-mono {
     font-variant-ligatures: none;
   }
 }
@@ -37,7 +37,6 @@
   line-height: 1.7;
   --tw-prose-body: #D6D3D1;
   --tw-prose-headings: #D6D3D1;
-  --tw-prose-links: #EBBB40;
   --tw-prose-bold: #D6D3D1;
   --tw-prose-code: #EBBB40;
   --tw-prose-pre-bg: #1b1b1f;
@@ -47,6 +46,22 @@
   --tw-prose-hr: #3D3826;
   --tw-prose-th-borders: #4a4535;
   --tw-prose-td-borders: #3D3826;
+}
+
+/* daisyUI sets the link colour on `:root .prose`: a plain `.prose` rule loses */
+:root .prose {
+  --tw-prose-links: #EBBB40;
+}
+
+:root [data-kind='mod'],
+:root [data-kind='mod'] .prose {
+  --tw-prose-links: var(--mod);
+}
+
+/* Callout and Steps are not-prose: typography does not colour their links */
+.alert a,
+.steps-timeline a {
+  color: var(--tw-prose-links);
 }
 
 .prose a {
@@ -131,7 +146,7 @@ article > div > table {
 
 .prose td,
 .prose th {
-  @apply px-3 py-2;
+  @apply px-2 py-1.5 sm:px-3 sm:py-2;
 }
 
 .prose ol {
@@ -290,11 +305,6 @@ body:has([data-kind='mod']) .toc-link.toc-active {
 }
 
 /* Mod pages: green identity */
-[data-kind='mod'] {
-  --tw-prose-links: var(--mod);
-  --tw-prose-code: var(--mod);
-}
-
 [data-kind='mod'] h1 {
   color: var(--mod-light);
 }

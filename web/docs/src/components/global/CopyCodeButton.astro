@@ -12,7 +12,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('aria-label', 'Copy code');
-      btn.className = 'copy-btn absolute top-2 right-2 btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity';
+      btn.className = 'copy-btn absolute top-2 right-2 btn btn-xs opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity';
       btn.innerHTML = clipboardSvg;
       btn.addEventListener('click', async () => {
         const code = pre.querySelector('code');

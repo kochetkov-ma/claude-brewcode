@@ -4,12 +4,14 @@
 
 This folder holds setup notes for coding agents. The server code, OpenAPI contract and full tool reference live in [kochetkov-ma/brewpage-openapi](https://github.com/kochetkov-ma/brewpage-openapi).
 
-| Route | Value |
-|-------|-------|
-| Remote server (Streamable HTTP, no install) | `https://brewpage.app/mcp` |
-| Local stdio server (npm, MIT) | [`brewpage-mcp`](https://www.npmjs.com/package/brewpage-mcp), current version 3.12.1, Node.js 20+ |
+There are two ways to connect. Take the first unless your client can only start a local program.
 
-The compact catalog has 13 tools, among them `publish`, `update_publication`, `delete_publication`, `read_page_data` and `get_guide`. Each publish returns the reader link and a private management link; keep the management link to yourself.
+| Server | Address |
+|--------|---------|
+| Remote (Streamable HTTP, nothing to install) | `https://brewpage.app/mcp` |
+| Local (npm package, MIT, needs Node.js 20.19 or newer) | [`brewpage-mcp`](https://www.npmjs.com/package/brewpage-mcp) |
+
+It has 13 tools, among them `publish`, `update_publication`, `delete_publication`, `read_page_data` and `get_guide`. Each publish returns the reader link and a private management link; keep the management link to yourself.
 
 Publishing works without sign-in. To keep new pages in your BrewPage account, sign in once: Claude Code `/mcp` > **brewpage** > **Authenticate** (or `claude mcp login brewpage`), Codex `codex mcp login brewpage`. Other clients: [sign-in steps](https://brewpage.app/integrations#mcp-sign-in).
 
@@ -19,11 +21,13 @@ Publishing works without sign-in. To keep new pages in your BrewPage account, si
 claude mcp add --transport http brewpage --scope user https://brewpage.app/mcp
 ```
 
-Leave out `--scope user` to add it to the current project only. Local stdio fallback:
+The local server instead:
 
 ```bash
-claude mcp add --transport stdio --scope project brewpage -- npx -y brewpage-mcp@3.12.1
+claude mcp add --transport stdio --scope user brewpage -- npx -y brewpage-mcp@3.12.3
 ```
+
+`--scope user` adds it for you in every project. Without it the server is there only for you in the current project; `--scope project` writes it into `.mcp.json`, which Git shares with the team.
 
 ## Cursor
 
@@ -82,7 +86,7 @@ OpenCode V1 puts the server name directly under `mcp`:
 
 ## Other clients
 
-Any MCP client that supports Streamable HTTP can use `https://brewpage.app/mcp`. Clients that start a local server can run `npx -y brewpage-mcp@3.12.1`. More setups (Claude.ai, ChatGPT, VS Code, Gemini CLI): [brewpage.app/integrations](https://brewpage.app/integrations).
+Any MCP client that supports Streamable HTTP can use `https://brewpage.app/mcp`. A client that can only start a local server runs the `npx` command [above](#claude-code). More setups (Claude.ai, ChatGPT, VS Code, Gemini CLI): [brewpage.app/integrations](https://brewpage.app/integrations).
 
 ## Related
 

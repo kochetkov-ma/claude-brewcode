@@ -5,9 +5,13 @@ order: 1113
 ---
 import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
 
-# E2E Tests
+# e2e
 
 `/brewcode:e2e` writes end-to-end tests for a user flow. You approve the scenarios first; then it writes the tests, runs them and has them reviewed. It works with the framework and test folder your project already has, in any stack, and installs nothing.
+
+## When to use
+
+Take it when a user flow has no test that covers it as a whole, or to have existing end-to-end tests checked.
 
 ## Example
 
@@ -32,7 +36,7 @@ And: the payment service holds one captured payment of 12.50 EUR for this order
 
 You answer approve, change or stop. No test is written before you approve.
 
-`auto`, or "ask me nothing" in any language, approves them in advance: `/brewcode:e2e checkout flow auto`. In `claude -p` without `auto` the run stops after the scenarios and leaves them as drafts.
+`auto` in the prompt approves them in advance: `/brewcode:e2e checkout flow auto`. [What it decides and what never](/brewcode/skills/#no-questions-auto). In `claude -p` without `auto` the run stops after the scenarios and leaves them as drafts.
 
 ## Modes
 
@@ -40,7 +44,7 @@ You answer approve, change or stop. No test is written before you approve.
 /brewcode:e2e [prompt] [create|review] [auto]
 ```
 
-Write the prompt in any language. Without a prompt it asks which flow you mean.
+Without a prompt it asks which flow you mean.
 
 | Mode | Example | What it does |
 |---|---|---|
@@ -58,13 +62,13 @@ Write the prompt in any language. Without a prompt it asks which flow you mean.
   <li><div><strong>Report</strong><p>Which test covers which scenario, what is not covered, the result of the run, open findings.</p></div></li>
 </Steps>
 
-The `status` in a scenario file is `draft`, then `approved` after your answer, then `automated` once its tests are green. An approved scenario that did not change is not asked about again. If your Git ignores `.claude/`, the report names the `git add -f` command for the scenarios.
+The `status` in a scenario file is `draft`, then `approved` after your answer, then `automated` once its tests are green. An approved scenario that did not change is not asked about again. Git ignores `.claude/` in your project? Add the files with `git add -f`; the report names the command.
 
-Outside auto mode Claude Code may ask for permission while the agents work: for your test command, for the script that writes the scenarios and for reading the rules. The report names the three entries for `permissions.allow` that end these questions; the last two hold until the next plugin update.
+Outside auto mode Claude Code may ask for permission while the agents work. The report names the three entries for `permissions.allow` that end these questions; two of them hold until the next plugin update.
 
 ## Rules
 
-Tests follow two files, which you can also cite from your own agents:
+Tests follow two files:
 
 - [e2e-rules.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/e2e/references/e2e-rules.md): 30 rules with fixed ids. For example, I1: no mocks, unless a real integration is impossible and you agree. A8: wait for a result with a deadline, never with a sleep.
 - [e2e-architecture.md](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/skills/e2e/references/e2e-architecture.md): the test layers, with a table for JUnit, pytest, Playwright and NUnit.
@@ -77,7 +81,7 @@ There is nothing to uninstall. Scenarios stay in `.claude/e2e/scenarios/`, or wh
 
 <CardGrid>
   <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/e2e">The skill, its rules and the test layers.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/e2e">The skill, its rules and the test layers.</Card>
   <Card title="/superreview" icon="search" href="/brewcode/skills/review/">Review the whole change, not only its tests.</Card>
 </CardGrid>
 

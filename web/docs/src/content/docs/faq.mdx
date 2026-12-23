@@ -1,53 +1,45 @@
 ---
 title: "FAQ"
-description: "Short answers about brewcode: updating, removing, why Claude does not start a skill by itself, where files are kept, what is sent out."
+description: "Short answers about brewcode: what it costs, how to update and remove it, why a skill or ++r does not start, what is on your disk and what is sent out."
 order: 5
 tocItems:
-  - slug: "update-plugins"
-    text: "How do I update?"
-  - slug: "one-command"
-    text: "Can one command set up everything?"
-  - slug: "auto-invoke"
-    text: "Why does Claude not run a skill by itself?"
+  - slug: "cost"
+    text: "What does it cost?"
   - slug: "plugins-and-mods"
     text: "What is the difference between a plugin and a mod?"
+  - slug: "auto-invoke"
+    text: "Why does Claude not run a skill by itself?"
   - slug: "codewords"
     text: "++r does nothing. Why?"
+  - slug: "update-plugins"
+    text: "How do I update?"
   - slug: "check-version"
     text: "Which versions do I have?"
   - slug: "uninstall"
     text: "How do I remove everything?"
+  - slug: "where-cached"
+    text: "What is on my disk, and what runs by itself?"
   - slug: "data"
     text: "Is anything sent out?"
-  - slug: "where-cached"
-    text: "Where are the plugins on my disk?"
 ---
 
-import { InstallPrompt, Spoiler, UpdateNotice } from '../../components/mdx';
+import { Spoiler, UpdateNotice } from '../../components/mdx';
 
 # FAQ
 
-<Spoiler id="update-plugins" title="How do I update?">
+<Spoiler id="cost" title="What does it cost?">
 
-Type these one after the other:
+The plugins and mods are free. What Claude does with them counts as usual: against the limits of your subscription, or at API prices.
 
-| Command | What it does |
-|---------|--------------|
-| [`/brewtools:plugin-update`](/brewtools/skills/plugin-update/) | updates every installed plugin and mod without questions and tells you what changed for you |
-| `/reload-plugins` | loads the new versions into this session |
-| [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) | in each project, in auto mode: upgrades and repairs the setups without questions, and installs the missing ones. Without `apply` it only shows them, with the command for each |
-
-Without brewtools paste this prompt instead. It also works for a very old installation:
-
-<InstallPrompt plugin="all" mode="update" />
-
-A restart is needed only after `claude update`, which updates Claude Code itself.
+- Setting up a project with `/brewcode:setup-status apply` takes about 3 US dollars at API prices with up to 300 files and 19 dollars with 700; `fast` is cheaper. [Time and price](/brewcode/skills/setup-status/#time-and-price).
+- `++m`, `++r` and a deep `/superreview` start several agents, so they use more than a plain prompt.
+- `claude plugin details brewcode@claude-brewcode` shows how many tokens a plugin adds to every session.
 
 </Spoiler>
 
-<Spoiler id="one-command" title="Can one command set up everything?">
+<Spoiler id="plugins-and-mods" title="What is the difference between a plugin and a mod?">
 
-Yes: `/brewcode:setup-status apply`, in auto mode. It asks nothing, names the time and the price before it starts, and leaves alone what you edited, switched off or removed; only the task board replaces its rule files as one set and saves your versions first. `apply fast` is the quickest, `apply max` the most thorough. A setup you never want goes into `.claude/setup-skip.txt`. More: [setup-status](/brewcode/skills/setup-status/).
+You install, update and remove both in the same way. A plugin adds commands and agents that you call. A [mod](/mods/overview/) changes Claude Code itself: it adds a row above the prompt, reads `++r` in what you type or raises the effort in plan mode. Mods need Claude Code 2.1.333 or newer.
 
 </Spoiler>
 
@@ -61,15 +53,15 @@ Four skills are different: `/brewdoc:publish`, `/brewtools:text-optimize`, `/bre
 
 </Spoiler>
 
-<Spoiler id="plugins-and-mods" title="What is the difference between a plugin and a mod?">
+<Spoiler id="codewords" title="++r does nothing. Why?">
 
-You install, update and remove both in the same way. A plugin adds commands and agents that you call. A [mod](/mods/overview/) changes Claude Code itself: it adds a row above the prompt, reads `++r` in what you type or raises the effort in plan mode. Mods need Claude Code 2.1.333 or newer.
+`++r` comes with the mod [brewmod-placeholders](/mods/placeholders/). Look for it in `claude plugin list`; if it is there, run `/reload-plugins`. With the mod loaded, typing `++` opens a list of names. Still nothing? Check `claude --version`, the mods need 2.1.333 or newer. More: [Troubleshooting](/installation/#troubleshooting).
 
 </Spoiler>
 
-<Spoiler id="codewords" title="++r does nothing. Why?">
+<Spoiler id="update-plugins" title="How do I update?">
 
-The codewords come with the mod [brewmod-placeholders](/mods/placeholders/). Look for it in `claude plugin list`; if it is there, run `/reload-plugins`. With the mod loaded, typing `++` opens a list of names.
+Type `/brewtools:plugin-update`, then `/reload-plugins`, then, if you have brewcode, `/brewcode:setup-status apply` in each project with setups. What each one does, and the way without brewtools: [Update](/installation/#update).
 
 </Spoiler>
 
@@ -81,26 +73,27 @@ Run `claude plugin list` in a terminal, and `claude --version` for Claude Code.
 
 <Spoiler id="uninstall" title="How do I remove everything?">
 
-First the setups, while the plugins still exist: in each project run `uninstall` for every setup that `/brewcode:setup-status` shows, for example `/brewcode:teams-setup uninstall`. Then the plugins, one name per command:
+First run `uninstall` of the setups in each project, while the plugins still exist. Then `claude plugin marketplace remove claude-brewcode` removes all plugins and mods at once. Some of your files stay: [Remove](/installation/#remove) has the steps and the list.
 
-```bash
-claude plugin uninstall brewcode@claude-brewcode
-claude plugin list
-```
+</Spoiler>
 
-A plugin whose scope is `project` in the list needs `--scope project`, in that project. When the list shows none of them any more, remove the marketplace with `claude plugin marketplace remove claude-brewcode`. A plugin you want to switch off for a while: `claude plugin disable <name>@claude-brewcode`.
+<Spoiler id="where-cached" title="What is on my disk, and what runs by itself?">
+
+**On your disk.** The plugins are in `~/.claude/plugins/cache/claude-brewcode/<plugin>/<version>/`, and `~/.claude/settings.json` names the installed ones. If you use `CLAUDE_CONFIG_DIR`, that folder takes the place of `~/.claude`. Do not edit files in the cache: the next update brings a new folder. Your project gets files only from what you use there, mostly a setup: [What they write](/full-setup/#what-they-write).
+
+**By itself.** Small scripts on your machine:
+
+- brewcode: at the start of a session it looks for a new release and checks that the code search can run. After a compaction it reminds Claude of the task. [Hooks](/brewcode/hooks/)
+- the mods for placeholders and reminders read each prompt you send, to find `++` words and due reminders
+- the mod for plan-mode effort works only while Claude plans
+
+brewdoc and brewtools run nothing by themselves. The [time limit for subagents](/brewtools/skills/agent-deadline-setup/) runs in a project after its setup.
 
 </Spoiler>
 
 <Spoiler id="data" title="Is anything sent out?">
 
 Nothing collects data about you. The start hook of brewcode asks GitHub for the newest version, at most once a day. `/brewdoc:publish` sends what you publish to brewpage.app. `semble-setup` downloads the search program and its model; the search itself runs on your machine.
-
-</Spoiler>
-
-<Spoiler id="where-cached" title="Where are the plugins on my disk?">
-
-In `~/.claude/plugins/cache/claude-brewcode/<plugin>/<version>/`. If you use `CLAUDE_CONFIG_DIR`, that folder takes the place of `~/.claude`. Do not edit files there: the next update brings a new folder.
 
 </Spoiler>
 

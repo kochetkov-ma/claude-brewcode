@@ -1,13 +1,17 @@
 ---
-title: "Publish"
+title: "publish"
 description: "Turns a file, a text or a built site into a link on BrewPage, writes a page for you first if you want, and updates pages you published before."
 order: 25
 ---
-import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # publish
 
-`/brewdoc:publish` puts a report, a page or a built site on [BrewPage](https://brewpage.app) and gives you the link. You need no account. You can type the command or just ask, "share report.md as a link": Claude may start this skill itself.
+`/brewdoc:publish` puts a report, a page or a built site on [BrewPage](https://brewpage.app) and gives you the link. You need no account.
+
+## When to use
+
+You want to show something to people who do not have your repository: a report, a mock-up, a small form. It is no permanent hosting: a page stays 30 days at most, 90 with a free account. Type the command, or just ask: "share report.md as a link".
 
 ## Example
 
@@ -15,15 +19,7 @@ import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 /brewdoc:publish report.md --ttl 1
 ```
 
-Claude checks the file, uploads it and answers with the link and who can open it. The answer starts with what Claude took your request for, and why. The script behind it prints lines like these (address and date come from our tests):
-
-```text
-OK https://brewpage.app/my/Fixture123
-OWNER TOKEN SAVED
-EXPIRES: 2026-10-16T12:00:00Z
-```
-
-The first line is the link to share. The second one says that the key for changing the page later is saved on your machine, see [Who owns the page](#who-owns-the-page). The third one is the moment the page disappears.
+The first time, without an account, Claude asks where to keep the key that lets you change the page later, and publishes nothing before you answer. Then it checks the file, uploads it and answers with the link, who can open it and when it disappears, here after one day.
 
 ## What you can ask for
 
@@ -34,18 +30,16 @@ The first line is the link to share. The second one says that the key for changi
 | Update | "Change the soup in menu.md and update the page" | new content; the expiry date and saved visitor entries stay, and so does the link if you keep the format |
 | Draft | "Prepare an RSVP page for BrewPage, local only" | local files; nothing is sent |
 
-You can publish text, Markdown, HTML, JSON, any single file, a built folder with an HTML page in it, or a ZIP of one. For an update you can leave out the link: Claude looks it up in the list of your saved pages and asks if several fit. A site update needs the complete folder again, because it replaces all files.
+You can publish text, Markdown, HTML, JSON, any single file, a built folder with an HTML page in it, or a ZIP of one. For an update you can leave out the link: Claude finds the page in your saved list and asks if several fit. A site update needs the complete folder again: it replaces all files.
 
 | Option | Meaning |
 |---|---|
-| `--ttl N` | days until the page disappears: 15 if you say nothing, at most 30 without an account and 90 with a free one |
+| `--ttl N` | days until the page disappears; 15 if you say nothing |
 | `--entry filename` | start page of a site; without it `index.html`, else the HTML file nearest to the top |
-| `--delivery-mode path\|subdomain` | an address on `brewpage.app` or a subdomain of its own. Leave it out and BrewPage picks one; a site always gets a subdomain |
+| `--delivery-mode path\|subdomain` | an address on `brewpage.app` or a subdomain of its own. Sites, HTML pages that are not public and pages that save answers always get a subdomain |
 | `--state JSON` | lets the page save what visitors enter, see [Pages that save answers](#pages-that-save-answers) |
 | `--domain hostname` | puts the new page on your own domain, see [Your own domain](#your-own-domain) |
 | `auto` | no question, see [Without questions](#without-questions) |
-
-You can also say all of this in words, in any language.
 
 ## Without questions
 
@@ -53,7 +47,9 @@ You can also say all of this in words, in any language.
 /brewdoc:publish report.md auto
 ```
 
-With `auto`, or "ask me nothing", Claude decides as it would recommend: only people with the link can open the page, and a new key is saved in this project. The report ends with what was decided for you and what stayed open. A missing file, an unclear page to update or a file that looks sensitive is not decided for you: nothing is sent for it, and it stands under the open points.
+Claude then decides itself: only people with the link can open the page, and a new key is saved in this project. A missing file, an unclear page to update or a file that looks sensitive is not decided for you: that part is not sent, and the report names it.
+
+In scripts (`claude -p`) nobody can answer: name the place of the key or add `auto`, else nothing is published. When Claude starts the skill itself, it asks you first, except in auto mode; in scripts your settings must allow `Skill(brewdoc:publish *)` for that.
 
 ## Who can open it
 
@@ -61,14 +57,33 @@ With `auto`, or "ask me nothing", Claude decides as it would recommend: only peo
 - **Everybody with the password**, if you name a local file that holds one. Claude passes on the path of the file, not the password.
 - **Everybody, search engines included**, if you ask for a public page. It then appears in the BrewPage gallery. JSON is never listed.
 
-A private page can become public later, if you ask for it. It stays the same publication: it moves to a new public address and gets a new management link, and the old link leads there for 30 days. Visitor entries and your own domain move with it. This needs the BrewPage MCP server with a connected account: the bundled script cannot do it, nor can it list a page or take a password away later.
+Making a private page public later, or taking its password away, needs the BrewPage MCP server with a [connected account](#who-owns-the-page). A page made public gets a new address; the old link leads there for 30 days.
+
+## Limits and checks
+
+| What you publish | Limit |
+|---|---|
+| one file | 5 MB; a video 20 MB, JSON 1 MB |
+| a site | 300 files and 20 MB in total, 5 MB per file, 20 MB per video |
+
+- A site that is too large is not sent, and the message names the limit. A single file that is too large is refused by BrewPage.
+- Hidden files, known credential files and types that BrewPage does not serve are left out of a folder. A ZIP with credentials in it is refused.
+- If a file in a folder or ZIP only looks sensitive, for example `secrets.json`, Claude asks first. A single file is not checked that way: look into it yourself.
+
+<Spoiler title="All limits of today">
+
+```bash
+curl -fsS --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
+```
+
+</Spoiler>
 
 ## Who owns the page
 
-**Without an account**, BrewPage gives you an owner key with the first page. Claude asks first where to save it. The usual place is `.claude/brewpage-history.md`: only your user can read that file, and Git ignores it. If your `.gitignore` does not cover the key files yet, it gets lines for them, and the question says so. Later pages reuse the key. Whoever has it can change every page made with it, and BrewPage cannot restore a lost one.
+**Without an account**, BrewPage gives you an owner key with the first page, and later pages reuse it. Whoever has it can change all these pages, and BrewPage cannot restore a lost one. Claude asks where to save it:
 
-- You do not want the key in the project: name an existing folder outside of it that only you can open (`chmod 700`) and that is not in a Git repository. The key is then in `brewpage-recovery.json` there. Name that file when you update the page; the key is not copied into the project. For a further page made with this key, keep the `OWNER API` address from the report too: a later update needs it.
-- The page is online, but its key could not be saved: Claude says both. The key is then in `.claude/brewpage-recovery.json`, and Claude can import it from there.
+- In the project, the usual answer: `.claude/brewpage-history.md`. Only your user can read the file, and Git ignores it; if a line in `.gitignore` is missing for that, Claude adds it.
+- In a private folder outside the project. What it has to look like: [ownership recipe](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewdoc/skills/publish/references/ownership.md).
 
 **With an account**, connect the BrewPage MCP server:
 
@@ -76,40 +91,27 @@ A private page can become public later, if you ask for it. It stays the same pub
 claude mcp add --transport http brewpage --scope user https://brewpage.app/mcp
 ```
 
-It also works without sign-in. To keep new pages in your account, type `/mcp`, choose **brewpage**, then **Authenticate**. A client that can only start a local server uses `npx -y brewpage-mcp@3.12.1`. Other clients: [setup notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/mcp/brewpage/README.md).
+It also works without sign-in. To keep new pages in your account, type `/mcp`, choose **brewpage**, then **Authenticate**. Other clients: [setup notes](https://github.com/kochetkov-ma/claude-brewcode/blob/main/mcp/brewpage/README.md).
 
-Each page also has a private management link, where you see saved entries, change settings and delete the page. For a page that the bundled script uploaded without an account, it stands in the history file beside the key. Share the reader link, never this one.
+Each page also has a private management link, where you see saved entries, change settings and delete the page. Without an account it stands in the history file beside the key. Share the reader link, never this one.
 
 ## How it is sent
 
-Without an account a bundled script sends the page, because the answer of the MCP server would show the key in the conversation. The BrewPage MCP server is used for a connected account and when you ask for it. The script needs macOS, Linux or WSL with `bash`, `curl`, `jq`, Python 3 and Node.js; sites also need `zip` and `unzip`.
+Without an account a bundled script sends the page, because the MCP server would show the key in the conversation. The MCP server is used for a connected account and when you ask for it.
 
-- Files are checked on your machine first. From a folder the check leaves out hidden files, known credential files and types that BrewPage does not serve. It refuses a ZIP with credentials in it. If a file only looks sensitive, for example `secrets.json`, Claude shows you the list and asks.
-- A site can have 300 files and 20 MB in total, 5 MB per file and 20 MB per video. A larger one is not sent, and the message names the limit: `site is over a BrewPage limit: b.png is 6 MB, at most 5 MB`.
-- A refused upload is not tried again another way. If the answer to an upload got lost, it is not sent again until it is clear whether the page exists.
-- A dead connection does not hang Claude: the script gives each request 10 seconds to connect and 300 seconds in total, upload included. The error says what is known. `nothing was sent, so nothing was published`: try again. `it may already be published, and a second run can publish it twice`: let Claude find out first.
-- When Claude starts the skill itself, it asks you first, except in auto mode. A headless run (`claude -p`) refuses that start unless your settings allow `Skill(brewdoc:publish *)`.
-- In a headless run nobody can answer where to keep a new key. Name the place in the prompt or add `auto`, else nothing is published.
+`/brewdoc:publish` needs `bash`, `curl`, `jq`, Python 3 and Node.js, for a site also `zip` and `unzip`. It runs on macOS, Linux and WSL.
 
-All limits of today:
-
-```bash
-curl -fsS --connect-timeout 10 --max-time 300 -A "ClaudeCode/8.4.0 (+https://brewpage.app)" https://brewpage.app/api/limits
-```
+If an upload fails or its answer gets lost, let Claude find out whether the page exists before you try again: a second run can publish it twice.
 
 ## Pages that save answers
 
-Ask for a page with a form or a vote, and it saves what visitors enter. You read the entries in the Data tab of the private management link. This declaration keeps one answer per visitor, readable by you and by that visitor:
+Ask for a page with a form or a vote, and it saves what visitors enter. You read the entries in the Data tab of the private management link. If you must know who answered, let the page ask for a name. Opened from `localhost` it saves answers only in your browser: test the published page once.
 
-```json
-{"collections":{"rsvps":{"mode":"private","maxDocsPerVisitor":1}}}
-```
-
-Claude writes it for a new page; for your own HTML pass it with `--state`. Opened from `localhost`, the page saves answers only in your browser, so test the published page once. A page does not know who its visitors are: if you must know who answered, let it ask for a name. Complete example: [Page data recipe](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewdoc/skills/publish/references/page-data.md). Ready pages to start from: [templates](https://brewpage.app/templates).
+For your own HTML declare with `--state` what the page may save: [Page data recipe](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewdoc/skills/publish/references/page-data.md). Ready pages to start from: [templates](https://brewpage.app/templates).
 
 ## Your own domain
 
-An HTML page or a site without a password can use a domain that you control. This needs a BrewPage account. You get the DNS records to set; after that Claude checks them once and says when the domain works. Until then the BrewPage link works as before. Details: [custom domain recipe](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewdoc/skills/publish/references/custom-domain.md).
+An HTML page or a site without a password can use a domain that you control. This needs a BrewPage account. You get the DNS records to set; after that Claude checks them once and says when the domain works. Details: [custom domain recipe](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewdoc/skills/publish/references/custom-domain.md).
 
 ## Remove
 
@@ -119,8 +121,8 @@ A page disappears on its expiry date. To delete it earlier, open its private man
 
 <CardGrid>
   <Card title="Brewdoc overview" icon="document" href="/brewdoc/overview/">The plugin in one page.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/publish">The skill, its scripts and recipes.</Card>
   <Card title="BrewPage API" icon="globe" href="https://kochetkov-ma.github.io/brewpage-openapi/">All REST operations.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewdoc/skills/publish">The skill, its scripts and recipes.</Card>
 </CardGrid>
 
 <UpdateNotice />

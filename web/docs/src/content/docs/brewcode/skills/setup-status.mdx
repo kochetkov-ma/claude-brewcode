@@ -4,18 +4,18 @@ description: "Shows every brewcode setup of a project and what it needs; apply i
 order: 1118
 ---
 
-import { Callout, Card, CardGrid, SourceLink, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # setup-status
 
-A brewcode setup writes files into your project: conventions, agents, a review command. This skill has two modes for all seven [setups](#the-seven-setups):
+A brewcode setup writes files into your project: conventions, agents, a review command. This skill looks after all seven [setups](#the-seven-setups) at once:
 
 | You type | What happens |
 |---|---|
 | `/brewcode:setup-status` | a report: what is here and what it needs. It changes nothing |
 | `/brewcode:setup-status apply` | all of it is done: installed, repaired, upgraded. It asks nothing |
 
-<SourceLink path="brewcode/skills/setup-status/README.md" />
+`apply` skips those whose plugin you do not have and names the install command. The skill needs Node.js 20 or newer.
 
 ## Set up everything with one command
 
@@ -25,14 +25,29 @@ Open the project in Claude Code, switch to auto mode with Shift+Tab and type:
 /brewcode:setup-status apply
 ```
 
-Claude says how many setups it will run and about how long that takes and what it costs. Then it works through them one after the other, each on what the earlier ones wrote. No question comes. Where a setup would ask you, it takes the answer it recommends and names it in the report.
+1. Claude says how many setups it will run, about how long that takes and what it costs.
+2. It works through them one after the other. No question comes: where a setup would ask you, it takes the answer it recommends.
+3. You get a table with the state of each setup before and after. Below it stands what was decided for you, what stayed open, and which folders changed.
 
-At the end you get a table with the state of each setup before and after. Below it stands what was decided for you, what stayed open, and which folders changed. Nothing is committed, unless your prompt or the instructions of the project say so. Two things are left to you:
+Nothing is committed, unless your prompt or the instructions of the project say so. Read the changes, commit them, then start a new session, so that the search server is loaded.
 
-- read the changes and commit them;
-- start a new session, so that the search server is loaded.
+**After a plugin update** type the same command in each project. It also installs the setups you do not have yet. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`.
 
-The same command is right after a plugin update, or when something broke: it does only what is needed. If a run stops halfway, type it again and it does the rest. Half-written conventions wait until they are ten minutes old, because another session could still be writing them; add "no other session is at work" to go on at once.
+**If a run stops halfway,** type it again and it does the rest. Half-written conventions wait until they are ten minutes old; add "no other session is at work" to go on at once.
+
+### What it leaves alone
+
+- **Files you edited, and setups you switched off.** An upgrade keeps your text. Only a review from before 7.0 and a `/memory-sync` from before 8.1 are written anew, with your rules taken over. The task board replaces its rule files as one set and saves your versions in `.claude/features/archive/` first.
+- **A setup you removed.** `uninstall` writes a line into `.claude/setup-skip.txt` or keeps your data in place, which says the same. Without either, `apply` looks for the files in the history of Git.
+- **Text of yours that Git does not hold.** Deleting or replacing it needs your yes, and `apply` is none: that step stays undone and is named in the report.
+
+To keep a setup out for good, write its name into `.claude/setup-skip.txt`, one per line, with a reason if you like:
+
+```text
+teams-setup one person works here
+```
+
+To get it back, name it: `apply teams-setup`, or run its `install`. That takes the line out again.
 
 ### In your own words
 
@@ -44,16 +59,14 @@ Write what you want behind `apply`, in any language:
 /brewcode:setup-status apply only conventions and the review
 ```
 
-One word sets the size for the four setups that have one. Without it you get the standard.
+One word sets the size for the four setups that have one:
 
-| Setup | `fast` | `max` |
-|---|---|---|
-| convention-setup | one agent writes all three documents, nobody checks its rows | the rows are checked by Opus instead of Sonnet |
-| teams-setup | at most 4 agents, no review | one agent per domain, up to 12, and two reviews |
-| superreview-setup | no new experts | a new expert for every part of the code that has none |
-| memory-sync-setup | at most 10 facts, no agents | every fact that a command can prove, an owner for each area |
-
-If you would rather answer the questions yourself, run the setups by hand: [Full Setup](/full-setup/).
+| Setup | `fast` | no word: the standard | `max` |
+|---|---|---|---|
+| convention-setup | one agent on Sonnet writes all three documents from fewer files, no second agent checks its rows | one to three agents on Opus write, one on Sonnet checks each row | the check runs on Opus too |
+| teams-setup | at most 4 agents, written by Sonnet, no review | usually 4 to 12 agents, one review | one agent per domain, up to 12, each with a file of details, and two reviews |
+| superreview-setup | no new experts, a general agent reviews what no agent knows | a new expert for the three largest parts of the code that have none | a new expert for every part that has none |
+| memory-sync-setup | at most 10 facts, no agents | facts that a command can prove; above about 100 files agents collect them | every such fact, an owner for each area |
 
 ### Time and price
 
@@ -62,33 +75,22 @@ All seven setups in a project that has none of them:
 | Files in Git | `fast` | standard | `max` |
 |---|---|---|---|
 | up to about 300 | 10 minutes, 2 US dollars | 13 minutes, 3 dollars | 24 minutes, 8 dollars |
-| 300 to 700 | 14 minutes, 4 dollars | 40 minutes, 19 dollars | not measured |
+| more than 300, measured at 700 | 14 minutes, 4 dollars | 40 minutes, 19 dollars | not measured |
 
-These are rounded sums of setups measured one by one, at API prices; a whole run can be quicker and cheaper. With a subscription a run counts against your limits instead. In the larger project `teams-setup` alone takes 29 of the 40 minutes and 14 of the dollars.
-
-### What it leaves alone
-
-- Files you edited, and setups you switched off. An upgrade keeps your text. Only a review from before 7.0 and a `/memory-sync` from before 8.1 are written anew, with your rules taken over. The task board replaces its rule files as one set and saves your versions in `.claude/features/archive/` first.
-- A setup you removed. `uninstall` writes a line into `.claude/setup-skip.txt` or keeps your data in place, which says the same. Without either, `apply` looks for the files in the history of Git.
-- Text of yours that Git does not hold. Deleting or replacing it needs your yes, and `apply` is none: that step stays undone and is named in the report.
-
-To keep a setup out for good, write its name into `.claude/setup-skip.txt`, one per line, with a reason if you like:
-
-```text
-teams-setup one person works here
-```
-
-To get it back, name it: `apply teams-setup`, or run its `install`. That takes the line out again.
+These are rounded sums of setups measured one by one, at API prices. With a subscription a run counts against your limits instead. In the larger project `teams-setup` alone takes 29 of the 40 minutes and 14 of the dollars.
 
 ### When it does not start
 
-| Claude says | What to do |
+| Claude says, or you see | What to do |
 |---|---|
-| nothing started, in this mode Claude Code would stop and ask | press Shift+Tab until it shows auto mode and type the command again. `apply anyway` runs it in the present mode, with the questions of Claude Code. In `claude -p` add `--permission-mode auto` |
+| nothing started, in this mode Claude Code would stop and ask | press Shift+Tab until it shows auto mode and type the command again. `apply anyway` runs it in the present mode, and Claude Code asks. In `claude -p` add `--permission-mode auto` |
+| Shift+Tab never shows auto mode | the model is too old, or a setting or your administrator switched it off. Use `apply anyway` |
 | this is a subfolder without setups of its own | start Claude Code in the folder it names |
 | no Git repository and no `.claude` folder | if the folder is right, add "this folder" to the prompt |
 | this session runs an older brewcode than the installed one | `/reload-plugins`, then the command again |
 | `git` failed, or the skip list cannot be read | repair that first. Otherwise a setup you removed would come back |
+
+A single setup starts in every mode, but outside auto mode Claude Code asks before it runs scripts and before agents write below `.claude/`. In `claude -p` without auto mode it refuses these writes.
 
 ## The report
 
@@ -108,14 +110,7 @@ A project whose search lost its server and whose team is from an older release (
 | task-board-setup | **missing** | | `/brewtools:task-board-setup install` |
 | memory-sync-setup | **missing** | left out on purpose: removed 2026-12-22 | `/brewdoc:memory-sync-setup install` |
 
-Now type `apply`, or run single commands yourself, `broken` rows before `stale` ones. A `missing` row is an offer, not a fault.
-
-Names of plugins or setups narrow the table:
-
-```text
-/brewcode:setup-status brewtools
-/brewcode:setup-status teams-setup
-```
+Now type `apply`, or run single commands yourself, `broken` rows before `stale` ones. A `missing` row is an offer, not a fault. Names narrow the table: `/brewcode:setup-status brewtools` or `/brewcode:setup-status teams-setup`.
 
 ## States
 
@@ -123,49 +118,52 @@ In the report a mark stands before the state: `🔴` broken, `🔵` stale, `🟢
 
 | State | Meaning | Command |
 |---|---|---|
-| **broken** | installed, but does not work here: a file, hook, setting or server is missing, an agent does not load, or only a part is switched off | the one that repairs it. `status` if it takes several steps or a decision of yours; none if only you can do what the row says, for example install `uv` |
+| **broken** | installed, but does not work here: a file, hook, setting or server is missing, an agent does not load, or only a part is switched off | the one that repairs it. `status` if it needs a decision of yours or several steps; none if only you can do what the row says, for example install `uv` |
 | **stale** | made by an older release | `upgrade` |
-| **current** | matches your plugin | none |
+| **current** | the files are there and fit your plugin | none |
 | **modified** | you edited a copied file | none, your version stays |
 | **custom** | the project starts the hook with its own launcher | none |
-| **disabled** | switched off; the row also says if it is behind | `enable`. None for a server that is off in `/mcp`: switch it on there |
-| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while files of your own stand at the same paths, or while a folder above has the setup |
+| **disabled** | switched off | `enable`. None for a server that is off in `/mcp`: switch it on there |
+| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while a folder above has the setup, or files of your own stand at the same paths |
 | **n/a** | the plugin is not installed for this project, or it is turned off | `claude plugin install ...` or `claude plugin enable ...` |
 
-`current` means that the files are there and fit your version. It does not look inside them: whether a review still names agents that exist, `/brewcode:superreview-setup status` tells you. After `apply` a row can stay `broken` if only you can decide; the report names the ways out.
+`current` does not look inside the files: whether a review still names agents that exist, `/brewcode:superreview-setup status` tells you. A new release alone does not make a row `stale`: the version compared is that of the text a setup writes ([Artifact metadata](/brewcode/overview/#artifact-metadata)).
 
-A new release alone does not make a row `stale`: the version compared is that of the text a setup writes ([Artifact metadata](/brewcode/overview/#artifact-metadata)).
-
-## Other lines
+<Spoiler id="other-lines" title="Other lines of the report: NOTE, REMOVED, ERROR">
 
 | Line | Meaning |
 |------|---------|
 | `This session runs brewcode <old>, installed is <new>: run /reload-plugins first.` | do that, then run the skill again |
-| `NOTE setups are installed in <folder>: ...` | you asked in a subfolder, and the setups stand further up in the same repository. Claude Code uses their skills and agents here too; start it in that folder to upgrade or remove them. The time limit for subagents is the exception: it runs only in sessions started there |
-| `REMOVED <setup>, still installed here: ...` | `grepai`, `agent-router-setup` and `docsync-setup` no longer ship, but files or hooks of one of them are still in the project. The line says how to take them out |
+| `NOTE setups are installed in <folder>: ...` | the setups stand further up in the same repository. Claude Code uses them here too, except the time limit for subagents; start it in that folder to upgrade or remove them |
+| `REMOVED <setup>, still installed here: ...` | files or hooks of a setup that no longer ships. The line says how to take them out |
 | `Note: current models get no Task tools; ...` | shown with a task board. The named setting turns them on |
 | `All of it at once, without questions: ...` | shown when `apply` has something to do |
 | `ERROR ...` | nothing was checked, for example because `.claude/settings.json` is not valid JSON. It never means "all fine" |
 
+</Spoiler>
+
 ## The seven setups
 
-They stand in the order of the table. `apply` runs them in the order of [Full Setup](/full-setup/#by-hand): the task board after the team, whose agents it takes over, and before the review that uses it; the time limit last, because it would cut off the agents of the other setups. An old task board is upgraded before the team, so that new agents name its new folders.
+| Setup | Plugin | Gives the project |
+|-------|---|-------------------|
+| [semble-setup](/brewcode/skills/semble-setup/) | brewcode | search by meaning |
+| [convention-setup](/brewcode/skills/convention-setup/) | brewcode | documents on how code is written here |
+| [teams-setup](/brewcode/skills/teams-setup/) | brewcode | agents, one per domain; one row per team |
+| [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | brewtools | a time limit for subagents |
+| [superreview-setup](/brewcode/skills/superreview-setup/) | brewcode | the review command `/superreview` |
+| [task-board-setup](/brewtools/skills/task-board-setup/) | brewtools | a task board in files |
+| [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | brewdoc | a command that keeps instruction files true |
 
-| Setup | Gives the project |
-|-------|-------------------|
-| [semble-setup](/brewcode/skills/semble-setup/) | search by meaning |
-| [convention-setup](/brewcode/skills/convention-setup/) | documents on how code is written here |
-| [teams-setup](/brewcode/skills/teams-setup/) | agents, one per domain; one row per team |
-| [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | a time limit for subagents |
-| [superreview-setup](/brewcode/skills/superreview-setup/) | the review command `/superreview` |
-| [task-board-setup](/brewtools/skills/task-board-setup/) | a task board in files |
-| [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | a command that keeps instruction files true |
+`apply` runs them in the order of [Full Setup](/full-setup/#by-hand), because later setups build on earlier ones.
 
 ## Related
 
 <CardGrid>
-  <Card title="Plugin update" icon="refresh-cw" href="/brewtools/skills/plugin-update/">
-    The step before: update the plugins.
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
+    The plugin in one page.
+  </Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/setup-status">
+    The skill and its two scripts.
   </Card>
   <Card title="Full setup" icon="settings" href="/full-setup/">
     The setups by hand, one at a time.

@@ -1,0 +1,166 @@
+---
+title: "Placeholders in detail"
+description: "Reference for the ++ placeholders in Claude Code: how a word is read, what ++go may do, what ++end hands over, limits, commands and troubleshooting."
+order: 43
+---
+
+import { Badge, Card, CardGrid, UpdateNotice } from '../../../components/mdx';
+
+# Placeholders in detail
+
+<Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="primary" text="brewmod-placeholders" />
+
+For looking things up. Which word to type when: [Prompt placeholders](/mods/placeholders/#which-word-when).
+
+## How a word is read
+
+Write several names behind one `++`, in any order and in small or capital letters:
+
+| You type | Claude gets |
+|---|---|
+| `++armc` | `++a ++r ++m ++c` |
+| `+++armgo` | `+++ ++a ++r ++m ++go` |
+| `++dbm`, with a `++db` of your own | `++db ++m` |
+| `++rrm` | `++rr ++m`: the longest name is taken first |
+| `++go`, `++end`, `++take`, `++fast` | One placeholder: a name that exists always wins |
+| `++armx`, `++mm` | Nothing: no name fits the `x`, and a name counts only once, so the whole word is unknown |
+
+After several names in one word comes a space, the end or closing punctuation. So `++arr[i]` and `+++c;` in pasted code start nothing.
+
+**A single name in pasted code does start:** `i = ++c;` sends the clean-up text, `x = arr[++m]` the one of `++m`. `a++` and `c++` never do. Look at the rows above the prompt, and put `++/` anywhere in the message to send it as typed.
+
+## The rows above the prompt
+
+- **Up to two placeholders** in the box show their text, three or more only one row each. Put the cursor on one to see up to 15 rows of it.
+- **`++r?` alone in the message** prints the whole text. The first Enter answers `Prompt dropped by a hook: ++r? = /placeholders show ++r · not sent to Claude · press Enter to print it`: that is expected. The second Enter prints it. Inside a longer message `++r?` is an ordinary `++r`.
+- **The rows follow the mode.** Switch to plan mode, and `plan mode adds:` appears with the extra part. For a plan in the sidebar they still say `not sent now`, but `/plan` in front of the prompt sends the part all the same.
+- **They say when something is not sent**, for example `(not sent: ++rr wins)` or `unknown placeholder`. An unknown name goes out as you typed it.
+
+Claude Code does not show the added text in the transcript, not even with `ctrl+o`.
+
+## Plan mode
+
+`++go`, `++m`, `++a` and `+++` send an extra part while you plan. The other six always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+
+| Word | What the plan gets |
+|---|---|
+| `++go` | The rules of the mode, so that they still hold after you approve; the decisions Claude took; every delivery step up to production, and the smoke test |
+| `++m` | The role, the list of tasks with their dependencies, and the rounds as tasks. The last review is `/superreview`, or a reviewer agent if the project [does not have it](/brewcode/skills/superreview-setup/). After its fixes comes `/memory-sync`, or a task that updates the docs and instruction files ([setup](/brewdoc/skills/memory-sync-setup/)) |
+| `++a` | The finished design: components and data flow, what is reused, what was rejected and why, who builds which part in which order |
+| `+++` | The timer as the first step |
+
+The others say in their normal text what to do there: `++r`, `++rr` and `++c` become steps of the plan, `++take` puts the tasks of the old session into it. For [`++end`](#the-hand-over) and [`++fast`](#fast-with-other-words) see below.
+
+## `++go` and permissions
+
+The word gives Claude no new permissions, your [permission mode](https://code.claude.com/docs/en/permission-modes) decides. In auto mode Claude Code does not count text that a mod adds as your permission, so say in your own words that production is meant:
+
+| Permission mode and prompt | How far Claude goes |
+|---|---|
+| Auto mode, only `++go` | It stops before production, finishes the rest and names the open step |
+| Auto mode, `Deliver to production. ++go` | To production |
+| Auto mode, a plan with `++go` that you approved | To production |
+| `bypassPermissions` | To production, `++go` alone is enough |
+
+In a mode that asks before it runs a command, Claude Code still asks. When you plan with `++go`, your approval is the only stop, and it covers the delivery.
+
+## The hand-over
+
+[`++end`](/mods/placeholders/#end-a-session) writes `.claude/reports/<time>_handover/HANDOVER.md` in the project, and the final version next to it as `HANDOVER-FINAL.md`. Both quote your messages: look at them before you commit them. The prompt for the next session is in English and looks like this:
+
+```text
+Read /work/shop/.claude/reports/20261222-205825_handover/HANDOVER.md first: the hand-over of another session.
+It was session be10c05a-e4de-46b1-82f3-e1e7347964fa in /work/shop.
+Must read: /work/shop/docs/implementation-plan.md, /work/shop/docs/discount-spec.md
+Notes: pushing is allowed, deploying is not. Next is task 13, wire the discount into total.
+These are claims: check files and Git before you continue.
+```
+
+**Must read**, the first part of the file:
+
+- goal, state and next step
+- your messages; long ones are shortened, and in a long session some early ones are left out
+- open tasks and the last 10 finished ones
+- agents and background commands still at work, timers with their text
+- branches, worktrees and uncommitted files
+- the plan and the specs
+
+**Read if needed**, the second part: decisions and failed attempts, documents the session wrote, where to look in its transcripts, what finished agents reported.
+
+| Case | What happens |
+|---|---|
+| The session had timers | They would wake it and start work again, so Claude deletes them. The hand-over keeps text and interval of each |
+| With other placeholders | `++end` wins over those that start agents or work. With `++c` the hand-over, unfinished worktrees and what running agents use stay |
+| In plan mode | Nothing is written but the plan file: the hand-over goes there, and the prompt names that file |
+| In the new session | The prompt alone is enough, without `++take`. Claude goes on with the next step; it does not create the task list again by itself. Say so if you want it |
+
+## What `++take` reads
+
+[`++take`](/mods/placeholders/#take-over-a-session) finds the old session with one call and gets a short brief instead of the whole transcript: your messages, the open tasks in order, the plan, agents that were cut off, worktrees with uncommitted changes and the last words.
+
+| Case | What happens |
+|---|---|
+| Where it looks | In every profile on this computer: `~/.claude*` and `CLAUDE_CONFIG_DIR`. It only reads there |
+| Push, deploy, delete | What you allowed the old session does not count. Allow it again: add `++go` or say "deploy included". In auto mode say it [in your own words](#go-and-permissions) |
+| The old session still runs, or another one took over | Claude tells you and writes nothing in its folders |
+| Permission | Modes that ask want one approval for the search. Auto mode can refuse it: allow the command, or send the id once more |
+| `++` words in the pasted screen | They count like typed ones, and a `++/` in it switches all of them off |
+
+## `++fast` with other words
+
+[`++fast`](/mods/placeholders/#work-faster) first sends a separate agent, which only reads and runs no tests. Until its list is back, Claude starts no new long run.
+
+| Case | What happens |
+|---|---|
+| Checks your project demands | A check before a merge or a release runs once, right before it, on the final state. All others stay, for example one before every commit |
+| A round is already done | It counts as the last one if nothing changed since |
+| Push, deploy, delete, stop an agent | Only if you asked for it |
+| In plan mode | The agent checks the plan before you see it. You get the lean one with a line on what was cut, and with the rules for the work after your approval |
+| With `++m`, `++r` or `++rr` | Claude stays the manager, `++r` or `++rr` says how the round runs, and `++fast` that there is only one |
+| With `++go` | Claude asks nothing and still delivers, but only names defects outside your request |
+
+## Limits
+
+All placeholder texts of one prompt together are cut at 9,000 characters. The ten built-in ones together are longer: the last texts are cut, never the one of `++end`. A usual set such as `+++armgo ++fast` fits, also in plan mode.
+
+## Commands and settings
+
+| Command | What it does |
+|---------|--------------|
+| `/placeholders` | Every name with where it comes from, plus files that could not be read and why |
+| `/placeholders show ++<name> ...` | The text as sent. Nothing goes to Claude |
+| `/placeholders list` | The same for all placeholders |
+| `/placeholders help` | Help in the chat |
+| `/placeholders <your words>` | Claude answers, adds, changes or removes |
+
+`/config` has one option, `Placeholder prefix` (default `++`, 2 to 8 punctuation characters, not `_`). Change it if `++` clashes with something you type often.
+
+### In `claude -p`
+
+Placeholders work there as usual. To add or change one, leave out `/placeholders`, name the place and say that Claude need not ask:
+
+```bash
+claude -p "add a placeholder ++db to this project, save it without asking: always use the staging DB"
+```
+
+Read the answer: Claude can still ask back and save nothing. With `/placeholders` in front nothing is saved, because such a run cannot open the dialog: exit code 1, with `--output-format stream-json` 0. `show` with an unknown name ends the same way.
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| `hooks are off, no Node.js >=14.13.1 found` | Install Node.js; until then Claude does not get the texts. See [Node runtime](/mods/overview/#node-runtime) |
+| `plugin files removed (updated?) · run /reload-plugins` | The mod was updated while the session was open. Run `/reload-plugins` |
+| Nothing above the prompt on a very long draft | Over 20,000 characters the rows and the underline are off; the texts are still sent |
+| Team account: no extra part with a plan in the sidebar | Claude Code skips that step of an installed mod there; Enterprise is untested. Plan with `claude --permission-mode plan` |
+| The rows never show plan mode | Claude Code is older than 2.1.333. The text Claude gets is still right |
+
+## Related
+
+<CardGrid>
+  <Card variant="mod" title="Prompt placeholders" icon="puzzle" href="/mods/placeholders/">The ten built-in words and when to type which.</Card>
+  <Card variant="mod" title="Write your own placeholder" icon="terminal" href="/mods/placeholders-own/">Add, change and remove words of your own.</Card>
+  <Card variant="mod" title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewmod-placeholders">The mod, its texts and tests.</Card>
+</CardGrid>
+
+<UpdateNotice />

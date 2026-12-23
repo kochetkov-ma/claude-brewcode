@@ -8,17 +8,7 @@ import { Card, CardGrid, UpdateNotice } from '../../../components/mdx';
 
 # Agents
 
-Brewtools has one agent, [deploy-admin](/brewtools/agents/deploy-admin/). It makes releases, writes GitHub Actions workflows, deploys container images and looks after Linux servers over SSH. It runs on the model of your session.
-
-Name it in your request, together with the repository or host:
-
-```text
-Use brewtools:deploy-admin: why did the last workflow run of acme/widget fail?
-```
-
-It cannot ask you anything while it works. What it needs from you, a decision or a missing fact, stands in its report; answer, and Claude starts it again. How to allow a release or a deployment in advance: [Allow something](/brewtools/agents/deploy-admin/#allow-something).
-
-One run covers one repository, one service or one server. Given several, it returns a split instead of working through them one after the other.
+Brewtools has one agent, [deploy-admin](/brewtools/agents/deploy-admin/): it makes releases, writes GitHub Actions workflows, deploys container images and looks after Linux servers over SSH. It changes nothing remote until you allow it, and its page shows [how to allow something](/brewtools/agents/deploy-admin/#allow-something).
 
 ## Related
 

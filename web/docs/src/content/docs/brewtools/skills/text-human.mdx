@@ -1,13 +1,17 @@
 ---
-title: "Text Human"
+title: "text-human"
 description: "Rewrites text that sounds like a machine or an advertisement so that it reads naturally, in English and Russian, without adding a fact"
 order: 3102
 ---
 import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# Text Human
+# text-human
 
-`/brewtools:text-human` rewrites text that sounds like a chatbot or an advertisement so that it reads as if a person wrote it. It works for English and Russian: documentation, commit messages, posts, mails, chat replies and code comments. It adds nothing, which a plain "make this sound human" often does: no invented example, no invented experience, no stronger claim.
+`/brewtools:text-human` rewrites text that sounds like a chatbot or an advertisement so that it reads as if a person wrote it, in English and Russian. It adds nothing: no invented example, no invented experience, no stronger claim.
+
+## When to use
+
+You have documentation, a commit message, a post, a mail, a chat reply or code comments that nobody would write like that. For a text that is too long take [text-optimize](/brewtools/skills/text-optimize/). The skill does not tell you whether a machine wrote a text.
 
 ## Example
 
@@ -42,7 +46,7 @@ Fixes #482
 
 This is a real run, with the input shortened here: its praise of "overall system reliability", a sentence about "future scalability" and the signature of a bot are gone too. The skill says above the text what it dropped.
 
-## What you can give it
+## What you can ask for
 
 | Input | What happens |
 |---|---|
@@ -58,7 +62,7 @@ You can also just ask: "this README sounds like ChatGPT", "make this less salesy
 /brewtools:text-human preview README.md
 ```
 
-With `preview` nothing is written. With `auto`, or "ask me nothing", there is no question; what stayed open stands in the report.
+With `preview` nothing is written. `auto` in the prompt means: ask nothing, take the reading that changes least and name the open point in the report.
 
 If nothing in the text sounds artificial, the answer is `No humanization required`, and nothing changes. A bumpy or casual text that a person typed is left alone.
 
@@ -68,8 +72,6 @@ If nothing in the text sounds artificial, the answer is `No humanization require
 - Every fact, condition and reason. Sentences that only praise go.
 - Passages without a sign of machine writing.
 - In source files, everything but comments and docstrings. Notes that a tool reads, such as `noqa` or `eslint-disable`, stay too, and so do comments that give a reason.
-
-It does not tell you whether a machine wrote a text.
 
 ## Typos on purpose
 
@@ -91,14 +93,14 @@ There is no backup: Git is the undo. So the skill first checks that Git holds th
 
 With `auto`, or when nobody can answer, it leaves such a file alone and prints the rewrite; the other files are edited. "Do it all yourself" does not count as a yes. Say it in so many words: "overwrite the uncommitted part too".
 
-For a symbolic link, such as a `CLAUDE.md` that points to `AGENTS.md`, it checks and edits the real file. More than five files are shared among subagents.
+For a symbolic link, such as a `CLAUDE.md` that points to `AGENTS.md`, it checks and edits the real file.
 
 ## Related
 
 <CardGrid>
-  <Card title="Text Optimize" icon="magic" href="/brewtools/skills/text-optimize/">For text that is too long.</Card>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-human">The skill with all its rules.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-human">The skill with all its rules.</Card>
+  <Card title="text-optimize" icon="magic" href="/brewtools/skills/text-optimize/">For text that is too long.</Card>
 </CardGrid>
 
 <UpdateNotice />

@@ -1,15 +1,13 @@
 ---
-title: "Skill Creator"
+title: "skill-creator"
 description: "Agent that writes or improves a Claude Code skill: clear start rules, a mode table, shell blocks that run in bash and zsh, two validators passed"
 order: 1205
 ---
-import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Skill Creator
+# skill-creator
 
 Turns a workflow you repeat into a slash command, or repairs a skill that does not start, starts at the wrong time or breaks in the shell.
-
-<SourceLink path="brewcode/agents/skill-creator.md" kind="file" label="View agent file on GitHub" />
 
 ## Example
 
@@ -20,20 +18,7 @@ Only I start it. Done when both validators pass and a dry run on a scratch
 database works.
 ```
 
-You get the skill folder with `SKILL.md` and only those references, scripts and tests the workflow needs. A new skill can be used from your next message on; if it is still unknown, run `/reload-skills`.
-
-The report has this form:
-
-```text
-=== SKILL ===
-Path: <skill dir> | Scope: personal | project | plugin | Invocation: user-only | model
-Artifacts: one line each
-Size: SKILL.md <bytes before> -> <after>
-Validators: rc 0 | FAIL <check>; plugin validate: ok | <error>; warnings left: <which, why>
-Assumptions | checks not run
-```
-
-The agent reads reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
+You get the skill folder with `SKILL.md` and only those references, scripts and tests the workflow needs. A new skill can be used from your next message on; if it is still unknown, run `/reload-skills`. The report names the files, each check with its result, and what was not checked.
 
 ## What to put into the brief
 
@@ -41,13 +26,13 @@ The agent reads reference files of the plugin. When Claude Code asks about it, c
 |----------|----------------------------|
 | who starts the skill: you with `/name`, or Claude by its description | only you |
 | where it lives: `~/.claude/skills/`, `.claude/skills/` or a plugin | taken from your brief and named in the report |
-| a README, a try-out with `claude -p` | a README only if sibling skills have one; a try-out only if Claude may start the skill |
+| a README, a test run with `claude -p` | a README only if the skills beside it have one; a test run only if Claude may start the skill |
 
-Ask for one skill per run ([scope guard](/brewcode/agents/#scope-guard)). "Create a slash command" gives a skill too: commands are the older form.
+Ask for [one skill per run](/brewcode/agents/#scope-guard). "Create a slash command" gives a skill too: commands are the older form.
 
 ## What it checks
 
-1. `validate-skill.sh`: frontmatter, name, description length, prompt section, mode table, and shell blocks that break in zsh, the shell of macOS. It warns about a skill whose rule for a run without questions is outdated.
+1. `validate-skill.sh`: frontmatter, name, description length, prompt section, mode table, and shell blocks that break in zsh, the shell of macOS.
 2. `claude plugin validate` on the skills folder: frontmatter that does not parse. This matters: a skill you marked as user-only becomes open to Claude when its frontmatter is broken.
 3. Every shell block it wrote runs once, on a scratch copy if it writes.
 4. A review list for what no script sees, for example a mode that deletes your files without saying so.
@@ -68,8 +53,9 @@ The full reference files for skills are in [brewcode/references](https://github.
 ## Related
 
 <CardGrid>
-  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
-  <Card title="Agent Creator" icon="robot" href="/brewcode/agents/agent-creator/">The same for subagents.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/skill-creator.md">The file with the instructions of this agent.</Card>
+  <Card title="agent-creator" icon="robot" href="/brewcode/agents/agent-creator/">The same for subagents.</Card>
 </CardGrid>
 
 <UpdateNotice />

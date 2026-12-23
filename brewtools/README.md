@@ -32,7 +32,7 @@ Write the prompt in any language. `text-optimize` and `text-human` Claude may al
 
 ## More
 
-- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewtools@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status apply` in each project.
+- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewtools@claude-brewcode`. Then `/reload-plugins`, and in each project `/brewtools:task-board-setup upgrade` and `/brewtools:agent-deadline-setup upgrade` for the setups you use. With brewcode installed, [`/brewcode:setup-status apply`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) does both; it also installs the setups you do not have yet and names time and price first.
 - Run from a clone: `claude --plugin-dir ./brewtools`
 - [Documentation](https://doc-claude.brewcode.app/brewtools/overview/), [mods](https://doc-claude.brewcode.app/mods/overview/), [release notes](../RELEASE-NOTES.md)
 

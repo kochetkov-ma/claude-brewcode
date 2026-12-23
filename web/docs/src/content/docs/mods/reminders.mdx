@@ -3,33 +3,29 @@ title: "Reminders"
 description: "Reminders for Claude Code that outlive the session: say it in plain words, once or repeating, see it above the prompt when it is due, press 1 to run it."
 order: 43
 ---
-import { Badge, Callout, Card, CardGrid, Console, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
+import { Badge, Card, CardGrid, Console, InstallPrompt, SourceLink, Spoiler, UpdateNotice } from '../../../components/mdx';
 
 # Reminders
 
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-reminders" />
 
-Tell Claude what to remember and when: "tomorrow at 9 check the prod logs", "every Friday write the report". The reminder is a Markdown file in your project, so it is still there after you close the session. When it is due, it shows up above the prompt, and you decide whether to run it. Nothing runs on its own.
+Tell Claude what to remember and when: "tomorrow at 9 check the prod logs", "every Friday write the report". The reminder is a Markdown file in your project, so it is still there after you close the session. When it is due (the screen says `fired`), it shows up above the prompt, and you decide whether to run it. Nothing runs on its own.
 
 Claude Code's session timers and `/loop` end with the session, and cloud schedules cannot reach your SSH keys, scripts or servers. A reminder waits on your machine and runs where you work.
 
 {/* Stable deep link, shared outside the docs: /mods/reminders/#demo. Keep the id. */}
 <p align="center" id="demo">
   <img src="/brewmods/reminders.gif" alt="Claude Code terminal: a reminder is created by a plain prompt, fires, and the reminders band shows 1 fired above the prompt. Typing **1 runs the action and marks it done, and a note is shown in full and closed." width="800" height="629" loading="lazy" />
-  <br /><small>Real session, sped up where the title bar shows ⏩.</small>
+  <br /><small>Real session, sped up in places.</small>
 </p>
 
 <SourceLink path="brewmod-reminders/README.md" anchor="demo" variant="mod" />
 
 ## Install
 
-<Callout type="warning" title="Update Claude Code first">
-  The mods need Claude Code 2.1.333 or newer. Check with `claude --version`; if it is lower, run `claude update` and restart Claude Code.
-</Callout>
+The mod needs Claude Code 2.1.333 and Node.js 14.13.1, or newer. The prompt checks the first, the mod [finds the second](/mods/overview/#node-runtime).
 
 <InstallPrompt plugin="brewmod-reminders" mode="install" />
-
-It also needs Node.js 14.13.1 or newer, which it [finds itself](/mods/overview/#node-runtime).
 
 <Spoiler title="Update, remove, try without installing" id="update">
 
@@ -101,7 +97,7 @@ A reminder belongs to the folder you started Claude in. For one that shows up in
 
 ## When it is due
 
-- **In an open session** it appears above the prompt within a minute, marked as `fired`, with a short notice and a desktop alert.
+- **In an open session** it appears above the prompt within a minute, with a short notice and a desktop alert.
 - **In a new session** it is there from the start.
 - **With your next prompt** Claude opens its answer with one line about it and offers to run, snooze, close or cancel it. A note is shown in full and closed right away. Claude repeats this at most once an hour; a reminder that has just become due is mentioned at once.
 
@@ -146,7 +142,9 @@ Instead of `/remind` write `remind me ...`, `use update_reminder: run <id>` or `
 claude -p "remind me tomorrow at 9 to check prod"
 ```
 
-With the command in front, your words, `run` and `edit` change nothing and the exit code is 1, because such a run cannot hand them to Claude. The same goes for an SDK host that does not offer the `AskUserQuestion` tool. With `--output-format stream-json` the exit code stays 0. The lists and `done`, `cancel`, `snooze` and `reopen` work. Any command that could not do its job, for example because of a wrong number or time, exits with 1 too.
+`/remind` itself works there for the lists and for `done`, `cancel`, `snooze` and `reopen`. With your own words, `run` or `edit` it changes nothing, as in an SDK host without the `AskUserQuestion` tool.
+
+If a command could not do its job, for example because of a wrong number, the exit code is 1, with `--output-format stream-json` 0.
 
 ## Settings
 

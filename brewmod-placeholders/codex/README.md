@@ -1,70 +1,75 @@
-# Codex CLI adapter
+# Prompt placeholders in Codex CLI
 
-Internal implementation and usage notes. The adapter uses native Codex CLI hooks and its external editor; it does not patch the binary or require a plugin. Baseline: Codex CLI **0.169.0**, Node.js **24.15.0** (tested runtime), macOS/Linux.
+The `++` words of this mod also work in Codex: a hook sends their text along with your prompt, and `Ctrl+G` opens an editor with a list of them and a preview. Codex itself is not changed.
 
-## Launch
+Tested with Codex CLI **0.169.0** and Node.js **24.15.0** on macOS and Linux.
 
-Run from the project directory so the Ctrl+G picker reads that project's definitions:
+## Set it up
+
+1. Clone this repository and use its path below instead of `/path/to/claude-brewcode`.
+2. Print the hook:
+
+   ```sh
+   node /path/to/claude-brewcode/brewmod-placeholders/codex/launch.mjs --print-hook-json
+   ```
+
+3. Save the output as `~/.codex/hooks.json`. If that file exists, do not overwrite it: add the printed group to its `hooks.UserPromptSubmit` list. `--print-hook` prints the same for `config.toml`; use one of the two.
+4. Start Codex from your project folder, open `/hooks`, review the hook and enable it. In Desktop: **Settings > Hooks**. Codex asks again after the command or the file changes.
+5. Send `++r check the diff`. Codex now gets the review text with your prompt.
+
+If the hook fails, your prompt goes out without the text and without an error: test with a word you know.
+
+## Pick from a list with Ctrl+G
+
+The input box of Codex shows no list and no preview. For these start Codex with the launcher:
 
 ```sh
 cd /path/to/project
 node /path/to/claude-brewcode/brewmod-placeholders/codex/launch.mjs -- --no-alt-screen
 ```
 
-The optional `codex-placeholders` symlink runs the same launcher. It resolves a real executable named `codex` on `PATH`; shell aliases/functions are not executables. Use `--codex /absolute/path/to/codex` if needed. Launcher options precede `--`; everything after it is forwarded unchanged.
+Type a draft, press `Ctrl+G`, then `++`:
 
-| Home | Command |
+| Key | What it does |
 |---|---|
-| Current `CODEX_HOME`, otherwise main `~/.codex` | `codex-placeholders --` |
-| Explicit main home | `codex-placeholders --home "$HOME/.codex" --` |
-| Separate `codexc` home | `codex-placeholders --home "$HOME/.codex/profiles/c" --` |
+| Up, Down, `Tab` | Choose a word, insert it |
+| `F2` | The whole text of the word; arrows and Page keys scroll, `F2` or `Esc` closes it |
+| `Ctrl+S` | Saves and goes back to Codex. Sending is a separate step there |
+| `Esc`, `Ctrl+C` | Leaves without a change |
+| `Alt+Up`, `Alt+Down` | Moves the cursor while the list is open |
+| `Ctrl+R` | Reads the files again; this also happens every second |
 
-`--home` selects a separate home, unlike native `--profile`, which layers a named configuration within one home. The launcher preserves other environment variables and all Codex arguments, replacing `VISUAL` only in its child process. Normal `codex`/`codexc` launches retain their existing editor.
+## Launcher options
 
-Codex 0.169.0 invokes `VISUAL` using POSIX `shlex` splitting and appends its temporary Markdown draft as a separate final argument. The launcher quotes the absolute Node and adapter paths, including spaces/apostrophes. No shell evaluates the editor command.
+They stand before `--`; everything after it goes to Codex.
 
-## Context hook
-
-The picker alone does not attach context. Before enabling `submit.mjs`, inspect the effective `UserPromptSubmit` handlers in `/hooks` for each home and project you use. In Desktop, inspect **Settings > Hooks**. Remove an old `manager-prompt.mjs` handler from `/hooks` first: it answers the same `++` words.
-
-Register the adapter as a native `UserPromptSubmit` command hook in **each home used**. Generate a standalone declaration:
-
-```sh
-node /path/to/claude-brewcode/brewmod-placeholders/codex/launch.mjs --print-hook-json
-```
-
-If `$CODEX_HOME/hooks.json` is absent, save that output there (`~/.codex/hooks.json` for main; `~/.codex/profiles/c/hooks.json` for `codexc`). If it exists, merge the generated matcher group into its `hooks.UserPromptSubmit` array and preserve unrelated groups. Do not redirect over an existing file. `--print-hook` prints the TOML equivalent for manual integration into that home's `config.toml`. Use one registration route and verify one effective handler per complete codeword.
-
-The generated hook sets `additionalContextLimit: 0` to avoid Codex spilling the assembled context to disk. The shared assembler retains its own size cap. Review and enable the declaration through native `/hooks` in the intended home; in Desktop use **Review hooks** in the composer or **Settings > Hooks**. Trust is a separate Codex decision. The launcher does not grant trust or bypass it. Restart/reload as required by Codex, then verify the hook is listed and enabled. Changes to the hook command or source can require another review.
-
-This standalone hook also applies to ordinary `codex`/`codexc` launches and a desktop session using the same home/engine, subject to native hook support and trust. The custom picker applies only to CLI sessions launched with the adapter's `VISUAL`.
-
-## Editor workflow
-
-Type a draft in Codex, then press **Ctrl+G**. In the external editor, type `++` or a partial token to filter the registry; use Up/Down to choose, Tab to insert, and read the preview before saving. Enter inserts a newline. Ctrl+S saves and returns to the Codex composer; Esc/Ctrl+C cancels without changing the draft. Sending remains a separate action in Codex. Alt+Up/Down moves the caret vertically when the picker is active. Ctrl+R reloads definitions; the editor also checks for changes every second.
-
-Press **F2** to open the full selected token's text (or the token at the caret). In this read-only preview, Up/Down scroll, Page Up/Page Down move by a page, and Home/End jump to the beginning/end. F2 or Esc closes the preview without changing the draft.
-
-The main CLI composer and native desktop composer do **not** gain live placeholder typeahead, a preview band, or a custom dropdown. The picker exists inside Ctrl+G's external editor.
-
-| Definition | Behavior |
+| Option | What it does |
 |---|---|
-| `insert: context` (default) | Token stays visible; submit hook adds assembled `additionalContext` for that turn. |
-| `insert: inline` | Editor expands the body on save; inspect the resulting draft before sending. Direct typing in the main composer does not expand inline tokens. |
-| `<name>.plan.md` | Added to context only when the submit event reports `permission_mode: "plan"`. The editor shows the normal body and a conditional Plan extension because Ctrl+G receives no session mode. |
+| `--home <folder>` | Uses another Codex home, for example `--home "$HOME/.codex-work"`. Each home needs its own hook. Without it `CODEX_HOME` or `~/.codex` counts. It is not the same as `--profile` of Codex |
+| `--codex /path/to/codex` | If `codex` is not on your `PATH`; aliases do not count |
 
-The submit hook uses the event's actual `cwd`, including a later session directory change. The external editor inherits the process's initial working directory: native `-C`/`--cd` and later `/cd` are not passed to it. Start with shell `cd` before launch and relaunch after switching projects; the picker header shows its resolved root. Do not rely on the draft's temporary location to infer a project.
+The launcher sets `VISUAL` for this one Codex process. Codex started without it keeps your editor, and the hook still works.
 
-`++rr` takes precedence over `++r`; escape markers and boundary matching use the shared registry rules. Several names in one word work as in Claude Code: `++arm` is `++a ++r ++m`, `+++arm` adds `+++`; names with `insert: inline` do not combine. Unknown tokens attach no context. `++c` supplies the clean-up instruction. `++take` finds Claude Code sessions, not Codex ones. `++end` supplies its instruction, but its script reads the records of a running Claude Code session: in Codex the call says so and Codex writes the hand-over by hand. `+++` supplies an anti-drift instruction; any requested scheduling depends on the selected model/session actually having the necessary tools. Loading the text cannot create unavailable tools.
+## What is different from Claude Code
 
-## Shared files and lifecycle
+| Topic | In Codex |
+|---|---|
+| Your own words | The same files: `~/.claude/placeholders/`, and `.claude/placeholders/` at the root of the Git worktree. Claude Code takes the folder it was started in. Symbolic links in the project folder are skipped |
+| `insert: inline` | Replaced only when you save in the `Ctrl+G` editor, not in the input box |
+| Plan mode | The part for plan mode is sent when Codex reports the mode `plan`. The editor does not know the mode and shows it as an extension |
+| `++take` | Finds sessions of Claude Code, not of Codex |
+| `++end` | Its script reads a running Claude Code session. In Codex the call says so, and Codex writes the hand-over by hand |
+| `+++` | Sets a timer only if the session has the tools for it |
+| Another project | The editor stays in the folder where you started: after `/cd` or with `-C` start again from the right folder |
 
-Both implementations read the same Markdown sources in precedence order: bundled defaults, global legacy overrides, global definitions, project legacy overrides, project definitions. Global definitions live at `${BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR:-~/.claude}/placeholders`; project definitions live at `.claude/placeholders` under the Git worktree root (or current directory outside Git); Claude Code takes them from the folder it was started in. Existing legacy layers are retained, not migrated or duplicated. Project symlink paths/files are skipped by the adapter.
+`BREWMOD_PLACEHOLDERS_PREFIX` changes the `++`, `BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR` the folder `~/.claude`.
 
-Set `BREWMOD_PLACEHOLDERS_PREFIX` to override the default `++` prefix; invalid values fall back to the shared default. `BREWMOD_PLACEHOLDERS_CLAUDE_CONFIG_DIR` changes the shared global definition root, independently of `CODEX_HOME`. Definitions reload at each editor launch/submission, so both Codex homes see edits immediately.
+## Remove
 
-To disable the picker, launch ordinary `codex`/`codexc`. To disable context, disable only this declaration in `/hooks`; to remove it, remove only its matcher group (or its standalone file if it contains nothing else). Remove the optional launcher symlink separately. No definition files or authentication files need changing. Updating the adapter keeps shared Markdown files in place; regenerate/review the declaration if executable paths change.
+Disable or delete the hook group, and start Codex without the launcher. Your placeholder files stay.
 
-Implementation: `bridge.mjs` loads and scans the shared registry, `submit.mjs` handles the native JSON stdin/stdout hook contract, `editor.mjs` edits Codex's temporary draft, and `launch.mjs` selects the editor and executable. Submit failures return empty output without blocking submission; verify a known context token after setup rather than assuming registration proves execution.
+## For contributors
 
-Source contracts: [pinned external editor](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/tui/src/external_editor.rs), [pinned configuration schema](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/core/config.schema.json), [native hooks documentation](https://learn.chatgpt.com/docs/hooks).
+`bridge.mjs` reads the shared placeholder files, `submit.mjs` is the hook, `editor.mjs` the editor and `launch.mjs` the launcher. The hook sets `additionalContextLimit: 0`, so that Codex does not move the text into a file; the limit of 9,000 characters still counts. Codex splits `VISUAL` like a POSIX shell and adds its draft file as the last argument; the launcher quotes both paths.
+
+Sources: [external editor](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/tui/src/external_editor.rs), [configuration schema](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/core/config.schema.json), [hooks](https://learn.chatgpt.com/docs/hooks).

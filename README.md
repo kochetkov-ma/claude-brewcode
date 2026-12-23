@@ -30,9 +30,11 @@ At the end tell me to type `/reload-plugins`.
 
 Each part works alone: leave out the lines you do not want.
 
-**Set up a project** with one command, in auto mode (Shift+Tab), without questions: `/brewcode:setup-status apply`. It installs code search, conventions, project agents, a task board, a review command and more; `apply fast` is the quickest, `apply max` the most thorough.
+**Set up a project:** switch to auto mode with Shift+Tab, so that Claude Code works without asking for each step, and type `/brewcode:setup-status apply`. It installs code search, conventions, project agents, a task board, a review command and more: 13 minutes and about 3 US dollars in a small project ([time and price](https://doc-claude.brewcode.app/brewcode/skills/setup-status/#time-and-price)).
 
-**Already installed?** Type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status apply` in each project. Without brewtools, or coming from 6.x, follow [UPDATE.md](UPDATE.md).
+**Already installed?** Type `/brewtools:plugin-update`, then `/reload-plugins`, then `/brewcode:setup-status apply` in each project. The last one needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`. Without brewtools, or coming from 6.x, follow [UPDATE.md](UPDATE.md).
+
+**Removing it:** [the steps, and what stays](https://doc-claude.brewcode.app/installation/#remove).
 
 ## Claude Code mods
 
@@ -53,20 +55,20 @@ Each part works alone: leave out the lines you do not want.
 | [brewmod-reminders](brewmod-reminders/README.md) | `/remind every weekday 9:00 check prod` writes a file; a later session shows it when it is due, and `**1` runs it |
 
 <p align="center">
-  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of the ten built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks.">
+  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of placeholders and ++r goes in; one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder; in plan mode ++db ++m together give a plan that keeps these rules.">
 </p>
 
 | Placeholder | Claude will |
 |-------------|-------------|
 | `++go` | work on its own: ask nothing, decide, deliver by the flow of your project, then report |
-| `++end` | close a session that is about to hit its limit: start nothing new, let running agents finish, write a hand-over and the prompt for the next session |
+| `++end` | close a session that is about to hit its limit: write a hand-over and the prompt for the next session |
 | `++take` | take over the work of a Claude Code session that stopped, for example at a usage limit |
 | `++fast` | make slow or overgrown work lean: another agent finds the tasks, tests and reviews that are not needed, and Claude drops them |
 | `++m` | act as manager: build a task graph, hand the work to agents, have it simplified, reviewed and fixed |
 | `++a` | settle the architecture before it writes code |
 | `++r` | simplify the change, review it, reproduce every finding, fix only the confirmed ones |
 | `++rr` | do the same, but review for regressions first, then project standards, then correctness |
-| `++c` | clean up after the work and check that it is merged and closed |
+| `++c` | clean up after the work: finish an open merge where that is allowed, remove leftovers, check that all is closed |
 | `+++` | check on a timer that a long task still follows its goal |
 
 Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/placeholders add ++ship: run the tests, then list the release steps`. All about them: [mods](https://doc-claude.brewcode.app/mods/overview/), [placeholders](https://doc-claude.brewcode.app/mods/placeholders/).
@@ -78,11 +80,11 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 | Command | What you get |
 |---------|--------------|
 | **[brewcode](brewcode/README.md)** | **prepares the repository** |
-| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | which setups this project has and what they need; `apply` installs, repairs and upgrades all of them without a question |
+| [`/brewcode:setup-status`](https://doc-claude.brewcode.app/brewcode/skills/setup-status/) | the state of all setups in this project; `apply` installs, repairs and upgrades them |
 | [`/brewcode:semble-setup`](https://doc-claude.brewcode.app/brewcode/skills/semble-setup/) | code search by meaning, shared with the team through Git |
 | [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three short documents on how code is written here, every file reference checked |
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain, and one that compares the request with the result |
-| [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the project command `/superreview`: your build, lint and test commands, an intent check, domain experts on request |
+| [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the project command `/superreview`: your checks, an intent check, domain experts on request |
 | [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve first |
 | **[brewtools](brewtools/README.md)** | **text and daily work** |
 | [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) * | prompts and docs with fewer tokens and the same facts |
@@ -92,7 +94,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 | [`/brewtools:plugin-update`](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) | all installed plugins and mods updated, and what changed for you |
 | **[brewdoc](brewdoc/README.md)** | **documents** |
 | [`/brewdoc:publish`](https://doc-claude.brewcode.app/brewdoc/skills/publish/) * | a file, folder or text as a page on <img src="assets/brewpage-logo.svg" width="16" height="16" alt=""> [brewpage.app](https://brewpage.app), no account needed; anyone with the link can open it |
-| [`/brewdoc:memory-sync-setup`](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) * | the project command `/memory-sync`: checks CLAUDE.md, rules, agents, skills and, if you want, documentation against the code. Claude starts it after a large task |
+| [`/brewdoc:memory-sync-setup`](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/) * | the project command `/memory-sync`: checks CLAUDE.md, rules, agents and skills against the code, usually after a large task |
 
 Agents: name one in a prompt, or Claude picks it.
 
@@ -105,34 +107,34 @@ Agents: name one in a prompt, or Claude picks it.
 
 Each animation follows a real run; waiting time is shortened.
 
-[`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) gives the project a review: lint and tests pass, the deep review still finds three serious problems and asks about a lower free-shipping limit that no task wanted.
+[`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) gives the project a review. Here lint and tests pass, and it still finds three serious problems.
 
 <p align="center">
-  <a id="superreview-demo"></a><img src="assets/demos/superreview.gif" width="720" loading="lazy" alt="Claude Code: superreview-setup assigns two project agents as reviewers; /superreview deep review of a refund branch starts five agents and then a validator; it asks whether a lowered free-shipping limit was sanctioned; the report says REWORK with an SQL injection, the shipping change and possible over-refunds, each with file and line.">
+  <a id="superreview-demo"></a><img src="assets/demos/superreview.gif" width="720" loading="lazy" alt="Claude Code: a deep /superreview of a refund branch starts five agents and then a validator; the report says REWORK with an SQL injection, a lowered free-shipping limit and possible over-refunds, each with file and line.">
   <br><sub>Illustrative animation</sub>
 </p>
 
 [`/brewtools:task-board-setup`](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/) gives the project a board in plain files. One line adds a bug with a folder of its own, one plain sentence fixes it and closes it in the same commit.
 
 <p align="center">
-  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: /task-board add creates a folder for a free shipping bug, with two acceptance points; the prompt take the free shipping bug, fix it and commit ends with the fix, two tests and the closed task in one commit; /task-board shows one task in todo, one idea, two closed tasks and what comes next.">
+  <a id="task-board-demo"></a><img src="assets/demos/task-board.gif" width="720" loading="lazy" alt="Claude Code: /task-board add creates a folder for a free shipping bug; one prompt ends with the fix, two tests and the closed task in one commit; /task-board shows the board and what comes next.">
   <br><sub>Illustrative animation</sub>
 </p>
 
 [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) shortens an agent file by 10%, puts one line back after its own review and names two contradictions in the text.
 
 <p align="center">
-  <a id="text-optimize-demo"></a><img src="assets/demos/text-optimize.gif" width="720" loading="lazy" alt="Claude Code: text-optimize runs one agent on a copy of brewcode/agents/architect.md; Claude reads the diff and puts one line back; the report shows 10,661 to 9,547 bytes, every dropped item, two contradictions left as they are, and the folder with the original.">
+  <a id="text-optimize-demo"></a><img src="assets/demos/text-optimize.gif" width="720" loading="lazy" alt="Claude Code: text-optimize works on a copy of an agent file; Claude reads the diff and puts one line back; the report shows 10,661 to 9,547 bytes, every dropped item and two contradictions.">
   <br><sub>Illustrative animation</sub>
 </p>
 
-For other hosts there are standalone packages of the publishing skill: [`skills/brewpage-publish`](skills/brewpage-publish/), [`openclaw/brewpage-publish`](openclaw/brewpage-publish/), or the [BrewPage MCP server](mcp/brewpage/). For OpenClaw there is also a small skill, [`brewpage-share`](https://clawhub.ai/kochetkov-ma/skills/brewpage-share) on ClawHub: it turns one page or file into a link, has no scripts and asks first.
+The publishing skill for other hosts: [`skills/brewpage-publish`](skills/brewpage-publish/), [`openclaw/brewpage-publish`](openclaw/brewpage-publish/), or the [BrewPage MCP server](mcp/brewpage/). For OpenClaw there is also the small [`brewpage-share`](https://clawhub.ai/kochetkov-ma/skills/brewpage-share): one page or file becomes a link, no scripts, it asks first.
 
 ## Recommended flow
 
-1. **Once per project:** `/brewcode:setup-status apply` in auto mode, then commit what it writes. [By hand](https://doc-claude.brewcode.app/full-setup/) you choose the setups and answer their questions.
+1. **Once per project:** `/brewcode:setup-status apply`, then commit what it writes. Or choose the setups [by hand](https://doc-claude.brewcode.app/full-setup/).
 2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first. Simplifying, review and fixes are part of it.
-3. **Review:** `++r` after a change made without `++m`, `/superreview` before the merge.
+3. **Review:** `++r` after a change made without `++m`, `/superreview` with the name of your branch before the merge; without a name it takes only uncommitted work, or if there is none, the last two commits.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.
 
 With examples: [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/).
@@ -144,16 +146,16 @@ With examples: [Recommended flow](https://doc-claude.brewcode.app/recommended-fl
 | Claude Code 2.1.333 or newer | required by the mods; use a current version for the plugins too |
 | macOS 13+ | the tests also pass on Linux; native Windows is not supported |
 | Node.js 20 or newer on `PATH` | for the setup and update skills. The hooks of the mods work from [14.13.1](https://doc-claude.brewcode.app/mods/overview/#node-runtime) and find it themselves; `brewmod-plan-effort` needs none |
-| [uv](https://docs.astral.sh/uv/) | only for `semble-setup` |
+| [uv](https://docs.astral.sh/uv/) | only for the code search of `semble-setup`: `brew install uv` |
+| `jq` and Python 3 | `/brewdoc:publish` needs `bash`, `curl`, `jq`, Python 3 and Node.js, for a site also `zip` and `unzip` |
 
-Nothing collects data about you. The start hook of brewcode asks GitHub once a day for the newest version; `/brewdoc:publish` sends only what you publish.
+Nothing collects data about you. The start hook of brewcode asks GitHub for the newest version, at most once a day; `/brewdoc:publish` sends only what you publish. `semble-setup` downloads its search program and model; the search runs on your machine.
 
 ## Links
 
 - [Documentation](https://doc-claude.brewcode.app/getting-started/), [FAQ](https://doc-claude.brewcode.app/faq/), [index for LLMs](https://doc-claude.brewcode.app/llms.txt)
 - [Approaches](APPROACHES.md): the techniques behind the plugins, to copy into your own
 - [brewcode.app](https://brewcode.app), [mods with recordings](https://brewcode.app/mods/)
-- Run from a clone: `claude --plugin-dir ./brewcode --plugin-dir ./brewdoc --plugin-dir ./brewtools`
 
 ## License
 

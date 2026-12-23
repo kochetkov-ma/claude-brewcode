@@ -41,7 +41,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
      ```
 
 3. `/reload-plugins`.
-4. In each project that uses a brewcode setup, in auto mode: `/brewcode:setup-status apply`, then commit the result. An update does not touch files a setup has already written into a project; `apply` upgrades and repairs them without questions, keeps your edits (for the rules of the task board as saved copies) and installs the setups that are missing. Only some of them? `apply only what is stale or broken`, or write a setup you never want into `.claude/setup-skip.txt`. By hand: `/brewcode:setup-status` shows a table with the command for each; run `broken` rows before `stale` ones, one per session.
+4. In each project that uses a brewcode setup, in auto mode: `/brewcode:setup-status apply`, then commit the result. An update does not touch files a setup has already written into a project; `apply` upgrades and repairs them without questions and keeps your edits (for the rules of the task board as saved copies). It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`. Only some of them? `apply only what is stale or broken`, or write a setup you never want into `.claude/setup-skip.txt`. By hand: `/brewcode:setup-status` shows a table with the command for each; run `broken` rows before `stale` ones, one per session.
 
 ## After an update
 

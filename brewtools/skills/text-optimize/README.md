@@ -1,4 +1,4 @@
-# Text optimize
+# text-optimize
 
 Makes instructions and documents cheaper to load without losing a fact. It works on copies, checks every removed line, and replaces your file only then. The originals stay in `.text-optimize/`, which Git ignores.
 

@@ -12,7 +12,7 @@ claude plugin marketplace add https://github.com/kochetkov-ma/claude-brewcode
 claude plugin install brewcode@claude-brewcode
 ```
 
-In an open session run `/reload-plugins`, then type `/brewcode:setup-status apply` in auto mode (Shift+Tab): it sets the project up without questions. Without `apply` it only shows what your project has and what to run next.
+In an open session run `/reload-plugins`, then type `/brewcode:setup-status apply` in auto mode (Shift+Tab). It runs the setups of all brewcode plugins you have installed, asks nothing and commits nothing. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper ([Time and price](https://doc-claude.brewcode.app/brewcode/skills/setup-status/#time-and-price)). Without `apply` it only shows what your project has. Needs Node.js 20 or newer.
 
 ## Skills
 
@@ -36,7 +36,8 @@ You start them yourself; write the prompt in any language. `auto` in it means: a
 
 ## More
 
-- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewcode@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status apply` in each project.
+- Update: `/brewtools:plugin-update`, or `claude plugin marketplace update claude-brewcode` and `claude plugin update brewcode@claude-brewcode`. Then `/reload-plugins`, and `/brewcode:setup-status apply` in each project: it also installs the setups you do not have yet and names time and price first. To upgrade only one, run its own `upgrade`.
+- Remove: `uninstall` of each setup, then `claude plugin uninstall brewcode@claude-brewcode`. [What stays](https://doc-claude.brewcode.app/installation/#remove)
 - Run from a clone: `claude --plugin-dir ./brewcode`
 - [Documentation](https://doc-claude.brewcode.app/brewcode/overview/), [all setups in order](https://doc-claude.brewcode.app/full-setup/), [mods](https://doc-claude.brewcode.app/mods/overview/), [release notes](../RELEASE-NOTES.md)
 

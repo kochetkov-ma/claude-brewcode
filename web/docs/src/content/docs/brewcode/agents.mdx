@@ -8,7 +8,7 @@ import { Card, CardGrid, Spoiler, ModPromo, UpdateNotice } from '../../../compon
 
 # Agents
 
-Five specialists that build parts of Claude Code for you. Each knows the current rules of its subject, starts from the closest good example in your repository and proves its result with a check.
+Five specialists that build parts of Claude Code for you. Each knows the current rules of its subject, starts from a good example in your repository and proves its result with checks.
 
 | Agent | Builds | Proves it with |
 |-------|--------|----------------|
@@ -32,15 +32,18 @@ database to a folder given as argument. macOS and Linux, with --dry-run.
 Done when ShellCheck is clean and a second run changes nothing.
 ```
 
-An agent cannot ask you anything while it works. A brief that names the goal, the files it may change and when the work is done saves a round.
+An agent cannot ask you anything while it works. So name the goal, the files it may change and how you see that the work is done.
 
-All five run on the model of your session. The report starts with the verdict, stays short, and lists the files, the checks with their results and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
+All five run on the model of your session. The report names the files, each check with its result, and what was not checked. Details go to `.claude/reports/<time>_<agent>/`.
 
-Files under `.claude/` are protected. In the modes `default` and `acceptEdits` Claude Code asks before a write until you allow the folder for the session, and before shell commands that write or move files there. A headless run (`claude -p`) in these modes refuses both.
+## Permissions
 
-<Spoiler id="scope-guard" title="Scope guard: one deliverable per run">
+- **Reading:** the agents read reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
+- **Writing in `.claude/`:** this folder is protected. In the modes `default` and `acceptEdits` Claude Code asks before a write until you allow the folder for the session, and before shell commands that write or move files there. A run without a terminal (`claude -p`) refuses both in these modes.
 
-Each agent builds one thing per run with its parts, for example one skill with its scripts and tests. Given several independent things, or a brief without a goal, a scope or a way to tell that it is done, it stops before the work and returns either a split into smaller tasks or the open question. Send the tasks back as separate agents; independent ones can run at the same time.
+<Spoiler id="scope-guard" title="One thing per run">
+
+Each agent builds one thing per run with its parts, for example one skill with its scripts and tests. If you ask for several, it stops before the work and returns a list of smaller tasks; give each to an agent of its own. If the goal is unclear, it returns the open question.
 
 </Spoiler>
 

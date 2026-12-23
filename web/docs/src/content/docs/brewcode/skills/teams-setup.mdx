@@ -3,15 +3,21 @@ title: "teams-setup"
 description: "Builds a team of project agents, one per domain of your code, with one shared contract, and keeps your own edits when it upgrades the team"
 order: 1109
 ---
-import { Card, CardGrid, Spoiler, SourceLink, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # teams-setup
 
 A general agent has to learn your project again in every task. This skill reads the project once and writes agents that know it: one per domain your code really has, usually 4 to 12. Each knows its files, its limits, the facts the code does not show and the commands that prove its work.
 
-<SourceLink path="brewcode/skills/teams-setup/README.md" />
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
-Run [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) first: the agents follow its documents.
+## When to use
+
+Take it when the project has several domains, each with its own rules. For a single agent ask [agent-creator](/brewcode/agents/agent-creator/) instead.
+
+Run [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) first: the agents follow its documents. You need Node.js 20 or newer. It took 4 minutes in a small project and 29 in one with 700 files ([prices](/brewcode/skills/setup-status/#time-and-price)).
+
+Use auto mode (Shift+Tab). In the other modes Claude Code often asks for permission while the agents are written, and `claude -p` refuses these writes, so no team is installed.
 
 ## Example
 
@@ -19,7 +25,7 @@ Run [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) first: th
 /brewcode:teams-setup install a team for the payments module
 ```
 
-1. The skill reads your rules, code, tests and deployment files, on a larger project with two subagents.
+1. The skill reads your rules, code, tests and deployment files.
 2. It shows you the proposed agents and asks once: create them, only the core ones, or change the list.
 3. It writes the shared contract, then the agents, and has a separate agent review them against the code.
 
@@ -37,23 +43,13 @@ You can put wishes into the prompt: which domains, a model for the agents, "no r
 
 Commit `.claude/agents/` and `.claude/teams/` afterwards. Git is how a later `install` tells an agent you deleted from one that was never written.
 
-## Without questions, smaller or larger
+## Modes
 
 ```text
-/brewcode:teams-setup install auto fast
+/brewcode:teams-setup [prompt] [status|install|upgrade|enable|disable|uninstall] [team] [auto] [fast|max]
 ```
 
-`auto`, or "ask me nothing" in any language, skips the question: the skill creates the team it would have proposed and lists its decisions and open points in the report. `auto` is never a yes to a deletion. The size is a second word:
-
-| Size | Agents | Reviews |
-|------|--------|---------|
-| `fast` | at most 4, neighbouring domains merged, written by a smaller model | none |
-| no word | usually 4 to 12 | one |
-| `max` | one per domain, up to 12, each with a file of details | two, the second after the fixes |
-
-Use auto mode (Shift+Tab) for it. In the other modes Claude Code often asks for permission while the agents are written, and a headless run (`claude -p`) refuses these writes, so no team is installed.
-
-## Modes
+Without a prompt you get `status`, or `install` if the project has no team. With one team you need no name; with several, name the team you mean.
 
 | Mode | What it does |
 |------|--------------|
@@ -63,23 +59,22 @@ Use auto mode (Shift+Tab) for it. In the other modes Claude Code often asks for 
 | `enable`, `disable` | parks all agents of the team as `<agent>.md.disabled`, or brings them back |
 | `uninstall` | shows what goes, asks once, deletes the agents of the team and its folder. `purge` does the same |
 
-Without a prompt you get `status`, or `install` if the project has no team. With one team you need no name; with several, name the team you mean. In a subfolder of a repository that has a team further up, the skill says so and asks first: Claude Code already uses those agents there.
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). The skill then creates the team it would have proposed.
 
-An unfinished team gets only the agents that are missing; finished ones stay as they are. An agent that Git knows and you deleted is not written again: the report names it, and you decide between a new one and deleting its row.
-
-A team you removed stays removed: with the last one, `uninstall` writes a line into `.claude/setup-skip.txt`, and [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) then leaves this setup alone unless you name it. `install` takes the line out again.
+`fast`: at most 4 agents, no review. `max`: one agent per domain, up to 12, and two reviews. [All sizes](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## What it writes
 
-```text
-.claude/
-  agents/<agent>.md             one agent per domain
-  agents/intent-guard.md        compares what was asked with what was delivered; you may decline it
-  teams/<team>/team.md          shared contract and list of agents
-  teams/<team>/refs/<agent>.md  details an agent reads only when it needs them
-```
+| In `.claude/` | What |
+|---|---|
+| `agents/<agent>.md` | one agent per domain |
+| `agents/intent-guard.md` | compares what was asked with what was delivered; you may decline it |
+| `teams/<team>/team.md` | shared contract and list of agents |
+| `teams/<team>/refs/<agent>.md` | details an agent reads only when it needs them |
 
-The contract holds the rules that every agent of the team reads first, so they stand once: an agent takes only work of its own domain and otherwise names the right one, follows the closest good example in the project, trusts a project file over its own notes, reports the verdict first in at most 30 lines, and commits only when told to.
+The contract holds the rules that every agent of the team reads first: take only work of your own domain, follow the closest good example in the project, report the verdict first, commit only when told to.
+
+Git ignores `.claude/` in your project? Add the files with `git add -f`.
 
 ## What an upgrade changes
 
@@ -100,22 +95,27 @@ Only `team.md`, and in it only lines that this plugin wrote. Your agents belong 
 
 Run `status` afterwards. A `FAIL` line names something broken: a missing file, a name that differs, a description Claude Code cannot load. A `WARN` line is advice, for example about a very long file. `PARKED` means that only a part of the agents is switched off; `enable` or `disable` finishes it.
 
-<Spoiler id="shared-agents" title="Agents of other setups, several teams">
+<Spoiler id="shared-agents" title="Unfinished teams, agents of other setups, several teams">
 
+- An unfinished team gets only the agents that are missing. An agent that Git knows and you deleted is not written again: the report names it, and you decide between a new one and deleting its row.
 - `intent-guard` belongs to [`superreview-setup`](/brewcode/skills/superreview-setup/), `task-tracker` to the [task board](/brewtools/skills/task-board-setup/). They are never parked or deleted here, and the same holds for any agent another setup wrote.
 - An agent that existed before keeps its name and its domain; the team gets no second one for it.
 - An agent that stands in the lists of two teams survives the `uninstall` of one.
+- In a subfolder of a repository that has a team further up, the skill says so and asks first: Claude Code already uses those agents there.
 
 </Spoiler>
 
 ## Related
 
 <CardGrid>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">
+    All skills, agents and hooks of the plugin.
+  </Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/teams-setup">
+    The skill, its script and the contract.
+  </Card>
   <Card title="superreview-setup" icon="search" href="/brewcode/skills/superreview-setup/">
     A review that uses these agents as experts.
-  </Card>
-  <Card title="agent-creator" icon="robot" href="/brewcode/agents/agent-creator/">
-    One single agent instead of a team.
   </Card>
 </CardGrid>
 

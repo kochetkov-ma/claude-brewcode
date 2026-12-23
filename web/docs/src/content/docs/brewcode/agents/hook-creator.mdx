@@ -1,17 +1,15 @@
 ---
-title: "Hook Creator"
+title: "hook-creator"
 description: "Agent that writes, registers and debugs one Claude Code hook: block a command, add context, react to an event, tested on every path"
 order: 1207
 ---
-import { Card, CardGrid, SourceLink, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
-# Hook Creator
+# hook-creator
 
 Writes a hook: a script or check that Claude Code runs on an event, for example before each shell command. Also finds out why an existing hook does nothing, blocks too much or never lets a session end.
 
-<SourceLink path="brewcode/agents/hook-creator.md" kind="file" label="View agent file on GitHub" />
-
-## Examples
+## Example
 
 ```text
 Use brewcode:hook-creator: block "git push --force" to main in this project,
@@ -19,35 +17,33 @@ for everyone in the team. Keep the other hooks. It must block even if the
 script crashes. Done when allow, deny and malformed input are tested.
 ```
 
+You get the script, its tests, its entry in the settings, and this answer, here shortened, from a real run:
+
+```text
+The hook is in place and blocks force-pushes to `main`; I reran its tests and got 101/101 passing. It covers allow, deny, malformed input and crash cases. Nothing is committed, so commit and push these four files for the team to get it:
+- `.claude/settings.json`: adds the `PreToolUse` hook; your `SessionStart` hook is unchanged.
+…
+Team impact: without a working `python3`, every Bash command is blocked. …
+Not caught: git aliases, push settings in git config, pushes from inside scripts or `make`, `gh api` ref updates, …
+It prevents mistakes, not deliberate evasion, so also turn on branch protection for `main` on the remote.
+```
+
+Read what is not caught. A hook on shell commands compares the text of the command with a pattern: it stops the usual ways, not every way.
+
+The agent also repairs a hook:
+
 ```text
 Use brewcode:hook-creator: my Stop hook keeps blocking after the task is done.
 Find the cause and fix it.
 ```
 
-You get the script, its entry in the settings, and one block per hook in the report:
+## What to put into the brief
 
-```text
-=== HOOK CREATED ===
-File: /path/to/hook.sh or hook.mjs
-Event: PreToolUse | Matcher: Bash
-Purpose: Brief description
-Routing: additionalContext -> Claude sees as <system-reminder>
-Config: .claude/settings.json
-Test fire: exit code, malformed-input policy, event-specific decision verified
-Size: <lines> | Gap: <calls it does not catch, or none>
-```
+**Advice or gate.** A hook that only advises lets everything through when it fails. A gate must block then too: say so, and the agent registers it with `onFailure: "block"`. Without that a missing script or a timeout lets the action pass, and nobody notices. A gate at the end of a turn (`Stop`, `SubagentStop`) is the exception: if it cannot work, it lets the turn end, because a block could repeat without end.
 
-Read the `Gap` line. A hook on shell commands compares the text of the command with a pattern: it stops the usual ways, not every way that can be thought of.
+**For whom.** This decides where the hook is registered:
 
-The agent reads reference files of the plugin. When Claude Code asks about it, choose "Yes, allow reading from … during this session", and it asks once instead of for every file.
-
-## Say these two things in the brief
-
-**Advice or gate.** A hook that only advises lets everything through when it fails. A gate must block then too. Without `onFailure: "block"` a missing script or a timeout lets the action pass, and nobody notices. A gate at the end of a turn or of a subagent (`Stop`, `SubagentStop`) is the exception: a block on an error could repeat without end, so a gate that cannot work lets the turn end. A `Stop` gate then shows you a notice; that of a `SubagentStop` gate stands only in the view of the subagent.
-
-**Who it is for:**
-
-| For whom | Where it is registered |
+| The hook is for | Place |
 |----------|------------------------|
 | you, in every project | `~/.claude/settings.json` |
 | the team, in this repository | `.claude/settings.json` |
@@ -59,9 +55,13 @@ The agent reads reference files of the plugin. When Claude Code asks about it, c
 
 If a hook is the wrong tool, the agent says so. A fixed text belongs in `CLAUDE.md`, a plain allow or deny in the permission rules, a change of the interface in a [mod](/brewcode/agents/mod-creator/).
 
-## Check it yourself
+## What it checks
 
-`/hooks` lists what is registered. `claude doctor` prints `Invalid settings` when an entry is malformed; then the entry, or the whole file with its permission rules, is off. `claude --debug` logs a line for every command hook that ran.
+It runs the hook with sample input for every path: allow, deny and malformed. Check the rest yourself:
+
+- `/hooks` lists what is registered.
+- `claude doctor` prints `Invalid settings` when an entry is malformed; then the entry, or the whole file with its permission rules, is off.
+- `claude --debug` logs a line for every command hook that ran.
 
 <Spoiler id="types" title="The five kinds of hooks">
 
@@ -80,7 +80,8 @@ If a hook is the wrong tool, the agent says so. A fixed text belongs in `CLAUDE.
 ## Related
 
 <CardGrid>
-  <Card title="All agents" icon="document" href="/brewcode/agents/">How to start them and write a brief.</Card>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewcode/agents/hook-creator.md">The file with the instructions of this agent.</Card>
   <Card title="Hooks of brewcode" icon="settings" href="/brewcode/hooks/">The two hooks this plugin brings itself.</Card>
 </CardGrid>
 

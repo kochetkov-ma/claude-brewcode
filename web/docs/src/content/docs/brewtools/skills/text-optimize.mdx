@@ -1,13 +1,17 @@
 ---
-title: "Text Optimize"
+title: "text-optimize"
 description: "Makes instructions and documents cheaper to load without losing a fact: works on copies, checks every removed line, keeps the originals"
 order: 3101
 ---
 import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
-# Text Optimize
+# text-optimize
 
 Claude loads your `CLAUDE.md`, rules, agents and skills again and again, and every line costs tokens. `/brewtools:text-optimize` finds what can go: repeats, dead history, advice that changes nothing. It works on copies, checks each removed line, and only then replaces your file.
+
+## When to use
+
+A file that Claude loads often has grown over months, repeats itself or tells its own history. [Well-kept files give little](#what-to-expect). For a text that sounds artificial take [text-human](/brewtools/skills/text-human/); to check facts against the code, [`/memory-sync`](/brewdoc/skills/memory-sync-setup/).
 
 ## Example
 
@@ -33,7 +37,7 @@ To save more: the two largest sections are Skills (2,091 bytes) and Install
 
 Nothing is committed to Git: read `git diff`, then commit.
 
-## Modes
+## What you can ask for
 
 ```text
 /brewtools:text-optimize [prompt] [standard|deep] [auto] [max] [--to-en] [files or folder]
@@ -51,7 +55,7 @@ The mode says who reads the file, not how hard to cut. Without one the skill loo
 | Word | Meaning |
 |---|---|
 | `max` | also small files, files already processed and small cuts, see [When it does nothing](#when-it-does-nothing). "As small as possible" means the same |
-| `auto` | no question; the report ends with what was decided for you and what stayed open |
+| `auto` | ask nothing: [what it decides and what never](/brewcode/skills/#no-questions-auto) |
 | `--to-en` | also translates Russian instructions to English; Russian phrases in quotes stay |
 
 ## What goes and what stays
@@ -68,7 +72,7 @@ If two places contradict each other, both stay and the report names them. The re
 
 ## What to expect
 
-Well-kept files give little. In a test on four sets of instruction files and documents, 81 KB in all, the skill saved 1.4% and 1.9% of the Claude tokens in two runs; the single sets gave between 0% and 6%, because it leaves a file alone when the safe cuts come to less than 3%. The `CLAUDE.md` of a private project gave 6%, nine linked design documents of 622 KB gave 7%. More comes only from files with many repeats or much history, or from moving a section to a file that is read on demand. The report names the largest sections, and the decision is yours.
+In our tests well-kept files got 0 to 7% smaller. Files with many repeats or much history give more, and so does moving a section to a file that is read on demand. The report names the largest sections, and the decision is yours.
 
 One subagent works per group of related files. A run on 8 to 34 KB took one to three minutes and 6,000 to 19,000 output tokens.
 
@@ -80,9 +84,7 @@ Before any subagent starts, a script looks at the files. That takes seconds and 
 Nothing to gain: 1,997 bytes in total; under 4,000 an agent usually costs more than it saves. Say "max" to run it anyway.
 ```
 
-The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway.
-
-A file whose safe cuts come to less than 3% also stays as it is. `max` makes them all the same; the report then says so.
+The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway. A file whose safe cuts come to less than 3% also stays as it is, unless you say `max`.
 
 A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back. `auto` is no agreement: the other files are done, and the report names this one.
 
@@ -106,9 +108,9 @@ If a run was interrupted, the same folder holds the finished copies:
 ## Related
 
 <CardGrid>
-  <Card title="Text Human" icon="sparkle" href="/brewtools/skills/text-human/">For text that is not too long but sounds artificial.</Card>
   <Card title="Brewtools overview" icon="document" href="/brewtools/overview/">All skills and the agent of the plugin.</Card>
-  <Card title="GitHub source" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-optimize">The skill, the instructions of its subagents and the script.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewtools/skills/text-optimize">The skill, the instructions of its subagents and the script.</Card>
+  <Card title="text-human" icon="sparkle" href="/brewtools/skills/text-human/">For text that is not too long but sounds artificial.</Card>
 </CardGrid>
 
 <UpdateNotice />

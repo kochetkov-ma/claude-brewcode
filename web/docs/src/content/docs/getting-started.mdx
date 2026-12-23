@@ -21,6 +21,18 @@ Then run `/reload-plugins`.
 
 **Brewcode** is a set of add-ons for Claude Code from one marketplace. Plugins give you commands (skills) and specialists (agents) that prepare a repository for work with Claude. [Mods](/mods/overview/) change Claude Code itself. Each one installs and works alone.
 
+For example, after a change you type:
+
+```text
+++r review my last commit
+```
+
+`++r` adds a ready instruction to your prompt, and you can read it before you press Enter. One agent simplifies the change, others review it. Someone other than the finder reproduces each finding, and only confirmed ones are fixed.
+
+<p align="center">
+  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of placeholders and ++r goes in; one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder; in plan mode ++db ++m together give a plan that keeps these rules." width="800" height="711" loading="lazy" />
+</p>
+
 <ModPromo />
 
 ## Three plugins
@@ -31,9 +43,9 @@ Then run `/reload-plugins`.
 | [**brewtools**](/brewtools/overview/) | shorter prompts, natural text, a task board, a time limit for subagents, updates; an agent for releases and servers | 5 | 1 |
 | [**brewdoc**](/brewdoc/overview/) | publish a file or folder as a web page; keep CLAUDE.md, rules, agents and, if you want, documentation true to the code | 2 | 0 |
 
-You start a skill by typing its name and, after it, what you want in any language. A name ending in `-setup` installs something into the project that you use afterwards. Claude starts only four skills [by itself](/faq/#auto-invoke).
+You start a skill by typing its name and, after it, what you want in any language. Claude starts only four skills [by itself](/faq/#auto-invoke).
 
-One command sets a project up: [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs all seven setups one after the other and asks nothing.
+A name ending in `-setup` is a setup: it writes something into the project that you use afterwards, for example a review command. One command runs all [seven setups](/full-setup/) and asks nothing: [`/brewcode:setup-status apply`](/brewcode/skills/setup-status/).
 
 ## Install
 
@@ -45,7 +57,7 @@ Paste this into Claude Code. It installs the three mods and the three plugins; l
 
 <InstallPrompt plugin="all" mode="install" />
 
-More ways, requirements and updates: [Installation](/installation/).
+Requirements, single parts, updating and removing: [Installation](/installation/).
 
 ## Where to go next
 
