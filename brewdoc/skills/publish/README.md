@@ -17,7 +17,7 @@ Puts a file, a text or a built site on [BrewPage](https://brewpage.app) and give
 | `--domain hostname` | your own domain ([recipe](references/custom-domain.md)) |
 | `auto` | asks nothing: link-only page, key saved in this project, the report says what was decided |
 
-Everybody with the link can open the page unless you set a password; a public page is also listed. The key for changing it later is saved where you say: in `.claude/brewpage-history.md`, readable only by you and ignored by Git, or in a private folder outside the project.
+Everybody with the link can open the page unless you set a password; a public page is also listed. The key for changing it later is saved where you say: in `.claude/brewpage-history.md`, readable only by you, or in a private folder outside the project. To keep the file in the project out of Git, the skill adds the missing lines to your `.gitignore`.
 
 Type the command, or let Claude start it: outside auto mode it asks you first, and `claude -p` refuses that start unless your settings allow `Skill(brewdoc:publish *)`.
 
