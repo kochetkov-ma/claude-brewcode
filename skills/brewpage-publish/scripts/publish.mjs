@@ -530,6 +530,7 @@ function file(args) {
   if (!args.path || (!args.out && args['check-only'] !== 'yes')) die('file needs --path and --out');
   const reserved = reservedPaths(args);
   const source = realpathSync(args.path);
+  if (/[\r\n]/.test(source)) die('selected path must be one line');
   const info = lstatSync(source, { bigint: true });
   const staged = args['staged-content'] === 'yes' && basename(source) === 'brewpage-content.md' && lstatSync(args.path).isFile();
   if (reserved.identity(info) || (!staged && (reserved.member(args.path) || reserved.member(source)))) die(reservedMessage);
@@ -543,13 +544,20 @@ function file(args) {
   const fd = openSync(args.out, 'r');
   try { readSync(fd, signature); } finally { closeSync(fd); }
   if (args['zip-snapshot'] === 'yes') return;
+  let members = [];
   if (signature.equals(Buffer.from('504b0304', 'hex'))) {
-    const { why: problem } = archiveMembers(args.out, reserved);
+    const { why: problem, names } = archiveMembers(args.out, reserved);
     if (problem) {
       rmSync(args.out, { force: true });
       die(problem);
     }
+    members = names;
   }
+  // The given name, the real one behind a link and the names inside a ZIP count, never the folders around the file.
+  const flagged = [...new Set([basename(args.path), basename(source), ...members])].filter(name => SENSITIVE_RE.test(name));
+  if (!flagged.length) return;
+  console.log(`BYTES: ${info.size}\nSENSITIVE: ${flagged.join(', ')}\nRESULT: confirm`);
+  process.exitCode = 2;
 }
 
 const args = parseArgs(process.argv.slice(2));

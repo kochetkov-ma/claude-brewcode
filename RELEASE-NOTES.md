@@ -4,6 +4,18 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.4.1 (2026-12-23)
+
+> Docs: [Publish: limits and checks](https://doc-claude.brewcode.app/brewdoc/skills/publish/#limits-and-checks) · [Remove](https://doc-claude.brewcode.app/installation/#remove) · [Troubleshooting](https://doc-claude.brewcode.app/installation/#troubleshooting)
+
+**What changed for you**
+
+- **`/brewdoc:publish` asks before it publishes a single file with a secret-looking name.** Until now it asked about a name such as `secrets.json` only inside a site, as a folder or ZIP; the same file given alone, or in a ZIP that is no site, went online without a question. With `auto` or in a script such a file is not sent, and the report names it. Known credential files such as `.env` are still refused, and the content is still yours to check. The copies for other hosts do the same: `skills/brewpage-publish`, and the OpenClaw package from 1.1.9 on.
+- **`/brewcode:setup-status apply` works when brewcode runs from a folder of its own, without `brewdoc` and `brewtools` beside it.** It stopped with `ENOENT`. Now it runs the setups it has, and names the missing plugins as not installed.
+- **The documentation is rewritten.** Each topic has one page and the others link to it. The placeholders have three pages: use, details, your own texts. The installation page has a new section on removing the plugins and a longer one on troubleshooting.
+
+---
+
 ## v8.4.0 (2026-12-23)
 
 > Docs: [Work faster](https://doc-claude.brewcode.app/mods/placeholders/#work-faster) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/) · [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/#who-owns-the-page)

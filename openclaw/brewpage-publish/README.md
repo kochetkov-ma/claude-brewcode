@@ -35,14 +35,14 @@ A suitable connected account can own the publication. If you explicitly ask to p
 
 ## Local files and sites
 
-Preflight checks local files, built folders, and ZIPs before their bytes go to either route. The directory check excludes reserved credential inputs, hidden files and folders except the root `.well-known/`, dependencies, and symlinks. Selecting a reserved credential file directly or supplying a ZIP that contains one stops the upload. Confirmation cannot override that refusal. For other flagged files, review the manifest and approve its exact `REVIEW_SHA256` digest. [Local input checks and exclusions](references/publishing.md#inspect-local-inputs-before-sending-bytes)
+Preflight checks local files, built folders, and ZIPs before their bytes go to either route. The directory check excludes reserved credential inputs, hidden files and folders except the root `.well-known/`, dependencies, and symlinks. Selecting a reserved credential file directly or supplying a ZIP that contains one stops the upload. Confirmation cannot override that refusal. For other files with a suspicious name, alone or in a folder or ZIP, review the manifest and approve its exact `REVIEW_SHA256` digest. [Local input checks and exclusions](references/publishing.md#inspect-local-inputs-before-sending-bytes)
 
 Use `/brewpage-publish ./dist --entry index.html` for a new built site. If you omit `--entry` on create, the default is the root `index.html` or the shallowest HTML file, breaking ties by name. A replacement needs the complete desired bundle. For a content-only REST replacement, omit `--entry` so the runner verifies the site's current entry and checks that it exists in the replacement. Supply `--entry` to change the entry deliberately.
 
 Use `--ttl N` to request a lifetime in days. The REST runner requests 15 days by default. Use `--delivery-mode path|subdomain` to request an address type for a new publication. Sites and HTML pages outside the `public` namespace use a dedicated subdomain. Check current upload limits with the runner's `limits` command or this read-only request.
 
 ```bash
-curl -q -fsS --connect-timeout 10 --max-time 300 -A "OpenClaw/1.1.8 (+https://brewpage.app)" https://brewpage.app/api/limits
+curl -q -fsS --connect-timeout 10 --max-time 300 -A "OpenClaw/1.1.9 (+https://brewpage.app)" https://brewpage.app/api/limits
 ```
 
 ## Ownership and updates

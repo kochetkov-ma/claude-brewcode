@@ -68,7 +68,7 @@ Making a private page public later, or taking its password away, needs the BrewP
 
 - A site that is too large is not sent, and the message names the limit. A single file that is too large is refused by BrewPage.
 - Hidden files, known credential files and types that BrewPage does not serve are left out of a folder. A ZIP with credentials in it is refused.
-- If a file in a folder or ZIP only looks sensitive, for example `secrets.json`, Claude asks first. A single file is not checked that way: look into it yourself.
+- If the name of a file only looks sensitive, for example `secrets.json`, Claude asks first, whether you give the file alone or in a folder or ZIP. The script checks names, not contents: look into your files yourself.
 
 <Spoiler title="All limits of today">
 
