@@ -15,11 +15,9 @@ Reads your repository and writes three short documents to `.claude/convention/`:
 | `install` | writes the documents and the rule `.claude/rules/convention.md` that loads them; with a folder named, adds rows for it. Finishes a run that was stopped |
 | `upgrade` | repairs rows whose file or symbol is gone and renews the loading rule, unless you edited it; your wording stays |
 | `enable`, `disable` | restores or parks the loading rule |
-| `uninstall`, `purge` | removes the rule; `purge` also deletes the documents. |
+| `uninstall`, `purge` | removes the rule; `purge` also deletes the documents |
 
 `auto` asks nothing: rules it would propose are listed in the report, not written. `fast` = one Sonnet worker, rows not checked by a second agent; `max` = the check runs on Opus.
-
-[The languages it reads](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/#when-to-use).
 
 Run it before `/brewcode:teams-setup` and `/brewcode:superreview-setup`. It takes about 3 to 5 minutes.
 

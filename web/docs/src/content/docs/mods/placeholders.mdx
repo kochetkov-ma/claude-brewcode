@@ -16,12 +16,6 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 
 A placeholder is a short word such as `++r` that sends a saved instruction along with your prompt. You type `++r check the diff`, and Claude also gets the text that says how to review. Ten are built in, and you can [write your own](/mods/placeholders-own/).
 
-{/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
-<p align="center" id="demo">
-  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the ten built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
-  <br /><small>Pick <code>++r</code>, read its text, send: the review finds DB bugs. Then add <code>++db</code> in one line and use it. Real session, sped up where the title bar shows ⏩.</small>
-</p>
-
 ## Which word when
 
 | When | Type | Claude will |
@@ -38,6 +32,12 @@ A placeholder is a short word such as `++r` that sends a saved instruction along
 | The work is merged | [`++c`](#clean-up) | remove what it left behind and check that all is closed |
 
 To stop one early, say so: `stop the manager mode`, `delete the hourly timer`.
+
+{/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
+<p align="center" id="demo">
+  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the ten built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
+  <br /><small>Pick <code>++r</code>, read its text, send: the review finds DB bugs. Then add <code>++db</code> in one line and use it. Real session, sped up where the title bar shows ⏩.</small>
+</p>
 
 ## Install
 
@@ -61,7 +61,7 @@ Try it from a clone of the repository: `claude --plugin-dir ./brewmod-placeholde
 
 ## Use one
 
-Type `++r check the diff` and send it. Your prompt goes out as typed, and next to it Claude gets the text behind `++r`, which begins like this:
+Send `++r check the diff`. Your prompt goes out as typed, and the text that goes with it begins like this:
 
 ```text
 User typed `++r` — Two-phase review discipline is active for this turn:
@@ -91,8 +91,6 @@ Put them side by side, `++go ++m`, or write the names behind one `++`: `++arm` i
 | The same, but you want to approve the plan first | `/plan ++arm Add discount codes to the cart` |
 | Overnight, up to production | `+++armgo Add discount codes. Deliver to production.` |
 | A large task, but lean from the start | `++mfast Add CSV export` |
-| Yesterday's session hit its limit, finish it without me | `++take ++go` and its last screen |
-| Your own rules and a manager | `++dbm Import the price list`, with a `++db` of your own |
 
 The order of the letters does not matter. [How a word is read](/mods/placeholders-details/#how-a-word-is-read) explains the rare cases.
 
@@ -156,21 +154,13 @@ Say "Deliver to production" in your own words. In auto mode `++go` alone stops b
 
 ### Work faster
 
-[`++fast`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/fast.md) is for work that takes too long or grew beyond your request: tasks nobody asked for, tests of things that did not change, one review after another. Type it in any message:
-
-```text
-++fast
-```
+[`++fast`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/fast.md) is for work that takes too long or grew beyond your request: tasks nobody asked for, tests of things that did not change, one review after another. Type it in any message.
 
 A separate agent lists what to drop, narrow, merge or run in parallel, and Claude applies the list. From then on only what changed is tested, and one [round](#manager-mode) closes the work. What you asked for, a failing check and that last round are never cut. At the end a few lines say what was cut and what is unchecked. [With `++go`, `++m` and project checks](/mods/placeholders-details/#fast-with-other-words).
 
 ### End a session
 
-[`++end`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/end.md) closes a session that is about to run out of tokens, so that the next one goes on without loss. Type it before the limit hits:
-
-```text
-++end
-```
+[`++end`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/end.md) closes a session that is about to run out of tokens, so that the next one goes on without loss. Type it before the limit hits.
 
 1. Claude starts no new agents and no new tasks. Agents at work are never stopped; slow ones are asked to finish their step and report.
 2. At once a script writes the hand-over, and you get the prompt for the next session, marked DRAFT. You can already use it if the session stops now.
@@ -200,18 +190,7 @@ Claude finds the old session, checks what it said against the files and Git, cre
 
 ## Read the text before you send
 
-As soon as a placeholder is in the box, the rows above the prompt show what it sends. Put the cursor on it to see more of the text:
-
-```text
-++m · Claude receives these lines now:
-  User typed `++m` — Manager mode is active for this turn:
-
-  [ROLE: MANAGER]
-  ...
-  ... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]
-  not sent now · plan mode adds 15 lines
-close: move the caret off ++m · send as typed: ++/
-```
+As soon as a placeholder is in the box, the rows above the prompt show what it sends. Put the cursor on it to see more of the text.
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#full-text-demo. Keep the id. */}
 <p align="center" id="full-text-demo">

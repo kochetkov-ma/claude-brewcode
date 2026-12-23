@@ -9,7 +9,7 @@ import { Callout, Card, CardGrid, Steps, UpdateNotice } from '../../../../compon
 
 `CLAUDE.md`, rules, agents and skills get out of date while the code changes, and Claude follows them anyway. After this setup your project has a command against that, `/memory-sync`: it checks what those files claim against the code, corrects what is false, removes what is said twice and shortens the rest. All together they never get longer.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -126,8 +126,6 @@ Without a mode you get `status` if the command is installed, else `install`. Cla
 ```
 
 `project.md` is yours: change it whenever you like, no `upgrade` overwrites it. Git ignores `.claude/` in your project? [These lines](/full-setup/#what-they-write) change that.
-
-`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
 <Callout type="note" title="In scripts">
 Use `claude -p --permission-mode auto "/memory-sync"`. In the default mode Claude Code refuses edits in `.claude/`, and the report lists them for you.

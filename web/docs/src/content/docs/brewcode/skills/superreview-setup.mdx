@@ -9,7 +9,7 @@ import { Card, CardGrid, Spoiler, Steps, UpdateNotice } from '../../../../compon
 
 `/brewcode:superreview-setup` reads your project and writes a review skill into it. After that [`/superreview`](/brewcode/skills/review/) reviews your changes: with the agents that know each part of the code, by your rules, with your build and test commands, and against the task that asked for the change. It fits any stack, and the written review works without this plugin.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -65,15 +65,7 @@ Without a prompt you get `status` if the review is installed, else `install`.
 
 `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). What the project does not tell, such as the tracker, is then entered as `none` and named as open.
 
-The size decides what happens to parts of the code that no project agent knows:
-
-| Size | New agents |
-|---|---|
-| `fast` | none; a general agent reviews these parts, and reports mark them `DEGRADED` |
-| no word | for the three such parts with the most source files |
-| `max` | for each of them |
-
-`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+`fast` creates no new experts: a general agent reviews the parts of the code that no project agent knows, and reports mark them `DEGRADED`. `max` creates one for each such part. [All sizes](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## What install does
 

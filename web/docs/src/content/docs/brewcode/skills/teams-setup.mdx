@@ -9,7 +9,7 @@ import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/md
 
 A general agent has to learn your project again in every task. This skill reads the project once and writes agents that know it: one per domain your code really has, usually 4 to 12. Each knows its files, its limits, the facts the code does not show and the commands that prove its work.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -59,15 +59,9 @@ Without a prompt you get `status`, or `install` if the project has no team. With
 | `enable`, `disable` | parks all agents of the team as `<agent>.md.disabled`, or brings them back |
 | `uninstall` | shows what goes, asks once, deletes the agents of the team and its folder. `purge` does the same |
 
-`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). The skill then creates the team it would have proposed. The size is a second word, as in `install auto fast`:
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). The skill then creates the team it would have proposed.
 
-| Size | Agents | Reviews |
-|------|--------|---------|
-| `fast` | at most 4, neighbouring domains merged, written by a smaller model | none |
-| no word | usually 4 to 12 | one |
-| `max` | one per domain, up to 12, each with a file of details | two, the second after the fixes |
-
-`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+`fast`: at most 4 agents, no review. `max`: one agent per domain, up to 12, and two reviews. [All sizes](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## What it writes
 

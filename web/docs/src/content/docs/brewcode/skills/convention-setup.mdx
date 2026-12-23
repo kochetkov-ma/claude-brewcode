@@ -17,7 +17,7 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx'
 
 They hold only what a model would get wrong without them: no copies of code, no general advice, nothing that your `CLAUDE.md` or a linter already says.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -67,13 +67,7 @@ An `install` that was stopped is finished by the next one; in the first ten minu
 
 `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Rules it would propose are then listed in the report and not written.
 
-| Size | Who writes | Who checks the rows |
-|---|---|---|
-| `fast` | one agent on Sonnet writes all three documents from a smaller selection of files | only the script |
-| no word | one to three agents on Opus | the script and an agent on Sonnet |
-| `max` | one to three agents on Opus | the script and an agent on Opus |
-
-`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+`fast`: one agent on Sonnet writes, no second agent checks the rows. `max`: the check runs on Opus. [All sizes](/brewcode/skills/setup-status/#in-your-own-words).
 
 ## What install does
 
@@ -87,10 +81,9 @@ An `install` that was stopped is finished by the next one; in the first ten minu
 
 ## Good to know
 
-- If most tests of the project share a form that no rule and no linter states, for example the name pattern or GIVEN/WHEN/THEN comments, it becomes the first row of `testing-conventions.md`: `Form of every test`, with a clean example file.
 - Outside auto mode Claude Code asks for permission to run the script. Claude names the rules that end these questions; they hold until the next plugin update.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
-- Rules that you accepted stay in every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
+- Rules that you accepted stay after every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.
 
 ## Related

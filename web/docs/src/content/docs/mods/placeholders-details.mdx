@@ -151,7 +151,6 @@ Read the answer: Claude can still ask back and save nothing. With `/placeholders
 |---|---|
 | `hooks are off, no Node.js >=14.13.1 found` | Install Node.js; until then Claude does not get the texts. See [Node runtime](/mods/overview/#node-runtime) |
 | `plugin files removed (updated?) · run /reload-plugins` | The mod was updated while the session was open. Run `/reload-plugins` |
-| Code in the prompt starts a placeholder: `i = ++c;` | Put `++/` in the message, or change the prefix |
 | Nothing above the prompt on a very long draft | Over 20,000 characters the rows and the underline are off; the texts are still sent |
 | Team account: no extra part with a plan in the sidebar | Claude Code skips that step of an installed mod there; Enterprise is untested. Plan with `claude --permission-mode plan` |
 | The rows never show plan mode | Claude Code is older than 2.1.333. The text Claude gets is still right |

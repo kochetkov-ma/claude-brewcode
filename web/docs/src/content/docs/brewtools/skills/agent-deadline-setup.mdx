@@ -9,7 +9,7 @@ import { Card, CardGrid, UpdateNotice } from '../../../../components/mdx';
 
 After this setup every subagent of your project has a time limit, which Claude Code itself does not have. At 80% of the time a subagent is told to finish; once the time is spent, only the tools it needs to save and report still work. Nothing is killed: the subagent writes its report itself.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -59,8 +59,6 @@ Without a mode you get `status` if the limit is installed, else `install`.
 | `purge` | removes the config and edited hooks too |
 
 `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here the budget is then 20 minutes unless you name another.
-
-`apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
 ## What it writes
 

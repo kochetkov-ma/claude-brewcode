@@ -9,7 +9,7 @@ import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/md
 
 After this setup your repository has a task board. Every task has a folder with everything that belongs to it: the task, its spec, notes, scripts and the files you gave. A small script moves tasks and writes the list; Claude writes only the content. The next session and your colleagues see what is done, what is open and what comes next.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -141,7 +141,7 @@ Without a mode you get `status` if there is a board, else `install`. A path in t
 
 `uninstall` and `purge` refuse while a file with changes of yours is not committed, and name it. What Git ignores, such as `local/`, is gone for good after `purge`; the question gives the number of these files.
 
-`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here `install` then moves no old tasks. `apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+`auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto). Here `install` then moves no old tasks.
 
 ## What it writes
 

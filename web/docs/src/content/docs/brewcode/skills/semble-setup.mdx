@@ -10,7 +10,7 @@ import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/md
 
 Claude finds code by exact words. Ask "where do we retry failed webhooks" and the word may not occur in the code at all. [semble](https://pypi.org/project/semble/) searches by meaning, on your machine. This skill connects it to a project as the MCP server `semble_code` and tells Claude when to use it.
 
-[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others. Use this page to run it alone, to answer its questions yourself or to change it later.
+[`/brewcode:setup-status apply`](/brewcode/skills/setup-status/) runs this setup together with the others.
 
 ## When to use
 
@@ -81,7 +81,7 @@ A file you edited stays as it is, and the report names it as `KEPT` with a `diff
 
 The copy of the server entry holds its environment variables, keys included: move it out of the project or delete it, and never commit it.
 
-After `uninstall` the downloaded packages stay in the cache of uv, because other projects may use them. `apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
+After `uninstall` the downloaded packages stay in the cache of uv, because other projects may use them.
 
 ## When something is wrong
 

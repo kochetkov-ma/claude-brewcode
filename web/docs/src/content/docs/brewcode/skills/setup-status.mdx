@@ -15,7 +15,7 @@ A brewcode setup writes files into your project: conventions, agents, a review c
 | `/brewcode:setup-status` | a report: what is here and what it needs. It changes nothing |
 | `/brewcode:setup-status apply` | all of it is done: installed, repaired, upgraded. It asks nothing |
 
-Four of the setups come with brewcode, two with brewtools, one with brewdoc. `apply` skips those whose plugin you do not have and names the install command. The skill needs Node.js 20 or newer.
+`apply` skips those whose plugin you do not have and names the install command. The skill needs Node.js 20 or newer.
 
 ## Set up everything with one command
 
@@ -63,9 +63,9 @@ One word sets the size for the four setups that have one:
 
 | Setup | `fast` | no word: the standard | `max` |
 |---|---|---|---|
-| convention-setup | one agent on Sonnet writes all three documents, nobody checks its rows | one to three agents on Opus write, one on Sonnet checks each row | the check runs on Opus too |
-| teams-setup | at most 4 agents, no review | usually 4 to 12 agents, one review | one agent per domain, up to 12, and two reviews |
-| superreview-setup | no new experts | a new expert for the three largest parts of the code that have none | a new expert for every part that has none |
+| convention-setup | one agent on Sonnet writes all three documents from fewer files, no second agent checks its rows | one to three agents on Opus write, one on Sonnet checks each row | the check runs on Opus too |
+| teams-setup | at most 4 agents, written by Sonnet, no review | usually 4 to 12 agents, one review | one agent per domain, up to 12, each with a file of details, and two reviews |
+| superreview-setup | no new experts, a general agent reviews what no agent knows | a new expert for the three largest parts of the code that have none | a new expert for every part that has none |
 | memory-sync-setup | at most 10 facts, no agents | facts that a command can prove; above about 100 files agents collect them | every such fact, an owner for each area |
 
 ### Time and price

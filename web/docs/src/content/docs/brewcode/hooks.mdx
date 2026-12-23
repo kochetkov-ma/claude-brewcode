@@ -44,7 +44,7 @@ If TaskList is available, call it before creating tasks: a task graph made befor
 
 ## Node.js
 
-The start hook needs Node.js 14.13.1 or newer and finds it on `PATH` or in the usual places of nvm, Volta, fnm and Homebrew. The `UPDATE` line needs Node.js 18 or newer. If the hook finds no Node.js, you see `brewcode: hooks are off, no Node.js >=14.13.1 found` and how to install it, once a day. The reminder after a compaction works without Node.js.
+The start hook needs Node.js 14.13.1 or newer and [finds it itself](/mods/overview/#node-runtime); the `UPDATE` line needs Node.js 18. Without Node.js a message tells you so once a day, and the reminder after a compaction still works.
 
 ## Turn them off
 
