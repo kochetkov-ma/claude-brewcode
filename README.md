@@ -53,7 +53,7 @@ Each part works alone: leave out the lines you do not want.
 | [brewmod-reminders](brewmod-reminders/README.md) | `/remind every weekday 9:00 check prod` writes a file; a later session shows it when it is due, and `**1` runs it |
 
 <p align="center">
-  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks.">
+  <a id="placeholders-demo"></a><img src="assets/brewmods/placeholders.gif" width="720" alt="Claude Code: ++ opens the list of the ten built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks.">
 </p>
 
 | Placeholder | Claude will |
@@ -61,6 +61,7 @@ Each part works alone: leave out the lines you do not want.
 | `++go` | work on its own: ask nothing, decide, deliver by the flow of your project, then report |
 | `++end` | close a session that is about to hit its limit: start nothing new, let running agents finish, write a hand-over and the prompt for the next session |
 | `++take` | take over the work of a Claude Code session that stopped, for example at a usage limit |
+| `++fast` | make slow or overgrown work lean: another agent finds the tasks, tests and reviews that are not needed, and Claude drops them |
 | `++m` | act as manager: build a task graph, hand the work to agents, have it simplified, reviewed and fixed |
 | `++a` | settle the architecture before it writes code |
 | `++r` | simplify the change, review it, reproduce every finding, fix only the confirmed ones |
@@ -125,7 +126,7 @@ Each animation follows a real run; waiting time is shortened.
   <br><sub>Illustrative animation</sub>
 </p>
 
-For other hosts there are standalone packages of the publishing skill: [`skills/brewpage-publish`](skills/brewpage-publish/), [`openclaw/brewpage-publish`](openclaw/brewpage-publish/), or the [BrewPage MCP server](mcp/brewpage/).
+For other hosts there are standalone packages of the publishing skill: [`skills/brewpage-publish`](skills/brewpage-publish/), [`openclaw/brewpage-publish`](openclaw/brewpage-publish/), or the [BrewPage MCP server](mcp/brewpage/). For OpenClaw there is also a small skill, [`brewpage-share`](https://clawhub.ai/kochetkov-ma/skills/brewpage-share) on ClawHub: it turns one page or file into a link, has no scripts and asks first.
 
 ## Recommended flow
 

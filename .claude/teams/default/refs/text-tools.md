@@ -39,7 +39,7 @@
 
 - `update.mjs` reads headings `## vX.Y.Z` and the labels `**What changed for you**`, `**Removed**` and `**Migration:**`, each alone on its line and spelled exactly like this. A line that starts with `❗` before the first bullet is the requirement.
 - It shows at most 5 bullets per version and 40 in total; `**Removed**` and `**Migration:**` are never cut. A bullet that also stands under `**Migration:**` is shown once.
-- `suite-flow.mjs` reads the real `RELEASE-NOTES.md`: every version from 6.7.0 needs 2 to 5 bullets, and the bullets of some old versions are counted. If docs-site cuts old versions, adapt this suite in the same change.
+- `suite-flow.mjs` reads the real `RELEASE-NOTES.md`: every version needs 2 to 5 bullets, the parser must find as many as stand there, and the line under the title must name the oldest version. A cut of old versions needs no change here.
 - A plugin that is missing from a readable catalog counts as gone, without a list of names. If the catalog cannot be read, nothing is gone.
 - The table of setups comes from `setup-status.mjs --project <dir> --todo` of the brewcode copy that was just installed, so the output of an older or newer version must not break the report.
 

@@ -6,6 +6,11 @@
   body {
     @apply bg-base-100 text-base-content;
   }
+
+  /* JetBrains Mono joins `++` into one sign: people copy these words, so show each character */
+  code, pre {
+    font-variant-ligatures: none;
+  }
 }
 
 :root {

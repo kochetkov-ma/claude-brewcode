@@ -1,8 +1,8 @@
 {
   "gif": {
     "file": "placeholders.gif",
-    "bytes": 3241424,
-    "sha256": "a2a155294d313a223702d83b144069428b936566b1f46e14b8734c698d1d92ca",
+    "bytes": 3251076,
+    "sha256": "00b6cb50f81eee19ce929838a6d78e7ace16886b12d5df1b182e6a5c148c6d3c",
     "width": 1152,
     "height": 1024,
     "seconds": 37.9,
@@ -18,8 +18,8 @@
   },
   "bottle": {
     "file": "placeholders-bottle.gif",
-    "bytes": 447793,
-    "sha256": "d969ca5581cb43c5dde936743e4da7edbb562b32c16ee033876e7875bccf0ce4",
+    "bytes": 391199,
+    "sha256": "d7e92e56162658f2a0be3d5be1c9f47669dad4f4f897824b2359f673e2670e9f",
     "width": 420,
     "height": 628,
     "seconds": 5,
@@ -27,8 +27,8 @@
   },
   "sources": {
     "render.html": "0042136b38cdd12bc06b7590461d71dfa22b5489e6934f37a1719647e16cd107",
-    "placeholders.story.js": "c8665f3d1a3c29e23d25014a4a6a721bb699e9007a93b9f7ef5bd1b6f0a84e07",
-    "placeholders.data.js": "9615be3e40a57f70e6817e7d9e18d41a170ff04829f427f895b86f0139e491ce",
+    "placeholders.story.js": "a900c88b41c5d32dc08906ed817287f8e3493056f0ea534bef3ccf407d88e214",
+    "placeholders.data.js": "d482828c2d88a3ceb9188e413161edd9bccc1778a18d2f3b2099e7cf1ad8ad46",
     "record-gifs.mjs": "474008a1813b4d4cf425f0039dd718da53e44f1505cab7721009d3b888e0b055"
   },
   "ccVersion": "2.1.355",
@@ -38,5 +38,5 @@
     "gifsicle": "1.98",
     "node": "v24.15.0"
   },
-  "recorded": "2026-12-23T11:08:41.258Z"
+  "recorded": "2026-12-23T14:05:57.885Z"
 }

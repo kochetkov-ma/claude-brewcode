@@ -9,7 +9,7 @@ Requirement: the mods need Claude Code 2.1.333 or newer. Run `claude --version`;
 - [Install or update, written for an LLM](https://raw.githubusercontent.com/kochetkov-ma/claude-brewcode/main/UPDATE.md): exact commands for a first install and for an update, which ones only the user can type, what to tell the user after.
 - [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/): install once, set up each project, work a task with `++m`, review with `++r`, share.
 - [Mods overview](https://doc-claude.brewcode.app/mods/overview/): the three Claude Code mods, what each does, how to install them.
-- [Prompt placeholders mod](https://doc-claude.brewcode.app/mods/placeholders/): `++go`, `++end`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c`, `+++` and your own, with `/placeholders`.
+- [Prompt placeholders mod](https://doc-claude.brewcode.app/mods/placeholders/): `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, `++c`, `+++` and your own, with `/placeholders`. `++fast` is for work that is slow or grew beyond the request: a separate agent finds needless tasks, tests and reviews, and the session drops them.
 - [Console recording of placeholders](https://brewcode.app/mods/placeholders.gif): `++` typeahead, the text shown before Enter, a `++r` review, adding your own with `/placeholders`, plan mode.
 - [Plan-mode effort mod](https://doc-claude.brewcode.app/mods/plan-effort/): plan mode raises the effort to `xhigh` by default; `/plan-effort` sets the level.
 - [Reminders mod](https://doc-claude.brewcode.app/mods/reminders/): reminders kept in the repo; once due, they show above the prompt and run with `**1`. Kinds: action, note, someday.

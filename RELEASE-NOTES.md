@@ -1,6 +1,24 @@
 # Release Notes
 
-Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/releases) or [this file at v6.16.1](https://github.com/kochetkov-ma/claude-brewcode/blob/v6.16.1/RELEASE-NOTES.md).
+Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/releases) or [this file at v6.16.1](https://github.com/kochetkov-ma/claude-brewcode/blob/v6.16.1/RELEASE-NOTES.md).
+
+---
+
+## v8.4.0 (2026-12-23)
+
+> Docs: [Work faster](https://doc-claude.brewcode.app/mods/placeholders/#work-faster) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/) · [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/#who-owns-the-page)
+
+**What changed for you**
+
+- **Make slow work lean with `++fast`.** Type it when a session plans, tests or reviews more than your request needs. A separate agent that only reads looks at the goal, the tasks, the agents, the tests and the reviews and says what to drop, narrow, merge or run in parallel. Claude applies the list, then tests only what changed and ends with one round of simplify, review, fix. What you asked for, a failing check, a needed permission and that last round are never cut, and a check that your project demands still runs once on the final state. At the end you read what was cut and what is unchecked.
+- **`++fast` works with the others and in plan mode.** `++mfast` is `++m ++fast`: a manager with one round at the end instead of one after every large part. With `++go` Claude still delivers by the flow of your project. In plan mode the agent checks the plan before you see it.
+- **A small OpenClaw skill for one page or file: [`brewpage-share`](https://clawhub.ai/kochetkov-ma/skills/brewpage-share) 1.0.0 on ClawHub.** It turns one text, page or file into a link on BrewPage. It has no scripts of its own and asks before it publishes. Updates, whole sites and forms stay with `brewpage-publish`.
+- **`/brewdoc:publish` says that it changes your `.gitignore`.** If Git does not ignore the files with the owner key yet, they get lines there. That was so before; now the question about where to save the key names it. So do its two full copies for other hosts, `skills/brewpage-publish` and the OpenClaw package from 1.1.8 on.
+
+**Migration:**
+
+- **Your own `fast.md`** keeps its text and wins over the built-in one. Without a `header` line it now starts with our line about lean, fast work: give it a `header` of its own.
+- **All ten built-in placeholders in one prompt** are longer than the limit of 9,000 characters, now also outside plan mode: the last texts are cut, never `++end`.
 
 ---
 
@@ -1440,151 +1458,3 @@ Minor release: the codewords move from brewtools to `brewmod-placeholders`, and 
 #### Changed
 
 - **pages:** the 13 pages in the Docs line (brewtools manager pages, codewords stub, mods pages, mod-creator agent page), plus brewcode.app/mods/ promo links and hook counts.
-
----
-
-## v6.7.1 (2026-10-15)
-
-> Docs: [mod-creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/)
-
-**What changed for you**
-
-❗ **Update Claude Code first:** the current mods need Claude Code 2.1.301 or newer (this release needed 2.1.292+ for placeholders and 2.1.287+ for plan-effort). Run `claude update`, restart Claude Code (exit, then run `claude`), and check with `claude --version`.
-
-- No plugin or mod behaviour changed in this patch.
-- The docs site now sends a strict Content-Security-Policy on every response, so a page runs only the site's own scripts. The GitHub badge shows the version and star count rendered at build time, so your browser no longer calls `api.github.com`.
-- The [mod-creator page](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) now matches what the agent does.
-- The marketplace descriptions of `brewui`, `brewmod-placeholders` and `brewmod-plan-effort` match their `plugin.json`.
-
-New to the mods? [Prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/) · [plan-mode effort](https://doc-claude.brewcode.app/mods/plan-effort/) · [console GIF with `++r`](https://brewcode.app/mods/placeholders.gif) · [mods on brewcode.app](https://brewcode.app/mods/)
-
-Patch release: a strict Content-Security-Policy on the docs site, a corrected mod-creator page, and v6.7.0 post-release fixes to `update-plugin.sh` and the marketplace descriptions.
-
-### docs
-
-#### Added
-
-- **Content-Security-Policy:** the docs site sends a strict policy on every response, error pages included: `default-src 'none'`; `script-src 'self' 'wasm-unsafe-eval'` (the second source is for the search WebAssembly); no inline scripts; `object-src 'none'`; `frame-ancestors 'none'`; styles from `'self'` and Google Fonts, inline style attributes only.
-
-#### Changed
-
-- **docs markup:** the GitHub badge script and the font `onload` handler are gone (the font stylesheet is a plain `<link>`), and `assetsInlineLimit: 0` keeps Vite from inlining assets.
-- **GitHub badge:** version and star count are rendered at build time, so the browser never calls `api.github.com`. One stars fetch per build with a 5 s cap; on failure the stars are left out.
-
-#### Fixed
-
-- **mod-creator page:** the page now matches the agent on fail-open handling (no blanket try/catch), the Step 0 drift-check exit codes and `VERSION` line, and when the maintainer self-update runs.
-
-### repo
-
-#### Added
-
-- **check-csp.mjs:** scans the built docs `dist/` against the policy in `web/docs/deploy/docs.Caddyfile` (inline scripts and handlers, `javascript:` URLs, foreign origins, every `srcset` candidate) and checks that the image `Caddyfile` carries the identical policy. `check-csp.test.mjs` adds 26 positive and negative cases. Both run in the Validate workflow after a docs build.
-- **deploy-docs:** a "Verify CSP header" step compares the live header with `docs.Caddyfile` after deploy (5 attempts). It is skipped for redeploys of a SHA that predates the policy.
-
-#### Changed
-
-- **docs Caddyfiles:** `deploy/docs.Caddyfile` shares one `security_headers` snippet between the site and `handle_errors`; the image `Caddyfile` policy is synced with it.
-- **verify-deploy.sh:** after the build-info check, requires a `content-security-policy` header on the live site (3 attempts, `curl -m 15`).
-
-#### Fixed
-
-- **APPROACHES.md:** the brewmod-placeholders rows describe the shipped hooks module and its definition files instead of the v6.7.0 scaffold stub.
-- **update-plugin.sh:** `all` aborts with rc 1 and no plugin changed when `claude plugin list` fails; it no longer reinstalls `brewui` and both mods into a profile that never had them (`--dry-run` reports the abort with rc 0).
-- **update-plugin.sh output:** project-scope WARN lines go to stderr instead of being parsed as project rows, and a failed project-scope update now logs the command's real exit code (it always logged `exit 0`).
-- **update-plugin tests:** `suite-project-scope.mjs` covers the list failure for `all` (real and dry run), the stderr warnings and the exit code.
-- **marketplace.json:** the descriptions of `brewui`, `brewmod-placeholders` and `brewmod-plan-effort` match their `plugin.json`.
-
----
-
-## v6.7.0 (2026-10-15)
-
-> Docs: [Mods overview](https://doc-claude.brewcode.app/mods/overview/) | [placeholders](https://doc-claude.brewcode.app/mods/placeholders/) | [plan-effort](https://doc-claude.brewcode.app/mods/plan-effort/) | [mod-creator](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/) | [brewcode agents](https://doc-claude.brewcode.app/brewcode/agents/) | [bash-expert](https://doc-claude.brewcode.app/brewcode/agents/bash-expert/) | [hook-creator](https://doc-claude.brewcode.app/brewcode/agents/hook-creator/) | [brewcode overview](https://doc-claude.brewcode.app/brewcode/overview/) | [brewcode skills/agents](https://doc-claude.brewcode.app/brewcode/skills/agents/) | [brewdoc overview](https://doc-claude.brewcode.app/brewdoc/overview/) | [brewdoc skills](https://doc-claude.brewcode.app/brewdoc/skills/) | [brewtools overview](https://doc-claude.brewcode.app/brewtools/overview/) | [plugin-update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/) | [prompt-injection](https://doc-claude.brewcode.app/brewtools/prompt-injection/) | [brewui overview](https://doc-claude.brewcode.app/brewui/overview/) | [Quick Start](https://doc-claude.brewcode.app/quickstart/) | [Getting Started](https://doc-claude.brewcode.app/getting-started/) | [Installation](https://doc-claude.brewcode.app/installation/) | [Full Setup](https://doc-claude.brewcode.app/full-setup/) | [FAQ](https://doc-claude.brewcode.app/faq/) | [License](https://doc-claude.brewcode.app/license/)
-
-**What changed for you**
-
-❗ **Update Claude Code first:** the current mods need Claude Code 2.1.301 or newer (this release needed 2.1.292+ for placeholders and 2.1.287+ for plan-effort). Run `claude update`, restart Claude Code (exit, then run `claude`), and check with `claude --version`.
-
-- Two Claude Code mods are new, so the release train grows from four plugins to six. A mod is a small add-on that hooks into the Claude Code prompt box and its turns.
-- `brewmod-placeholders` gives you prompt shortcuts. Type `++r` (or `++m`, `++a`, `++rr`, `+++`) in a prompt and Claude gets a saved instruction block as hidden context for that turn; your prompt stays as typed. Known tokens are highlighted while you type, `++` opens suggestions, and you can write your own placeholders as one Markdown file each. Install: `claude plugin install brewmod-placeholders@claude-brewcode`. See [prompt placeholders](https://doc-claude.brewcode.app/mods/placeholders/).
-- `brewmod-plan-effort` makes Claude think harder while it plans. In plan mode the main loop runs at `xhigh` effort (you can set `medium`, `high`, `xhigh` or `max`); outside plan mode your own effort applies, and nothing needs undoing after you approve the plan. Install: `claude plugin install brewmod-plan-effort@claude-brewcode`. See [plan-mode effort](https://doc-claude.brewcode.app/mods/plan-effort/).
-- Already use `++m` or `++r` from brewtools? In this release the mod and brewtools 6.7.0 together inject each token exactly once. Since v6.8.0 the codewords live only in the mod, so update brewtools to 6.8.0 or newer: brewtools 6.7.x next to a current mod injects each block twice.
-- For builders: the new `mod-creator` agent creates, tests and ships mods ([docs](https://doc-claude.brewcode.app/brewcode/agents/mod-creator/)), and `/brewtools:plugin-update` now also updates installed mods.
-
-![Claude Code prompt: type ++ to open the placeholder list, pick ++r, and read the text Claude receives (placeholders mod as it looks today)](https://brewcode.app/mods/placeholders.gif)
-
-The GIF shows the placeholders mod as it looks today. Plan-effort in action: [plan-effort GIF](https://brewcode.app/mods/plan-effort.gif).
-
-More: [Mods overview](https://doc-claude.brewcode.app/mods/overview/) · [placeholders on brewcode.app](https://brewcode.app/mods/placeholders/) · [plan-effort on brewcode.app](https://brewcode.app/mods/plan-effort/)
-
-First release of the brewcode mods: two Claude Code mods (TypeScript hooks modules) and the `mod-creator` agent that builds them. The release train grows from four plugins to six, all on one version. This release required Claude Code 2.1.292+ (placeholders) and 2.1.287+ (plan-effort); both mods need 2.1.301+ since v6.9.4.
-
-### brewmod-placeholders
-
-#### Added
-
-- **new mod:** requires Claude Code 2.1.292+. Typed `++` placeholders (`++m`, `++a`, `++r`, `++rr`, `+++`) add an instruction block as hidden context for the turn; the token stays in your prompt. Install: `claude plugin install brewmod-placeholders@claude-brewcode`.
-- **prompt box:** live highlight of known and unknown tokens, typeahead after the prefix, a preview band above the prompt, and a toast naming unknown tokens on submit (the prompt is sent unchanged).
-- **your own placeholders:** one Markdown file per placeholder, layered project > global > plugin defaults, with the brewtools override paths (`.claude/brewtools/manager/prompts/` in the project, `manager/prompts/` in the config dir) read through each default's `legacy` key.
-- **inline insert:** `insert: inline` replaces the token with the block text in the prompt. Works only with `when: always` and only for prompts typed in the composer, bridge or SDK, not for slash commands.
-- **`/placeholders`:** `list`, `show`, `add`, `edit`, `rm` (`--global` for the user layer).
-- **brewtools parity:** the default set is byte-identical to the brewtools codewords, checked by a parity golden and a drift check in CI. With brewtools 6.7.0 also installed, each token is injected exactly once: the mod drops the brewtools block of every token it resolves. v6.8.0 removed this de-duplication together with the brewtools codewords.
-- **options:** `prefix` (default `++`), `knownColor`, `unknownColor`, `warnUnknown` (default `true`).
-- **limitations:** a token inserted with `Tab` or a recalled history entry shows no highlight until the next keystroke; drafts over 20,000 characters get no highlight or band; org-managed installs may skip the classic hooks (context expansion and the toast then do not run).
-
-### brewmod-plan-effort
-
-#### Added
-
-- **new mod:** requires Claude Code 2.1.287+. While Claude Code is in plan mode the main loop runs at `planEffort` (default `xhigh`; options `medium`, `high`, `xhigh`, `max`) instead of your session effort. Install: `claude plugin install brewmod-plan-effort@claude-brewcode`.
-- **how:** in plan mode each main-loop request below `planEffort` is raised at `turn.step`; requests already at or above it, numeric or absent efforts and every subagent request pass through untouched. The `/effort` session setting is never written, so nothing needs undoing after the plan is approved.
-- **status:** `plan: <level>` is pinned in the status area while a request is raised; the `statusLine` option (default `true`) turns it off.
-
-### brewcode
-
-#### Added
-
-- **mod-creator agent:** creates, tests and ships Claude Code mods. Every run starts with a drift check of its references against the types file of the running Claude Code build.
-- **mods reference pack:** `mods-lifecycle`, `mods-api`, `mods-patterns`, `mods-testing` and `mods-changes` in `skills/agents/references/`, each stamped with the Claude Code build it was verified on.
-- **mods-ref-check.mjs:** compares the symbol index of the references with the live types file; exit 0 clean, 1 drift, 2 error. Covered by a new `skills/agents/tests/run.sh` suite in CI.
-
-### brewtools
-
-#### Changed
-
-- **plugin-update:** checks and updates `brewmod-placeholders` and `brewmod-plan-effort` when they are installed (status row, version fetch, update set). It never installs a mod; a mod that is not installed is reported as not installed.
-- **deploy:** `references/release-best-practices.md` covers the two mod manifests and the `### brewmod-placeholders` / `### brewmod-plan-effort` release-notes sections.
-
-### repo
-
-#### Added
-
-- **assets:** hero GIFs and banners in `assets/brewmods/`.
-
-#### Changed
-
-- **release train:** `bump-version.sh` bumps and verifies six plugin manifests, and checks every `marketplace.json` entry by name instead of by array index.
-- **update-plugin.sh:** accepts all six plugin names, with `update-brewmod-placeholders.sh` and `update-brewmod-plan-effort.sh` wrappers.
-- **update-plugin.sh update path:** runs `claude plugin update` in place and keeps your plugin options and disabled state; the uninstall and reinstall fallback restores both.
-- **clean-plugin-cache.sh:** prunes the mods' caches too.
-- **CI:** `validate.yml` runs `claude plugin validate --strict` and `claude plugin test` on every `brewmod-*`, plus the placeholders defaults and parity-golden drift checks. The release body lists the install commands for both mods.
-
-### codex
-
-#### Added
-
-- **Claude-only mod-creator files:** `generate-compat.mjs` and `validate-compat.mjs` keep the mods references (`mods-*.md`) and the `skills/agents/scripts/` and `tests/` directories out of the Codex mirror; mods are Claude Code only.
-
-### docs
-
-#### Added
-
-- **Mods section:** overview, placeholders and plan-effort pages on the docs site, and a mod-creator agent page.
-- **repo README:** "Claude Code mods" section with install commands and demos.
-- **mod READMEs:** `brewmod-placeholders/README.md` and `brewmod-plan-effort/README.md`.
-- **install prompt:** `InstallPrompt` accepts the `brewmod-placeholders` and `brewmod-plan-effort` plugin ids.
-- **plugin READMEs:** brewcode, brewdoc, brewtools and brewui end with a "See also: Claude Code mods" link.
-
-#### Changed
-
-- **cross-links:** the plugin overviews, getting-started, installation, quickstart, faq, full-setup, prompt-injection and the license page now mention the mods.

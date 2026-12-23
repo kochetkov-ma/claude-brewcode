@@ -63,7 +63,7 @@ const A_ADDON = 'Stay read-only; design agents only read.'
 const END_TOP = 'Tokens are almost gone: hand the work over.'
 const FAST_HEAD = 'User typed `++fast` — Lean, fast work until this task is finished:'
 const FAST_TOP = 'The user finds this work too slow. Cut effort, not the result'
-const FAST_LAST = 'At the end say in a few lines what was cut and what is unchecked.'
+const FAST_LAST = 'At the end say briefly what was cut and what is unchecked.'
 // +.md (every mode) and its +.plan.md addition (plan mode).
 const PLUS_NOW = 'Now announce and create one session cron'
 const PLUS_TOP = 'Stay read-only: create no cron now.'

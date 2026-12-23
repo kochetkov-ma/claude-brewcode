@@ -32,7 +32,7 @@ const config = {
 const { alert, icon, defaultTitle } = config[type];
 ---
 
-<div class:list={['not-prose alert', alert, 'my-6']} role="note" aria-label={title ? `${defaultTitle}: ${title}` : defaultTitle}>
+<div class:list={['not-prose alert', alert, 'my-6 text-left']} role="note" aria-label={title ? `${defaultTitle}: ${title}` : defaultTitle}>
   <Fragment set:html={icon} />
   <div>
     {title && <h4 class="font-semibold">{title}</h4>}

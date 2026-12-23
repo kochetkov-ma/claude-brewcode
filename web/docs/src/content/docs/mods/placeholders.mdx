@@ -11,14 +11,14 @@ import { Badge, Callout, Card, CardGrid, InstallPrompt, SourceLink, Spoiler, Upd
 <Badge variant="mod" text="Claude Code 2.1.333+" /> <Badge variant="secondary" text="Works on Team orgs" /> <Badge variant="primary" text="brewmod-placeholders" />
 
 <Callout type="note" title="Looking for ++m, ++r or +++?">
-  The codewords `++go`, `++end`, `++take`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
+  The codewords `++go`, `++end`, `++take`, `++fast`, `++m`, `++a`, `++r`, `++rr`, `++c` and `+++` come with this mod. Install it once and they work in every prompt, next to placeholders you write yourself: see [Install](#install).
 </Callout>
 
-A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Nine are built in, and you add your own in one sentence.
+A placeholder is a short word such as `++r` that adds a saved text to your prompt. Use it for instructions you would otherwise type again and again: how to review, how to delegate, which database to use. Ten are built in, and you add your own in one sentence.
 
 {/* Stable deep link, shared outside the docs: /mods/placeholders/#demo. Keep the id. */}
 <p align="center" id="demo">
-  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the nine built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
+  <img src="/brewmods/placeholders.gif" alt="Claude Code: ++ opens the list of the ten built-in placeholders and ++r goes in; the band shows the text Claude receives; in the ++r round one agent simplifies the code, two review it, and three DB bugs are reproduced and then fixed; /placeholders global add ++db saves a new placeholder after one question; in plan mode Claude answers by the ++db rules, and ++db ++m together give a plan that keeps these rules and has simplify, review and fix as tasks." width="800" height="711" loading="lazy" />
   <br /><small>Pick <code>++r</code>, read its text, send: the review finds DB bugs. Then add <code>++db</code> in one line and use it. Real session, sped up where the title bar shows ⏩.</small>
 </p>
 
@@ -88,14 +88,14 @@ This is `+++ ++a ++r ++m`. Without the timer it is `++arm`. The order of the let
 | `+++armgo` | `+++ ++a ++r ++m ++go` |
 | `++dbm`, with a `++db` of your own | `++db ++m` |
 | `++rrm` | `++rr ++m`: the longest name is taken first |
-| `++go`, `++end`, `++take` | One placeholder: a name that exists always wins |
+| `++go`, `++end`, `++take`, `++fast` | One placeholder: a name that exists always wins |
 | `++armx`, `++mm` | Nothing: no name fits the `x`, and a name counts only once, so the whole word is unknown |
 
 Only placeholders that send their text next to the prompt combine, those with `insert: inline` do not. After the word comes a space, the end or closing punctuation, so pasted code such as `++arr[i]` or `+++c;` starts none.
 
 ## Built-in placeholders
 
-Print the exact text of any of them with `/placeholders show`. While you plan, `++go`, `++m`, `++a` and `+++` send an extra part; `++end`, `++take`, `++r`, `++rr` and `++c` always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
+Print the exact text of any of them with `/placeholders show`. While you plan, `++go`, `++m`, `++a` and `+++` send an extra part; `++end`, `++take`, `++fast`, `++r`, `++rr` and `++c` always send the same text. Planning means plan mode, or `/plan ++m <your request>` where `/plan` opens a [sidebar](/mods/plan-effort/#use-it), sent while Claude is idle.
 
 ### Autonomous work
 
@@ -218,6 +218,30 @@ In plan mode `++m` stays read-only and puts the role, the task graph and the rou
 
 [`++rr`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/rr.md) is the stricter one. Every significant phase gets the same round, with an agent of its own to simplify, but the review asks three questions: does everything that worked still work, does the code follow the project conventions, does the new behavior work? The first one counts most. Here too someone other than the finder reproduces each finding before it is fixed, and the fixes are reviewed too. After several phases a last round covers the whole change. With both `++r` and `++rr` in a message, only `++rr` is sent.
 
+### Work faster
+
+[`++fast`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/fast.md) is for work that takes too long or grew beyond your request: tasks nobody asked for, tests of things that did not change, one review after another. Type it in any message:
+
+```text
+++fast
+```
+
+1. A separate agent looks at the goal, the tasks or the plan, the other agents, the tests and the reviews. It only reads and runs no tests. Until it is back, Claude starts no new long run; needed work goes on.
+2. It returns a list: what to drop, narrow, merge, run in parallel or keep, with a reason for each.
+3. Claude waits for that list, compares it with the goal and applies it. Agents that are at work are told what to skip.
+4. From then on only what changed is tested, and end-to-end tests run only for the functions that were touched. One round at the end closes the work: one agent simplifies, another one reviews, then come the fixes.
+
+At the end a few lines say what was cut and what is unchecked.
+
+| Good to know | |
+|---|---|
+| What is never cut | What you asked for, a failing check, a permission you have to give, the round at the end. A check that your project demands before a merge or a release runs once, on the final state |
+| Push, deploy, delete | `++fast` gives no right to do it, and none to stop an agent |
+| In plan mode | The agent checks the plan before you see it. You get the lean one; it carries the rules for tests and the single round with it and has a line on what was cut |
+| With `++m` | Claude stays the manager, with one round at the end instead of one after every large part. `++mfast` is both in one word |
+| With `++go` | Claude asks nothing and still delivers by the flow of your project, with less work on the way |
+| With `++r` or `++rr` | They say how the round runs, `++fast` that there is only one |
+
 ### Clean-up
 
 [`++c`](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/placeholders/c.md) tells Claude to clean up after the work, at once if it is done. It removes only what this work created (temp files, processes, containers, extra builds), deletes the branch and worktree once the merge is visible on the remote, closes the task, pull request and issue, checks each of these and reports what it removed, closed and kept. In plan mode it changes nothing and puts the clean-up into the plan as its last step.
@@ -275,7 +299,7 @@ Global placeholders work in every project, project ones only where they are save
 
 ### A name that is built in
 
-A file with the name of a built-in placeholder replaces its text. What the file leaves out stays as it was, the `header` line for example, and plan mode still adds the built-in plan part. Your own `go.md`, for example with rules for the Go language, would tell Claude that autonomous mode is on. Give it a header of its own:
+A file with the name of a built-in placeholder replaces its text. What the file leaves out stays as it was, the `header` line for example, and plan mode still adds the built-in plan part. Your own `go.md`, for example with rules for the Go language, would tell Claude that autonomous mode is on, and your own `fast.md` would start with our line about lean, fast work. Give such a file a header of its own:
 
 ```text
 ---
@@ -315,7 +339,7 @@ also list the release steps
 | `group`, `priority` | none, `0` | Of several placeholders in one group only the highest `priority` is sent |
 | `plan` | none | `add`, only in `<name>.plan.md` |
 
-If a file contains fenced code blocks, only the text inside them is sent. All texts of one prompt together are cut at 9,000 characters. The nine built-in ones fit together in normal mode. In plan mode they are longer: the eight without `++end` just fit; with all nine the last texts are cut, never the one of `++end`. Prompt files of the brewtools plugin are read too: see [Codewords](/brewtools/prompt-injection/).
+If a file contains fenced code blocks, only the text inside them is sent. All texts of one prompt together are cut at 9,000 characters. The ten built-in ones together are longer, in plan mode and outside it: the last texts are cut, never the one of `++end`. A usual set such as `+++armgo ++fast` fits in both. Prompt files of the brewtools plugin are read too: see [Codewords](/brewtools/prompt-injection/).
 
 ## Commands and settings
 
