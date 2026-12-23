@@ -61,10 +61,10 @@ Each part works alone: leave out the lines you do not want.
 | `++go` | work on its own: ask nothing, decide, deliver by the flow of your project, then report |
 | `++end` | close a session that is about to hit its limit: start nothing new, let running agents finish, write a hand-over and the prompt for the next session |
 | `++take` | take over the work of a Claude Code session that stopped, for example at a usage limit |
-| `++m` | act as manager: build a task graph and hand the work to agents |
+| `++m` | act as manager: build a task graph, hand the work to agents, have it simplified, reviewed and fixed |
 | `++a` | settle the architecture before it writes code |
-| `++r` | review the change, reproduce every finding, fix only the confirmed ones |
-| `++rr` | review for regressions first, then project standards, then correctness |
+| `++r` | simplify the change, review it, reproduce every finding, fix only the confirmed ones |
+| `++rr` | do the same, but review for regressions first, then project standards, then correctness |
 | `++c` | clean up after the work and check that it is merged and closed |
 | `+++` | check on a timer that a long task still follows its goal |
 
@@ -130,8 +130,8 @@ For other hosts there are standalone packages of the publishing skill: [`skills/
 ## Recommended flow
 
 1. **Once per project:** `/brewcode:setup-status apply` in auto mode, then commit what it writes. [By hand](https://doc-claude.brewcode.app/full-setup/) you choose the setups and answer their questions.
-2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first.
-3. **Review:** `++r` after a change, `/superreview` before the merge.
+2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first. Simplifying, review and fixes are part of it.
+3. **Review:** `++r` after a change made without `++m`, `/superreview` before the merge.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.
 
 With examples: [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/).

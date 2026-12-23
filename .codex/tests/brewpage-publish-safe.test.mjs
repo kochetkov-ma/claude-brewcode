@@ -386,28 +386,30 @@ test('Safe limits never reads an unusable answer as success', async () => {
 });
 
 test('every publishing package limits each request and says whether a broken one may have published', async () => {
-  // GIVEN a curl that ends with the exit code of a broken connection.
+  // GIVEN a curl that breaks with the exit code and the `-w` values of real curl; `none` prints nothing.
   const unsent = code => `could not connect to brewpage.app (curl exit ${code}); nothing was sent, so nothing was published`;
   const lost = reason => `request ${reason}; outcome unknown, reconcile this write before trying again: it may already be published, and a second run can publish it twice`;
   const timeout = 'timed out (limits: 10 s to connect, 300 s in total)';
+  const reason = code => code === 28 ? timeout : `failed (curl exit ${code})`;
   const rows = [
-    ...[5, 6, 7].map(code => [code, `failed (curl exit ${code})`, unsent(code), 3]),
-    [28, timeout, lost(timeout), 2], [56, 'failed (curl exit 56)', lost('failed (curl exit 56)'), 2],
+    ...[5, 6, 7, 28, 35, 60].map(code => [code, '000 0.000000', true]), [28, '000 0,000000', true],
+    [28, '000 0.002699', false], [55, '000 0.003725', false], [56, '200 0.003000', false], [28, '200 0.000000', false],
+    [7, 'none', false], [28, 'none', false], [28, '000', false], [28, '000 ', false],
   ];
   const cases = [safe, ...regular].flatMap(variant => rows.map(row => [variant, ...row]));
-  const results = await pool(cases, async ([variant, code]) => {
+  const results = await pool(cases, async ([variant, code, printed]) => {
     const f = fixture();
     try {
       const log = join(f.root, 'args.jsonl');
-      writeFileSync(join(f.root, 'bin/curl'), `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');\nprocess.exit(${code});\n`, { mode: 0o700 });
+      writeFileSync(join(f.root, 'bin/curl'), `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');\nif (${printed !== 'none'}) process.stdout.write(${JSON.stringify('\nBP_HTTP_STATUS:' + printed)});\nprocess.exitCode = ${code};\n`, { mode: 0o700 });
       // WHEN the limits are read and the same page is published twice.
       const ran = [await f.run(variant, ['limits']), await f.run(variant, publish), await f.run(variant, publish)];
       const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
-      return { variant, code, out: ran.slice(0, 2).map(r => [r.status, r.stdout]), limits: calls.map(args => ['--connect-timeout', '--max-time'].map(flag => args[args.lastIndexOf(flag) + 1])) };
+      return { variant, code, printed, out: ran.slice(0, 2).map(r => [r.status, r.stdout]), limits: calls.map(args => ['--connect-timeout', '--max-time'].map(flag => args[args.lastIndexOf(flag) + 1])) };
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   });
   // THEN only a create that never left stays free to be sent again.
-  assert.deepEqual(results, cases.map(([variant, code, read, write, sent]) => ({ variant, code,
-    out: [[1, `FAILED: limits request ${read}\n`], [1, `FAILED: ${write}\n`]], limits: Array(sent).fill(['10', '300']) })),
+  assert.deepEqual(results, cases.map(([variant, code, printed, free]) => ({ variant, code, printed,
+    out: [[1, `FAILED: limits request ${reason(code)}\n`], [1, `FAILED: ${free ? unsent(code) : lost(reason(code))}\n`]], limits: Array(free ? 3 : 2).fill(['10', '300']) })),
   'both limits on every request, one exact reason, and a possible publication blocks the next create');
 });

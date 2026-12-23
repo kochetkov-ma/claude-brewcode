@@ -258,15 +258,15 @@ bp_selected_site() {
   bp_archive_gate "$rc" "$manifest" "$CHECKED_PATH"
 }
 
-# curl exit 5, 6, 7 = no connection, nothing sent: drop the pending create. Any other: the page may exist.
+# `unsent` = bp_request saw that no byte left: drop the pending create. Anything else: the page may exist.
 write_failed() {
   local rc="" unknown="outcome unknown, reconcile this write before trying again"
   if [ -f "$BP_RUN_DIR/curl-exit.txt" ]; then rc=$(cat "$BP_RUN_DIR/curl-exit.txt"); fi
   case "$rc" in
     '') die "request failed; $unknown" ;;
-    5 | 6 | 7)
+    *' unsent')
       if [ "$method" = POST ]; then bp_history clear || exit 1; fi
-      die "could not connect to brewpage.app (curl exit $rc); nothing was sent, so nothing was published"
+      die "could not connect to brewpage.app (curl exit ${rc% *}); nothing was sent, so nothing was published"
       ;;
     *) die "request $(bp_curl_reason "$rc"); $unknown: it may already be published, and a second run can publish it twice" ;;
   esac

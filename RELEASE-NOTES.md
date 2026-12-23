@@ -4,6 +4,19 @@ Before 6.7.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.3.0 (2026-12-23)
+
+> Docs: [Manager mode](https://doc-claude.brewcode.app/mods/placeholders/#manager-mode) · [Two-phase review](https://doc-claude.brewcode.app/mods/placeholders/#two-phase-review) · [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/#how-it-is-sent)
+
+**What changed for you**
+
+- **`++m`, `++r` and `++rr` work in rounds: simplify, review, fix.** The order is now fixed. Simplifying comes first, so there is less to review, and the review catches what the simplification broke. Only confirmed findings are fixed, and if the fixes change much code, the whole round runs again.
+- **`++m` brings its own reviews.** Until now it had one simplification at the end and named no review of its own outside plan mode. Now a round follows every large part but the last, and one covers the whole change at the end; a small change gets only that one. The reviewer is an agent that did not write the code. `++m ++r` does not review twice: `++r` only says how each round runs.
+- **Plans show the rounds.** With `++m` in plan mode they stand in the plan as tasks. `/superreview`, if the project has it, is the review of the last round and no extra one; without it a reviewer agent does it. `++r` and `++rr` put their steps into the plan too.
+- **A dead connection to BrewPage no longer hangs Claude.** Every request of the `/brewdoc:publish` script has 10 seconds to connect and 300 seconds in total, upload included. If it fails, the error says whether nothing was sent or whether the page may already exist, so that you do not publish it twice. The packages for other hosts have the same limits from OpenClaw 1.1.7 and BrewPage Publish Safe 1.0.4 on.
+
+---
+
 ## v8.2.0 (2026-12-22)
 
 > Docs: [End a session](https://doc-claude.brewcode.app/mods/placeholders/#end-a-session) · [Recommended flow](https://doc-claude.brewcode.app/recommended-flow/)

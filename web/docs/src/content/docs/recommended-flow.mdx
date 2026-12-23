@@ -82,9 +82,9 @@ Type `++m` anywhere in the prompt:
 ++m Add CSV export to the invoice list; follow the existing export
 ```
 
-Claude now works as a manager: it makes a list of tasks and gives them to agents, so that your conversation stays free for decisions. To read what `++m` tells it, put the cursor on the token.
+Claude now works as a manager: it makes a list of tasks and gives them to agents, so that your conversation stays free for decisions. After every large part and at the end the work gets a round: simplify, review, fix. To read what `++m` tells it, put the cursor on the token.
 
-- **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
+- **You want to see the design first:** put `/plan` in front of the same prompt: `/plan ++m Add CSV export ...`. The plan names every task and who does it, the rounds included. [Plan-mode effort](/mods/plan-effort/) lets Claude think harder while it plans.
 - **It will take hours:** add `+++`. Claude sets a timer, hourly by default, that compares the work with the goal and reports to you.
 - **You will be away:** add `++go`. Claude asks nothing and delivers by the flow of your project. In auto mode also write "Deliver to production", otherwise it stops before that step: [Autonomous work](/mods/placeholders/#autonomous-work).
 - **The limit is near:** type `++end` before the session stops. Claude starts nothing new, lets running agents finish, writes a hand-over and gives you the prompt for the next session at once and, if agents were running, again when the last one is back: [End a session](/mods/placeholders/#end-a-session).
@@ -99,7 +99,7 @@ Claude now works as a manager: it makes a list of tasks and gives them to agents
 
 | When | Type | What happens |
 |------|------|--------------|
-| after a change | `++r check the diff` | agents review it, someone other than the finder reproduces each finding, only confirmed ones are fixed |
+| after a change made without `++m` | `++r check the diff` | the change is simplified, agents review it, someone other than the finder reproduces each finding, only confirmed ones are fixed |
 | after a phase of a larger task | `++rr review phase 1` | the same, with one question first: does everything that worked still work? |
 | before the merge | `/superreview deep review of the CSV export` | your checks run, domain experts read their files, one pass compares the result with your request. It reports and fixes nothing |
 

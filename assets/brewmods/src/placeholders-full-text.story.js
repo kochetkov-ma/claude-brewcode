@@ -1,8 +1,8 @@
-// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.355, 88x30 main-screen TUI, mod 8.2.0): times in s.
+// Storyboard of placeholders-full-text.gif (keys verified live on CC 2.1.355, 88x30 main-screen TUI, mod 8.3.0): times in s.
 // Same renderer and gates as placeholders.story.js; window = this story's loop bounds for record-gifs.mjs --check.
 window.PH_STORY = {
   term: { cols: 88, rows: 30 },
-  aria: 'Claude Code prompt: type ++m and the caret on it shows the lines Claude receives, cut to fit with a "... 25 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]" row; type ? to make ++m?, Enter fills the box with /placeholders show ++m and sends nothing to Claude, Enter again prints the whole ++m text in the chat; scrolled up it starts with "++m · full text as sent"',
+  aria: 'Claude Code prompt: type ++m and the caret on it shows the lines Claude receives, cut to fit with a "... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]" row; type ? to make ++m?, Enter fills the box with /placeholders show ++m and sends nothing to Claude, Enter again prints the whole ++m text in the chat; scrolled up it starts with "++m · full text as sent"',
   window: [20, 30],
   loop: 24, end: 23, fps: 10, still: 4,
   chapters: [[0, 'type ++m'], [2.0, 'cut to fit'], [8.0, '++m?'], [10.5, 'enter'], [14.5, 'enter again']],
@@ -42,9 +42,9 @@ window.PH_STORY = {
     { screen: 'ft-3-m', has: '❯\u00a0++m\n', why: '++m typed, caret on it' },
     { screen: 'ft-3-m', has: '++m · Claude receives these lines now:', why: 'focus head (band.tsx)' },
     { screen: 'ft-2-plusplus', has: '    ++end    End the session: start nothing new, write a hand-over and the prompt for…\n', why: '++end in the list' },
-    { screen: 'ft-3-m', has: '  that; rerun a check only to verify a report.\n', why: 'the ++m text of 8.2.0' },
-    { screen: 'ft-3-m', has: '  ... 25 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]\n', why: 'cut row (band.tsx)' },
-    { screen: 'ft-3-m', has: '  not sent now · plan mode adds 14 lines\n', why: 'plan note' },
+    { screen: 'ft-3-m', has: '  that; rerun a check only to verify a report.\n', why: 'the ++m text of 8.3.0' },
+    { screen: 'ft-3-m', has: '  ... 26 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]\n', why: 'cut row (band.tsx)' },
+    { screen: 'ft-3-m', has: '  not sent now · plan mode adds 15 lines\n', why: 'plan note' },
     { screen: 'ft-4-q', has: '❯\u00a0++m?\n', why: '? typed right after the token' },
     { screen: 'ft-5-fill', has: '++m? = /placeholders show ++m · not sent to Claude ·', why: 'P1 notice (show.ts)' },
     { screen: 'ft-5-fill', has: '❯\u00a0/placeholders show ++m\n', why: 'P1 fill in the box' },

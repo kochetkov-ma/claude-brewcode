@@ -1,4 +1,4 @@
-// Storyboard v9 of placeholders.gif: ++r review by two agents finds three DB bugs, add ++db, use it in plan mode, ++db ++m together; highlight marks; CC 2.1.355, 88x30, mod 8.2.0.
+// Storyboard v9 of placeholders.gif: ++r review by two agents finds three DB bugs, add ++db, use it in plan mode, ++db ++m together; highlight marks; CC 2.1.355, 88x30, mod 8.3.0.
 // Keys = macOS keycaps (glyph + on-screen word); record-gifs.mjs --check holds them to its allow-list and the facts below. Times in s.
 window.PH_STORY = {
   term: { cols: 88, rows: 30 },
@@ -111,15 +111,15 @@ window.PH_STORY = {
     { screen: 'p-04-up3', has: '  ❯ ++r      Two-phase review', why: 'third ↑ selects ++r' },
     { screen: 'p-05-tab', has: '❯ review the diff with agents ++r\n', why: 'Tab inserts ++r (prompt glyph is ❯ + U+00A0)' },
     { screen: 'p-05-tab', has: '++r  Two-phase review: review every significant… · Claude receives these lines now:', why: 'compact band head (band.tsx)' },
-    { screen: 'p-05-tab', has: '  Every significant change: simplify it first, then a review by several matching\n', why: 'the ++r rule the agents follow' },
-    { screen: 'p-05-tab', has: '  2) Double-check: someone other than its finder reproduces each finding.\n', why: 'the ++r text of 8.2.0' },
+    { screen: 'p-05-tab', has: '  Every significant change gets a round in this order: simplify, review, fix.\n', why: 'the ++r rule the agents follow' },
+    { screen: 'p-05-tab', has: '     Double-check: someone other than its finder reproduces each finding.\n', why: 'the ++r text of 8.3.0' },
     { screen: 'p-05-tab', has: '  ... 2 more lines · whole text: /placeholders show ++r or ++r? alone [Enter]\n', why: 'cut row (band.tsx)' },
     { screen: 'p-07-repro', has: 'Agent "Review test coverage of diff" finished', why: 'a reviewer agent reported' },
     { screen: 'p-07-repro', has: '⏺ I reproduced all three findings in batches.js:\n', why: 'Claude, not the finder, reproduces the findings' },
     { screen: 'p-07-repro', has: "27): x' OR '1'='1 returns batch", why: 'injection reproduced, with its line' },
     { screen: 'p-07-repro', has: '  2. No transaction in bottle (lines 31-32): if the tank update fails, the batch is\n', why: 'half-applied bottle reproduced' },
     { screen: 'p-07-repro', has: '  3. One query per batch in listWithTastings (lines 15-17): listing 100 batches takes\n', why: 'query per batch reproduced' },
-    { screen: 'p-08-done', has: 'I reproduced all of them\n  and fixed them. All 8 tests pass', why: '++r step 2 before step 3' },
+    { screen: 'p-08-done', has: 'I reproduced all of them\n  and fixed them. All 8 tests pass', why: 'the ++r double-check before its step 3' },
     { screen: 'p-08-done', has: "  1. SQL injection in findBatch: x' OR '1'='1 returned batch 1, and a name like brewer's\n", why: 'DB bug 1' },
     { screen: 'p-08-done', has: 'Both updates now run in one transaction, as in\n', why: 'DB bug 2' },
     { screen: 'p-08-done', has: '  3. One query per batch in listWithTastings: 100 batches took 101 queries.', why: 'DB bug 3' },
@@ -138,8 +138,8 @@ window.PH_STORY = {
     { screen: 'p-24-pm', has: '❯ plan the tasting import ++db ++m\n', why: 'two tokens, caret on ++m' },
     { screen: 'p-24-pm', has: 'User typed `++m` — Manager + Plan Mode is active for this turn:', why: 'plan-mode header' },
     { screen: 'p-24-pm', has: '  plan mode adds:\n', why: 'plan part label (band.tsx)' },
-    { screen: 'p-24-pm', has: '  ... 32 more lines\n', why: 'rest of the ++m text of 8.2.0' },
-    { screen: 'p-24-pm', has: '  ... 8 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]\n', why: 'rest of its plan part' },
+    { screen: 'p-24-pm', has: '  ... 33 more lines\n', why: 'rest of the ++m text of 8.3.0' },
+    { screen: 'p-24-pm', has: '  ... 9 more lines · whole text: /placeholders show ++m or ++m? alone [Enter]\n', why: 'rest of its plan part' },
     { screen: 'p-24-pm', has: 'also: ++db\n', why: 'the other token' },
     { screen: 'p-26-plan', has: ' 2. One transaction, five statements for any file size:\n', why: 'the plan carries ++db: no query in a loop, a transaction' },
     { screen: 'p-26-plan', has: '    - add all rows with one multi-row INSERT, every value bound\n', why: '++db applied: bound params' },

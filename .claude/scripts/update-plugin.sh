@@ -85,7 +85,9 @@ while IFS=$'\t' read -r name scope version project; do
   [[ "$scope" == project || "$scope" == local ]] || continue
   if [[ -d "$project" ]]; then update "$name" "$scope" "$version" "$project"; continue; fi
   printf -v dir '%q' "$project"
-  log "Warning: $name $version is installed for a missing project. Remove it: mkdir -p $dir && cd $dir && claude plugin uninstall $name@claude-brewcode --scope $scope"
+  printf -v profile 'CLAUDE_CONFIG_DIR=%q' "$CONFIG_DIR"
+  [[ "$CONFIG_DIR" != "$HOME/.claude" ]] || profile="env -u CLAUDE_CONFIG_DIR"
+  log "Warning: $name $version is installed for a missing project. Remove it: mkdir -p $dir && cd $dir && $profile claude plugin uninstall $name@claude-brewcode --scope $scope"
 done <<< "$ROWS"
 
 PRUNE=(bash "$SCRIPT_DIR/clean-plugin-cache.sh")

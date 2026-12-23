@@ -17,7 +17,7 @@ const STUBS = {
 HOME="$ROOT/$1" PATH="$ROOT/sys:/usr/bin:/bin:/usr/sbin:/sbin" exec /bin/sh -c "$2"`,
   // Like the real CLI: a project install is found by the working directory, $FAIL is a part of "<profile>: <args>".
   claude: `set -e
-profile="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}" list="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
+profile="\${CLAUDE_CONFIG_DIR:-$HOME/.claude}" list="$profile/plugins/installed_plugins.json"
 case "\${profile##*/}: $*" in *"$FAIL"*) echo 'stub failure'; exit 3 ;; esac
 case "$2" in
   list) jq '[.plugins | to_entries[] | .key as $id | .value[] | . + {id: $id}]' "$list" ;;
@@ -30,6 +30,7 @@ const NEW = { near: { '.claude': '2.0.0', '.claude-b': '2.0.0 2.0.0' }, far: { '
 const pass = (host, profile, n) => `${host}: PASS ${profile}: 2.0.0, installs: ${n}`;
 const NEAR = [pass('this-mac', '.claude', 1), pass('this-mac', '.claude-b', 2)];
 const FAR = pass('far', '.claude', 2);
+const LOGGED = 'this-mac:     stub failure';
 
 // [given and when, args, sandbox, rc, verdict lines, versions afterwards]; .claude-b and the far profile also have a project install.
 const CASES = [
@@ -41,14 +42,18 @@ const CASES = [
   ['one host that does not answer', ['down', 'far'], {}, 1, [...NEAR, 'down: FAIL no answer over ssh, or the connection broke (rc 255)', FAR], NEW],
   ['a host without the plugins', ['empty', 'far'], {}, 1, [...NEAR, 'empty: FAIL no profile has claude-brewcode installed', FAR], NEW],
   ['one profile whose update fails', ['far'], { fail: '.claude-b: plugin update brewcode@claude-brewcode --scope project' }, 1,
-    [NEAR[0], 'this-mac: FAIL .claude-b: brewcode 1.0.0 -> 2.0.0 (~/near/p); update rc 1, its log:', FAR], { ...NEW, near: { ...NEW.near, '.claude-b': '2.0.0 1.0.0' } }],
+    [NEAR[0], 'this-mac: FAIL .claude-b: brewcode 1.0.0 -> 2.0.0 (~/near/p); update rc 1, its log:', LOGGED, FAR], { ...NEW, near: { ...NEW.near, '.claude-b': '2.0.0 1.0.0' } }],
   ['an update that fails with the right version installed', [], { have: '2.0.0', fail: '.claude-b: plugin marketplace' }, 1,
-    [NEAR[0], 'this-mac: FAIL .claude-b: 2.0.0, installs: 2; update rc 1, its log:'], NEW],
+    [NEAR[0], 'this-mac: FAIL .claude-b: 2.0.0, installs: 2; update rc 1, its log:', LOGGED], NEW],
+  ['lists that are broken, empty, without installs or missing, --check', ['--check'], { have: '2.0.0', lists: { c: '{', d: '', e: { plugins: {} }, f: null } }, 1,
+    [...NEAR, 'this-mac: FAIL .claude-c: cannot read installed_plugins.json', 'this-mac: FAIL .claude-d: cannot read installed_plugins.json',
+      'this-mac: PASS .claude-e: no plugin, installs: 0', 'this-mac: FAIL .claude-f: cannot read installed_plugins.json'], NEW],
+  ['a profile without a marketplace list', ['--check'], { have: '2.0.0', noMarket: '.claude-b' }, 0, NEAR, NEW],
   ['no answer from GitHub', ['far'], { ghFail: 'api' }, 1, ['ERROR: cannot read marketplace.json on GitHub main; nothing was changed'], OLD],
   ['an unknown option', ['--dry-run', 'far'], {}, 2, ["Unknown argument '--dry-run'. Use --check, --help or ssh hosts"], OLD],
 ];
 
-for (const [name, args, { have = '1.0.0', fail = 'no such call', ghFail = 'no such call' }, rc, said, versions] of CASES) {
+for (const [name, args, { have = '1.0.0', fail = 'no such call', ghFail = 'no such call', lists = {}, noMarket }, rc, said, versions] of CASES) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'update-everywhere-')));
   try {
     const put = (file, data) => { mkdirSync(dirname(join(root, file)), { recursive: true }); writeFileSync(join(root, file), typeof data === 'string' ? data : JSON.stringify(data)); };
@@ -58,10 +63,15 @@ for (const [name, args, { have = '1.0.0', fail = 'no such call', ghFail = 'no su
     for (const dir of ['tmp', 'sys', 'empty/.claude', 'near/p', 'far/p']) mkdirSync(join(root, dir), { recursive: true });
     symlinkSync(JQ, join(root, 'sys/jq'));
     const list = (home, profile) => `${home}/${profile}/plugins/installed_plugins.json`;
+    const market = (home, profile) => put(`${home}/${profile}/plugins/known_marketplaces.json`, { 'claude-brewcode': { installLocation: join(root, 'market') } });
     for (const [home, profiles] of Object.entries(OLD)) for (const [profile, installs] of Object.entries(profiles)) {
       const rows = [{ scope: 'user', version: have }, { scope: 'project', version: have, projectPath: join(root, home, 'p') }].slice(0, installs.split(' ').length);
       put(list(home, profile), { plugins: { 'brewcode@claude-brewcode': rows, 'other@elsewhere': [{ scope: 'user', version: '0.1.0' }] } });
-      put(`${home}/${profile}/plugins/known_marketplaces.json`, { 'claude-brewcode': { installLocation: join(root, 'market') } });
+      if (profile !== noMarket) market(home, profile);
+    }
+    for (const [suffix, data] of Object.entries(lists)) {
+      market('near', `.claude-${suffix}`);
+      if (data !== null) put(list('near', `.claude-${suffix}`), data);
     }
     put(list('near', '.claude-other'), { plugins: { 'other@elsewhere': [{ scope: 'user', version: '0.1.0' }] } });
 
@@ -70,7 +80,7 @@ for (const [name, args, { have = '1.0.0', fail = 'no such call', ghFail = 'no su
     const read = (home, profile) => JSON.parse(readFileSync(join(root, list(home, profile)), 'utf8')).plugins['brewcode@claude-brewcode'].map((row) => row.version).join(' ');
     const after = Object.fromEntries(Object.entries(OLD).map(([home, profiles]) => [home, Object.fromEntries(Object.keys(profiles).map((profile) => [profile, read(home, profile)]))]));
     assert.deepEqual({
-      rc: run.status, said: (run.stdout + run.stderr).replaceAll(root, '~').split('\n').filter((line) => /^(\S+: (PASS|FAIL)|ERROR|Unknown)/.test(line)),
+      rc: run.status, said: (run.stdout + run.stderr).replaceAll(root, '~').split('\n').filter((line) => /^(\S+: (PASS|FAIL| +stub failure)|ERROR|Unknown)/.test(line)),
       versions: after, left: readdirSync(join(root, 'tmp')),
     }, { rc, said, versions, left: [] }, `GIVEN ${name} WHEN update-everywhere.sh runs THEN rc, verdicts and versions are exact and no temp folder stays\n${run.stdout}${run.stderr}`);
   } finally {
