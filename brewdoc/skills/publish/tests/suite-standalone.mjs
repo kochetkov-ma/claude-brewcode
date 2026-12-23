@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
-import { PARALLEL, STATUS_ARGS, TEXT, TOKEN, UA, commands, fill, publishSlots, repo, skillDir, workspace, writeTree } from './harness.mjs';
+import { LIMIT_ARGS, PARALLEL, STATUS_ARGS, TEXT, TOKEN, UA, commands, fill, publishSlots, repo, skillDir, workspace, writeTree } from './harness.mjs';
 
 const libUa = dir => /^BP_UA="(.*)"$/m.exec(readFileSync(join(dir, 'scripts/brewpage-lib.sh'), 'utf8'))?.[1];
 const openclaw = join(repo, 'openclaw/brewpage-publish');
@@ -117,7 +117,7 @@ describe('content routes', PARALLEL, () => {
     assert.deepEqual({ probe: probe.stdout.split('\n').slice(0, 3), out: [result.status, result.stdout], runs: w.runs(),
       calls: w.calls().map(call => ({ args: call.args.slice(6), payload: JSON.parse(call.payload), upload: call.upload })) }, {
       probe: ['TYPE: ' + probed, 'PATH: ' + source, 'BYTES: ' + Buffer.byteLength(bytes)], out: [0, 'OK https://brewpage.app/my/Fixture123\nOWNER TOKEN SAVED\n'], runs: [],
-      calls: [{ args: [url, ...(multipart ? ['-F', `file=@"${w.tmp}/brewpage.RUN/checked/${file}"`] : ['-H', 'Content-Type: application/json', '-d', `@${w.tmp}/brewpage.RUN/payload.json`]), ...STATUS_ARGS],
+      calls: [{ args: [url, ...LIMIT_ARGS, ...(multipart ? ['-F', `file=@"${w.tmp}/brewpage.RUN/checked/${file}"`] : ['-H', 'Content-Type: application/json', '-d', `@${w.tmp}/brewpage.RUN/payload.json`]), ...STATUS_ARGS],
         payload, upload: multipart ? Buffer.from(bytes).toString('base64') : null }],
     }, 'the path decides the route, never the caller\'s type or the bytes of another type');
   });

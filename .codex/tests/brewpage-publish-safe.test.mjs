@@ -54,6 +54,7 @@ const ownerHeader = args.find(arg => arg.startsWith('@') && (arg.endsWith('owner
 const proof = ownerHeader ? fs.readFileSync(ownerHeader.slice(1), 'utf8').trim() : '';
 const status = fixture.TEST_HTTP_STATUS || (method === 'PUT' ? '200' : '201');
 const url = args.find(arg => arg.startsWith('https://'));
+if ((args.includes('-sI') || url.endsWith('/owner-check')) && args[args.lastIndexOf('--max-time') + 1] !== '15') process.exit(96);
 if (args.includes('-sI')) {
   process.stdout.write(fixture.REDIRECT_URL ? '308\\n' + fixture.REDIRECT_URL : '404\\n');
   process.exit(0);
@@ -382,4 +383,31 @@ test('Safe limits never reads an unusable answer as success', async () => {
     // THEN both fail; jq 1.6 returns 0 for an empty body unless it slurps.
     assert.deepEqual(rows, Array(2).fill([1, 'FAILED: limits unavailable (unexpected response)\n']), 'no empty success');
   } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('every publishing package limits each request and says whether a broken one may have published', async () => {
+  // GIVEN a curl that ends with the exit code of a broken connection.
+  const unsent = code => `could not connect to brewpage.app (curl exit ${code}); nothing was sent, so nothing was published`;
+  const lost = reason => `request ${reason}; outcome unknown, reconcile this write before trying again: it may already be published, and a second run can publish it twice`;
+  const timeout = 'timed out (limits: 10 s to connect, 300 s in total)';
+  const rows = [
+    ...[5, 6, 7].map(code => [code, `failed (curl exit ${code})`, unsent(code), 3]),
+    [28, timeout, lost(timeout), 2], [56, 'failed (curl exit 56)', lost('failed (curl exit 56)'), 2],
+  ];
+  const cases = [safe, ...regular].flatMap(variant => rows.map(row => [variant, ...row]));
+  const results = await pool(cases, async ([variant, code]) => {
+    const f = fixture();
+    try {
+      const log = join(f.root, 'args.jsonl');
+      writeFileSync(join(f.root, 'bin/curl'), `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv) + '\\n');\nprocess.exit(${code});\n`, { mode: 0o700 });
+      // WHEN the limits are read and the same page is published twice.
+      const ran = [await f.run(variant, ['limits']), await f.run(variant, publish), await f.run(variant, publish)];
+      const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
+      return { variant, code, out: ran.slice(0, 2).map(r => [r.status, r.stdout]), limits: calls.map(args => ['--connect-timeout', '--max-time'].map(flag => args[args.lastIndexOf(flag) + 1])) };
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+  // THEN only a create that never left stays free to be sent again.
+  assert.deepEqual(results, cases.map(([variant, code, read, write, sent]) => ({ variant, code,
+    out: [[1, `FAILED: limits request ${read}\n`], [1, `FAILED: ${write}\n`]], limits: Array(sent).fill(['10', '300']) })),
+  'both limits on every request, one exact reason, and a possible publication blocks the next create');
 });

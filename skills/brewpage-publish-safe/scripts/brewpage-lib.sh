@@ -4,7 +4,7 @@
 
 bp_python() { command python3 -I -S "$@"; }
 
-bp_curl() { command env -i PATH="$PATH" LC_ALL=C curl -q --proto '=https' "$@"; }
+bp_curl() { command env -i PATH="$PATH" LC_ALL=C curl -q --proto '=https' --connect-timeout 10 --max-time 300 "$@"; }
 
 bp_scan_input() { bp_python "$HERE/inputs.py" scan "$1" "$2" "${BP_HEADER_FILE:-}"; }
 
@@ -137,6 +137,11 @@ bp_begin() {
   fi
 }
 
+# $1 = curl's exit code; the numbers repeat the limits of the requests.
+bp_curl_reason() {
+  if [ "$1" = 28 ]; then echo 'timed out (limits: 10 s to connect, 300 s in total)'; else echo "failed (curl exit $1)"; fi
+}
+
 # curl reads the header file; neither shell argv nor output contains the password.
 # A function has its own positional parameters, so no `set --` juggling is needed.
 bp_request() {
@@ -158,7 +163,7 @@ bp_request() {
   local output status
   : > "$BP_RUN_DIR/http-status.txt" || return 1
   if [ "$method" = POST ]; then printf '%s' "$BP_OPERATION_REQUEST" | bp_history pending || return 1; fi
-  output=$(bp_curl -s -A "$BP_UA" -X "$method" "$url" "$@" -w $'\nBP_HTTP_STATUS:%{http_code}') || return 1
+  output=$(bp_curl -s -A "$BP_UA" -X "$method" "$url" "$@" -w $'\nBP_HTTP_STATUS:%{http_code}') || { printf '%s' "$?" > "$BP_RUN_DIR/curl-exit.txt"; return 1; }
   status="${output##*$'\n'BP_HTTP_STATUS:}"
   case "$status" in
     [0123456789][0123456789][0123456789])
