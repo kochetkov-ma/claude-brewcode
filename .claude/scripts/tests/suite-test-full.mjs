@@ -59,7 +59,8 @@ const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, env, 
     const venv = `cache/claude-brewcode/test-venv-${git('hash-object', '.claude/scripts/requirements-test.txt').slice(0, 12)}`; // a ready venv: no network
     put(`${venv}/.ok`);
     put(`${venv}/bin/python`, '#!/bin/sh\n', 0o755);
-    put('.gitignore', 'cache/\n');
+    put('.gitignore', 'cache/\n.claude/reports/\n');
+    put('.claude/reports/old/tests/run.sh'); // never collected, so it must not read as dirty
     const suites = {
         passes: '', fails: 'process.exit(1);',
         commits: "import { execFileSync } from 'node:child_process';\nexecFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'peer']);\n",

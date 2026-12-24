@@ -104,7 +104,7 @@ trap '[ -z "$CFG_TMP_ROOT" ] || case "$CFG_TMP_DIR" in "$CFG_TMP_ROOT"/?*) rm -r
 sha=$(git rev-parse HEAD)
 dirty=no; [ -z "$(git status --porcelain)" ] || dirty=yes
 # A test file that an ignore rule hides (the owner's global one names CLAUDE.md) passes here and is missing in every clone.
-ignored=$(git ls-files -oi --exclude-standard -- '*/tests/*' ':!web/' ':!*.DS_Store')
+ignored=$(git ls-files -oi --exclude-standard -- '*/tests/*' ':!web/' ':!.claude/reports/' ':!*.DS_Store')
 [ -z "$ignored" ] || { echo "Warning: test files ignored by Git, commit them with git add -f:" "$ignored" >&2; dirty=yes; }
 
 batch | bash .github/scripts/run-parallel.sh
