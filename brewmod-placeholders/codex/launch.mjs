@@ -34,7 +34,9 @@ try {
     index += 2;
   }
   if (printHook || printHookJson) {
-    const command = `${quote(process.execPath)} ${quote(join(here, 'submit.mjs'))}`;
+    // run-node.sh finds a Node at each prompt, so the saved command outlives this one.
+    // exit 1: dash ends with 2 when the script is gone, and Codex reads 2 as "block the prompt".
+    const command = `/bin/sh ${quote(join(here, '../hooks/run-node.sh'))} ${quote(join(here, 'submit.mjs'))} || exit 1`;
     if (printHookJson) process.stdout.write(`${JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command, additionalContextLimit: 0 }] }] } }, null, 2)}\n`);
     else process.stdout.write(`[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ntype = "command"\ncommand = ${JSON.stringify(command)}\nadditionalContextLimit = 0\n`);
     process.exit(0);

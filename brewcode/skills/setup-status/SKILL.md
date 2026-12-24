@@ -41,7 +41,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/setup-status.mjs" --project "${CLAUDE_PROJECT_
 2. Show its output unchanged, as Markdown and not in a code block, then say in one sentence, in the user's language, what to do: `apply` for all of it, or one command by hand. `apply` also leaves out what Git shows as removed.
 3. Exit code 1 or 2: show the message. It means "not checked", never "all fine".
 
-A `modified` or `custom` row is the user's own version: report it, do not offer to replace it. A row without a command cannot be repaired by one: say what Found names. After a `NOTE` line do not offer to install those setups here.
+A `modified` or `custom` row is the user's own version: report it, do not offer to replace it. Any other row without a command cannot be repaired by one: say what Found names. After a `NOTE` line do not offer to install those setups here.
 
 ## apply
 
@@ -65,7 +65,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/apply.mjs" text teams-setup install auto max -
 
    - Follow that text to its end as if the user had typed the command now, but keep its report as notes: decided for you, open. Every `Agent` call names its `model`. The command is no yes to a loss: what a text or script does only after the user's yes, such as `replace` for an edited file that Git does not hold, stays undone and is open.
    - A wish in the prompt and a fact of this run count in every setup: a `FACT` line above a text, and the fact in a `review` line of the board's `upgrade`, which goes into the review's `upgrade`.
-   - Run `setup-status.mjs` of `status` with its name. That row is the result, not your impression. `current`, or `modified` after an upgrade: done. Any other state, or an exit code above 0: not done, note why and go on, no second try. A setup that finds nothing to work on installs nothing; if that is for good (every domain already has an agent), run `apply.mjs skip <setup> <why>`.
+   - Run `setup-status.mjs` of `status` with its name. That row is the result, not your impression. `current` or `custom`, or `modified` after an upgrade: done. Any other state, or an exit code above 0: not done, note why and go on, no second try. A setup that finds nothing to work on installs nothing; if that is for good (every domain already has an agent), run `apply.mjs skip <setup> <why>`.
    - Then go on in the same turn. Never commit, unless the prompt or the project's instructions say so.
 4. **After a summary of the conversation** run `plan` again: it lists what is left. Leave out what your notes call failed, and print the text of the current setup again.
 5. **Report,** in the user's language: a table with only setup, before, after, one row per setup that ran and per `SKIP` line. Below it one line per setup: decided for you, open, or why it was skipped. What the prompt excluded in one line; each `NOTE` and `REMOVED` line of the plan, short. Then `git status --short` as one line of folders, with everything in it named; one `git add -f` command if Git ignores files; last what only the user can do, such as starting a new session for the search server. Nothing else.
