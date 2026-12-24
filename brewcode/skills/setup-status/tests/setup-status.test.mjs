@@ -133,7 +133,8 @@ const CASES = {
     'file missing from an old install': [(p) => { p.drop(CLEANUP); p.old(GUARD); }, 'stale | 1.0.0 | NOW | behind: agent-deadline-cleanup.mjs absent | /brewtools:agent-deadline-setup upgrade'],
     'own launcher': [(p) => p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))), 'custom | NOW | NOW | own launcher | '],
     'own launcher, edited file': [(p) => { p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))); p.edit(GUARD, (x) => `${x}mine\n`); }, 'custom | NOW | NOW | own launcher; edited here: agent-deadline-guard.mjs | '],
-    'own launcher, no config': [(p) => { p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))); p.drop('agent-deadline.json'); }, 'broken | NOW | NOW | .claude/agent-deadline.json is missing, the hook does nothing | '],
+    'own launcher, one hook short': [(p) => p.put('settings.json', JSON.stringify({ hooks: { PreToolUse: [{ hooks: [launcher(node('agent-deadline-guard.mjs'))] }] } })), 'custom | NOW | NOW | own launcher; behind: 1 of 2 hooks registered | '],
+    'own launcher, no config': [(p) => { p.edit('settings.json', (x) => JSON.stringify(JSON.parse(x), (_, v) => (v?.args ? launcher(v) : v))); p.drop('agent-deadline.json'); }, 'broken | NOW | NOW | .claude/agent-deadline.json is missing, the hook does nothing | /brewtools:agent-deadline-setup install'],
   },
   'superreview-setup': {
     'fresh': [() => {}, OK],

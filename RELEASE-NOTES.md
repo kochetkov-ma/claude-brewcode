@@ -4,6 +4,21 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.4.2 (2026-12-24)
+
+> Docs: [Placeholders in Codex](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/codex/README.md) · [Setup Status: states](https://doc-claude.brewcode.app/brewcode/skills/setup-status/#states)
+
+**What changed for you**
+
+- **The `++` words in Codex survive a Node.js update.** The printed hook held the path of one Node version. Once that version was removed, every prompt went out without its `++` text. The new hook looks for Node.js at each prompt. If you move or delete the clone, Codex shows `Hook failed` and your prompt still goes out, without the text.
+- **`/brewcode:setup-status` repairs the time limit for subagents also when your project starts its hooks with its own launcher.** If `.claude/agent-deadline.json` or the hook file `agent-deadline-cleanup.mjs` was missing, the row said `broken` and named no command. Now it names one, and `apply` runs it; your launcher stays as it is. If your launcher starts only one of the two hooks, the row says so (`custom`, `behind: 1 of 2 hooks registered`) and `apply` leaves it alone.
+
+**Migration:**
+
+- **Codex with placeholders:** the update alone does not change a saved hook. If yours in `~/.codex/hooks.json` or `config.toml` starts with a path to `node`, update your clone, print the hook again with `launch.mjs --print-hook-json` (or `--print-hook` for `config.toml`), replace the old one and approve it in `/hooks`. In Claude Code there is nothing to do.
+
+---
+
 ## v8.4.1 (2026-12-23)
 
 > Docs: [Publish: limits and checks](https://doc-claude.brewcode.app/brewdoc/skills/publish/#limits-and-checks) · [Remove](https://doc-claude.brewcode.app/installation/#remove) · [Troubleshooting](https://doc-claude.brewcode.app/installation/#troubleshooting)

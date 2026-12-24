@@ -211,8 +211,9 @@ function inspect(s, ctx) {
     }
     if (s.hooks) ctx.ignored.forEach((f) => damage(`Claude Code ignores .claude/${f}, a PreToolUse entry in it is malformed`, 'status'));
     if (s.hooks && !mine.length) damage('no hook registered in the project settings');
-    const wired = s.hooks?.filter((x) => mine.some((h) => `${h.event} ${h.script}` === x)).length;
-    if (mine.length && !custom && wired < s.hooks.length) behind.push(`${wired} of ${s.hooks.length} hooks registered`);
+    // The project's own launcher may run a script on another event.
+    const wired = s.hooks?.filter((x) => mine.some((h) => (h.custom ? x.endsWith(` ${h.script}`) : `${h.event} ${h.script}` === x))).length;
+    if (mine.length && wired < s.hooks.length) behind.push(`${wired} of ${s.hooks.length} hooks registered`);
     if (s.flag) {
       const [path, kind] = s.flag, config = json(at(path));
       if (kind === 'opt-in') {
@@ -249,7 +250,7 @@ function inspect(s, ctx) {
       }
     }
     const modes = [...new Set(bad.map((b) => b.mode))];
-    if (bad.length) return out('broken', few(bad.map((b) => b.what), 2, '; '), custom ? '' : modes.length > 1 ? 'status' : modes[0]);
+    if (bad.length) return out('broken', few(bad.map((b) => b.what), 2, '; '), modes.length > 1 ? 'status' : modes[0]);
     if (custom) return out('custom', `own launcher${drift && `; ${drift}`}`);
     if (behind.length) return out('stale', drift, 'upgrade');
     return out(edited.length ? 'modified' : 'current', drift);

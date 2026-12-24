@@ -17,7 +17,9 @@ Tested with Codex CLI **0.169.0** and Node.js **24.15.0** on macOS and Linux.
 4. Start Codex from your project folder, open `/hooks`, review the hook and enable it. In Desktop: **Settings > Hooks**. Codex asks again after the command or the file changes.
 5. Send `++r check the diff`. Codex now gets the review text with your prompt.
 
-If the hook fails, your prompt goes out without the text and without an error: test with a word you know.
+The hook looks for Node.js 14.13.1 or newer at each prompt, so you can update or remove Node versions. **If your saved hook starts with a path to `node`,** it stops when that Node is removed: print the hook again, replace the old one and approve it in `/hooks`.
+
+Your prompt goes out even if the hook fails, but without the text: test with a word you know. Codex shows `Hook failed` if the hook cannot start, for example because you moved the clone: then print the hook again. It shows `hooks are off` once a day if no Node is found. An error while it reads the placeholder files stays silent.
 
 ## Pick from a list with Ctrl+G
 
@@ -70,6 +72,6 @@ Disable or delete the hook group, and start Codex without the launcher. Your pla
 
 ## For contributors
 
-`bridge.mjs` reads the shared placeholder files, `submit.mjs` is the hook, `editor.mjs` the editor and `launch.mjs` the launcher. The hook sets `additionalContextLimit: 0`, so that Codex does not move the text into a file; the limit of 9,000 characters still counts. Codex splits `VISUAL` like a POSIX shell and adds its draft file as the last argument; the launcher quotes both paths.
+`bridge.mjs` reads the shared placeholder files, `submit.mjs` is the hook, started by `../hooks/run-node.sh`, `editor.mjs` the editor and `launch.mjs` the launcher. The hook sets `additionalContextLimit: 0`, so that Codex does not move the text into a file; the limit of 9,000 characters still counts. Codex splits `VISUAL` like a POSIX shell and adds its draft file as the last argument; the launcher quotes both paths.
 
 Sources: [external editor](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/tui/src/external_editor.rs), [configuration schema](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/core/config.schema.json), [hooks](https://learn.chatgpt.com/docs/hooks).

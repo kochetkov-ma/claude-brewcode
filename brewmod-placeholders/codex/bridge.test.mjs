@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -205,4 +205,31 @@ test('a failed draft replacement followed by cancel preserves the original bytes
     result: { saved: false }, bytes: original, files: ['draft.md'],
     renames: [{ directory: dir, target: draft, before: original, staged: 'Original\r\nchanged' }],
   }, 'failed atomic replacement and cancel retain exact original draft bytes without staging leftovers')
+})
+
+test('a printed hook command outlives the Node that printed it and never blocks a prompt', (t) => {
+  // GIVEN hooks printed from a clone whose path has a space and a quote, by a Node whose own path is gone.
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "codex-hook it's ")))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const clone = path.join(dir, 'clone')
+  for (const part of ['codex', 'hooks', 'placeholders']) fs.cpSync(path.join(pluginRoot, part), path.join(clone, part), { recursive: true })
+  const env = { HOME: dir, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` }
+  const event = { hook_event_name: 'UserPromptSubmit', permission_mode: 'default', prompt: '++m check', cwd: dir }
+  const commands = [
+    ['--print-hook', (out) => JSON.parse(/^command = (.*)$/m.exec(out)[1])],
+    ['--print-hook-json', (out) => JSON.parse(out).hooks.UserPromptSubmit[0].hooks[0].command],
+  ].map(([option, commandOf]) => [option, commandOf(execFileSync(process.execPath, ['--import', 'data:text/javascript,process.execPath="/gone/node"', path.join(clone, 'codex/launch.mjs'), option], { env, encoding: 'utf8' }))])
+  const runAll = () => commands.map(([option, command]) => {
+    const { status, stdout } = spawnSync('/bin/sh', ['-c', command], { cwd: dir, env, encoding: 'utf8', input: JSON.stringify(event) })
+    return { option, status, stdout }
+  })
+
+  // WHEN a shell runs them with a prompt, once with the clone and once after it was deleted.
+  const present = runAll()
+  fs.rmSync(clone, { recursive: true })
+  const gone = runAll()
+
+  // THEN Codex gets the whole text, later rc 1: a missing script is 2 in dash, which Codex reads as "block the prompt".
+  const rows = (status, stdout) => commands.map(([option]) => ({ option, status, stdout }))
+  assert.deepEqual({ present, gone }, { present: rows(0, JSON.stringify(submitContext(event, { cwd: dir, env }))), gone: rows(1, '') }, 'the hook answers without the Node that printed it, and a missing clone never blocks')
 })
