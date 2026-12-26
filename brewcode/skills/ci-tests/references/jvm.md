@@ -78,7 +78,7 @@ tasks.withType<Test>().configureEach {
   - `-DskipTests` no longer skips Failsafe: a "fast" step may now run integration tests. Use `-DskipITs`.
   - TestNG suite XML: ignored in 3.6.0, fails the build from 3.6.1.
 - `forkCount=1C`, `reuseForks=true` (default 1 / true). `reuseForks=false` = one JVM per class: leftover or leak. Schema per fork: `${surefire.forkNumber}`.
-- `rerunFailingTestsCount` marks tests as flaky: count them, do not live with them. `-Dsurefire.runLastFailed` needs 3.6.2.
+- `rerunFailingTestsCount` marks tests as flaky: count them, do not live with them. `-Dsurefire.runLastFailed` needs 3.7.0 (the docs say 3.6.2, which was never released).
 - Build cache extension (needs Maven 3.9): local in `build-cache` beside the local repository, or on an HTTP store. `setup-java` does not cache that folder. Write to a remote store only from main: `-Dmaven.build.cache.remote.save.enabled=true`. Wrong input configuration = false hits: read `buildinfo.xml`, keep one job with `-Dmaven.build.cache.enabled=false`.
 - `mvnd` helps locally; on a fresh runner only with many Maven calls in one job. Matrix with `setup-java` `cache: maven`: `cache-read-only: true` in all but one. Quiet logs: `mvn -B -ntp`.
 

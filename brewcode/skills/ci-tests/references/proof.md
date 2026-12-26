@@ -2,11 +2,12 @@
 
 Checked 2026-12-26.
 
-Bring in `main` first, then prove, then fix, then prove the fixed part again. `main` moved during the work: run the **whole** suite after bringing it in; a helper you deleted may have a new user there.
+Bring in `main` first, then prove, then fix, then prove the fixed part again. `main` moved during the work: run the **whole** suite after bringing it in; a helper you deleted may have a new user there. Then move the worktree `old` to that same `main` commit and run it again before you compare: else tests and lines that `main` changed look like your losses.
 
 | Direction | Sections |
 |---|---|
 | all | 1, 5, 9-11, and 6-8 for what was changed |
+| CI only | of 5 the fresh checkout; random order only if tests, setup or parallelism changed |
 | fewer | also 2, 3, 4 |
 | more | also 3 (new tests red once), 4 |
 
@@ -34,9 +35,9 @@ LC_ALL=C comm -23 "/abs/logs/old.txt" "/abs/logs/new.txt"
 
 By an agent that wrote none of the cuts or tests. Authors check the spots they thought of; their own checks come out clean while a stranger still finds losses.
 
-1. Two own worktrees, `old` and `new`. The narrow tests are green in both **before** the first break.
+1. The main session creates two worktrees for the breaker, `old` and `new`: agents do no Git writes. The narrow tests are green in both **before** the first break.
 2. Choose: 3 breaks per critical area, 1 per cut or merged file, first the authors' list of losses, then neighbours nobody mentioned. At most 40 per breaker; what is left over stands under `Not proven:`.
-3. All breaks go into **one script** in the log folder, started with one command: every single edit or test run may wait for an approval. A break = file, exact old text, new text; one small change of production code, the same in both worktrees. Per break: stop if the old text does not match exactly once, run the tests that cover it in both, write the names that went red (JSON or JUnit report), put the file back also after an error (`finally`, `trap`). At the end both trees are clean. Over 2 minutes: `measure.sh start`, then `wait ... 150`, because a background agent's call moves to the background after 3 minutes.
+3. All breaks go into **one script** in the log folder, started with one command. A break = file, exact old text, new text; one small change of production code, the same in both worktrees. Per break: stop if the old text does not match exactly once, run the tests that cover it in both, write the names that went red (JSON or JUnit report), put the file back also after an error (`finally`, `trap`). At the end both trees are clean. Run it as in `measure.md` 2, "In an agent".
 4. Before "lost" is written: run the whole new suite against this break; another file may catch it.
 
 Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id for the caller's, skip a write or a rollback, return early, swallow an error, use the wrong rounding, leave out one element of a list, retry without end. Not: syntax errors, log texts, code nobody calls.
@@ -50,6 +51,7 @@ Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id 
 | green | red | gained |
 
 - Red counts only if an assert about the broken rule fails: not a compile error, a timeout or a crash in the setup.
+- The main session restores rows and starts the **same** script again. It changes, softens and drops no break; only the breaker withdraws one, with the reason in its report.
 - A restored row that stays green under its break is too weak (wrong limit, looks too early): sharpen it.
 - **New tests:** each one is red once under a break of the rule it names; one break may serve several. Count tests, not breaks: new names minus all names that went red = still to prove. One more break for each, the rest by name under `Not proven:`.
 - Report: breaks caught of tried, new tests seen red n of m, rows restored, areas not tried.
@@ -60,7 +62,7 @@ A reader goes through all merged and rewritten tests: empty list against empty l
 
 ## 5. Order, then a fresh checkout
 
-- Whole suite, slow tests included, three times in random order; write down the seeds. Check how far the runner shuffles: many shuffle only inside a file or a package.
+- Whole suite, slow tests included, three times in random order; write down the seeds. The runner has no switch for it: a plugin only if the plan names it, else the order stands under `Not proven:`. Check how far the runner shuffles: many shuffle only inside a file or a package.
 - Red in one order: a leak. Cure the shared state, do not pin the order. Green three times makes leaks unlikely, it does not exclude them: one reset of all global state before each test or file is the real cure.
 - Then once in a fresh checkout with a fresh install, new caches off. It finds ignored folders that were already built, two parallel parts that build the same folder, files never added to Git and stale dependencies:
 
@@ -108,6 +110,21 @@ Plant three faults, each must give rc != 0 and name the part: a part that fails,
 - A test about a duration or an expiry compares with the time it measured itself, never with a fixed window ("within 5 s of now"), which a busy machine breaks.
 - A hang needs a guard that prints the stacks and ends the run; a runner that restarts dead workers can repeat a hanging test for ever.
 
-## 11. Before the report
+## 11. The report
 
-Measure again after the last change (`measure.md` 1). A suite counts as green only when its run has ended and its rc and count were read. Own processes, containers, worktrees, test databases and temp folders are gone; mutation and test runs leave the most.
+Measure again after the last change (`measure.md` 1). A suite counts as green only when its run has ended and its rc and count were read. Own processes, containers, images, worktrees, test databases, temp files and merged branches are gone; mutation and test runs leave the most. The logs stay.
+
+After the contract line one sentence with the verdict, then the table Before / After / Change:
+
+| Row | Holds |
+|---|---|
+| Tests | deleted, merged, new; over a quarter off the number in the plan -> one sentence why |
+| Local suite | wall and CPU; load and number of runs of both sides |
+| CI | median, longest job; event, number of runs, cache state. No CI -> no row |
+| **Moved out of CI, not faster** | tests, their time, the command, when it is due |
+| Image | size, if images are built here or changed; the compressed size in the registry apart from the local one |
+| Versions | `versions.md` 5, if raised |
+
+`Proof:` breaks caught of tried, new tests seen red n of m, rows restored, random orders, fresh checkout. `Not proven:`, `Taken back:` with the reason, `Delivered:`, `Logs:`, `Decided for you:`, `Open:` (also shared things left in place: a fixed port, one database for all).
+
+`Permissions:` always. How many questions of Claude Code to expect next time: none if you waited for every agent within the turn; else about one per command and edit after that point, the agents' too. Then the exact rules for `permissions.allow` of this run, `//` = absolute path: `Bash(<test command> *)`, `Bash(bash <absolute path of measure.sh> *)` until the next plugin update, `Edit(//<folder beside the repository>/**)`, `Bash(git commit *)`. A command with a variable, loop or heredoc matches no rule: put it into a script file in the log folder.

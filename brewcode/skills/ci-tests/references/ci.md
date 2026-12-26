@@ -19,7 +19,7 @@ gh cache list --sort size_in_bytes --json key,ref,sizeInBytes,lastAccessedAt
 
 - A `needs` without a data dependency (status jobs, lint before test, one platform waiting for another, `max-parallel`) goes.
 - Build once, hand over by artifact. Let tests and image build run side by side, push the image under a candidate tag, promote by digest when all are green: `docker buildx imagetools create -t REPO:VERSION REPO@DIGEST` takes seconds. A release that rebuilds the same commit ships bytes nobody tested.
-- Reuse a green check of the same commit: `gh run list --commit SHA --status success --workflow ci.yml --json databaseId`; empty or any error -> run the tests.
+- Reuse a green check of the same commit: `gh run list -c SHA -s success -w ci.yml -e push -b main --json databaseId` (a PR run tested the merge or only a part); empty or any error -> run the tests.
 - Order: useless runs -> longest job -> split jobs -> bigger runner.
 
 ## Useless runs
@@ -47,8 +47,8 @@ jobs:
         run: |
           api=true
           if [ -n "$BASE" ]; then
-            files=$(git diff-tree -r --name-only "$BASE" HEAD)   # own line: a Git error stops the job
-            printf '%s\n' "$files" | grep -qE '^(api/|\.github/|package-lock\.json)' || api=false
+            files=$(git -c core.quotePath=false diff-tree -r --name-only "$BASE" HEAD)   # own line: a Git error stops the job
+            grep -qE '^(api/|\.github/|package-lock\.json)' <<<"$files" || api=false   # a pipe loses hits under pipefail
           fi
           echo "api=$api" >> "$GITHUB_OUTPUT"
   test:
@@ -86,7 +86,7 @@ jobs:
 - `cache-mode: read|write|write-only|none` per workflow or job. `pull_request_target`, `issue_comment`, `workflow_run` get read only on the default branch; the failed save is just a warning. Publish job: `cache-mode: none`, a poisoned cache runs beside its secrets.
 - A cache stays only if restore + save is shorter than what it saves, by a cold/warm pair. A "hit" of a few KB is an empty cache.
 - `setup-*` actions cache downloads, not the installed result; details in the language files.
-- `actions/checkout` fetches depth 1. `fetch-depth: 0` only for history (affected detection, version by tag), with `filter: blob:none`. Large repository: `sparse-checkout` (a set `filter` overrides it).
+- `actions/checkout` fetches depth 1. `fetch-depth: 0` only for history (affected detection, version by tag), with `filter: blob:none`. Large repository: `sparse-checkout`.
 
 ## Jobs
 
@@ -118,9 +118,11 @@ steps:
 ## Self-hosted
 
 - Never for public repositories: code of forks runs on it. Prefer `--ephemeral`; with updates switched off keep the runner version current, else it gets no jobs.
-- Gain: warm Docker and dependency cache on disk, so no `actions/cache` for them. Cost: you own isolation and cleanup.
-- Clean only what the job made (own label, name prefix or folder); keep `.git` and caches; no `docker system prune`, no `pkill -f`. Cleanup must also run after a cancel.
-- A shared machine: one full suite at a time. If jobs fall back to hosted runners when it is busy, their times are another population: never mix both in one median.
+- The rest holds for GitLab, Buildkite and Jenkins agents too.
+- **Download nothing that is on the disk.** Dependency stores, compiler caches, browsers and the Docker builder live in fixed folders outside the work folder, one per trust level (a pull request job must not write what a release job reads); no `actions/cache` for them. Tools are preinstalled (or in `RUNNER_TOOL_CACHE`), the job only checks the version. Pull images only if missing.
+- **Concurrency by the hardware.** A GitHub runner takes one job at a time: several runners on one machine = several jobs. Elsewhere it is a number: GitLab `concurrent`, Buildkite `spawn`, Jenkins executors. Start with memory / need of the heaviest job and cores / workers per job, the smaller wins; one full suite at a time. Each job: own ports, database, Compose project name.
+- **Clean-up**, of own things only (label, name prefix, own builder, own folder): containers and networks after each job, also after a cancel; old workspaces and images by age, at a fixed time or before the job (`ACTIONS_RUNNER_HOOK_JOB_STARTED`, no timeout of its own): `docker image prune -a -f --filter label=OWN --filter until=168h`, `docker buildx prune -f --builder OWN`. Keep `.git` and caches; no `docker system prune`, no `pkill -f`.
+- If jobs fall back to hosted runners when the machine is busy, their times are another population: never mix both in one median.
 
 ## Security
 

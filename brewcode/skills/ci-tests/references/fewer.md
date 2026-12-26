@@ -26,7 +26,8 @@ A count is a rough aim, never a quota. A cut saves time only where the deleted t
 | 6 | has the same steps as its neighbour, other data | one table |
 | 7 | does not let you finish "fails alone when ..." in one line | delete |
 
-- Critical: the list in `SKILL.md`, Safety, and in your brief. Row 4 counts there only after a break has shown the other test red.
+- Critical: the list in `SKILL.md`, Safety, and in your brief. There **every** row that deletes counts only after you broke the rule and saw a kept test turn red; note break and test beside the decision.
+- A gap found while cutting is no reason for a new test: only a lost guard comes back, the rest goes under `Open:`.
 - "Another test covers it" needs the name of that test, and it must run in the same place: a guard that now stands only in the slow command is a loss for the daily run. Name it.
 - A test that no command ever runs (wrong folder, tag, name pattern): run it first, then decide. Skipped for months: fix, or delete with its reason in the report.
 
@@ -50,7 +51,7 @@ A count is a rough aim, never a quota. A cut saves time only where the deleted t
 
 ## 5. Slow tests: which and where
 
-Slow = measured time, not the label; under load measure it again. First make it fast; the slow place is no parking lot.
+Slow = measured time, not the label; under load measure it again. First make it fast; the slow place is no parking lot. A test that needs what the user's machine lacks (OS, CPU, cloud service) stays in CI.
 
 | Place | Build | Traps |
 |---|---|---|
@@ -87,7 +88,7 @@ exit "$red"
 - Search names of deleted tests, files, markers and helpers in docs, rules, CI filters, scripts and other tests, and fix each hit:
 
 ```bash
-git diff --name-only --diff-filter=D "<start commit>" > "/abs/logs/deleted.txt"
+git -c core.quotePath=false diff --name-only --diff-filter=D "<start commit>" > "/abs/logs/deleted.txt"
 sed -E 's#.*/##; s#\.[^.]*$##' "/abs/logs/deleted.txt" | grep . | sort -u > "/abs/logs/names.txt"
 rg -n --hidden -g '!.git' -F -f "/abs/logs/names.txt" .
 ```

@@ -71,7 +71,10 @@ RISK  new tests can show real bugs; big ones are listed, not fixed
 - The user's language, the labels too; their order stays. Words a non-specialist knows: "stop outdated runs", not "concurrency groups"; "jobs side by side", not "DAG".
 - Every number comes from this project. Derived instead of measured -> the word "estimate" beside it. Aims are ranges in minutes; no percentages, no "x times faster".
 - What leaves CI is called moved, with the command and when it is due.
-- Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), a new tool or dependency, a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
+- Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), production code made faster, a new tool or dependency (a plugin for random order too), a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
+- DELIVERY with a release: "release by <the project's way>". If the plan also changes the publishing steps: "the new steps are tried without upload first, then the release", or "it stops before the release".
+- Fewer and Keep: no stage and no line with new tests; only a lost guard comes back.
+- A project rule the prompt overrides: its file and the new text.
 - KEPT SAFE names what you found in this code, not a general list.
 - Keep: no stage for cuts; PROOF = the same test names before and after. CI only: NOT TOUCHED starts with "tests". Two directions: one stage each, with its area in the name.
 - LIMIT too small for a breaker and a reader (two agents): say so in its line, and offer no cuts, merges or new tests; speed and CI remain.
@@ -83,7 +86,7 @@ Too long? Shorten in this order: small items into "and 6 smaller ones"; facts in
 
 | Option | Description, in the user's language |
 |---|---|
-| `Start` | "<direction in five words>; no more questions from me. Claude Code itself may ask for permissions, least in auto mode (Shift+Tab)" |
+| `Start` | "<direction in five words>; runs to the end without more questions. If you write in between, Claude Code may ask for permissions" |
 | `Change it` | "I ask you what. Or type it into the free text row" |
 | `Stop` | "Nothing is changed" |
 

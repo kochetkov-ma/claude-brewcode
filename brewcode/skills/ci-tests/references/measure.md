@@ -7,8 +7,10 @@ Checked 2026-12-26. CI commands: `ci.md`, section Measure. Commands for slow tes
 - Write down for every local run: command, commit, rc, number of tests, wall time, CPU time (user + sys), load before and after, state of the caches. `measure.sh` gives all but the number of tests and the caches. Number and names stand in the report of this run (JSON or JUnit XML).
 - **Take "before" first**, before any agent or other suite starts. Check that the suite can start at all (dependencies installed, database up): a stale install ends a long baseline in its first minute.
 - Load over 1 per core: wall time only ranks causes, CPU time is the honest number. The same commit can take more than twice as long under foreign load. Never wait for a quiet machine: run old and new in turns.
-- **Final comparison:** two worktrees (`old` = start commit, `new`), same command, both with the same warm or cold caches, order old, new, new, old, old, new. Report median, range and load of both sides; wall and CPU ratio side by side.
+- **Final comparison:** two worktrees (`old` = start commit, `new`), same command, both with the same warm or cold caches, order old, new, new, old, old, new; two old runs are enough if the difference is above 5 times. Report median, range and load of both sides; wall and CPU ratio side by side.
 - A red run is no "before" and no "after": it may have stopped early. Red in the old state: write the failures down and give both runs the same list.
+- **Take back** a speed change that saves 5 % or less of the time it aims at, or no more than two equal runs differ.
+- Worktrees stand beside the repository: a Docker VM may not share the temp folder. They lack ignored files: install there, copy the local config, never commit it.
 - **CI:** compare runs with the same event, runner type, cache state and work done (a run that built two images is not the partner of one that built none). Median and n; one run is written as "1 run"; never the fastest one alone. The first run after a changed Dockerfile or cache key is cold: list it apart.
 - Time each conditional job once in the state in which it fires (path filter, tag, release). The slowest part of a pipeline can be a step that ran in none of the last 20 runs.
 
@@ -16,9 +18,17 @@ Checked 2026-12-26. CI commands: `ci.md`, section Measure. Commands for slow tes
 
 Calls, `timeout` and return codes: `SKILL.md`, step 3. More about it:
 
+- `stop` sends TERM to the run's process group and all descendants, after 10 s KILL. rc 0 = none left (or the result line, if the run had ended), 1 = `LEFT` with the process ids. Containers and daemons that the tests started live on: end your own by name.
 - The command runs in the current folder. `NAME=value` may stand before it. Shell grammar (`&&`, pipes, globs) needs a script file: `... start '<log folder>' old-1 bash /abs/logs/suite.sh`.
 - `cpu=` counts child processes, not daemons: Gradle and Kotlin daemons, Docker containers, a database. Use the tool's no-daemon switch on both sides or report wall time only and say why.
-- After `DIED` test processes may live on. `pgrep -l -g <group from the DIED line>` lists them; end only these.
+- After `DIED` test processes may live on: `stop` ends them.
+- A suite over 9 minutes after the yes: call `wait` again after each rc 3. Only the run before the yes is stopped.
+- **Wait for an agent** the same way, one Bash call each; the second is repeated after rc 3. In default settings agents always run in the background, and an ended turn costs the approval: ten and more questions in a run instead of none.
+  `bash '<skill>/scripts/measure.sh' start '<log folder>' w-breaker bash -c 'until [ -s "$0" ]; do sleep 2; done' '<log folder>/breaker.md'`
+  `bash '<skill>/scripts/measure.sh' wait '<log folder>' w-breaker`
+  The agent has ended without the file: `stop` that label, its report stands in the message about its end.
+- **In an agent** a command moves to the background after 3 minutes, whatever its `timeout`: longer ones by `start`, then `wait '<log folder>' <label> 150` until rc is not 3. Give it the absolute path of the script.
+- A hint of Claude Code to run slow commands in parallel does not apply to a run whose time you report.
 - One full suite at a time, also against agents. In a Docker VM memory runs out before CPU: parallel suites then lose workers, which looks like flaky tests (`docker info --format '{{.MemTotal}} {{.NCPU}}'`).
 
 ## 3. Where the time goes, in this order

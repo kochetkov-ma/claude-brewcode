@@ -88,21 +88,29 @@ There are no modes. Whatever the prompt or the rules of your project leave open,
 | What shall happen to the tests? | keep all and only make them faster; fewer and faster; more where it matters; CI only |
 | Where shall slow tests run? Asked only if they take over 30 seconds together | in CI, at night in CI, or by a command on your machine |
 | How far shall it deliver? | branch with commits, pull request, merge after green CI, merge and release |
-| Your request contradicts a rule of the project: which one wins? | your request, and the rule is updated too; or the rule |
+| Your request contradicts a rule of the project: which one wins? Not asked if the prompt says that it overrides the rules; then the plan shows the new text of the rule | your request, and the rule is updated too; or the rule |
 
 Directions can differ by area: `more tests for billing, fewer elsewhere`.
 
 ## What happens
 
 <Steps>
-  <li><div><strong>Look and measure</strong><p>It reads CI, tests, project rules and the times of past CI runs. For the local time it may run your own test command once, for at most 10 minutes. It does not do that if the command deploys, needs credentials, or uses a paid, live or production system; then the plan holds estimates.</p></div></li>
+  <li><div><strong>Look and measure</strong><p>It reads CI, tests, project rules and the times of past CI runs. For the local time it may run your own test command once, before your yes; after about 9 minutes it ends that run. Then, or if the command uses a paid or live service, the plan holds estimates. A command that deploys, reaches a shared or production database or needs real credentials it never runs, also not after your yes.</p></div></li>
   <li><div><strong>Plan</strong><p>You read it and decide.</p></div></li>
   <li><div><strong>Work</strong><p>On a new branch, or in a separate folder beside the repository if you have uncommitted changes. First the shared setup of the tests, then CI and containers, then the slow tests, and only then tests are cut or written. A speed change is taken back if it saves 5% or less of the time it aims at, or no more than two equal runs differ anyway.</p></div></li>
-  <li><div><strong>Proof</strong><p>All tests, the slow ones too, run three times in random order and once in a fresh checkout. An agent that did not do the work reads the whole change.</p></div></li>
+  <li><div><strong>Proof</strong><p>All tests, the slow ones too, run three times in random order and once in a fresh checkout. If only CI changed, the fresh checkout is enough. An agent that did not do the work reads the whole change.</p></div></li>
   <li><div><strong>Delivery and report</strong><p>As far as you agreed. The report compares before and after and names what is not proven and what was taken back. Tests that left CI are listed as moved, not as faster.</p></div></li>
 </Steps>
 
-The plan is the ceiling. A wider cut, a new version of a tool, a paid service or a further delivery step needs a new yes from you; until then it stands under `Open:` in the report. Production code changes only for a real bug that a test shows.
+The plan is the ceiling. A wider cut, a new version of a tool, a paid service or a further delivery step needs a new yes from you; until then it stands under `Open:` in the report. Production code changes only for a real bug that a test shows, or where it makes the tests slow and the plan names it. If the run changed the steps that publish your product, it releases only if the plan said so and a trial without upload worked.
+
+### Newer versions
+
+```text
+/brewcode:ci-tests raise actions, images and test tools to the newest stable versions, then make CI faster
+```
+
+Without such a wish no version changes. With it, it looks each version up, pins it exactly and raises one kind at a time, before any test changes: your old tests must stay green, in the same number. The report says what was held back and why.
 
 ## Time and cost
 
@@ -116,13 +124,13 @@ After that time it finishes or takes back the stage it is in, then proves and re
 
 ### Permissions on the way
 
-Before the first agent has reported, the skill's own approval covers commands and edits. After that Claude Code asks again in the default mode, for the agents too, and the run stands still until you answer. For a run without you use auto mode (Shift+Tab): there Claude Code decides most of these questions itself. The report names the rules that end such questions.
+Your start of the skill covers its commands and edits, and those of its agents, until the run ends its turn. So it waits for its agents without ending the turn. If you write something in between, or the turn ends for another reason, Claude Code asks again in the default mode, and the run stands still until you answer. For a run without you auto mode (Shift+Tab) is the safer choice: there Claude Code decides most of these questions itself. The report says how many questions to expect next time and names the rules that end them.
 
 ## Can it delete a test I need?
 
 Yes, a rare guard can get lost. This is what the skill does against it:
 
-- **Critical areas:** money, sign-in, rights, data, the separation of customers, secrets, public interfaces, migrations, and what your project names. A test there goes only after a deliberate break has shown that another test turns red.
+- **Critical areas:** money, sign-in, rights, data, the separation of customers, secrets, public interfaces, migrations, and what your project names. A test there goes only after a deliberate break has shown that a kept test turns red.
 - **Old against new:** it compares the names of the tests and the covered lines before and after.
 - **Breaking the code on purpose:** an agent that deleted nothing breaks single lines and runs the old and the new tests. If only the old ones notice, a test comes back. These are samples, not every line; areas it did not reach stand under `Not proven:`.
 - **Never deleted:** a failing test because it fails, and a test that checks your real data, configuration or package.

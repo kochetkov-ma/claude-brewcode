@@ -30,7 +30,7 @@ Run tools in the project's environment: `uv run --no-sync pytest`, `poetry run p
 ## Speed, by typical gain
 
 **1. xdist: `pytest -n auto`**
-- `-n auto` = physical cores; `-n logical` (Python >= 3.13 or `psutil`) for tests that wait. In a container with a CPU limit set `PYTEST_XDIST_AUTO_NUM_WORKERS`; cap with `--maxprocesses`.
+- `-n auto` = physical cores with `psutil`, else logical ones; `-n logical` (Python >= 3.13 or `psutil`) for tests that wait. In a container with a CPU limit set `PYTEST_XDIST_AUTO_NUM_WORKERS`; cap with `--maxprocesses`.
 - `--dist`: `load` (default), `worksteal` (docs: better for very different durations; no source gives a number: measure), `loadscope` and `loadfile` only for expensive module or class fixtures: the largest file then sets the wall time. `loadgroup` + `@pytest.mark.xdist_group("x")` keeps tests of one resource on one worker.
 - Session fixtures run once PER WORKER. Once for all: `FileLock` in `tmp_path_factory.getbasetemp().parent`. Names from `worker_id` (`gw0`; `master` without xdist).
 - Parameters from a `set` or generator -> "different tests were collected". `-s` shows no worker output.

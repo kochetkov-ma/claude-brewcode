@@ -55,6 +55,7 @@ COPY --link --chown=10001:10001 --from=build /out /app/
 services:
   db:
     image: ${DB_IMAGE:?pinned image}
+    environment: { POSTGRES_PASSWORD: test }   # without it the container ends at start
     command: [postgres, -c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
@@ -62,7 +63,7 @@ services:
       start_period: 30s
       start_interval: 250ms
 ```
-- GitHub `services:`: `options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-start-period 30s --health-start-interval 250ms --health-retries 10`.
+- GitHub `services:`: the same `POSTGRES_PASSWORD` under `env:`, `options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-start-period 30s --health-start-interval 250ms --health-retries 10`.
 - Postgres: probe TCP (`-h 127.0.0.1`). During the first init a temporary server answers on the socket only: "ready" too early, then random "connection refused".
 - `docker compose up -d --wait --wait-timeout 120` instead of sleep loops; `depends_on` with `service_healthy`, migrations with `service_completed_successfully`.
 

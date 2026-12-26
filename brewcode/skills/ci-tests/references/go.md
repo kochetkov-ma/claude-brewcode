@@ -5,6 +5,13 @@ Versions: `curl -s 'https://go.dev/dl/?mode=json' | jq -r '.[].version'`; module
 
 ## 1. Measure
 
+**`./...` covers ONE module.** Nested modules are skipped without a word, also with a `go.work`, and a red one stays unseen (measured). First `git ls-files go.mod '*/go.mod'`. More than one:
+```bash
+go test $(go list -f '{{.Dir}}/...' -m)      # go.work: all its modules
+GOWORK=off go -C DIR test ./...              # a module outside go.work: one run each
+```
+Below, `./...` stands for this in every command, also in `go vet`, `go list` and `go build`. Look whether the linter sees all modules too.
+
 | Need | Command |
 |---|---|
 | hidden tests | `rg -n '^//go:build' -g '*_test.go'`: tagged tests are invisible to `./...` without `-tags` |
@@ -44,8 +51,7 @@ The archive grows and pushes other caches out: save on `main` only (`actions/cac
     git -c core.quotePath=false ls-files -s | while IFS="$(printf '\t')" read -r meta f; do
       sha=${meta#* }; touch -h -d "@$((0x${sha:0:7}))" "$f"
     done
-    git -c core.quotePath=false ls-files | while read -r f; do dirname "$f"; done | sort -u |
-      while read -r d; do touch -t 200001010000 "$d"; done
+    find . -path ./.git -prune -o -type d -exec touch -t 200001010000 {} +   # all folders, also those without files
 ```
 NEVER one constant date for files: an edit of equal size would return an old PASS. Files inside submodules are not covered.
 
@@ -62,7 +68,7 @@ NEVER one constant date for files: an edit of equal size would return an old PAS
 | `-race`, `-tags`, `-cover` | each is a build of its own |
 | files outside the module, network, database, time | NOT seen: old PASS possible -> integration tests with `-count=1` |
 
-So the pull request job is a plain `go test ./...` on a working cache: this IS "affected only", exact and without a tool. `-race -shuffle=on` runs in a second job. Self-hosted fleet: `GOCACHEPROG` (needs 1.24); pull requests must not write what `main` reads.
+So the pull request job is a plain `go test` over all modules (section 1) on a working cache: this IS "affected only", exact and without a tool. `-race -shuffle=on` runs in a second job. Self-hosted fleet: `GOCACHEPROG` (needs 1.24); pull requests must not write what `main` reads.
 
 ## 3. Run time
 
@@ -94,7 +100,7 @@ So the pull request job is a plain `go test ./...` on a working cache: this IS "
 ## 5. Lint, build, Docker
 
 - golangci-lint: one job, the official action, the released binary (its docs do not support `go install` or a `tool` line). `--new-from-merge-base=origin/main` hides old findings, it does not save time. Hook: `--fast-only`. `-v` prints timing.
-- `go build ./...` before `go test ./...` adds only main packages without tests. `go mod tidy -diff` checks tidiness. `govulncheck ./...` on schedule and when `go.sum` changes.
+- `go build ./...` before `go test ./...` adds only main packages without tests. `go mod tidy -diff` checks tidiness, one module per call (`go -C DIR`). `govulncheck ./...` on schedule and when `go.sum` changes.
 - Generators as `tool` lines in `go.mod` (needs 1.24): `go tool <name>` is cached.
 - Docker: `COPY go.mod go.sum`, `go mod download`, `COPY . .`, then `RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build go build -trimpath -o /app ./cmd/x`. Cache mounts do not reach the next hosted runner: simplest is to build the binary on the runner with the warm cache and `COPY` it into a small image.
 - Other CPU: `GOARCH=arm64 CGO_ENABLED=0` with `--platform=$BUILDPLATFORM` instead of emulation. `.git` in the build context changes the binary with each commit: `-buildvcs=false` for test images.

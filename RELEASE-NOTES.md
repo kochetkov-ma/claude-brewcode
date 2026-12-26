@@ -11,9 +11,10 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 **What changed for you**
 
 - **New skill `/brewcode:ci-tests`: CI and tests in the direction you choose.** Keep all tests and make them faster, cut the ones nobody needs, write more where mistakes cost most, or change only CI. For example `/brewcode:ci-tests fewer tests, slow ones local`, or `/brewcode:ci-tests more tests for billing`. Only you can start it. Without a goal in the prompt it asks for one, for the place of the slow tests and for how far to deliver, from a branch to a release.
-- **It shows a plan with the numbers of your project and changes nothing before you answer `Start`.** For the numbers it may run your own test command once, for at most 10 minutes. `auto` skips the questions, never the plan. In `claude -p` you only get the plan.
+- **It shows a plan with the numbers of your project and changes nothing before you answer `Start`.** For the numbers it may run your own test command once, for about 9 minutes; never one that deploys, reaches a shared or production database or needs real credentials. `auto` skips the questions, never the plan. In `claude -p` you only get the plan.
 - **Deleted tests are checked, but a rare guard can still get lost.** The skill compares test names and coverage, then another agent breaks the code on purpose and runs the old and the new tests. The report names what was not proven, and every deleted test stays in Git.
-- **A run takes long and costs many tokens.** The limit is 8 agents and 3 hours; name another one in the prompt, for example `at most 4 agents, 1 hour`.
+- **It raises versions only if you ask**, for example `raise actions, images and test tools, then make CI faster`: exact pins, one kind at a time, your old tests green after each.
+- **A run takes long and costs many tokens.** The limit is 8 agents, and 3 hours for the work before the proof; name another one in the prompt, for example `at most 4 agents, 1 hour`. If you write in between, Claude Code may ask you for permissions; the report names the rules that end such questions.
 - **Stacks:** TypeScript and JavaScript, Python, Java and Kotlin, Go; GitHub Actions in depth, GitLab and other CI systems shorter. Any other stack gets the general part.
 
 ---

@@ -44,7 +44,7 @@ async def session(engine):
 | parallel | `manage.py test --parallel auto` (`tblib` for tracebacks); pytest: `-n auto`, the database suffix comes by itself | splits by test CLASS: one huge class = no gain. Not on Windows or Oracle. Cache, media, Redis need an own prefix per process |
 | tables without migrations | pytest `--no-migrations`; built in: `"TEST": {"MIGRATE": False}` | skips data migrations, `RunSQL`, extensions, triggers: ONE job keeps the migrations + `makemigrations --check` |
 | keep the database, local | `--reuse-db`, after a schema change `--create-db`; built in: `--keepdb`, which applies new migrations | `--reuse-db` does not see schema changes; no use on fresh runners |
-| template database | override `django_db_setup` with `CREATE DATABASE ... TEMPLATE` (pytest-django docs) | add the worker suffix yourself |
+| template database | session fixture `django_db_setup(worker_id)`: `name = f"test_{worker_id}"`, `settings.DATABASES["default"]["NAME"] = name`, then `CREATE DATABASE {name} TEMPLATE tpl` on a connection with `autocommit=True` | without the `NAME` line the tests run on the configured database, without the suffix workers share one. The example in the pytest-django docs lacks `autocommit` and fails with psycopg 3 |
 | memory instead of disk | `InMemoryStorage` for media, `locmem` cache | the cache is NOT emptied between tests |
 
 - Measure: `manage.py test --timing --durations 30`; order: `--shuffle`, `--reverse`.
@@ -54,7 +54,7 @@ async def session(engine):
 ## Flask, Celery
 
 - Flask: app factory once per session, `app.test_client()` per test, `app.test_request_context()` for units; database as above with a sync `Session` and the same `join_transaction_mode`.
-- Celery: `task_always_eager` is "not suitable for unit tests" (docs): no serialization, no real retry. Unit: call the task function, patch `.retry`. Integration: `celery_session_worker` with a memory broker, not `celery_worker` per test; never both.
+- Celery: `task_always_eager` is "not suitable for unit tests" (docs): it serializes the arguments, but has no broker and no real retry. Unit: call the task function, patch `.retry`. Integration: `pytest_plugins = ("celery.contrib.pytest",)` in the root `conftest.py`, then `celery_session_worker` with a memory broker, not `celery_worker` per test; never both.
 - `pytest-celery` >= 1.0 starts Docker containers: smoke level, nightly. It is another thing than `celery.contrib.pytest`.
 - Add: the same task twice, retry and give-up, arguments that serialize.
 
@@ -69,4 +69,4 @@ async def session(engine):
 
 ## Not measured
 
-No timings for any row. In a small trial ran: start-up behavior of both clients, the rollback fixture, the fake chat models. Django, Celery and recording rows are read in the docs.
+No timings for any row. In a small trial ran: start-up behavior of both clients, the rollback fixture, the fake chat models, the Django template database, eager Celery. The other Django, Celery and recording rows are read in the docs.

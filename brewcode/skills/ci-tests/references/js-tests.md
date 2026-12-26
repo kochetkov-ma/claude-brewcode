@@ -43,7 +43,7 @@ Vitest 5 upgrade: needs Vite 6.4 and Node 22.12. `clearMocks` is on by default, 
 
 - Pull request: `vitest run --changed origin/main` with full history; everything on main. The import graph does not see files read by path, database schemas, generated code: add them to `forceRerunTriggers`, and repeat its defaults (`package.json`, vitest and vite configs).
 - While editing: `--since-last-run` (needs 5.1, experimental), then `--last-failed`.
-- Shards: `--shard=i/n --reporter=blob`, upload `.vitest` with `include-hidden-files: true`, then `vitest run --merge-reports`. Split by number of FILES, not by time: divide the slowest file first. On one machine with many cores, 4 shards with `VITEST_MAX_WORKERS=7` relieve the main thread.
+- Shards: `--shard=i/n --reporter=blob`, upload `.vitest` (before 5: `.vitest-reports`) with `include-hidden-files: true`, then `vitest run --merge-reports`. Split by number of FILES, not by time: divide the slowest file first. On one machine with many cores, 4 shards with `VITEST_MAX_WORKERS=7` relieve the main thread.
 - Shuffle gives up "slowest file first": keep it for the proof or a nightly run.
 - Hangs: `--detect-async-leaks` (slow).
 

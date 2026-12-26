@@ -29,7 +29,7 @@ Versions: `curl -s https://registry.npmjs.org/<pkg>/latest | jq '{version, peerD
 3. Cache the store of the package manager. `actions/setup-node` caches by itself ONLY for npm, and only if `packageManager` or `devEngines.packageManager` names npm; else `cache: npm|pnpm|yarn`. Monorepo: `cache-dependency-path: '**/package-lock.json'`.
 4. Worth one measurement: cache `node_modules` with key OS + arch + Node version + lockfile hash, no `restore-keys`, and SKIP the install on an exact hit. Output of install scripts that lies elsewhere (Prisma client, browsers) is missing then.
 5. pnpm: its docs do not promise that a store cache is faster: compare restore + install with a plain install. `pnpm cache path` holds the lockfile verification log, the dominant cost once the store is warm: cache it too. `trustLockfile: true` skips that check: only in closed repositories, and only with a yes.
-6. pnpm: no Corepack (a shim on every call). `pnpm/setup` with `cache: true` installs pnpm, Node and dependencies in one step.
+6. pnpm: no Corepack (a shim on every call). `pnpm/setup` with `cache: true` installs pnpm, Node and dependencies in one step, but needs pnpm 11 or newer. Older: `pnpm/action-setup`, then `actions/setup-node` with `cache: pnpm`, then the install.
 7. Only what the job needs: `pnpm install --filter <pkg>...`, `yarn workspaces focus <pkg>`, `npm ci --omit=dev` for the image. Docker: `pnpm fetch` before `COPY . .`, then `pnpm install --offline`.
 
 Check: the log shows a cache hit; restore + install + save of three runs on one lockfile is below the plain install.
