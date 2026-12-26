@@ -33,7 +33,6 @@ awk -F'\t' '{ s[$2] += $1 } END { for (k in s) print s[k] "\t" k }' tests.tsv | 
 ```
 - Compare columns 2 and 3, sorted, before and after each change: fewer rows than planned = the speed-up is false. Maven keeps reports of deleted classes in `target/`: count after `clean`. Look at skipped tests too.
 - XML times leave out container start and most of the context start. Task wall time much larger than the sum / forks -> the target is fixtures, forks and contexts, not tests.
-- CPU time of the Gradle daemon does not reach the shell: measure with `--no-daemon`, or report wall time only.
 
 ## 3. Gradle
 
@@ -59,7 +58,7 @@ tasks.withType<Test>().configureEach {
 - A suite made with `testing.suites` is NOT part of `check`: `tasks.check { dependsOn(testing.suites.named("integrationTest")) }`. Look whether CI really runs it.
 - Before 9.9 `--tests` did not filter ArchUnit rules and Spek scopes: they ran in every filtered job.
 - `org.gradle.test-retry` only with `failOnPassedAfterRetry = true`: it shows flaky tests instead of hiding them.
-- Several jobs: no built-in split by time. Split by module or suite, or by class lists from `tests.tsv` through `filter { includeTestsMatching(...) }`. Guard: the executed classes of all parts together = the full list, 0 unexpected skips.
+- Several jobs: no built-in split by time. Split by module or suite, or by class lists from `tests.tsv` through `filter { includeTestsMatching(...) }`.
 
 **In CI**
 - One call `./gradlew build` beats three steps; several calls in one job share the daemon, `--no-daemon` in each step throws that away. `clean` on a fresh checkout is waste.
@@ -103,9 +102,9 @@ junit.jupiter.execution.parallel.mode.classes.default=concurrent
 
 - JaCoCo only in the job that reports. Several suites: plugin `jacoco-report-aggregation`; Maven goal `report-aggregate`. After `FROM-CACHE` check that the report still exists.
 - A JaCoCo upgrade filters more generated Kotlin code: the percentage can move without a new test. Compare lines, not percentages.
-- PIT on critical packages: `targetClasses`, `threads` (default 1) or feature `+auto_threads`. `withHistory` writes to the temp folder and ignores the explicit history files: in CI set those files and store them. History is a heuristic: nightly without it. `pit.dryRun` lists without analysing. New versions need Java 17 at run time.
-- Worth adding: money, rights, state machines, retry and give-up branches, mapping of foreign errors, `@Version` conflicts, queries on the real engine instead of H2.
-- Worth deleting: getters, tests that only `verify()` mocks, the same case at three levels, one context-load test per module.
+- PIT on critical packages: `targetClasses`, `threads` (default 1) or feature `+auto_threads`. `withHistory` writes to the temp folder and ignores the explicit history files: in CI set those files and store them. History is a heuristic: nightly without it. Kotlin gives noise. `pit.dryRun` lists without analysing. New versions need Java 17 at run time.
+- Often missing: `@Version` conflicts, state machines, mapping of foreign errors, queries on the real engine instead of H2.
+- Often needless: tests that only `verify()` mocks; a context-load test in every module (one stays: `spring.md` 3).
 
 ## 7. Not measured
 

@@ -1,8 +1,8 @@
 # Fewer tests, and a place for the slow ones
 
-Checked 2026-12-26; docs may run ahead: check a flag with `--help`; look versions up, never copy one.
+Checked 2026-12-26.
 
-The gain is time and less to maintain. A count is a rough aim, never a quota. A cut saves time only where the deleted tests are expensive: read the profile first, fix shared setup first (`measure.md` 3), then decide how deep to go.
+A count is a rough aim, never a quota. A cut saves time only where the deleted tests are expensive: read the profile first, fix shared setup first (`measure.md` 3), then decide how deep to go.
 
 ## 1. Order
 
@@ -26,7 +26,7 @@ The gain is time and less to maintain. A count is a rough aim, never a quota. A 
 | 6 | has the same steps as its neighbour, other data | one table |
 | 7 | does not let you finish "fails alone when ..." in one line | delete |
 
-- Critical: money, sign-in, rights, data integrity, tenant isolation, secrets, public contracts, migrations, plus what the project names. Row 4 counts there only after a break has shown the other test red.
+- Critical: the list in `SKILL.md`, Safety, and in your brief. Row 4 counts there only after a break has shown the other test red.
 - "Another test covers it" needs the name of that test, and it must run in the same place: a guard that now stands only in the slow command is a loss for the daily run. Name it.
 - A test that no command ever runs (wrong folder, tag, name pattern): run it first, then decide. Skipped for months: fix, or delete with its reason in the report.
 
@@ -44,13 +44,13 @@ The gain is time and less to maintain. A count is a rough aim, never a quota. A 
 
 - A failure must name its row and the broken rule. A failure text that says only "expected true" is a loss.
 - One behavior per test. Long tests that swallow five behaviors lower the count and get split again within days.
-- After a rewrite check that each test **can fail**. Seen after such rewrites: two empty lists compared, two literals compared, a loop over no rows, an assert behind an early return. Assert the number of rows first.
+- After a rewrite check that each test **can fail** (`proof.md` 4). Assert the number of rows first.
 - A test that got faster by checking less is a loss: did the wait hide a real fault (second visit, slow answer, clean-up)?
 - Report lines and CPU time next to the count.
 
 ## 5. Slow tests: which and where
 
-Slow = measured time on a quiet machine, not the label and not a time under load. First make it fast; the slow place is no parking lot. Everything the agreed place takes from CI is reported as moved.
+Slow = measured time, not the label; under load measure it again. First make it fast; the slow place is no parking lot.
 
 | Place | Build | Traps |
 |---|---|---|
@@ -58,9 +58,7 @@ Slow = measured time on a quiet machine, not the label and not a time under load
 | Nightly | scheduled job on the default branch, runnable by hand | GitHub tells only the person who last changed the cron line, may delay or drop runs at the full hour, and switches the schedule off after 60 days without activity in a public repository. Add an alert to a person: a night run nobody sees is no test |
 | Local command | one named command beside the others (`make`, package script, task) | below |
 
-A test for a system the user's machine lacks (Windows, another CPU, a cloud service) stays in CI in every case.
-
-**Local command.** Parts side by side, one result per part, rc 1 if any part fails; parts that measure time run alone and last. Bash 3.2 has no `wait -n`; a result comes only from `wait` on the id of the part.
+**Local command.** Parts side by side, one result per part, rc 1 if any part fails; parts that measure time run alone and last. Bash 3.2 has no `wait -n`.
 
 ```bash
 #!/usr/bin/env bash
@@ -81,7 +79,7 @@ exit "$red"
 
 - It never marks the tree as tested and never replaces the normal run.
 - Run it once for real on the user's machine, on a frozen copy: a peer who saves a file during the run makes it red.
-- Containers: a Docker VM may not share the temp folder, a mount of it is then **empty without an error**. Pipe files in: `COPYFILE_DISABLE=1 tar --no-xattrs -cf - . | docker run --rm -i ...` (both only on macOS; without them `._*` files arrive and break tools that read every file). Force the native platform, else an old foreign image runs emulated.
+- In containers: pipe the files in and force the native platform (`containers.md`, "Tests next to the database").
 - Document it where the other commands stand and name the changes that make it due. A rule nobody meets in the daily work is forgotten.
 
 ## 6. In the same step
@@ -96,4 +94,4 @@ rg -n --hidden -g '!.git' -F -f "/abs/logs/names.txt" .
 
   (rc 1 = no hit; an empty `names.txt` finds nothing. Names like `index` or `conftest` hit everywhere: search those by path.)
 - Delete fixtures, mocks and snapshots that only deleted tests used.
-- One line in the project's test rules, so that the suite does not grow back: "A test needs a behavior or a past bug that it alone protects; same steps, other data = a row." No such file: put it where the test commands are documented.
+- One line in the project's test rules (the plan names it), so that the suite does not grow back: "A test needs a behavior or a past bug that it alone protects; same steps, other data = a row." No such file: put it where the test commands are documented.

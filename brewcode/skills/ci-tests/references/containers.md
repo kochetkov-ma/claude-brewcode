@@ -46,7 +46,7 @@ COPY --link --chown=10001:10001 --from=build /out /app/
 - Same libc in build and runtime stage.
 - Size = compressed download, not `docker images`: digest of the platform from `docker buildx imagetools inspect --raw IMAGE`, then `docker buildx imagetools inspect --raw IMAGE@DIGEST | jq '[.layers[].size]|add'`. Where it is: `docker history`, `dive`.
 - One look at the layers first: if runtime, fonts or a browser dominate, stop. Never alpine or distroless for speed alone.
-- Slimmer image: compare package and library lists old against new, load each native library in the build (`ldd`, `dlopen`), start the image, make one real call. A build check for one library misses the next.
+- Slimmer image: prove it by `proof.md` 8.
 
 ## Services and health checks
 
@@ -68,7 +68,7 @@ services:
 
 ## Tests next to the database
 
-**Measure the round trip before you cut a test:** 1,000 x `SELECT 1` over one connection from the place where the tests run. Docker's port forwarding on a Mac costs milliseconds per query, the same network next to nothing; a slow transport looks like too many tests. Then run the OLD suite once more next to the database:
+Measure the round trip (`measure.md` 3) before you cut a test: Docker's port forwarding on a Mac costs milliseconds per query, the same network next to nothing. The suite next to its database:
 ```bash
 git archive HEAD | docker run --rm -i --network container:test-pg --tmpfs /w:exec -w /w test-image sh -c 'tar -xf - && make test'
 ```
@@ -76,9 +76,8 @@ git archive HEAD | docker run --rm -i --network container:test-pg --tmpfs /w:exe
 - `git archive` holds committed files only. Uncommitted ones: `COPYFILE_DISABLE=1 tar --no-xattrs -cf - PATHS` on a Mac, else `._*` files break migrations and loaders.
 - Pipe files in instead of mounting: file sharing is slow on a Mac, and a mounted temp folder can be silently empty when the VM does not share it.
 - Force the native platform (`--platform linux/arm64` or `linux/amd64`): a tag last pulled for the other one runs emulated, many times slower.
-- Several suites at once can exhaust the memory of the Docker VM: dying workers are no flaky tests.
 
-**Server without durability,** tests only: `fsync=off`, `synchronous_commit=off`, `full_page_writes=off`: 2-4x more small commits `[M]`; a tmpfs for the data adds little and costs memory. From Postgres 18 mount it at `/var/lib/postgresql`; with the old `/var/lib/postgresql/data` the container ends at start `[M]`.
+**Server without durability** (`command` above), tests only: 2-4x more small commits `[M]`; a tmpfs for the data adds little and costs memory. From Postgres 18 mount it at `/var/lib/postgresql`; with the old `/var/lib/postgresql/data` the container ends at start `[M]`.
 
 **Isolation per test, fastest that fits:** transaction rollback (not for code that opens its own connection, not for isolation levels) -> copy of a template database -> empty the tables (only after a test that wrote; compare `DELETE` children first with `TRUNCATE`, which is slow for many small tables) -> new container (last choice).
 
@@ -107,8 +106,6 @@ Prebuild on main (`devcontainer build --push`, or `devcontainers/ci` with `cache
 
 ## Delivery
 
-- Health 200 is not enough, the old container answers it too: compare commit or version, plus one real read through the database.
 - Fail loudly: `docker compose up -d --wait`; `kubectl rollout status --timeout=5m`: Kubernetes only reports the missed deadline -> `kubectl rollout undo`, or Helm `--rollback-on-failure` (older: `--atomic`).
-- Roll back = deploy the previous digest: keep it in the registry and on the host, no rebuild; practise it once.
+- Roll back = deploy the previous digest: keep it in the registry and on the host, no rebuild.
 - It works only with a compatible schema: expand -> migrate -> contract in separate releases.
-- Release time = queue + build + approval + rollout; long approvals are no CI problem.

@@ -76,7 +76,7 @@ Key: `tsc-<hash of lockfile and tsconfig*.json>-<sha>`, `restore-keys` = the sam
 - Nx: `nx affected -t lint test build` with `nrwl/nx-set-shas`: base = last GREEN commit of main. With "previous commit" the packages of a red push are never tested again. Atomizer (one task per spec file) needs Nx Cloud.
 - **`@nx/s3-cache`, `gcs-cache`, `azure-cache`, `shared-fs-cache` are deprecated: cache poisoning, CVE-2025-36852, not repairable.** The same flaw sits in every cache that pull requests write and `main` reads.
 - pnpm alone: `pnpm --filter "...[origin/main]" test`.
-- Everything runs on `main` or nightly, whatever the selection says. "0 selected" is printed with its reason, never just green.
+- Everything runs on `main` or nightly, whatever the selection says.
 
 ## 7. Not measured
 

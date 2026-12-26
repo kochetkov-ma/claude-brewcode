@@ -94,8 +94,8 @@ Vitest 5 upgrade: needs Vite 6.4 and Node 22.12. `clearMocks` is on by default, 
 ## 7. Coverage and mutation
 
 - **Files no test loads are missing** from the Vitest report: `coverage.include: ['src/**/*.{ts,tsx}']`; Jest `collectCoverageFrom`. First this, then read percentages.
-- Gate on changes: `--coverage.changed=origin/main`. Thresholds per critical folder by glob; a negative number = uncovered items allowed.
-- Stryker on critical folders: `npx stryker run --incremental --mutate "src/billing/**"`, store `reports/stryker-incremental.json`. Incremental does not see changed dependencies, environment or snapshots: a full run now and then. Its Vitest runner: threads only, no Browser Mode. `ignoreStatic: true` drops the slowest mutants.
+- Thresholds per critical folder by glob; a negative number = uncovered items allowed.
+- Stryker on critical folders: `npx stryker run --incremental --mutate "src/billing/**"`, store `reports/stryker-incremental.json`. It never fails unless `thresholds.break` is set. Incremental does not see changed dependencies, environment or snapshots: a full run now and then. Its Vitest runner: threads only, no Browser Mode. `ignoreStatic: true` drops the slowest mutants.
 - `fast-check` for parsers, money, dates, round trips: log the seed. `knip` finds dead code: delete it instead of testing it.
 - `page.coverage` of Playwright works in Chromium only.
 

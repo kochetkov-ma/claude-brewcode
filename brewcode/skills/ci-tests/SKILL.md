@@ -36,7 +36,7 @@ Start the final report with one line in the user's language: `<direction>, <scop
 | `more.md` | tests are added |
 | `ci.md` | `.github/workflows/` |
 | `ci-other.md` | `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `.buildkite/`, `azure-pipelines.yml`; without a GitHub workflow also "Graph" and "Security" of `ci.md` |
-| `containers.md` | `Dockerfile*`, `docker-bake.hcl`, `compose*.y*ml`, `.devcontainer/`, Testcontainers, tests on a real database |
+| `containers.md` | `Dockerfile*`, `docker-bake.hcl`, `*compose*.y*ml`, `.devcontainer/`, Testcontainers, tests on a real database |
 | `python.md` | `pyproject.toml`, `requirements*.txt`, `setup.cfg`, `tox.ini`, `Pipfile`, `manage.py` |
 | `python-web.md` | `fastapi`, `starlette`, `django`, `flask`, `celery`, `langchain*`, `langgraph` or an LLM SDK as a dependency |
 | `jvm.md` | `gradlew`, `build.gradle*`, `settings.gradle*`, `pom.xml` |
@@ -79,23 +79,23 @@ By `plan.md`, as the text of one `AskUserQuestion`, header `Plan`, at most 1,500
 1. **Start.** Clean tree: new branch. Else, or with fresh changes of somebody else: own worktree. Tests deleted or times compared: also a worktree `old` at the start commit. Both beside the repository: a Docker VM may not share the temp folder. Ignored files are missing there: install, copy local config. Note what already fails. Versions only if the prompt asks: own first commit, green on the old suite before a test changes.
 2. **Environment and shared setup.** Then measure the **old** suite again: it decides how deep a cut must go.
 3. **CI and containers.** Longest chain first, then caches.
-4. **Slow tests** to their place; run them there once for real. What the user's machine lacks a system for stays in CI.
-5. **Tests.** Cut by `fewer.md` or write by `more.md`; a number is an aim, never a quota. "Keep": test names stay identical.
+4. **Slow tests** to their place; run them there once for real. What needs a system the user's machine lacks (another OS or CPU, a cloud service) stays in CI.
+5. **Tests.** Cut by `fewer.md` or write by `more.md`. "Keep": test names stay identical.
 
 A speed change stays only if it saves over 5 % of its target and more than equal runs differ. The plan is the ceiling: a wider cut, a further delivery step, a version or a paid service goes under `Open:`. Run `date` at each stage; at the limit finish or undo it, then step 6. Production code changes only for a real bug a kept test shows, in its own commit; a big or public change goes under `Open:`.
 
 ## 6. Proof, delivery, report
 
-- **Proof** by `proof.md`. `main` moved: bring it in first. Red -> back to the cause.
-- **Delivery** exactly as agreed, checks green, no admin bypass. Release only by the project's own process, and never when this run changed the publishing steps (`Open:`). Then look at one real run. Remove your own worktrees and containers; the logs stay.
-- **Report**: verdict in one sentence; table Before / After / Change with Tests (deleted, merged, new), Local suite wall / CPU and CI median with load, runs, event, cache state, **Moved out of CI, not faster** (tests, command, when due); `Proof:` breaks caught of tried, rows restored, random orders, fresh checkout; `Not proven:`; `Taken back:`; `Delivered:`; `Logs:`. Stale numbers are measured again.
+- **Proof** by `proof.md`. Red -> back to the cause.
+- **Delivery** exactly as agreed, checks green, no admin bypass. Release only by the project's own process, and never when this run changed the publishing steps (`Open:`). Remove your own worktrees and containers; the logs stay.
+- **Report**: verdict in one sentence; table Before / After / Change with Tests (deleted, merged, new), Local suite wall / CPU and CI median with load, runs, event, cache state, **Moved out of CI, not faster** (tests, command, when due); `Proof:` breaks caught of tried, rows restored, random orders, fresh checkout; `Not proven:`; `Taken back:`; `Delivered:`; `Logs:`.
 
 ## Safety
 
 - Required checks keep their names; a renamed or filtered one needs a gate job that always runs. Never change or bypass branch protection.
 - No job gets more rights, no job with secrets runs pull request code; no new `pull_request_target` or `workflow_run`. No `continue-on-error`, `--no-verify`, softer install or dropped scan. A rebuilt gate is proven by one run that must fail.
 - Critical = money, sign-in, rights, data integrity, tenant isolation, secrets, public contracts, migrations, what the project names. Such a test goes only after a break shows another one red. A test that checks real data, config or the package never goes.
-- A red or flaky test may be a real bug: no deletion, retry, skip or longer limit for being red.
+- A red or flaky test may be a real bug: no deletion, retry, skip, longer limit or weaker assert for being red.
 - Files, stashes, branches, worktrees and processes of others stay untouched. No global Docker prune, no `pkill -f`, one full suite at a time. Paid or live services and uploads (build scans) only if the plan names them.
 
 ## Agents

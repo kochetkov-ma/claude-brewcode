@@ -1,6 +1,6 @@
 # GitLab, CircleCI, Jenkins, Buildkite, Azure
 
-Checked 2026-12-26; docs may run ahead: check a key in the linter of the system; look versions up, never copy one. Read in the docs, not run. Longest chain, cache proof and the never-cut list: `ci.md`, sections "Graph" and "Security".
+Checked 2026-12-26; docs may run ahead: check a key in the linter of the system; look versions up, never copy one. Read in the docs, not run. Longest chain: `measure.md` 4; cache proof: `proof.md` 6.
 
 ## GitLab CI
 
@@ -44,7 +44,7 @@ default: { interruptible: true }
 
 ## Shard index
 
-CircleCI (`CIRCLE_NODE_INDEX`) and Buildkite count from 0, GitLab and Azure from 1, GitHub has only what you write into the matrix. A tool that expects the other base skips one shard, and everything stays green. Proof: sum of the tests of all shards = tests of one full run, and no shard ran zero.
+CircleCI (`CIRCLE_NODE_INDEX`) and Buildkite count from 0, GitLab and Azure from 1, GitHub has only what you write into the matrix. A tool that expects the other base skips one shard, and everything stays green. Proof: `proof.md` 7.
 
 ## Not measured
 

@@ -64,7 +64,7 @@ async def session(engine):
 - HTTP level: `pytest-recording` + `@pytest.mark.vcr`, keys removed by `filter_headers` in `vcr_config`; look into a new cassette before the commit. In CI `--record-mode=none --block-network`. An `addopts = "--record-mode=once"` from the LangChain docs calls the paid API as soon as a cassette is missing.
 - `--block-network` does not stop tests marked `vcr` while recording is on.
 - A changed prompt makes cassettes stale by design: record again on purpose, in one named job.
-- Live tests behind a marker, off by default (`-m "not integration"`); check structure (tool name, arguments), not wording; cap the output tokens. Quality evals: nightly or by label. Never start a paid run without a yes.
+- Live tests behind a marker, off by default (`-m "not integration"`); check structure (tool name, arguments), not wording; cap the output tokens. Quality evals: nightly or by label.
 - Add: broken tool arguments, 429 and timeout of the provider, empty stream, token limit: all possible with fakes.
 
 ## Not measured

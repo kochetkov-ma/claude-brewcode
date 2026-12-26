@@ -71,7 +71,7 @@ So the pull request job is a plain `go test ./...` on a working cache: this IS "
 | `t.Parallel()` | for tests that WAIT (I/O, containers) | CPU-bound tests gain only free cores; not with `t.Setenv`, `t.Chdir`; globals -> `-race` first |
 | `-p`, `-parallel` | `-p` = packages at once, `-parallel` = tests inside ONE binary; both default to GOMAXPROCS and multiply | `-p 1` for a shared database slows the whole repository: a database per package. Waiting tests: `-parallel 16` on 4 cores is fine |
 | CPU limit | since 1.25 GOMAXPROCS follows the container limit | older Go: set `GOMAXPROCS` |
-| `-race` | docs: 2-20x time, 5-10x memory; needs cgo | keep it required, as its own job beside the plain one |
+| `-race` | docs: 2-20x time, 5-10x memory; needs cgo | keep it required, as its own job (2.3) |
 | `testing/synctest` (needs 1.25) | fake clock: retries, timeouts, tickers without waiting | no real network or process; a goroutine blocked on a mutex or syscall stops the clock |
 | `httptest.NewTestServer(t, h)` (needs 1.27) | in-memory network, works inside synctest, closes itself | `srv.URL` is empty before `srv.Client()` was called |
 | `TestMain` | setup once per PACKAGE: 20 packages = 20 containers | `os.Exit` skips `defer`; returning after `m.Run()` is enough |
@@ -84,13 +84,12 @@ So the pull request job is a plain `go test ./...` on a working cache: this IS "
 ## 4. Databases and containers
 
 1. One container per run: a CI service or one started step + DSN by variable; locally testcontainers. In `TestMain` it is one per package.
-2. State per test: rollback (code takes a `pgx.Tx` or an interface) -> template database -> new container. Details: `containers.md`.
+2. State per test: `containers.md`. For rollback the code takes a `pgx.Tx` or an interface.
    - `pgtestdb` clones a migrated template per test, so `t.Parallel()` works across packages. Look at its last release first.
-   - testcontainers-go `Snapshot` / `Restore` resets the ONE database: no parallel tests; it must not be named `postgres`.
+   - testcontainers-go `Snapshot` / `Restore` resets the ONE database: no parallel tests.
 3. `WithReuseByName`: packages race on the first start, state stays. Wait strategies instead of `time.Sleep`.
-4. `TESTCONTAINERS_RYUK_DISABLED=true` only on throwaway runners.
-5. `pgxmock` compares SQL text and finds no SQL error: real Postgres. sqlc: `sqlc diff` and `sqlc vet` in the lint job.
-6. `//go:build integration` also hides code from vet, lint and the editor: at least `go vet -tags=integration ./...` on every pull request. With `t.Skip()` on a missing DSN, CI must fail when the variable is missing.
+4. `pgxmock` compares SQL text and finds no SQL error: real Postgres. sqlc: `sqlc diff` and `sqlc vet` in the lint job.
+5. `//go:build integration` also hides code from vet, lint and the editor: at least `go vet -tags=integration ./...` on every pull request. With `t.Skip()` on a missing DSN, CI must fail when the variable is missing.
 
 ## 5. Lint, build, Docker
 
@@ -110,10 +109,10 @@ go test -cover ./... -args -test.gocoverdir="$PWD/cov/unit"
 go build -cover -coverpkg=./... -o app ./cmd/app && GOCOVERDIR=cov/int ./app
 go tool covdata textfmt -i=cov/unit,cov/int -o merged.txt && go tool cover -func=merged.txt
 ```
-3. Gaps: `go tool cover -func=c.out | sort -k3 -n | head -40`; first error branches, sign-in, money, migrations, cancelled `context`, foreign input.
+3. Gaps: `go tool cover -func=c.out | sort -k3 -n | head -40`; rank by `more.md` 2; often missing: error branches, cancelled `context`.
 4. Mutation: `gremlins unleash --diff origin/main ./internal/billing`: each LIVED mutant = a missing assert. It runs only the tests of the mutant's package; `--integration` runs all, slowly.
 5. Fuzz: `go test` always runs the seeds in `testdata/fuzz/`: commit found crashers. Fuzzing itself nightly, one target per call: `go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 60s ./parser`; keep `$(go env GOCACHE)/fuzz`.
-6. Delete: tests of generated code and getters, mocks that repeat the code, one case at handler, service and repository. Keep decisions at the service, one good path + error mapping per handler.
+6. One case tested at handler, service and repository: keep decisions at the service, one good path + error mapping per handler.
 
 ## 7. Frameworks
 

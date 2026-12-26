@@ -1,12 +1,12 @@
 # More tests where mistakes cost most
 
-Checked 2026-12-26; docs may run ahead: check a flag with `--help`; look versions up, never copy one. Flags of the runners: the language file.
+Checked 2026-12-26. Flags of the runners: the language file.
 
 The goal is covered risk. A percentage is only a pointer to gaps, never the aim.
 
 ## 1. An honest map first
 
-- **Files that no test loads are missing in many reports**, so the percentage is too good. Count them first: Vitest `coverage.include`, Jest `collectCoverageFrom`, coverage.py `source`; Go lists packages without tests with `go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...`; JVM: a module without tests may have no report at all.
+- **Files that no test loads are missing in many reports**, so the percentage is too good. Count them first: JavaScript `js-tests.md` 7, Go `go.md` 1, coverage.py `source`; a JVM module without tests may have no report at all.
 - Measure branches, not lines, where the tool can. Exclude generated code, not hard code.
 - Merge unit and integration data before you read gaps.
 - Look for tests that exist and never run (folder, name pattern, tag, skip): switching one on is the cheapest new test.
@@ -20,7 +20,7 @@ Untested branches x churn x risk; write from the top, stop at the limit of the p
 git log --since=6.months --name-only --pretty=format: -- "<source folder>" | grep . | sort | uniq -c | sort -rn | head -40
 ```
 
-- Risk: money, sign-in, rights, tenant isolation, data that cannot be restored, migrations, public contracts, input from outside.
+- Risk: the critical areas (`SKILL.md`, Safety), data that cannot be restored, input from outside.
 - Past bugs are the best map: `git log -i --grep=fix --name-only` for the same folders. A fix without a test comes first.
 - Covered is not checked: a line that runs without an assert counts as a gap. Section 5 finds these.
 
@@ -52,7 +52,7 @@ Plus one case through the public entry that shows the parts are wired together. 
 
 Gate the **changed lines**, not a global number: a global limit blocks innocent changes or lets untested code through in a big project.
 
-- Any language with Cobertura, Clover, JaCoCo or LCOV output: `diff-cover coverage.xml --compare-branch=origin/main --fail-under=80`. It needs the history (`fetch-depth: 0`) and counts lines, not branches. Vitest has `--coverage.changed=origin/main`.
+- Any language with Cobertura, Clover, JaCoCo or LCOV output: `diff-cover coverage.xml --compare-branch=origin/main --fail-under=N`. It needs the history (`fetch-depth: 0`) and counts lines, not branches. Vitest has `--coverage.changed=origin/main`.
 - Critical folders may have their own limit, set at the value reached now, so that it can only rise.
 - Coverage runs in one job, not in every matrix cell; split runs: merge first, then one limit.
 - Start the limit at what the last merged changes would have passed. Prove the gate once with a change that must fail.
@@ -61,13 +61,7 @@ Gate the **changed lines**, not a global number: a global limit blocks innocent 
 ## 5. Mutation tools: is it checked, not only run?
 
 They change the code and count changes that no test notices; each survivor is a missing assert. Only on critical folders, nightly or by hand, never on the longest chain. A new tool needs a line in the plan.
-
-| Stack | Start | Trap |
-|---|---|---|
-| Python | `mutmut run "<module>*"` | rc 0 with survivors unless `--exit-code` |
-| JVM | PIT with `targetClasses` | one thread by default (`threads`); Kotlin gives noise |
-| TypeScript, JavaScript | `npx stryker run --incremental --mutate "src/billing/**"` | never fails unless `thresholds.break` is set; incremental misses changed dependencies |
-| Go | `gremlins unleash --diff origin/main ./internal/billing` | uses only the tests of the package itself |
+Commands and traps of mutmut, PIT, Stryker and gremlins: the language file.
 
 No tool installed: the breaker does the same by hand on the critical rules.
 
@@ -77,4 +71,4 @@ Getters and generated code; "is not null"; snapshots nobody reads; tests that re
 
 ## 7. Budget
 
-New tests may not make the longest chain longer. Share the setup first (`measure.md` 3), then add. Compare CI after the last test with the baseline; over it -> find the expensive new ones, move them a level down, or run them beside the chain. Write one line "what earns a test" into the project's test rules.
+New tests may not make the longest chain longer. Share the setup first (`measure.md` 3), then add. Compare CI after the last test with the baseline; over it -> find the expensive new ones, move them a level down, or run them beside the chain. Write one line "what earns a test" into the project's test rules (the plan names it).

@@ -47,8 +47,8 @@ Then run with `logging.level.org.springframework.test.context.cache=DEBUG` and r
 - **Frequent bug:** `@Testcontainers` + `@Container static` stops the container after the CLASS, but the cached context lives on and points to a dead container. Use containers as `@Bean` in a shared `@TestConfiguration`, or `@ImportTestcontainers`.
 - As beans there is one container per context: a split cache multiplies containers too. One for the whole JVM: `static { start(); }` in a base class, no `stop()`; Ryuk removes it.
 - `spring.testcontainers.beans.startup=parallel` when a context starts several.
-- The JUnit extension of Testcontainers supports sequential execution only. `withReuse(true)` is not for CI.
-- Test database only: `withCommand("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")`, data folder with `withTmpFs(...)`.
+- The JUnit extension of Testcontainers supports sequential execution only.
+- Test database without durability: `withCommand("postgres", "-c", "fsync=off", ...)`, all three flags in `containers.md`.
 - Flyway / Liquibase: with one container later contexts only validate; with a container per context the whole history runs each time. Long history -> baseline migration (`B<version>__name.sql`) for new databases, or a migrated template database.
 - `flyway.clean()` + `migrate()` in `@BeforeEach`: replace by rollback or truncate.
 - `ddl-auto=create-drop` does not test migrations: one job stays on real migrations with `spring.jpa.hibernate.ddl-auto=validate`.
@@ -68,4 +68,4 @@ Then run with `logging.level.org.springframework.test.context.cache=DEBUG` and r
 
 ## 7. Not measured
 
-No source gives numbers for context reduction, slices, tmpfs or the pause modes: measure each on this project. The lock is read in the source of `DefaultCacheAwareContextLoaderDelegate` (main branch).
+No source gives numbers for context reduction, slices or the pause modes: measure each on this project. The lock is read in the source of `DefaultCacheAwareContextLoaderDelegate` (main branch).

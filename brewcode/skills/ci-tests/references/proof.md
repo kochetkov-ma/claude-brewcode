@@ -1,18 +1,18 @@
 # Proof
 
-Checked 2026-12-26; docs may run ahead: check a flag with `--help`; look versions up, never copy one.
+Checked 2026-12-26.
 
-Bring in `main` first, then prove, then fix, then prove the fixed part again. Work that ran on another commit proves nothing about this one. `main` moved during the work: run the **whole** suite after bringing it in; a helper you deleted may have a new user there.
+Bring in `main` first, then prove, then fix, then prove the fixed part again. `main` moved during the work: run the **whole** suite after bringing it in; a helper you deleted may have a new user there.
 
 | Direction | Sections |
 |---|---|
-| all | 1, 5, 9, and 6-8 for what was changed |
+| all | 1, 5, 9-11, and 6-8 for what was changed |
 | fewer | also 2, 3, 4 |
 | more | also 3 (new tests red once), 4 |
 
 ## 1. Names
 
-Test names old and new, both from the **report of a real run** (JSON or JUnit XML), never from a list command: some count a whole table as one row, so lost rows stay invisible. `new = old - named deletions + named additions`; a merged test names its rows. Keep and CI only: the lists are identical. Compare the number of **executed** and of skipped tests too, also in the CI log: a filter there does not show locally.
+Test names old and new, both from the **report of a real run**, never from a list command: lost rows of a table stay invisible there. `new = old - named deletions + named additions`; a merged test names its rows. Keep and CI only: the lists are identical. Compare the number of executed and skipped tests also in the CI log: a filter there does not show locally.
 
 ## 2. Coverage, old against new
 
@@ -56,7 +56,7 @@ Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id 
 
 ## 4. Tests that cannot fail
 
-A reader goes through all merged and rewritten tests: empty list against empty list, literal against literal, loop over no rows, assert in a callback that is never called, missing `await`, failure text without the row name, a wait on a state that is already true before the action.
+A reader goes through all merged and rewritten tests: empty list against empty list, literal against literal, loop over no rows, assert behind an early return or in a callback that is never called, missing `await`, failure text without the row name, a wait on a state that is already true before the action.
 
 ## 5. Order, then a fresh checkout
 
@@ -82,12 +82,12 @@ The list of inputs also holds the script itself, its settings and new files not 
 
 ## 7. New parallelism, new runner script
 
-Plant three faults, each must give rc != 0 and name the part: a part that fails, a part killed with `kill -9`, a part that dies half way without a result. Then a part that runs no test. Count the results: fewer results than parts = red. Compare worker numbers with a real run: more workers can be slower or produce false reds on fewer cores, so derive them from the cores.
+Plant three faults, each must give rc != 0 and name the part: a part that fails, a part killed with `kill -9`, a part that dies half way without a result. Then a part that runs no test. Count the results: fewer results than parts = red. Split over machines: the tests of all parts together = one full run, and no part ran zero. Derive worker numbers from the cores and compare them in a real run: more can be slower or give false reds.
 
 ## 8. Smaller or rebuilt image
 
 1. Compare the package lists of old and new (`dpkg-query -W` or `apk info -v`) and the shared libraries; explain each one that is gone.
-2. Load every native library in the build itself, so that a missing one stops it.
+2. Load every native library in the build itself, so that a missing one stops it (`ldd`, `dlopen`).
 3. Start the image, ask for health and version, then make one real call of the function that uses the native part. A health check does not touch it.
 4. Check the real product, not only a small sample package.
 
@@ -97,14 +97,14 @@ Plant three faults, each must give rc != 0 and name the part: a part that fails,
 - All required checks report under their old names. A docs-only change does not wait for a check that never starts.
 - Each rebuilt gate fails once on purpose. Delivery only a branch: run the command of the gate locally, the CI part stands under `Not proven:`.
 - After a merge or release: one real run on `main` or of the release, not a test run by hand. The release that ships the change is often slow (cold caches, all parts changed): say so, do not hide it, and do not use it as "after".
-- After a deploy read the running version, not only a 200. After publishing read the address users read, not one with a cache-breaking parameter.
+- After a deploy read the running version and one real value through the database: the old container answers 200 too. After publishing read the address users read, not one with a cache-breaking parameter.
 
 ## 10. Red or flaky on the way
 
 - First suspect the product, then the test, then the machine. Tests that fail only under load have shown real races and missing fallbacks.
 - Does the old state fail too? Run the same test there, on the same system, before you repair anything.
 - Prove the cure: force the bad order or the slow answer once -> red before the fix, green after. Many green repeats prove little.
-- Never cure with retries, longer limits, skips or a weaker assert. A limit that breaks on a loaded machine measures the machine: pass a clock in, or limit CPU time and time without progress. Look for all limits in the project, not only the one that fired.
+- A limit that breaks on a loaded machine measures the machine: pass a clock in, or limit CPU time and time without progress. Look for all limits in the project, not only the one that fired.
 - A hang needs a guard that prints the stacks and ends the run; a runner that restarts dead workers can repeat a hanging test for ever.
 
 ## 11. Before the report

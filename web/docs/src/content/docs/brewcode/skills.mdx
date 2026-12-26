@@ -1,6 +1,6 @@
 ---
 title: "Skills"
-description: "The 6 brewcode skills, how to write a prompt for them, and the modes every setup shares: status, install, upgrade, enable, disable, uninstall"
+description: "The 7 brewcode skills, how to write a prompt for them, and the modes every setup shares: status, install, upgrade, enable, disable, uninstall"
 order: 11
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx'
 
 # Skills
 
-A skill is a slash command. You start it yourself: Claude never runs one of these six on its own.
+A skill is a slash command. You start it yourself: Claude never runs one of these seven on its own.
 
 | Skill | What you get | Take it when |
 |-------|--------------|-------|
@@ -18,6 +18,7 @@ A skill is a slash command. You start it yourself: Claude never runs one of thes
 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain | the project has several domains, each with its own rules |
 | [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the review command [`/superreview`](/brewcode/skills/review/) for this project | you review changes often |
 | [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve | a user flow has no test that covers it as a whole |
+| [`/brewcode:ci-tests`](/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough | CI or the test suite is slow, or important code has too few tests |
 
 The first two run on the model of your session, the others on Opus.
 
@@ -35,13 +36,13 @@ Write what you want after the command, in any language. A mode word may stand an
 ```
 
 - A mode you name wins. Without one the skill goes by the meaning of the text, so the second line is `disable`.
-- An empty prompt takes the default: `status` if the setup is installed, else `install`. `setup-status` starts with its report, `e2e` with `create`.
+- An empty prompt takes the default: `status` if the setup is installed, else `install`. `setup-status` starts with its report, `e2e` with `create`, `ci-tests` with the question what you want.
 - If it is not clear whether you want something deleted, the skill asks.
 - The final report starts with the mode, why it was chosen, and what it was applied to.
 
 ### No questions: auto
 
-`auto`, or "ask me nothing" in any language, works in every setup, in `e2e`, `publish` and `text-optimize`, and [in its own way](/brewtools/skills/text-human/#what-you-can-ask-for) in `text-human`:
+`auto`, or "ask me nothing" in any language, works in every setup, in `e2e`, `ci-tests`, `publish` and `text-optimize`, and [in its own way](/brewtools/skills/text-human/#what-you-can-ask-for) in `text-human`:
 
 ```text
 /brewcode:teams-setup install auto fast
@@ -50,6 +51,7 @@ Write what you want after the command, in any language. A mode word may stand an
 
 - The skill takes the answer it would recommend and finishes the work. Its report ends with `Decided for you:` and `Open:`.
 - It is never a yes to a deletion: without your yes nothing of yours is deleted.
+- In `ci-tests` it skips only the questions about the goal. The plan is always shown, and [nothing changes before your yes](/brewcode/skills/ci-tests/#auto-and-scripts).
 - Use auto mode (Shift+Tab) with it. In the other modes [Claude Code itself still asks](/brewcode/skills/setup-status/#when-it-does-not-start) for permissions.
 
 ### Size: fast and max
@@ -78,7 +80,7 @@ A plugin update does not touch files in your projects. What to do after one: [Up
     The plugin in one page.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills">
-    Source of the six skills.
+    Source of the seven skills.
   </Card>
   <Card title="Agents" icon="robot" href="/brewcode/agents/">
     Build your own skills, agents, hooks and mods.

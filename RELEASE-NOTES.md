@@ -4,6 +4,20 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.5.0 (2026-12-26)
+
+> Docs: [ci-tests](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/) · [All brewcode skills](https://doc-claude.brewcode.app/brewcode/skills/)
+
+**What changed for you**
+
+- **New skill `/brewcode:ci-tests`: CI and tests in the direction you choose.** Keep all tests and make them faster, cut the ones nobody needs, write more where mistakes cost most, or change only CI. For example `/brewcode:ci-tests fewer tests, slow ones local`, or `/brewcode:ci-tests more tests for billing`. Only you can start it. Without a goal in the prompt it asks for one, for the place of the slow tests and for how far to deliver, from a branch to a release.
+- **It shows a plan with the numbers of your project and changes nothing before you answer `Start`.** For the numbers it may run your own test command once, for at most 10 minutes. `auto` skips the questions, never the plan. In `claude -p` you only get the plan.
+- **Deleted tests are checked, but a rare guard can still get lost.** The skill compares test names and coverage, then another agent breaks the code on purpose and runs the old and the new tests. The report names what was not proven, and every deleted test stays in Git.
+- **A run takes long and costs many tokens.** The limit is 8 agents and 3 hours; name another one in the prompt, for example `at most 4 agents, 1 hour`.
+- **Stacks:** TypeScript and JavaScript, Python, Java and Kotlin, Go; GitHub Actions in depth, GitLab and other CI systems shorter. Any other stack gets the general part.
+
+---
+
 ## v8.4.2 (2026-12-24)
 
 > Docs: [Placeholders in Codex](https://github.com/kochetkov-ma/claude-brewcode/blob/main/brewmod-placeholders/codex/README.md) · [Setup Status: states](https://doc-claude.brewcode.app/brewcode/skills/setup-status/#states)

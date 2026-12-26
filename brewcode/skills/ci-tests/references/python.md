@@ -59,15 +59,14 @@ Run tools in the project's environment: `uv run --no-sync pytest`, `poetry run p
 - `faulthandler_timeout = 120` + `faulthandler_exit_on_timeout = true` (>= 9.0) ends a hung process with a stack dump. With xdist add `--max-worker-restart=0`, else a new worker takes over and the hang goes on.
 - `-x` or `--maxfail=N` for PR feedback; `--ff` needs `.pytest_cache` restored.
 - `strict = true` (>= 9.0) also finds duplicate parameter ids; only with a locked pytest, new strict options join by themselves.
-- `pytest-rerunfailures` is no cure: it hides order faults.
 
-**6. Split over CI jobs** (after xdist): commit `.test_durations` from `pytest --store-durations`, then `pytest --splits 4 --group N --splitting-algorithm least_duration`. The default algorithm is incompatible with random order: tests run twice or never. Proof: sum of the groups = one full run.
+**6. Split over CI jobs** (after xdist): commit `.test_durations` from `pytest --store-durations`, then `pytest --splits 4 --group N --splitting-algorithm least_duration`. The default algorithm is incompatible with random order: tests run twice or never.
 
 **7. Changed tests only:** `pytest --testmon`, `.testmondata` restored and saved per OS and Python. Blind for data files, templates, SQL, environment, C extensions `[mech]`; jobs cannot merge results. PR feedback only, the full run stays on main. Not together with `--cov`.
 
 ## Coverage
 
-- Branch, not line: `branch = true`. Gate on changed lines: `coverage xml`, then `diff-cover coverage.xml --compare-branch=origin/main --fail-under=90` (needs Git history).
+- Branch, not line: `branch = true`. Gate on changed lines: `coverage xml`, then `diff-cover` (`more.md` 4).
 - Core: `sysmon` is the fast one, default from Python 3.14. On 3.12 and 3.13 it cannot measure branches: use it there only for line coverage (`COVERAGE_CORE=sysmon`), else stay on `ctrace`.
 - Silent loss of speed: `concurrency = greenlet` or `gevent` (usual with async SQLAlchemy) makes 3.14 fall back to `ctrace` without a word. Set `core = "sysmon"` (`[run]`, >= 7.9) and look for the warning `no-sysmon`: it is a warning, not an error.
 - **Contexts need `ctrace`:** `COVERAGE_CORE=ctrace pytest --cov=PKG --cov-context=test`. On `sysmon` pytest-cov only warns (`no-sysmon-context`) and more than half of the contexts were missing in a trial: tests then look redundant that are not.
@@ -75,7 +74,7 @@ Run tools in the project's environment: `uv run --no-sync pytest`, `poetry run p
 - Coverage in ONE matrix leg. Shards: `COVERAGE_FILE=.coverage.N` -> `coverage combine` -> `coverage report --fail-under=N`, once. Report commands combine and DELETE the parallel files (>= 7.14); keep them with `--keep-combined` (>= 7.15).
 - Redundant test: with contexts, `coverage json --show-contexts`; a test without a line of its own is a CANDIDATE, a break decides.
 - Mutation: `mutmut run "pkg.module*"` on critical modules, nightly. rc is 0 even with survivors; `--exit-code` adds up 1 failed run, 2 survivor or no test, 4 timeout. `record_all_killers=true` shows which test alone kills a mutant.
-- Level: pure logic -> unit with `parametrize` or `hypothesis`; queries -> real database; HTTP contract -> `schemathesis` with few examples, more at night; third party -> recorded answers.
+- Level: pure logic -> unit with `parametrize` or `hypothesis`; queries -> real database; HTTP contract -> `schemathesis` with few examples, more at night; third party -> recorded answers. Cheap pure data: one loop with `subtests` (>= 9.0), which names the failing row, as each `parametrize` row pays its function fixtures.
 
 ## Install, lint, types
 
@@ -93,10 +92,6 @@ Run tools in the project's environment: `uv run --no-sync pytest`, `poetry run p
 
 - "Lint + types" is one job BESIDE the tests, never before them.
 - PR: lowest + highest Python version; the full matrix on main or nightly.
-
-## Delete or merge
-
-Delete only if another test fails for the same break, or if it tests a library or a mock. Near-copies -> `parametrize`; each row still pays its function fixtures, so for cheap pure data use one loop with `subtests` (>= 9.0), which names the failing row.
 
 ## Not measured
 

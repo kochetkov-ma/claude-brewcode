@@ -29,17 +29,14 @@ while IFS='|' read -r label cmd want_line want_log; do
   check "result $label" "0 $label $want_line log=$label.log; $want_log" "$(m wait "$TMP/log" "$label" | plain); $(tail -n 1 "$TMP/log/$label.log")"
 done <<ROWS
 fails|echo out; echo err >&2; exit 7|rc=7 wall cpu load cores commit=$sha dirty=no|err
-passes|echo ok|rc=0 wall cpu load cores commit=$sha dirty=no|ok
 interrupted|echo up; kill -INT \$\$; echo ignored|rc=130 wall cpu load cores commit=$sha dirty=no|up
 dirty|touch new; echo made|rc=0 wall cpu load cores commit=$sha dirty=no|made
 after-dirty|echo x|rc=0 wall cpu load cores commit=$sha dirty=yes|x
 ROWS
 
 # GIVEN words with spaces and a NAME=value in front WHEN they are the command THEN they arrive whole
-m start "$TMP/log" words 'V=a b' printf '<%s>' 'c d' '*' >/dev/null; m wait "$TMP/log" words >/dev/null
-check 'arguments whole' '<c d><*>' "$(cat "$TMP/log/words.log")"
-m start "$TMP/log" env 'V=a b' bash -c 'echo "$V"' >/dev/null; m wait "$TMP/log" env >/dev/null
-check 'variable whole' 'a b' "$(cat "$TMP/log/env.log")"
+m start "$TMP/log" words 'V=a b' bash -c 'printf "<%s>" "$V" "$@"' _ 'c d' '*' >/dev/null; m wait "$TMP/log" words >/dev/null
+check 'words whole' '<a b><c d><*>' "$(cat "$TMP/log/words.log")"
 
 # GIVEN a busy grandchild WHEN it has ended THEN its CPU time is counted
 m start "$TMP/log" busy bash -c 'bash -c "i=0; while [ \$i -lt 300000 ]; do i=\$((i + 1)); done"; true' >/dev/null
@@ -56,14 +53,14 @@ check 'killed' '4 DIED long group log=long.log' "$(m wait "$TMP/log" long 20 | p
 while IFS='|' read -r name a b c d; do
   check "bad call: $name" '2 ' "$(m "$a" "${b/LOG/$TMP/log}" ${c:+"$c"} ${d:+"$d"})"
 done <<'ROWS'
-label twice|start|LOG|passes|true
+label twice|start|LOG|fails|true
 slash in the label|start|LOG|a/b|true
 accent in the label|start|LOG|é|true
 no command|start|LOG|empty
 no such folder|start|LOG/none|x|true
 unknown label|wait|LOG|never
-seconds are no number|wait|LOG|passes|1m
-unknown verb|stop|LOG|passes
+seconds are no number|wait|LOG|fails|1m
+unknown verb|stop|LOG|fails
 ROWS
 
 # GIVEN the loading table of SKILL.md WHEN compared with the folder THEN both name the same files, each within the limit

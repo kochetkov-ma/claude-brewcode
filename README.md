@@ -75,7 +75,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 
 ## Skills and agents
 
-13 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the four marked * by itself.
+14 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the four marked * by itself.
 
 | Command | What you get |
 |---------|--------------|
@@ -86,6 +86,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain, and one that compares the request with the result |
 | [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the project command `/superreview`: your checks, an intent check, domain experts on request |
 | [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve first |
+| [`/brewcode:ci-tests`](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough: you choose. It shows a plan first and starts after your yes |
 | **[brewtools](brewtools/README.md)** | **text and daily work** |
 | [`/brewtools:text-optimize`](https://doc-claude.brewcode.app/brewtools/skills/text-optimize/) * | prompts and docs with fewer tokens and the same facts |
 | [`/brewtools:text-human`](https://doc-claude.brewcode.app/brewtools/skills/text-human/) * | text that no longer sounds like AI, in English or Russian |

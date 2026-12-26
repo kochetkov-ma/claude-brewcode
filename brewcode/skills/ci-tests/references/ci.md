@@ -12,13 +12,11 @@ gh api "repos/{owner}/{repo}/actions/runs/RUN_ID/jobs?per_page=100" --paginate -
 gh cache list --sort size_in_bytes --json key,ref,sizeInBytes,lastAccessedAt
 ```
 - Second command: run seconds, wait seconds, job. `created_at` of a job with `needs` may not be the time it became ready: compare with the end of its dependency.
-- `attempt > 1` = rerun = sign of flaky tests. Do not use `/actions/runs/{id}/timing`: it is being closed down.
-- Time each conditional job and path-triggered step once: the slow one is often the one that rarely runs, and it blocks the next release.
+- Do not use `/actions/runs/{id}/timing`: it is being closed down.
 - Required checks and queue: `gh api "repos/{owner}/{repo}/rules/branches/main"` AND `.../branches/main/protection`. 404 = none or no right to see it: say "unknown".
 
 ## Graph
 
-- Only the longest `needs` chain sets the wall time; other jobs change cost only.
 - A `needs` without a data dependency (status jobs, lint before test, one platform waiting for another, `max-parallel`) goes.
 - Build once, hand over by artifact. Let tests and image build run side by side, push the image under a candidate tag, promote by digest when all are green: `docker buildx imagetools create -t REPO:VERSION REPO@DIGEST` takes seconds. A release that rebuilds the same commit ships bytes nobody tested.
 - Reuse a green check of the same commit: `gh run list --commit SHA --status success --workflow ci.yml --json databaseId`; empty or any error -> run the tests.
@@ -74,10 +72,9 @@ jobs:
 - Changing which check is required is a settings change of the owner. Without his yes keep the old job name on the gate job.
 - The filter must hold the workflow files, lockfiles, shared code, build config; a full run on main or nightly catches its holes. `paths:` traps: diff over 3,000 files and the match lies beyond them -> workflow does NOT run. Runs by `workflow_dispatch` never satisfy a required check of a PR.
 - With `filter: blob:none` use `git diff-tree -r --name-only`: `git diff` downloads the blobs one by one.
-- Group without `github.workflow` cancels other workflows. Group on `github.ref` for main: only ONE run may wait, a newer one replaces it, also without `cancel-in-progress`; it can drop the run whose artifacts a release needs -> group by SHA. Deploys: own group, `cancel-in-progress: false`, `queue: max` (up to 100 wait).
-- Never cancel a deploy, migration or publish halfway.
+- Group without `github.workflow` cancels other workflows. Group on `github.ref` for main: only ONE run may wait, a newer one replaces it, also without `cancel-in-progress`; it can drop the run whose artifacts a release needs -> group by SHA. Deploys, migrations, publishing: own group, never cancelled halfway: `cancel-in-progress: false`, `queue: max` (up to 100 wait).
 - Merge queue: each workflow with a required check needs `merge_group`, same check name in both events; only organization repos (public, or private on Enterprise Cloud). Pays with many merges a day.
-- Affected-only: build graph (Nx, Turborepo, Bazel, Gradle) before own path maps. Base on main = last SUCCESSFUL run, not `HEAD~1`. Print "0 selected because ...", never just green.
+- Affected-only: build graph (Nx, Turborepo, Bazel, Gradle) before own path maps. Base on main = last SUCCESSFUL run, not `HEAD~1`.
 
 ## Cache
 
@@ -117,7 +114,6 @@ steps:
 - `timeout-minutes` on each job (default 360), 2-3x the normal time.
 - Artifacts: `compression-level: 0` for packed files, short `retention-days`; the executable bit is lost (`tar` first); hidden files need `include-hidden-files`; unique name per matrix cell; `overwrite: true` or a rerun meets the half artifact of attempt 1.
 - A reusable workflow is a new runner with new setup. Shared STEPS: composite action or YAML anchors (`&name`, `*name`).
-- Parallel shell: `cmd1 & p1=$!; cmd2 & p2=$!; rc=0; wait "$p1" || rc=1; wait "$p2" || rc=1; exit "$rc"`. A bare `wait` returns 0 and hides the red.
 
 ## Self-hosted
 
@@ -135,8 +131,7 @@ Never cut for speed:
 - Text from `github.event.*` reaches a script only through `env:`, never inside `run:`. Artifacts of a fork run are untrusted input.
 - Keep and make cheap: secret scan (changed commits on PR, full nightly), dependency audit (lockfile change + daily), scan of the final image, SBOM and provenance (release only).
 - Never an optimization: `continue-on-error` on a gate, a removed required check, `--no-verify`, `npm ci` -> `npm install`, dropped `persist-credentials: false`, wider token, skipped migration tests, admin merge.
-- Each rebuilt gate is proven by one run that must fail.
 
 ## Check the pipeline
 
-`actionlint`; `zizmor`. Then on the branch: push twice (first run `cancelled`), second run hits the cache, a docs-only PR is mergeable, a PR with a red test is not. The first run after a key or Dockerfile change is cold: not a number for the report. After a changed release path watch one real release; do not change publishing and publish for the first time in one step.
+`actionlint`; `zizmor`. Then on the branch: push twice (first run `cancelled`), a PR with a red test is not mergeable, and `proof.md` 9.

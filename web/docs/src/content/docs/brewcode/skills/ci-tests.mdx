@@ -1,0 +1,169 @@
+---
+title: "ci-tests"
+description: "Makes CI and tests faster, fewer or more thorough, as you choose. It measures, shows a plan and changes nothing before your yes."
+order: 1114
+---
+import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx';
+
+# ci-tests
+
+`/brewcode:ci-tests` works on your CI and your tests in the direction you choose: the same tests but faster, fewer tests, more tests where mistakes cost most, or only CI. It measures first and shows you a plan with the numbers of your project. Nothing in the project changes before you say yes; then it works to the end and proves the result.
+
+Only you can start it. It is a single run and installs nothing that stays active.
+
+## When to use
+
+- CI or the local test suite takes too long.
+- There are many tests, and nobody knows which of them matter.
+- Important code has few tests, or none.
+
+For tests of one user flow from written scenarios take [e2e](/brewcode/skills/e2e/).
+
+## Examples
+
+### Fewer tests, faster CI
+
+```text
+/brewcode:ci-tests fewer tests, faster CI, slow tests on my machine, pull request
+```
+
+This prompt answers all questions, so the next thing you see is the plan. The project and its numbers are invented here; in yours they are measured or marked as an estimate:
+
+```text
+Plan for shop-api: fewer tests, faster CI, slow tests on your machine. Nothing is changed yet.
+
+NOW  2,140 tests | local 9:40 (CPU 14:10, load 3 of 16) | CI 12:10, longest: test 10:50
+
+1. SHARED SETUP  no test deleted
+   - migrate one database, copy it per worker (now: 214 migrations)
+   - use all cores, 7 fixed ports removed
+   -> local about 3-4 min
+2. CI
+   - tests and image build side by side, package cache, stop outdated runs
+   -> about 5-6 min
+3. SLOW TESTS LOCAL
+   - 41 load and browser tests -> `make test-heavy`, before each release
+4. FEWER TESTS  2,140 -> about 1,200
+   - out: copies, tests of mocks and of the framework
+5. PROOF
+   - another agent breaks the code on purpose, old against new tests
+
+KEPT SAFE  payments, sign-in, order data, public API
+NOT TOUCHED  versions, production code, required checks
+DELIVERY  pull request; no merge, no release
+LIMIT  8 agents, 3 hours; then it stops at the last green stage
+RISK  a rare guard can get lost; every deleted test stays in Git
+```
+
+You answer `Start`, `Change it` or `Stop`. After a change it shows the whole plan again. `Stop` leaves the project as it is and gives you the measurements. In a small terminal window the top of the plan is above the edge: scroll up.
+
+### More tests
+
+```text
+/brewcode:ci-tests more tests for refunds and access rights, CI must not get slower
+```
+
+It ranks the gaps by risk and by how often the code changes. The plan then has stages like these:
+
+```text
+2. NEW TESTS  about +90
+   - refunds and rounding: 14 of 22 branches untested
+   - who may see which invoice: no test for a foreign account
+4. PROOF
+   - each new test must fail once when its rule is broken
+```
+
+If a new test shows a bug, a small fix gets a commit of its own. A big one is listed in the report and not fixed.
+
+## What it asks
+
+```text
+/brewcode:ci-tests [prompt] [auto]
+```
+
+There are no modes. Whatever the prompt or the rules of your project leave open, it asks once, before it measures:
+
+| Question | You can choose |
+|---|---|
+| What shall happen to the tests? | keep all and only make them faster; fewer and faster; more where it matters; CI only |
+| Where shall slow tests run? Asked only if they take over 30 seconds together | in CI, at night in CI, or by a command on your machine |
+| How far shall it deliver? | branch with commits, pull request, merge after green CI, merge and release |
+| Your request contradicts a rule of the project: which one wins? | your request, and the rule is updated too; or the rule |
+
+Directions can differ by area: `more tests for billing, fewer elsewhere`.
+
+## What happens
+
+<Steps>
+  <li><div><strong>Look and measure</strong><p>It reads CI, tests, project rules and the times of past CI runs. For the local time it may run your own test command once, for at most 10 minutes. It does not do that if the command deploys, needs credentials, or uses a paid, live or production system; then the plan holds estimates.</p></div></li>
+  <li><div><strong>Plan</strong><p>You read it and decide.</p></div></li>
+  <li><div><strong>Work</strong><p>On a new branch, or in a separate folder beside the repository if you have uncommitted changes. First the shared setup of the tests, then CI and containers, then the slow tests, and only then tests are cut or written. A speed change is taken back if it saves 5% or less of the time it aims at, or no more than two equal runs differ anyway.</p></div></li>
+  <li><div><strong>Proof</strong><p>All tests, the slow ones too, run three times in random order and once in a fresh checkout. An agent that did not do the work reads the whole change.</p></div></li>
+  <li><div><strong>Delivery and report</strong><p>As far as you agreed. The report compares before and after and names what is not proven and what was taken back. Tests that left CI are listed as moved, not as faster.</p></div></li>
+</Steps>
+
+The plan is the ceiling. A wider cut, a new version of a tool, a paid service or a further delivery step needs a new yes from you; until then it stands under `Open:` in the report. Production code changes only for a real bug that a test shows.
+
+## Time and cost
+
+A run takes long and uses many tokens: agents on Opus work on it, and your test suite runs many times. How much depends on the project; there is no measured figure yet. The limit is 8 agents and 3 hours. Set your own in the prompt:
+
+```text
+/brewcode:ci-tests faster CI, keep every test, at most 4 agents, 1 hour
+```
+
+At the limit it finishes or takes back the stage it is in, then proves and reports what is there, so the end comes a little later than the limit. Claude Code itself may ask for a permission on the way; the report names the rule that ends such questions.
+
+## Can it delete a test I need?
+
+Yes, a rare guard can get lost. This is what the skill does against it:
+
+- **Critical areas:** money, sign-in, rights, data, the separation of customers, secrets, public interfaces, migrations, and what your project names. A test there goes only after a deliberate break has shown that another test turns red.
+- **Old against new:** it compares the names of the tests and the covered lines before and after.
+- **Breaking the code on purpose:** an agent that deleted nothing breaks single lines and runs the old and the new tests. If only the old ones notice, a test comes back. These are samples, not every line; areas it did not reach stand under `Not proven:`.
+- **Never deleted:** a failing test because it fails, and a test that checks your real data, configuration or package.
+
+Every deleted test stays in Git. If some code matters more than its name says, write it into the prompt.
+
+It also never bypasses branch protection, renames no required check without a replacement, gives no job more rights, and does not make a red test green with retries, skips or longer limits. Uncommitted files, branches and processes of others stay untouched.
+
+## Slow tests
+
+First it tries to make them fast. What stays slow goes where you chose:
+
+- **In CI:** a job of its own beside the others.
+- **At night:** a scheduled job that alerts a person when it fails.
+- **On your machine:** one command, documented beside your other commands, with the changes after which you have to run it. Nobody runs it for you: these tests no longer guard a pull request.
+
+A test that needs a system your machine lacks, such as Windows, stays in CI.
+
+## Stacks
+
+| Part | What it knows |
+|---|---|
+| TypeScript, JavaScript | Vitest, Jest, Playwright, `node:test`, Bun; type check, lint, monorepos |
+| Python | pytest; FastAPI, Django, Flask, Celery, LangChain |
+| Java, Kotlin | Gradle, Maven, JUnit, Kotest; Spring, and shorter Quarkus, Micronaut, Ktor |
+| Go | `go test` and its cache, linters, databases in tests |
+| CI | GitHub Actions in depth; GitLab, CircleCI, Jenkins, Buildkite and Azure Pipelines shorter |
+| Containers | Docker, Compose, Testcontainers, dev containers |
+
+Any other stack gets the general part: measuring, shared setup, the choice of tests, the proof. Without CI or without tests it works too, and the plan says so.
+
+## auto and scripts
+
+`auto` takes the recommended answers to the questions and lists them under `Decided for you:`. It never replaces the yes to the plan, and neither does "just do it". [What `auto` means elsewhere](/brewcode/skills/#no-questions-auto).
+
+In `claude -p` nobody can answer, so the run prints the plan and changes nothing. Start it in a terminal session to do the work.
+
+There is nothing to uninstall. The logs of the test runs stay in a temporary folder; the report names it.
+
+## Related
+
+<CardGrid>
+  <Card title="Brewcode overview" icon="document" href="/brewcode/overview/">All skills, agents and hooks of the plugin.</Card>
+  <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills/ci-tests">The skill and its notes on each stack.</Card>
+  <Card title="e2e" icon="list" href="/brewcode/skills/e2e/">End-to-end tests for one user flow, from scenarios you approve.</Card>
+</CardGrid>
+
+<UpdateNotice />

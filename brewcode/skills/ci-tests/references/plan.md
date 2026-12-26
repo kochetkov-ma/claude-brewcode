@@ -1,15 +1,15 @@
 # The plan question
 
-Checked 2026-12-26. One `AskUserQuestion`, header `Plan`, one question, options `Start`, `Change it`, `Stop` as in `SKILL.md`. Its text is the whole plan: the user does not see text written between tool calls.
+Header, options, size and default limit: `SKILL.md`, step 4. The text of the question is the whole plan.
 
 ## 1. Shape
 
-At most 1,500 characters and about 25 lines of up to 96 characters. The tool refuses about 2,000, and the user then sees only an error. Plain text with line breaks and spaces; no Markdown, no table.
+Lines of up to 96 characters. Plain text with line breaks and spaces; no Markdown, no table.
 
 1. **Headline:** project, direction, "Nothing is changed yet."
 2. **NOW:** number of tests; local wall time (CPU, load of cores); CI median and its longest job. Unknown = "not measured", never a guess.
 3. **Stages**, numbered, in the order of the work. Each: name and what happens to the number of tests; `-` one concrete change with a fact found in this project; `->` rough aim.
-4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (agents, hours; a limit from the prompt wins over 8 agents and 3 hours), RISK (one honest sentence).
+4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (agents, hours), RISK (one honest sentence).
 
 ## 2. Filled: fewer tests
 
@@ -69,8 +69,7 @@ RISK  new tests can show real bugs; big ones are listed, not fixed
 ## 4. Text
 
 - The user's language, the labels too; their order stays. Words a non-specialist knows: "stop outdated runs", not "concurrency groups"; "jobs side by side", not "DAG".
-- Every number comes from this project. Not measured -> the word "estimate" beside it. Aims are ranges in minutes; no percentages, no "x times faster".
-- A number of tests is an aim, never a quota.
+- Every number comes from this project. Derived instead of measured -> the word "estimate" beside it. Aims are ranges in minutes; no percentages, no "x times faster".
 - What leaves CI is called moved, with the command and when it is due.
 - Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), a new tool or dependency, a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
 - KEPT SAFE names what you found in this code, not a general list.
@@ -81,9 +80,7 @@ Too long? Shorten in this order: small items into "and 6 smaller ones"; facts in
 
 ## 5. The answer
 
-- `Start` -> work to the end without more questions. The plan is the ceiling; what goes beyond it stands under `Open:`.
-- `Change it` or free text -> change what was named, adjust the lines that depend on it (aim, KEPT SAFE, LIMIT, RISK), show the whole plan again and ask again. A free text such as "yes, but no pull request" is a change, not a start.
-- `Stop`, empty, cancelled or timed out -> no yes: nothing is changed; report what was measured.
+`Change it` or free text: adjust also the lines that depend on it (aim, KEPT SAFE, LIMIT, RISK) and show the whole plan again. "Yes, but no pull request" is a change, not a start.
 
 ## 6. Special projects
 
@@ -93,8 +90,7 @@ Too long? Shorten in this order: small items into "and 6 smaller ones"; facts in
 | No tests | NOW: "no tests". Stage 1: a runner that fits the stack, one test through a public entry; then the ranked list of `more.md` |
 | No remote or no `gh` login | DELIVERY "branch with commits, not pushed"; CI times "not measured" |
 | Tests already red | NOW: "17 fail today". First stage: find the cause; they are neither deleted nor counted as a gain |
-| Baseline too long or not safe to run | numbers from CI, marked "estimate"; stage 1 starts with "measure the full run" |
+| No full baseline yet | stage 1 starts with "measure the full run" |
 | Loaded machine | NOW shows the load; add "times are rough, old and new are compared in turns" |
-| Slow tests need another system | they stay in CI; say so in the stage |
 | CI has no tests or was cut lately | say it; put the work into the local command |
-| Others work here now | NOT TOUCHED names their files or branches; the work goes into an own worktree |
+| Others work here now | NOT TOUCHED names their files or branches |
