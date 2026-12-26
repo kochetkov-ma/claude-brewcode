@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, Agent, AskUserQuestion]
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=8.4.2 content_version=8.4.2 generated_by=brewcode:ci-tests -->
+<!-- brewcode-meta: version=8.5.0 content_version=8.5.0 generated_by=brewcode:ci-tests -->
 
 # CI and tests
 
