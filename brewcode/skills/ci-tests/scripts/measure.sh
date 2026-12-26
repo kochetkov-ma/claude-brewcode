@@ -26,7 +26,7 @@ case "$mode" in
   start)
     [ $# -gt 0 ] || err "no command"
     (set -C; : > "$base.log") 2>/dev/null || err "label already used: $label"
-    # set -m: own process group, and SIGINT stays as the tests expect it; a plain background job ignores it.
+    # set -m: own process group and a normal SIGINT, unless the caller already ignores it (a script that starts this with `&`).
     ( set -m; bash "$0" run "$dir" "$label" "$@" </dev/null >/dev/null 2>&1 & echo "$!" > "$base.pid" )
     echo "STARTED $label log=$base.log" ;;
   run)

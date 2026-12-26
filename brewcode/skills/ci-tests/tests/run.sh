@@ -19,22 +19,24 @@ mkdir "$TMP/log" "$TMP/repo"; cd "$TMP/repo" || exit 1
 git init -q . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m one || exit 1
 sha=$(git rev-parse --short HEAD)
 m() { local out rc; out=$(bash "$HERE/scripts/measure.sh" "$@" 2>/dev/null); rc=$?; echo "$rc $out"; }
+# The same with a normal SIGINT: a parallel runner starts this suite with `&`, so SIGINT is ignored here and bash cannot undo it.
+normal_int() { perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or exit 127' bash "$HERE/scripts/measure.sh" "$@"; }
 # A run whose processes ignore TERM; one has a group of its own. Stopped beside the other rows: the grace time is 10 s.
 m start "$TMP/log" tree bash -c 'trap "" TERM; echo $$; bash -c "set -m; sleep 3001 & echo \$!; wait" & while :; do sleep 3002; done' >/dev/null
 while [ "$(grep -c . "$TMP/log/tree.log")" -lt 2 ]; do sleep 0.1; done
 m stop "$TMP/log" tree > "$TMP/stopped" &
 plain() { sed -E "s#$TMP/log/##; s/(wall|cpu|load|cores)=[0-9.]+(->[0-9.]+)?/\1/g; s/group=[0-9]+/group/"; }
 
-# label | command | result line without its numbers | last line of the log
-while IFS='|' read -r label cmd want_line want_log; do
+# label | started by | command | result line without its numbers | last line of the log
+while IFS='|' read -r label by cmd want_line want_log; do
   # WHEN the command runs to its end THEN wait ends with 0 and the line carries the command's own rc
-  m start "$TMP/log" "$label" bash -c "$cmd" >/dev/null
+  "$by" start "$TMP/log" "$label" bash -c "$cmd" >/dev/null
   check "result $label" "0 $label $want_line log=$label.log; $want_log" "$(m wait "$TMP/log" "$label" | plain); $(tail -n 1 "$TMP/log/$label.log")"
 done <<ROWS
-fails|echo out; echo err >&2; exit 7|rc=7 wall cpu load cores commit=$sha dirty=no|err
-interrupted|echo up; kill -INT \$\$; echo ignored|rc=130 wall cpu load cores commit=$sha dirty=no|up
-dirty|touch new; echo made|rc=0 wall cpu load cores commit=$sha dirty=no|made
-after-dirty|echo x|rc=0 wall cpu load cores commit=$sha dirty=yes|x
+fails|m|echo out; echo err >&2; exit 7|rc=7 wall cpu load cores commit=$sha dirty=no|err
+interrupted|normal_int|echo up; kill -INT \$\$; echo ignored|rc=130 wall cpu load cores commit=$sha dirty=no|up
+dirty|m|touch new; echo made|rc=0 wall cpu load cores commit=$sha dirty=no|made
+after-dirty|m|echo x|rc=0 wall cpu load cores commit=$sha dirty=yes|x
 ROWS
 
 # GIVEN words with spaces and a NAME=value in front WHEN they are the command THEN they arrive whole
