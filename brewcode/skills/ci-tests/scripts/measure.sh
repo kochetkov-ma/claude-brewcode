@@ -14,6 +14,11 @@ members() {
   procs | awk -v g="$1" -v known=" $2 " '$(4) !~ /^Z/ { up[$(1)] = $(2); grp[$(1)] = $(3) }
     END { for (p in up) for (q = p; q in up && q > 1; q = up[q]) if (grp[q] == g || index(known, " " q " ")) { printf "%s ", p; break } }'
 }
+# A dead run stays a zombie where PID 1 reaps nothing (container without init): it exists, but it has ended.
+alive() {
+  kill -0 "${1:-x}" 2>/dev/null || return 1
+  case "$(if [ -r "/proc/$1/stat" ]; then sed -E 's/^.*\) (.).*/\1/' "/proc/$1/stat"; else ps -o stat= -p "$1"; fi 2>/dev/null)" in Z*) return 1 ;; esac
+}
 load() { if [ -r /proc/loadavg ]; then cut -d' ' -f1 /proc/loadavg; else uptime | sed -E 's/.*load averages?: *([0-9]+)[.,]([0-9]+).*/\1.\2/'; fi; }
 
 mode=${1:-} dir=${2:-} label=${3:-}
@@ -44,7 +49,7 @@ case "$mode" in
     limit=${1:-540}; case "$limit" in *[!0123456789]*) err "seconds: $limit" ;; esac
     pid=$(cat "$base.pid" 2>/dev/null); SECONDS=0
     while :; do
-      gone=no; kill -0 "${pid:-x}" 2>/dev/null || gone=yes # asked before the result: a run may end in between
+      gone=no; alive "$pid" || gone=yes # asked before the result: a run may end in between
       if [ -e "$base.result" ]; then cat "$base.result"; exit 0; fi
       [ "$gone" = no ] || { echo "DIED $label group=${pid:-none} log=$base.log"; exit 4; }
       [ "$SECONDS" -lt "$limit" ] || break

@@ -21,6 +21,8 @@ sha=$(git rev-parse --short HEAD)
 m() { local out rc; out=$(bash "$HERE/scripts/measure.sh" "$@" 2>/dev/null); rc=$?; echo "$rc $out"; }
 # The same with a normal SIGINT: a parallel runner starts this suite with `&`, so SIGINT is ignored here and bash cannot undo it.
 normal_int() { perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV or exit 127' bash "$HERE/scripts/measure.sh" "$@"; }
+# A zombie has ended: without an init process in the container nobody removes it.
+lives() { kill -0 "$1" 2>/dev/null && ! { if [ -r "/proc/$1/stat" ]; then sed 's/.*) //' "/proc/$1/stat"; else ps -o stat= -p "$1"; fi 2>/dev/null; } | grep -q '^Z'; }
 # A run whose processes ignore TERM; one has a group of its own. Stopped beside the other rows: the grace time is 10 s.
 m start "$TMP/log" tree bash -c 'trap "" TERM; echo $$; bash -c "set -m; sleep 3001 & echo \$!; wait" & while :; do sleep 3002; done' >/dev/null
 while [ "$(grep -c . "$TMP/log/tree.log")" -lt 2 ]; do sleep 0.1; done
@@ -62,7 +64,7 @@ while ! grep -aq end "$TMP/log/cyr.log"; do sleep 0.1; done
 check 'line cut inside a character' '3 end' "$(LC_ALL=C.UTF-8 m wait "$TMP/log" cyr 0 | LC_ALL=C sed -E 's/^(.).*(...)$/\1 \2/')"
 check 'stop, then wait' "0 STOPPED cyr log=cyr.log; 4 DIED cyr group log=cyr.log" "$(m stop "$TMP/log" cyr | plain); $(m wait "$TMP/log" cyr | plain)"
 check 'stop of an ended run keeps its result' "0 fails rc=7 wall cpu load cores commit=$sha dirty=no log=fails.log" "$(m stop "$TMP/log" fails | plain)"
-wait; alive=''; while read -r pid; do ! kill -0 "$pid" 2>/dev/null || alive="$alive $pid"; done < "$TMP/log/tree.log"
+wait; alive=''; while read -r pid; do ! lives "$pid" || alive="$alive $pid"; done < "$TMP/log/tree.log"
 check 'stop ends the whole tree' '0 STOPPED tree log=tree.log; alive:' "$(plain < "$TMP/stopped"); alive:$alive"
 
 # name | arguments of a bad call; each ends with rc 2 and prints nothing
