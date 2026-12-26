@@ -375,6 +375,23 @@ for (const [name, files, old, want] of [
   const r = await v(root, ['final', run, ...old]);
   return [r.code, r.lines.sort()];
 });
+const AGENT = '.claude/agents/a.md', S = '.claude/rules/s.md', LIMITED = { 'CLAUDE.md': 'x\n', [S]: 'port 4000\ny\n', '.claude/rules/t.md': 'x\ny\n', [AGENT]: 'limit 5 MB\nx\n' };
+const grown = { [AGENT]: 'x\ny\nz\n' }, moved = to => ({ [S]: 'y\n', [to]: `port 4000\n${LIMITED[to].split('\n')[1]}\n` }), out = p => `OUTSIDE\t${p}`, facts = (n, lost) => `FINAL\tfacts=${n}\tlost=${lost}`;
+for (const [name, words, files, want] of [
+  ['only=rule and an agent edited', 'all only=rule', grown, [1, [out(AGENT), total(4, 4), facts(1, 0)]]],
+  ['out=agent and an agent edited', 'all out=agent', grown, [1, [out(AGENT), total(7, 7), facts(1, 0)]]],
+  ['a named run with only=rule and an agent edited', 'named only=rule', grown, [1, [out(AGENT), total(2, 2), facts(1, 0)]]],
+  ['only=rule and project.md edited', 'all only=rule', { [CARD]: 'x\n' }, [1, [out(CARD), total(4, 4), facts(1, 0)]]],
+  ['only=rule and a rule edited', 'all only=rule', { [S]: 'port 4000\n' }, [0, [total(4, 3), facts(1, 0)]]],
+  ['only=rule and a fact moved to a rule that was not due', 'named only=rule', moved('.claude/rules/t.md'), [0, [total(2, 1), facts(1, 0)]]],
+  ['only=rule and a fact moved to an agent', 'named only=rule', moved(AGENT), [1, [out(AGENT), total(2, 1), facts(1, 0)]]],
+  ['no limit and an agent and project.md edited that were not due', 'named', { ...grown, [CARD]: 'x\n' }, [0, [total(2, 2), facts(1, 0)]]],
+  ['no limit and an agent edited', 'all', grown, [1, [total(9, 10), `LOST\t5 MB\t${AGENT}:1`, facts(2, 1)]]],
+]) test(`GIVEN ${name} WHEN final THEN an edit outside the limit is named, no other`, want, async id => {
+  const root = await repo(id, { ...own(), ...LIMITED }), { run } = await v(root, ['start', ...words.split(' ')], 'port 4000\n');
+  edit(root, files);
+  return rc(await v(root, ['final', run]));
+});
 // й as two characters, as unzip writes it: Git on macOS joins them if precomposeunicode is true, on Linux never.
 for (const joins of ['true', 'false']) test(`GIVEN file names with a decomposed letter and precomposeunicode ${joins} WHEN edited, final, mark, start THEN they are the run's own files`,
   [[0, [total(11, 7), 'FINAL\tfacts=0\tlost=0']], ['POLICY context', DONE]], async id => {
