@@ -1,0 +1,112 @@
+# Proof
+
+Checked 2026-12-26; docs may run ahead: check a flag with `--help`; look versions up, never copy one.
+
+Bring in `main` first, then prove, then fix, then prove the fixed part again. Work that ran on another commit proves nothing about this one. `main` moved during the work: run the **whole** suite after bringing it in; a helper you deleted may have a new user there.
+
+| Direction | Sections |
+|---|---|
+| all | 1, 5, 9, and 6-8 for what was changed |
+| fewer | also 2, 3, 4 |
+| more | also 3 (new tests red once), 4 |
+
+## 1. Names
+
+Test names old and new, both from the **report of a real run** (JSON or JUnit XML), never from a list command: some count a whole table as one row, so lost rows stay invisible. `new = old - named deletions + named additions`; a merged test names its rows. Keep and CI only: the lists are identical. Compare the number of **executed** and of skipped tests too, also in the CI log: a filter there does not show locally.
+
+## 2. Coverage, old against new
+
+Do this before breaking code: it shows whole areas that nobody named. Run the **whole** suite, slow tests included, in both worktrees in the same environment. A comparison per area cannot tell whether another area still covers a line.
+
+Lines that the old suite ran and the new one does not (LCOV; same shape for others: Go profile lines with a count above 0, JaCoCo `line` elements with `ci` above 0):
+
+```bash
+awk '/^SF:/ { f = substr($0, 4) } /^DA:/ { split(substr($0, 4), d, ","); if (d[2] > 0) print f ":" d[1] }' "/abs/logs/old.info" | LC_ALL=C sort -u > "/abs/logs/old.txt"
+awk '/^SF:/ { f = substr($0, 4) } /^DA:/ { split(substr($0, 4), d, ","); if (d[2] > 0) print f ":" d[1] }' "/abs/logs/new.info" | LC_ALL=C sort -u > "/abs/logs/new.txt"
+LC_ALL=C comm -23 "/abs/logs/old.txt" "/abs/logs/new.txt"
+```
+
+- Paths must be relative to the project in both files. Files whose production code changed: compare by eye, line numbers have moved.
+- Judge each lost block: critical -> one row back; harmless -> counted in the report.
+- Equal coverage is no proof: a line can run without an assert. That is section 3.
+
+## 3. Break the code on purpose
+
+By an agent that wrote none of the cuts or tests. Authors check the spots they thought of; their own checks come out clean while a stranger still finds losses.
+
+1. Two own worktrees, `old` and `new`. The narrow tests are green in both **before** the first break.
+2. Choose: 3 breaks per critical area, 1 per cut or merged file, first the authors' list of losses, then neighbours nobody mentioned. At most 40 per breaker; what is left over stands under `Not proven:`.
+3. One small change of production code, the same in both worktrees. Run the tests that cover it in both. Undo, check that the tree is clean, next.
+4. Before "lost" is written: run the whole new suite against this break; another file may catch it.
+
+Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id for the caller's, skip a write or a rollback, return early, swallow an error, use the wrong rounding, leave out one element of a list, retry without end. Not: syntax errors, log texts, code nobody calls.
+
+| Old | New | Verdict |
+|---|---|---|
+| red | red | kept |
+| red | green | **lost**: restore the smallest row, then repeat this break |
+| red | red only in the slow command | moved: name it; critical -> a row in the normal run |
+| green | green | gap the old suite had too: critical area -> add one row, elsewhere only count it |
+| green | red | gained |
+
+- Red counts only if an assert about the broken rule fails: not a compile error, a timeout or a crash in the setup.
+- A restored row that stays green under its break is too weak (wrong limit, looks too early): sharpen it.
+- **New tests:** break the rule each one names and see it red once. One break may serve several tests.
+- Report: breaks caught of tried, rows restored, areas not tried.
+
+## 4. Tests that cannot fail
+
+A reader goes through all merged and rewritten tests: empty list against empty list, literal against literal, loop over no rows, assert in a callback that is never called, missing `await`, failure text without the row name, a wait on a state that is already true before the action.
+
+## 5. Order, then a fresh checkout
+
+- Whole suite, slow tests included, three times in random order; write down the seeds. Check how far the runner shuffles: many shuffle only inside a file or a package.
+- Red in one order: a leak. Cure the shared state, do not pin the order. Green three times makes leaks unlikely, it does not exclude them: one reset of all global state before each test or file is the real cure.
+- Then once in a fresh checkout with a fresh install, new caches off. It finds ignored folders that were already built, two parallel parts that build the same folder, files never added to Git and stale dependencies:
+
+```bash
+git worktree add --detach "/abs/beside-the-repo/fresh" HEAD
+```
+
+## 6. New cache or "skip if unchanged"
+
+| Case | Must be |
+|---|---|
+| same inputs | hit, and faster than without the cache, restore and save included |
+| a changed input | miss |
+| changed settings or tool version | miss |
+| input copied without its date, or with an old one | miss: compare content, not dates |
+| the usual next branch, a version bump, the first run on `main` or a tag | what you promised: a key with a file that every branch touches never hits again, and a cache of a branch is invisible to `main` |
+
+The list of inputs also holds the script itself, its settings and new files not yet added to Git. The fast path must still show the warnings of the slow one.
+
+## 7. New parallelism, new runner script
+
+Plant three faults, each must give rc != 0 and name the part: a part that fails, a part killed with `kill -9`, a part that dies half way without a result. Then a part that runs no test. Count the results: fewer results than parts = red. Compare worker numbers with a real run: more workers can be slower or produce false reds on fewer cores, so derive them from the cores.
+
+## 8. Smaller or rebuilt image
+
+1. Compare the package lists of old and new (`dpkg-query -W` or `apk info -v`) and the shared libraries; explain each one that is gone.
+2. Load every native library in the build itself, so that a missing one stops it.
+3. Start the image, ask for health and version, then make one real call of the function that uses the native part. A health check does not touch it.
+4. Check the real product, not only a small sample package.
+
+## 9. CI, if the agreed delivery reaches it
+
+- A second run on the same commit shows the cache hits in the log.
+- All required checks report under their old names. A docs-only change does not wait for a check that never starts.
+- Each rebuilt gate fails once on purpose. Delivery only a branch: run the command of the gate locally, the CI part stands under `Not proven:`.
+- After a merge or release: one real run on `main` or of the release, not a test run by hand. The release that ships the change is often slow (cold caches, all parts changed): say so, do not hide it, and do not use it as "after".
+- After a deploy read the running version, not only a 200. After publishing read the address users read, not one with a cache-breaking parameter.
+
+## 10. Red or flaky on the way
+
+- First suspect the product, then the test, then the machine. Tests that fail only under load have shown real races and missing fallbacks.
+- Does the old state fail too? Run the same test there, on the same system, before you repair anything.
+- Prove the cure: force the bad order or the slow answer once -> red before the fix, green after. Many green repeats prove little.
+- Never cure with retries, longer limits, skips or a weaker assert. A limit that breaks on a loaded machine measures the machine: pass a clock in, or limit CPU time and time without progress. Look for all limits in the project, not only the one that fired.
+- A hang needs a guard that prints the stacks and ends the run; a runner that restarts dead workers can repeat a hanging test for ever.
+
+## 11. Before the report
+
+Measure again after the last change (`measure.md` 1). A suite counts as green only when its run has ended and its rc and count were read. Own processes, containers, worktrees, test databases and temp folders are gone; mutation and test runs leave the most.
