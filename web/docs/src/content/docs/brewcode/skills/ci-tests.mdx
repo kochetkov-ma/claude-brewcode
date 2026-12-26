@@ -7,7 +7,7 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx'
 
 # ci-tests
 
-`/brewcode:ci-tests` works on your CI and your tests in the direction you choose: the same tests but faster, fewer tests, more tests where mistakes cost most, or only CI. It measures first and shows you a plan with the numbers of your project. Nothing in the project changes before you say yes; then it works to the end and proves the result.
+`/brewcode:ci-tests` works on your CI and your tests in the direction you choose: the same tests but faster, fewer tests, more tests where mistakes cost most, or only CI. It measures first and shows you a plan with the numbers of your project. Nothing in the project changes before you say yes; then it asks nothing more, works to the end and proves the result. Claude Code itself [may ask for permissions](#permissions-on-the-way).
 
 Only you can start it. It is a single run and installs nothing that stays active.
 
@@ -49,9 +49,9 @@ NOW  2,140 tests | local 9:40 (CPU 14:10, load 3 of 16) | CI 12:10, longest: tes
    - another agent breaks the code on purpose, old against new tests
 
 KEPT SAFE  payments, sign-in, order data, public API
-NOT TOUCHED  versions, production code, required checks
+NOT TOUCHED  versions, required checks; a bug found is fixed in its own commit
 DELIVERY  pull request; no merge, no release
-LIMIT  8 agents, 3 hours; then it stops at the last green stage
+LIMIT  8 agents; stages 1-4 stop after 3 hours at the last green one, stage 5 always follows
 RISK  a rare guard can get lost; every deleted test stays in Git
 ```
 
@@ -106,13 +106,17 @@ The plan is the ceiling. A wider cut, a new version of a tool, a paid service or
 
 ## Time and cost
 
-A run takes long and uses many tokens: agents on Opus work on it, and your test suite runs many times. How much depends on the project; there is no measured figure yet. The limit is 8 agents and 3 hours. Set your own in the prompt:
+A run takes long and uses many tokens: agents on Opus work on it, and your test suite runs many times. How much depends on the project; there is no measured figure yet. The limit is 8 agents, and 3 hours for the work before the proof. Set your own in the prompt:
 
 ```text
 /brewcode:ci-tests faster CI, keep every test, at most 4 agents, 1 hour
 ```
 
-At the limit it finishes or takes back the stage it is in, then proves and reports what is there, so the end comes a little later than the limit. Claude Code itself may ask for a permission on the way; the report names the rule that ends such questions.
+After that time it finishes or takes back the stage it is in, then proves and reports what is there, so the end comes later than the limit. If your limit leaves no room for the agent that breaks the code and the one that reads the change, the plan says so and offers no cuts and no new tests, only speed and CI.
+
+### Permissions on the way
+
+Before the first agent has reported, the skill's own approval covers commands and edits. After that Claude Code asks again in the default mode, for the agents too, and the run stands still until you answer. For a run without you use auto mode (Shift+Tab): there Claude Code decides most of these questions itself. The report names the rules that end such questions.
 
 ## Can it delete a test I need?
 
@@ -152,7 +156,7 @@ Any other stack gets the general part: measuring, shared setup, the choice of te
 
 ## auto and scripts
 
-`auto` takes the recommended answers to the questions and lists them under `Decided for you:`. It never replaces the yes to the plan, and neither does "just do it". [What `auto` means elsewhere](/brewcode/skills/#no-questions-auto).
+`auto` takes the recommended answers to the questions, marks them in the plan and lists them under `Decided for you:`. It never replaces the yes to the plan, and neither does "full authorization, do not ask": only `Start` begins the work. [What `auto` means elsewhere](/brewcode/skills/#no-questions-auto).
 
 In `claude -p` nobody can answer, so the run prints the plan and changes nothing. Start it in a terminal session to do the work.
 

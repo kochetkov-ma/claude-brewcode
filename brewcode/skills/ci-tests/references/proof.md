@@ -36,7 +36,7 @@ By an agent that wrote none of the cuts or tests. Authors check the spots they t
 
 1. Two own worktrees, `old` and `new`. The narrow tests are green in both **before** the first break.
 2. Choose: 3 breaks per critical area, 1 per cut or merged file, first the authors' list of losses, then neighbours nobody mentioned. At most 40 per breaker; what is left over stands under `Not proven:`.
-3. One small change of production code, the same in both worktrees. Run the tests that cover it in both. Undo, check that the tree is clean, next.
+3. All breaks go into **one script** in the log folder, started with one command: every single edit or test run may wait for an approval. A break = file, exact old text, new text; one small change of production code, the same in both worktrees. Per break: stop if the old text does not match exactly once, run the tests that cover it in both, write the names that went red (JSON or JUnit report), put the file back also after an error (`finally`, `trap`). At the end both trees are clean. Over 2 minutes: `measure.sh start`, then `wait ... 150`, because a background agent's call moves to the background after 3 minutes.
 4. Before "lost" is written: run the whole new suite against this break; another file may catch it.
 
 Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id for the caller's, skip a write or a rollback, return early, swallow an error, use the wrong rounding, leave out one element of a list, retry without end. Not: syntax errors, log texts, code nobody calls.
@@ -51,8 +51,8 @@ Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id 
 
 - Red counts only if an assert about the broken rule fails: not a compile error, a timeout or a crash in the setup.
 - A restored row that stays green under its break is too weak (wrong limit, looks too early): sharpen it.
-- **New tests:** break the rule each one names and see it red once. One break may serve several tests.
-- Report: breaks caught of tried, rows restored, areas not tried.
+- **New tests:** each one is red once under a break of the rule it names; one break may serve several. Count tests, not breaks: new names minus all names that went red = still to prove. One more break for each, the rest by name under `Not proven:`.
+- Report: breaks caught of tried, new tests seen red n of m, rows restored, areas not tried.
 
 ## 4. Tests that cannot fail
 
@@ -105,6 +105,7 @@ Plant three faults, each must give rc != 0 and name the part: a part that fails,
 - Does the old state fail too? Run the same test there, on the same system, before you repair anything.
 - Prove the cure: force the bad order or the slow answer once -> red before the fix, green after. Many green repeats prove little.
 - A limit that breaks on a loaded machine measures the machine: pass a clock in, or limit CPU time and time without progress. Look for all limits in the project, not only the one that fired.
+- A test about a duration or an expiry compares with the time it measured itself, never with a fixed window ("within 5 s of now"), which a busy machine breaks.
 - A hang needs a guard that prints the stacks and ends the run; a runner that restarts dead workers can repeat a hanging test for ever.
 
 ## 11. Before the report

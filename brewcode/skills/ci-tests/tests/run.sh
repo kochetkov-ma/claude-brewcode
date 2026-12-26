@@ -72,8 +72,12 @@ check 'floating or pinned versions' '' "$(grep -rnE '@v[0-9]|:latest|@latest' "$
 
 # GIVEN the gate WHEN the skill text is read THEN only a user starts it and only his answer to the plan starts the work
 check 'user-only' 1 "$(grep -cx 'disable-model-invocation: true' "$skill")"
-gate='**Every run of this skill counts as destructive.** The user'"'"'s yes is the answer to the plan question of step 4, and nothing replaces it: not `auto`, not a prompt that sounds like permission ("just do it").'
-check 'gate sentence in the contract' yes "$(awk '/^## / { p = /^## Prompt contract/ } p' "$skill" | grep -qF -- "$gate" && echo yes)"
+# The `auto` sentences of prompt-contract.md ("no question at all ... finish the work") made the model skip the plan.
+gate='**The prompt sets the goals; it is never the yes.**|The yes is one thing: `Start` as the answer to the plan question|no edit, branch, commit, push, agent.|No `AskUserQuestion` tool: nobody can say yes, so print the plan'
+section() { awk -v h="$1" '/^## / { p = index($0, h) == 1 } p' "$skill"; }
+check 'gate in the contract, without the shared auto sentences' '4 parts, 0 shared' \
+  "$(section '## Prompt contract' | grep -oF -- "$(printf '%s' "$gate" | tr '|' '\n')" | sort -u | wc -l | tr -d ' ') parts, $(section '## Prompt contract' | grep -c 'finish the work') shared"
+check 'entry check before the first stage' yes "$(section '## 5. Work' | awk 'NF && !/^## /' | head -n 1 | grep -q '^Entry check: .* answered `Start` in this run\. No such answer -> back to step 4' && echo yes)"
 # Each filled example of plan.md fits the question tool and closes with its five lines.
 examples="$(awk '/^```/ { if (p) { print size, "[" ends "]" } p = 0 } /^```text/ { p = 1; size = 0; ends = ""; next }
   p { size += length($0) + 1; if (/^(KEPT SAFE|NOT TOUCHED|DELIVERY|LIMIT|RISK)  ./) { split($0, w, "  "); ends = ends w[1] ";" } }' "$HERE/references/plan.md" | awk '$1 > 300')"

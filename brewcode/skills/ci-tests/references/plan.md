@@ -9,7 +9,7 @@ Lines of up to 96 characters. Plain text with line breaks and spaces; no Markdow
 1. **Headline:** project, direction, "Nothing is changed yet."
 2. **NOW:** number of tests; local wall time (CPU, load of cores); CI median and its longest job. Unknown = "not measured", never a guess.
 3. **Stages**, numbered, in the order of the work. Each: name and what happens to the number of tests; `-` one concrete change with a fact found in this project; `->` rough aim.
-4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (agents, hours), RISK (one honest sentence).
+4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (agents; hours for the stages before PROOF), RISK (one honest sentence).
 
 ## 2. Filled: fewer tests
 
@@ -33,9 +33,9 @@ NOW  2,140 tests | local 9:40 (CPU 14:10, load 3 of 16) | CI 12:10, longest: tes
    - another agent breaks the code on purpose, old against new tests
 
 KEPT SAFE  payments, sign-in, order data, public API
-NOT TOUCHED  versions, production code, required checks
+NOT TOUCHED  versions, required checks; a bug found is fixed in its own commit
 DELIVERY  pull request; no merge, no release
-LIMIT  8 agents, 3 hours; then it stops at the last green stage
+LIMIT  8 agents; stages 1-4 stop after 3 hours at the last green one, stage 5 always follows
 RISK  a rare guard can get lost; every deleted test stays in Git
 ```
 
@@ -62,7 +62,7 @@ NOW  312 tests, 61 % of branches | local 1:05 (CPU 3:20, load 2 of 8) | CI 4:30,
 KEPT SAFE  all 312 existing tests stay
 NOT TOUCHED  versions, page design; a bug found is fixed in its own commit
 DELIVERY  pull request; no merge, no release
-LIMIT  8 agents, 3 hours; then it stops at the last green stage
+LIMIT  8 agents; stages 1-3 stop after 3 hours at the last green one, stage 4 always follows
 RISK  new tests can show real bugs; big ones are listed, not fixed
 ```
 
@@ -74,13 +74,21 @@ RISK  new tests can show real bugs; big ones are listed, not fixed
 - Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), a new tool or dependency, a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
 - KEPT SAFE names what you found in this code, not a general list.
 - Keep: no stage for cuts; PROOF = the same test names before and after. CI only: NOT TOUCHED starts with "tests". Two directions: one stage each, with its area in the name.
+- LIMIT too small for a breaker and a reader (two agents): say so in its line, and offer no cuts, merges or new tests; speed and CI remain.
 - Drop a stage without a real finding. Three stages are a good plan.
 
 Too long? Shorten in this order: small items into "and 6 smaller ones"; facts in brackets; second aims. Never NOW, a line on deleting or moving tests, or the closing lines.
 
 ## 5. The answer
 
-`Change it` or free text: adjust also the lines that depend on it (aim, KEPT SAFE, LIMIT, RISK) and show the whole plan again. "Yes, but no pull request" is a change, not a start.
+| Option | Description, in the user's language |
+|---|---|
+| `Start` | "<direction in five words>; no more questions from me. Claude Code itself may ask for permissions, least in auto mode (Shift+Tab)" |
+| `Change it` | "I ask you what. Or type it into the free text row" |
+| `Stop` | "Nothing is changed" |
+
+- `Change it` carries no text: ask once what to change, with likely answers as options. Free text is the change itself.
+- Adjust also the lines that depend on it (aim, KEPT SAFE, LIMIT, RISK) and show the whole plan again. "Yes, but no pull request" is a change, not a start.
 
 ## 6. Special projects
 
