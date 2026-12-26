@@ -26,6 +26,7 @@ Calls, `timeout` and return codes: `SKILL.md`, step 3. More about it:
 - **Wait for an agent** the same way, one Bash call each; the second is repeated after rc 3. In default settings agents always run in the background, and an ended turn costs the approval: ten and more questions in a run instead of none.
   `bash '<skill>/scripts/measure.sh' start '<log folder>' w-breaker bash -c 'until [ -s "$0" ]; do sleep 2; done' '<log folder>/breaker.md'`
   `bash '<skill>/scripts/measure.sh' wait '<log folder>' w-breaker`
+  A `wait` that Claude Code moves to the background means that a report has arrived: read it, then `wait` again for the others.
   The agent has ended without the file: `stop` that label, its report stands in the message about its end.
 - **In an agent** a command moves to the background after 3 minutes, whatever its `timeout`: longer ones by `start`, then `wait '<log folder>' <label> 150` until rc is not 3. Give it the absolute path of the script.
 - A hint of Claude Code to run slow commands in parallel does not apply to a run whose time you report.

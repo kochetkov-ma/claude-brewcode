@@ -81,7 +81,7 @@ An `install` that was stopped is finished by the next one; in the first ten minu
 
 ## Good to know
 
-- Outside auto mode Claude Code asks for permission to run the script. Claude names the rules that end these questions; they hold until the next plugin update.
+- Do not write to Claude while its agents work: outside auto mode Claude Code may then ask for permission before every further step. The report names the rules that end these questions; they hold until the next plugin update.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
 - Rules that you accepted stay after every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.

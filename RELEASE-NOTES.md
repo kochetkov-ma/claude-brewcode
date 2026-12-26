@@ -10,12 +10,14 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 **What changed for you**
 
-- **New skill `/brewcode:ci-tests`: CI and tests in the direction you choose.** Keep all tests and make them faster, cut the ones nobody needs, write more where mistakes cost most, or change only CI. For example `/brewcode:ci-tests fewer tests, slow ones local`, or `/brewcode:ci-tests more tests for billing`. Only you can start it. Without a goal in the prompt it asks for one, for the place of the slow tests and for how far to deliver, from a branch to a release.
-- **It shows a plan with the numbers of your project and changes nothing before you answer `Start`.** For the numbers it may run your own test command once, for about 9 minutes; never one that deploys, reaches a shared or production database or needs real credentials. `auto` skips the questions, never the plan. In `claude -p` you only get the plan.
-- **Deleted tests are checked, but a rare guard can still get lost.** The skill compares test names and coverage, then another agent breaks the code on purpose and runs the old and the new tests. The report names what was not proven, and every deleted test stays in Git.
-- **It raises versions only if you ask**, for example `raise actions, images and test tools, then make CI faster`: exact pins, one kind at a time, your old tests green after each.
-- **A run takes long and costs many tokens.** The limit is 8 agents, and 3 hours for the work before the proof; name another one in the prompt, for example `at most 4 agents, 1 hour`. If you write in between, Claude Code may ask you for permissions; the report names the rules that end such questions.
-- **Stacks:** TypeScript and JavaScript, Python, Java and Kotlin, Go; GitHub Actions in depth, GitLab and other CI systems shorter. Any other stack gets the general part.
+- **New skill `/brewcode:ci-tests`: CI and tests in the direction you choose.** Make all tests faster, cut the ones nobody needs, write more where mistakes cost most, change only CI, or raise versions. For example `/brewcode:ci-tests fewer tests, slow ones local`. It measures, shows a plan with the numbers of your project and changes nothing before you answer `Start`; `auto` skips its questions, never the plan. In `claude -p` you only get the plan. Only you can start it.
+- **What a run of it costs, and what can go wrong.** It takes long and uses many tokens; the limit is 8 agents, and 3 hours for the work before the proof, unless you name another. If you write in between, Claude Code may ask for permissions. A rare guard can get lost with a deleted test: another agent breaks the code on purpose to find that out, the report names what was not proven, and every deleted test stays in Git.
+- **`/brewcode:e2e` and `/brewcode:convention-setup` no longer ask for permission at every step once their first agent is done.** In a small project outside auto mode it was 16 and 5 questions, now none. Do not write to Claude while the agents work: a message can bring the questions back.
+- **`/memory-sync` with a limit reports every edit outside it.** With "only rules" or "leave the agents alone", an edit of an excluded instruction file went unnoticed; now the final check names it as `OUTSIDE` and fails.
+
+**Migration:**
+
+- **`/memory-sync`:** run `/brewdoc:memory-sync-setup upgrade` in each project that has it; the plugin update alone does not change the installed files.
 
 ---
 
