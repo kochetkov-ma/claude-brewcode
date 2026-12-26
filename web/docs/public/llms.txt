@@ -1,6 +1,6 @@
 # brewcode
 
-> Add-ons for Claude Code: three mods (`++r`-style prompt placeholders, more effort in plan mode, reminders kept in the repository) and three plugins (13 skills, 6 agents) that prepare a repository for work with Claude.
+> Add-ons for Claude Code: three mods (`++r`-style prompt placeholders, more effort in plan mode, reminders kept in the repository) and three plugins (14 skills, 6 agents) that prepare a repository for work with Claude.
 
 Requirement: the mods need Claude Code 2.1.333 or newer. Run `claude --version`; below that run `claude update` and restart Claude Code.
 
@@ -21,12 +21,13 @@ Requirement: the mods need Claude Code 2.1.333 or newer. Run `claude --version`;
 - [Installation](https://doc-claude.brewcode.app/installation/): requirements, install by hand or for a team, updating, removing, troubleshooting.
 - [Full setup](https://doc-claude.brewcode.app/full-setup/): one command for all seven project setups, or each by hand, and the files each one writes.
 - [FAQ](https://doc-claude.brewcode.app/faq/): updating, removing, what is sent out.
-- [Brewcode overview](https://doc-claude.brewcode.app/brewcode/overview/): project setups, `/superreview`, end-to-end tests, and agents that build skills, agents, hooks, mods and scripts.
+- [Brewcode overview](https://doc-claude.brewcode.app/brewcode/overview/): project setups, `/superreview`, end-to-end tests, faster CI and tests, and agents that build skills, agents, hooks, mods and scripts.
 - [Brewtools overview](https://doc-claude.brewcode.app/brewtools/overview/): updates, shorter prompts, natural texts, a task board, a time limit for subagents, releases and deployments.
 - [Brewdoc overview](https://doc-claude.brewcode.app/brewdoc/overview/): `/memory-sync` and publishing.
 - [Plugin update](https://doc-claude.brewcode.app/brewtools/skills/plugin-update/): `/brewtools:plugin-update` updates every installed plugin and mod without questions, summarizes the changes in your language and lists the ones still available to install.
 - [Setup status](https://doc-claude.brewcode.app/brewcode/skills/setup-status/): `/brewcode:setup-status` shows the state of every setup in a project; `/brewcode:setup-status apply` installs, repairs and upgrades all of them without a question, needs auto mode, `fast` or `max` sets the size, `.claude/setup-skip.txt` keeps a setup out.
 - [/superreview](https://doc-claude.brewcode.app/brewcode/skills/review/): the review command of a project; it writes one report and fixes nothing.
+- [CI and tests](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/): `/brewcode:ci-tests` makes CI and tests faster, fewer or more thorough, as the prompt says. It measures, shows a plan and changes nothing before the user's yes; `auto` does not replace that yes, and `claude -p` only prints the plan.
 - [Task board](https://doc-claude.brewcode.app/brewtools/skills/task-board-setup/): tasks as folders in the repository, moved and listed by a script.
 - [Memory sync](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/): the project command `/memory-sync` keeps CLAUDE.md, rules, agents, skills and, if included, documentation true to the code; Claude starts it after a large task.
 - [Publish](https://doc-claude.brewcode.app/brewdoc/skills/publish/): `/brewdoc:publish` puts a page, a file or a built site on BrewPage and returns the link.

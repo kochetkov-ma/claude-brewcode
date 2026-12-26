@@ -96,9 +96,13 @@ Files: [`brewcode/skills/superreview-setup/references/intent-guard.md.template`]
 
 Files: [`brewcode/skills/superreview-setup/references/review.sh.template`](brewcode/skills/superreview-setup/references/review.sh.template)
 
+**Break the code to test the tests.** A suite that lost tests stays green, so a green run says nothing about what went missing. `/brewcode:ci-tests` compares test names and coverage of the old and the new suite. Then an agent that cut nothing breaks the code on purpose, one line at a time, and runs both. A break that only the old suite notices brings a test back.
+
+Files: [`brewcode/skills/ci-tests/references/proof.md`](brewcode/skills/ci-tests/references/proof.md), [`brewcode/skills/ci-tests/references/fewer.md`](brewcode/skills/ci-tests/references/fewer.md)
+
 ## Building skills
 
-**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. `auto` means no question: the skill takes the answer it would recommend and lists what it decided and what stayed open. `fast` and `max` set the size. A destructive mode is never guessed, and `auto` is no yes to it. The final report starts with the mode and why it was chosen.
+**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. `auto` means no question: the skill takes the answer it would recommend and lists what it decided and what stayed open. `/brewcode:ci-tests` is the exception: every run of it can delete tests or change what your CI checks, so it shows its plan and waits for your yes whatever the prompt allows. `fast` and `max` set the size. A destructive mode is never guessed, and `auto` is no yes to it. The final report starts with the mode and why it was chosen.
 
 Files: [`brewcode/references/prompt-contract.md`](brewcode/references/prompt-contract.md)
 

@@ -9,7 +9,7 @@ model: opus
 license: MIT
 ---
 
-<!-- brewcode-meta: version=8.4.2 content_version=8.1.0 generated_by=brewcode:convention-setup -->
+<!-- brewcode-meta: version=8.5.0 content_version=8.1.0 generated_by=brewcode:convention-setup -->
 
 # Project conventions
 
@@ -52,9 +52,9 @@ Write and Edit under `.claude/` ask the user in most permission modes and are re
 
 1. **State.** Run `status`. `UNFINISHED`: an earlier run stopped. `newest part` under 10 min old: another session may still be at work -> say so and stop, unless the user says that none is. Fewer than 3 documents: step 2 with `facts --restart`. Else its `VERIFY` lines are the rows nobody checked: go on at step 5; no such line: step 7. `DROPPED` there: say which code is still unread. Without `UNFINISHED`, with `owned_docs` 3 run `install` (it restores a missing loader), then follow `upgrade`, or its step 5 if the prompt names folders. "Start over" is `purge` with its question, then a new `install`. If only some of the three exist, go on and leave those out of `docs=` in step 3.
 2. **Facts.** Run `facts`, with `--paths a,b` if the prompt names folders. `src=0`: no code in a language the script knows, or only in folders it leaves out at any depth (`vendor`, `third_party`, `target`, `build`, `dist`, `generated`); say so and stop. Any other message: report it and stop.
-3. **Workers.** One message, one `Agent` per `WORKER` line. Give every `Agent` call `run_in_background: false`. Result says `Async agent launched successfully` -> end the turn and go on when every agent has reported. Else the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
+3. **Workers.** One message, one `Agent` per `WORKER` line. Give every `Agent` call `run_in_background: false`. Result says `Async agent launched successfully` -> **do not end the turn while an agent works**, whatever the result says: the next turn has neither this skill's `model` nor its tool approval, and the agents still at work lose it too. Repeat the foreground call `sleep 60; date; echo 'still out: <agents>'` until every agent has reported; the reports arrive between the calls. An agent silent for 30 minutes: `TaskStop`, then it counts as failed. Else the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
 
-   The first notification ends this skill's `model` and tool approval. So tell the user in the last line of the spawning turn: the next steps may ask each time; the rules `Bash(bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" *)` and `Read(/${CLAUDE_SKILL_DIR}/references/**)` in `permissions.allow` end that until the next plugin update, because they name the path of this version. Call the script only as printed here, without variable, loop or redirect, and put the `row` calls of one round into one Bash call.
+   A message of the user in between ends both all the same, and the next steps may ask each time. Then say in the report that the rules `Bash(bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" *)` and `Read(/${CLAUDE_SKILL_DIR}/references/**)` in `permissions.allow` end that until the next plugin update, because they name the path of this version. Call the script only as printed here, without variable, loop or redirect, and put the `row` calls of one round into one Bash call.
 
 ```
 Agent(subagent_type="general-purpose", model="opus", description="conventions: worker N", prompt="
@@ -81,7 +81,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/convention.sh" row reference-patterns 11 <<'RO
 ROW
 ```
 
-5. **Verify.** Spawn one verifier and wait for its notification as in step 3. Delete or correct exactly the rows it names in the lines of `VERIFY`, then run `cite` again.
+5. **Verify.** Spawn one verifier and wait for it as in step 3. Delete or correct exactly the rows it names in the lines of `VERIFY`, then run `cite` again.
 
 ```
 Agent(subagent_type="general-purpose", model="sonnet", description="verify conventions", prompt="

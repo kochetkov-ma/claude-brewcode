@@ -8,7 +8,7 @@ allowed-tools: [Read, Write, Edit, Bash, 'Bash(bash ${CLAUDE_SKILL_DIR}/scripts/
 model: opus
 license: MIT
 ---
-<!-- brewcode-meta: version=8.4.2 content_version=8.1.0 generated_by=brewcode:e2e -->
+<!-- brewcode-meta: version=8.5.0 content_version=8.5.0 generated_by=brewcode:e2e -->
 
 # E2E tests
 
@@ -48,9 +48,15 @@ Step 1, then step 5 on the named scope without fixing, then a report; ask whethe
 
 ## Agents
 
-Give every `Agent` call `run_in_background: false`. Result says `Async agent launched successfully` -> end the turn and go on when every agent has reported. Else the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
+Give every `Agent` call `run_in_background: false`. Result says `Async agent launched successfully` -> **do not end the turn while an agent works**, whatever the result says: the next turn has neither this skill's `model` nor its tool approval, and the agents still at work lose it too. Repeat this foreground call until every agent has reported; the reports arrive between the calls:
 
-The first notification ends this skill's `model` and tool approval. So a call for `general-purpose` or `Explore` carries `model: "opus"`; a project agent keeps its own. The test run, `put.sh` and an agent's `Read` of the two references may ask from then on: run the commands plain, without variable, loop or pipe. The report names once the rules in `permissions.allow` that end this: `Bash(<test command> *)`, and until the next plugin update `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/put.sh *)` and `Read(/${CLAUDE_SKILL_DIR}/references/**)`.
+```bash
+sleep 90; date; echo 'still out: <agents>'
+```
+
+An agent silent for 40 minutes: `TaskStop`, then treat it as failed and name it. Else the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
+
+A message of the user in between ends `model` and approval all the same. So a call for `general-purpose` or `Explore` carries `model: "opus"`; a project agent keeps its own. The test run, `put.sh` and an agent's `Read` of the two references may ask from then on: run the commands plain, without variable, loop or pipe. The report names once the rules in `permissions.allow` that end this: `Bash(<test command> *)`, and until the next plugin update `Bash(bash ${CLAUDE_SKILL_DIR}/scripts/put.sh *)` and `Read(/${CLAUDE_SKILL_DIR}/references/**)`.
 
 An agent does not see this conversation, `Explore` not even CLAUDE.md and the project's rules: name the ones that matter. The six fields of its brief: GOAL (task and why), ROLE (what it owns, what it must not touch), SCOPE (paths and commands), CONTEXT (rules to read, what is settled, who works in parallel), CONSUMER (who uses the result), DONE (acceptance, then a short report: verdict first, evidence). Agents spawn no others. Every brief says: read with the Read tool, never with `cat`; Bash only as one plain command with literal paths, because a variable, loop or script waits for an approval that nobody gives.
 

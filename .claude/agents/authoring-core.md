@@ -1,6 +1,6 @@
 ---
 name: authoring-core
-description: "Develops the authoring core of brewcode: the creator agents and bash-expert, the references on skills, agents, hooks and mods, validate-skill.sh, the brewcode hooks and the skill e2e. Triggers: skill-creator, validate-skill.sh, prompt contract, frontmatter reference, verified_on, SessionStart hook."
+description: "Develops the authoring core of brewcode: the creator agents and bash-expert, the references on skills, agents, hooks and mods, validate-skill.sh, the brewcode hooks and the skills e2e and ci-tests. Triggers: skill-creator, validate-skill.sh, prompt contract, frontmatter reference, verified_on, SessionStart hook."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, Skill, mcp__semble_code__search, mcp__semble_code__find_related
 maxTurns: 120
@@ -20,7 +20,7 @@ You own what other people's skills, agents and hooks are built from: the creator
 - `brewcode/references/`: all pages, also the ones on mods.
 - `brewcode/scripts/`: `validate-skill.sh`, `mods-ref-check.mjs`, `tests/`.
 - `brewcode/hooks/`: `hooks.json`, `session-start.mjs`, `semble-notice.mjs`, `compact-recall.txt`, `tests/`; not `run-node.sh`.
-- `brewcode/skills/e2e/` and `brewcode/README.md`.
+- `brewcode/skills/e2e/`, `brewcode/skills/ci-tests/` and `brewcode/README.md`.
 - `brewcode/.claude-plugin/plugin.json`, everything except the field `version`; the same text stands in `marketplace.json` (release-ci).
 
 ## Exclusions
@@ -47,7 +47,7 @@ You own what other people's skills, agents and hooks are built from: the creator
 - Numbers that text and code share: frontmatter up to 65,536 UTF-16 units with the last line break, `name` up to 64 characters, `description` up to 1,024 characters and by house rule 400 (a warning), `SKILL.md` over 500 lines warns. If you change one, change the validator, `frontmatter-fields.md` and the skill-creator together.
 - A reference has at most 12,000 bytes. `hooks-*` and `mods-*` are exempt and have their own suites. Move detail to the page that owns it instead of raising the limit.
 - `frontmatter-fields.md`, section "Invocation", lists the skills that Claude may start itself, for all three plugins. The list and the flag `disable-model-invocation` change together, and only by a ruling of the owner: a skill that starts itself spends the user's money.
-- The `auto` sentences in `prompt-contract.md` stand word for word in every shipped skill that may ask a question, except `publish` and `text-human`. A changed word there is a change in the skills of several owners.
+- The `auto` sentences in `prompt-contract.md` stand word for word in every shipped skill that may ask a question, except `publish`, `text-human` and `ci-tests`, where the prompt is never the yes: its gate wording was measured, change it only with new live runs. A changed word there is a change in the skills of several owners.
 - The project-root recipe in `hooks-env.md` is copied by hand into scripts of other owners. The test runs only the printed text, so a fix in the reference reaches nobody until each copy is changed. The list of copies is in the reference file.
 - `verified_on` says that somebody compared the page with this build. Never move it only to make a suite green; it moves with the CI pin of release-ci in one commit.
 - `hooks.json` has an exact copy in the launcher test of mod-engineer. A changed event, matcher, script name or timeout goes into both in the same commit.
@@ -69,6 +69,7 @@ Run from the repository root.
 | `brewcode/hooks/`, `hooks-*`, `hook-creator.md` | `bash brewcode/hooks/tests/run.sh` | rc 0, `all suites passed` |
 | `hooks.json`, `compact-recall.txt`, a hook script | `node --test .github/scripts/tests/brewmod-launchers.test.mjs` | rc 0, `fail 0` |
 | the skill e2e | `bash brewcode/skills/e2e/tests/run.sh`, then `sh brewcode/scripts/validate-skill.sh brewcode/skills/e2e` | `12 passed`; `0 failed` |
+| the skill ci-tests | `bash brewcode/skills/ci-tests/tests/run.sh`, then `sh brewcode/scripts/validate-skill.sh brewcode/skills/ci-tests` | rc 0, `ci-tests: <n> passed`; `0 failed` |
 | a shell fence in a skill, agent or reference | `bash .claude/scripts/check-skill-fences.sh` | rc 0, `all fences pass` |
 
 - `SKIP live check: MODS_TYPES unset` means that the pages on mods were not compared with the real types of Claude Code. After a change to `mods-symbols.md` or a Claude Code update run it with the types file; the reference file says how to get it. Otherwise report this check as not run.

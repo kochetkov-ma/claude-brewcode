@@ -32,7 +32,7 @@ A plugin agent's body gets `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${
 
 ## Execution modes
 
-If the `Agent` result says `Async agent launched successfully`, the default in a terminal, end the turn and go on when every agent has reported. Otherwise the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
+If the `Agent` result says `Async agent launched successfully`, the default in a terminal, end the turn and go on when every agent has reported; a skill that needs its `allowed-tools` afterwards waits inside the turn instead (`execution-model.md` Tool pre-approval). Otherwise the call waited: go on at once; the report stands in the result or, in auto mode, in the message of the agent that the result names.
 `run_in_background: false` waits only in `-p`/SDK and with `CLAUDE_CODE_FORK_SUBAGENT=0`; elsewhere the key is absent and ignored. Passing it does no harm; why a skill that waits passes it in every call: `execution-model.md` Tool pre-approval.
 
 A spawn runs in the background, except:

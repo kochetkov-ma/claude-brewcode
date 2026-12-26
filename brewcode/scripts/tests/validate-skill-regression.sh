@@ -100,8 +100,8 @@ tab-indent%1%❌ Tab indents a frontmatter line -- CC may drop all fields, disab
 stamp%0%✅ All frontmatter keys recognized%s/^user-invocable: .*/refs_cksum: 1/
 verify%0%⚠️  name 'verify': Claude runs this skill before every commit; rename it or set disable-model-invocation: true%/^disable-/d
 ROWS
-# Shipped skills that may ask carry the `auto` sentences of the contract word for word. Two have their own: publish, and
-# text-human without modes.
+# Shipped skills that may ask carry the `auto` sentences of the contract word for word. Three have their own: publish,
+# text-human without modes, and ci-tests, where "finish the work" made the model skip the plan question.
 AUTO="$(sed -n '/^`auto`, or the same by meaning/,/delete nothing\.$/p' "$SCRIPT_DIR/../../references/prompt-contract.md")"
 own=""
 for file in "$SCRIPT_DIR"/../../../brew{code,doc,tools}/skills/*/SKILL.md; do
@@ -110,8 +110,8 @@ for file in "$SCRIPT_DIR"/../../../brew{code,doc,tools}/skills/*/SKILL.md; do
   case "$section" in *"$AUTO"*) continue ;; *AskUserQuestion*) ;; *) continue ;; esac
   own="$own $skill"
 done
-if [ "$own" = " publish text-human" ]; then pass=$((pass + 1)); else
-  fail=$((fail + 1)); printf 'FAIL auto-sentences: want own wording in: publish text-human; got:%s\n' "$own" >&2
+if [ "$own" = " ci-tests publish text-human" ]; then pass=$((pass + 1)); else
+  fail=$((fail + 1)); printf 'FAIL auto-sentences: want own wording in: ci-tests publish text-human; got:%s\n' "$own" >&2
 fi
 # Skills the setups emit, slots unfilled; row = skill name|template from the repo root.
 while IFS='|' read -r name template; do

@@ -37,7 +37,7 @@ Full description: `assets/demos/src/README.md`.
 Search them, never rely on a remembered list:
 
 - Minimum Claude Code of the mods, now 2.1.333: `rg -n "2\.1\.333" README.md UPDATE.md .github/release-footer.md web/docs/src web/docs/public/llms.txt assets/brewmods/src/banner-reminders.html`. After a change in the banner render its PNG again, command in `assets/brewmods/src/README.md`
-- Number of skills and agents, now 13 and 6 in total: `rg -n "[0-9]+ (skills|agents)" README.md web/docs/src web/docs/public/llms.txt`. The overview page of a plugin states its own numbers.
+- Number of skills and agents, now 14 and 6 in total: `rg -n "[0-9]+ (skills|agents)" README.md web/docs/src web/docs/public/llms.txt`. The overview page of a plugin states its own numbers.
 - List of plugins and mods with their install commands: `rg -ln "brewmod-reminders" README.md UPDATE.md .github/release-footer.md web/docs/src web/docs/public/llms.txt`
 
 What the searches do not tell you:

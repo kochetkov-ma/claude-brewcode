@@ -21,7 +21,7 @@
 
 | Agent | Domain | Mission |
 |---|---|---|
-| authoring-core | Shared authoring core of brewcode | agents, references, hooks, validators and the e2e skill in brewcode/, without the setups |
+| authoring-core | Shared authoring core of brewcode | agents, references, hooks, validators and the skills e2e and ci-tests in brewcode/, without the setups |
 | setup-engineer | Project setups in all three plugins | the seven -setup skills and setup-status, their scripts, templates and tests |
 | text-tools | Text skills, plugin-update and deploy-admin in brewtools | text-human, text-optimize, plugin-update, brewtools agents and references |
 | mod-engineer | Claude Code mods | the three brewmod plugins, the Codex adapter, the Node launchers and the live runs |

@@ -1,8 +1,8 @@
 # Brewcode
 
-Prepares a repository for work with Claude Code: code search by meaning, conventions, a team of project agents, a review command, end-to-end tests. Plus agents that build your own skills, agents, hooks, mods and shell scripts.
+Prepares a repository for work with Claude Code: code search by meaning, conventions, a team of project agents, a review command, end-to-end tests, faster CI and tests. Plus agents that build your own skills, agents, hooks, mods and shell scripts.
 
-| Version | 8.4.2 |
+| Version | 8.5.0 |
 |---|---|
 
 ## Install
@@ -16,7 +16,7 @@ In an open session run `/reload-plugins`, then type `/brewcode:setup-status appl
 
 ## Skills
 
-You start them yourself; write the prompt in any language. `auto` in it means: ask nothing.
+You start them yourself; write the prompt in any language. `auto` in it means: ask nothing; only `ci-tests` still shows its plan and waits for your yes.
 
 | Skill | What you get |
 |---|---|
@@ -26,6 +26,7 @@ You start them yourself; write the prompt in any language. `auto` in it means: a
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain |
 | [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the review command `/superreview` for this project |
 | [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
+| [`/brewcode:ci-tests`](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough: you choose. It shows a plan first and starts after your yes |
 
 ## Agents and hooks
 
