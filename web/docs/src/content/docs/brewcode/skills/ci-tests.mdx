@@ -7,15 +7,16 @@ import { Card, CardGrid, Steps, UpdateNotice } from '../../../../components/mdx'
 
 # ci-tests
 
-`/brewcode:ci-tests` works on your CI and your tests in the direction you choose: the same tests but faster, fewer tests, more tests where mistakes cost most, or only CI. It measures first and shows you a plan with the numbers of your project. Nothing in the project changes before you say yes; then it asks nothing more, works to the end and proves the result. Claude Code itself [may ask for permissions](#permissions-on-the-way).
+`/brewcode:ci-tests` works on your CI and your tests in the direction you choose: the same tests but faster, fewer tests, more tests where mistakes cost most, or only CI. It measures first and shows you a plan with the numbers of your project. Nothing in the project changes before you say yes; then it asks nothing more, works to the end and proves the result. If you agree, it also writes the direction into the [rules of your project](#rules-for-later), so that later sessions keep it. Claude Code itself [may ask for permissions](#permissions-on-the-way).
 
-Only you can start it. It is a single run and installs nothing that stays active.
+Only you can start it. It is a single run and installs no hook, agent or command. What stays is what it changed in your project, the agreed rules included.
 
 ## When to use
 
 - CI or the local test suite takes too long.
 - There are many tests, and nobody knows which of them matter.
 - Important code has few tests, or none.
+- The suite was cleaned earlier and shall stay that way: [only the rules](#only-the-rules).
 
 For tests of one user flow from written scenarios take [e2e](/brewcode/skills/e2e/).
 
@@ -27,7 +28,7 @@ For tests of one user flow from written scenarios take [e2e](/brewcode/skills/e2
 /brewcode:ci-tests fewer tests, faster CI, slow tests on my machine, pull request
 ```
 
-This prompt answers all questions, so the next thing you see is the plan. The project and its numbers are invented here; in yours they are measured or marked as an estimate:
+This prompt leaves one question open: whether the direction also goes into the [rules of your project](#rules-for-later). After your answer it measures and shows the plan. The project and its numbers are invented here; in yours they are measured or marked as an estimate:
 
 ```text
 Plan for shop-api: fewer tests, faster CI, slow tests on your machine. Nothing is changed yet.
@@ -45,13 +46,15 @@ NOW  2,140 tests | local 9:40 (CPU 14:10, load 3 of 16) | CI 12:10, longest: tes
    - 41 load and browser tests -> `make test-heavy`, before each release
 4. FEWER TESTS  2,140 -> about 1,200
    - out: copies, tests of mocks and of the framework
-5. PROOF
+5. RULES FOR LATER  `.claude/rules/testing.md`: what earns a test; CLAUDE.md +2 lines
+   - "cover all cases" in 2 agents goes, as do lines like it
+6. PROOF
    - another agent breaks the code on purpose, old against new tests
 
 KEPT SAFE  payments, sign-in, order data, public API
 NOT TOUCHED  versions, required checks; a bug found is fixed in its own commit
 DELIVERY  pull request; no merge, no release
-LIMIT  8 agents; stages 1-4 stop after 3 hours at the last green one, stage 5 always follows
+LIMIT  8 agents; stages 1-4 stop after 3 hours, 5 and 6 always follow
 RISK  a rare guard can get lost; every deleted test stays in Git
 ```
 
@@ -69,7 +72,10 @@ It ranks the gaps by risk and by how often the code changes. The plan then has s
 2. NEW TESTS  about +90
    - refunds and rounding: 14 of 22 branches untested
    - who may see which invoice: no test for a foreign account
-4. PROOF
+   - import of bank files: broken and empty files
+4. RULES FOR LATER  new `.claude/rules/tests-and-ci.md`, CLAUDE.md +2 lines
+   - a change in refunds or access brings a test
+5. PROOF
    - each new test must fail once when its rule is broken
 ```
 
@@ -88,7 +94,8 @@ There are no modes. Whatever the prompt or the rules of your project leave open,
 | What shall happen to the tests? | keep all and only make them faster; fewer and faster; more where it matters; CI only |
 | Where shall slow tests run? Asked only if they take over 30 seconds together | in CI, at night in CI, or by a command on your machine |
 | How far shall it deliver? | branch with commits, pull request, merge after green CI, merge and release |
-| Your request contradicts a rule of the project: which one wins? Not asked if the prompt says that it overrides the rules; then the plan shows the new text of the rule | your request, and the rule is updated too; or the rule |
+| Shall it also write this into the project's instructions, so that tests, CI and versions stay this way? | yes (recommended), or no: [Rules for later](#rules-for-later) |
+| Your request contradicts a rule of the project: which one wins? Not asked if the prompt says that it overrides the rules; then the plan shows the new text of the rule. Not asked either if all four questions above are open: then the rule wins, and the plan says so | your request, and the rule is updated too; or the rule |
 
 Directions can differ by area: `more tests for billing, fewer elsewhere`.
 
@@ -98,6 +105,7 @@ Directions can differ by area: `more tests for billing, fewer elsewhere`.
   <li><div><strong>Look and measure</strong><p>It reads CI, tests, project rules and the times of past CI runs. For the local time it may run your own test command once, before your yes; after about 9 minutes it ends that run. Then, or if the command uses a paid or live service, the plan holds estimates. A command that deploys, reaches a shared or production database or needs real credentials it never runs, also not after your yes.</p></div></li>
   <li><div><strong>Plan</strong><p>You read it and decide.</p></div></li>
   <li><div><strong>Work</strong><p>On a new branch, or in a separate folder beside the repository if you have uncommitted changes. First the shared setup of the tests, then CI and containers, then the slow tests, and only then tests are cut or written. A speed change is taken back if it saves 5% or less of the time it aims at, or no more than two equal runs differ anyway.</p></div></li>
+  <li><div><strong>Rules for later</strong><p>If you agreed, it writes the direction into the instructions of the project. [Which files it may change](#rules-for-later).</p></div></li>
   <li><div><strong>Proof</strong><p>All tests, the slow ones too, run three times in random order and once in a fresh checkout. If only CI changed, the fresh checkout is enough. An agent that did not do the work reads the whole change.</p></div></li>
   <li><div><strong>Delivery and report</strong><p>As far as you agreed. The report compares before and after and names what is not proven and what was taken back. Tests that left CI are listed as moved, not as faster.</p></div></li>
 </Steps>
@@ -112,15 +120,42 @@ The plan is the ceiling. A wider cut, a new version of a tool, a paid service or
 
 Without such a wish no version changes. With it, it looks each version up, pins it exactly and raises one kind at a time, before any test changes: your old tests must stay green, in the same number. The report says what was held back and why.
 
+## Rules for later
+
+Without rules the suite grows back, because the next session copies old habits. So the skill offers to write what you chose into the instructions that Claude reads in this project: for tests, CI and versions. These files it may change:
+
+| File | What changes |
+|---|---|
+| The files that already hold such rules, for example `.claude/rules/testing.md` | the rules there are rewritten, in a few lines |
+| No such file yet | one short new file, `.claude/rules/tests-and-ci.md`; if Git has no file under `.claude/`, `docs/tests-and-ci.md`; with fewer than about 20 tests none |
+| The main file: `CLAUDE.md`, `AGENTS.md` or both | two or three lines: the direction, the test commands, where the rules stand |
+| Agents, skills, other rules and documents | lines that say the opposite, copy a rule or name something that is gone; an agent that writes tests or reviews changes can get one line that points to the rules |
+
+The rules hold no target number of tests. If the run is about tests, an agent of its own judges what is adequate here: code that moves money needs more than a prototype.
+
+- **What you see before your yes:** the plan names the file for the rules, how many lines the main file gets and the rules that change because they say the opposite. It does not show the full text. More lines of that kind can turn up during the work. The report shows every changed rule, old and new, and all of it is one commit that you can take back alone.
+- **How to say no:** answer `No` to the question, write `no rules` into the prompt, or choose `Change it` at the plan. With `auto` the answer is yes, and the plan shows it.
+- **What stays untouched:** your personal `~/.claude`, and instruction files that you keep out of Git. For those the finished lines stand under `Open:` in the report.
+
+Rules only guide the model. They enforce nothing: a later session can still ignore them, and no check fails because of it.
+
+### Only the rules
+
+```text
+/brewcode:ci-tests only write the rules: few tests, slow ones local
+```
+
+For a project whose tests and CI were put in order earlier. It skips the measuring and changes no test and no CI job. If the prompt names no direction, it reads it from the latest changes in Git, or asks. The plan comes all the same, and only `Start` begins the work.
+
 ## Time and cost
 
-A run takes long and uses many tokens: agents on Opus work on it, and your test suite runs many times. How much depends on the project; there is no measured figure yet. The limit is 8 agents, and 3 hours for the work before the proof. Set your own in the prompt:
+A run takes long and uses many tokens: agents on Opus work on it, and your test suite runs many times. How much depends on the project; there is no measured figure yet. The limit is 8 agents, and 3 hours for the work before the rules and the proof. Set your own in the prompt:
 
 ```text
 /brewcode:ci-tests faster CI, keep every test, at most 4 agents, 1 hour
 ```
 
-After that time it finishes or takes back the stage it is in, then proves and reports what is there, so the end comes later than the limit. If your limit leaves no room for the agent that breaks the code and the one that reads the change, the plan says so and offers no cuts and no new tests, only speed and CI.
+After that time it finishes or takes back the stage it is in, then writes the agreed rules, proves and reports what is there, so the end comes later than the limit. If your limit leaves no room for the agent that breaks the code and the one that reads the change, the plan says so and offers no cuts and no new tests, only speed and CI.
 
 ### Permissions on the way
 
@@ -168,7 +203,7 @@ Any other stack gets the general part: measuring, shared setup, the choice of te
 
 In `claude -p` nobody can answer, so the run prints the plan and changes nothing. Start it in a terminal session to do the work.
 
-There is nothing to uninstall. The logs of the test runs stay in a temporary folder; the report names it.
+There is nothing to uninstall; the rules it wrote are ordinary files of your project. The logs of the test runs stay in a temporary folder; the report names it.
 
 ## Related
 

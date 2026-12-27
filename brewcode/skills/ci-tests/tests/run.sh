@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests of ci-tests: measure.sh never reads a broken run as a pass; references load and fit; the plan gate stands.
+# Tests of ci-tests: measure.sh never reads a broken run as a pass; put.sh writes only instruction texts; the plan gate stands.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; readonly HERE
 TMP="$(cd "$(mktemp -d)" && pwd -P)"; readonly TMP
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$TMP"
 cleanup() {
   for label in long tree; do bash "$HERE/scripts/measure.sh" stop "$TMP/log" "$label" >/dev/null 2>&1; done
   case "$TMP" in "${TMPDIR:-/tmp}"*|/tmp/*|/private/*) rm -rf -- "$TMP" ;; esac
@@ -82,6 +82,51 @@ stop of an unknown label|stop|LOG|never
 unknown verb|end|LOG|fails
 ROWS
 
+# name | seed (path=body, link:path=target, git:<file tracked in the ignored .claude/>) | target (ROOT = abs project) | stdin | rc and stdout | text after it (ABSENT = no file)
+i=0
+while IFS='|' read -r name seed dest input want body; do
+  # GIVEN a project with the row's seed WHEN put.sh gets the row's stdin THEN rc, stdout and the text match the row
+  i=$((i + 1)); root="$TMP/put$i"; mkdir -p "$root/.claude" "$root/elsewhere"; cd "$root" || exit 1
+  case "$seed" in
+    link:*) s=${seed#link:}; ln -s "$root/${s#*=}" "${s%%=*}" ;;
+    git:*) git init -q . && echo '.claude/' > .gitignore; s=${seed#git:}
+      [ -z "$s" ] || { mkdir -p "${s%/*}" && echo old > "$s" && git add -f "$s"; } ;;
+    ?*) mkdir -p "$(dirname "${seed%%=*}")"; echo "${seed#*=}" > "${seed%%=*}" ;;
+  esac
+  out=$(printf '%b' "$input" | bash "$HERE/scripts/put.sh" "${dest/ROOT/$root}" 2>/dev/null); rc=$?
+  text=ABSENT; [ ! -f "${dest/ROOT/$root}" ] || text=$(cat "${dest/ROOT/$root}")
+  check "put: $name" "$want|$body" "$rc ${out//$'\n'/; }|$text"
+done <<'ROWS'
+new rule||.claude/rules/tests-and-ci.md|new\n|0 PUT .claude/rules/tests-and-ci.md 1 lines|new
+nested skill file, absolute path||ROOT/.claude/skills/review/references/a.md|new\n|0 PUT .claude/skills/review/references/a.md 1 lines|new
+main file is replaced|.claude/CLAUDE.md=old|.claude/CLAUDE.md|new\n|0 PUT .claude/CLAUDE.md 1 lines|new
+settings|.claude/settings.json=old|.claude/settings.json|{}|2 |old
+rules of a team||.claude/teams/default/refs/a.md|new\n|0 PUT .claude/teams/default/refs/a.md 1 lines|new
+hook||.claude/hooks/a.mjs|new|2 |ABSENT
+outside .claude|CLAUDE.md=old|CLAUDE.md|new|2 |old
+dot-dot escape||.claude/rules/../hooks/a.md|new|2 |ABSENT
+folder with the name of a file|.claude/rules/a.md/b=old|.claude/rules/a.md|new|2 |ABSENT
+file is a link|link:.claude/CLAUDE.md=AGENTS.md|.claude/CLAUDE.md|new|2 |ABSENT
+folder is a link|link:.claude/rules=elsewhere|.claude/rules/a.md|new|2 |ABSENT
+empty input keeps the file|.claude/rules/a.md=old|.claude/rules/a.md||2 |old
+new file in an ignored folder|git:|.claude/rules/a.md|new\n|0 PUT .claude/rules/a.md 1 lines; IGNORED by git: commit it with 'git add -f .claude/rules/a.md', else a clone does not have it|new
+tracked file in an ignored folder|git:.claude/rules/a.md|.claude/rules/a.md|new\n|0 PUT .claude/rules/a.md 1 lines|new
+ROWS
+
+# GIVEN a rule with mode 600 WHEN put.sh is killed at its last step, then runs again THEN the old text is whole, the new one keeps the mode
+mkdir -p "$TMP/kill/.claude/rules" "$TMP/bin"; cd "$TMP/kill" || exit 1; rule=.claude/rules/a.md
+echo old > "$rule"; chmod 600 "$rule"; printf '#!/bin/sh\nkill -9 $PPID\n' > "$TMP/bin/mv"; chmod +x "$TMP/bin/mv"
+put() { (echo new | PATH="$1$PATH" bash "$HERE/scripts/put.sh" "$rule" >/dev/null 2>&1); echo "$? $(cat "$rule")"; }
+check 'put: killed write' '137 old; 0 new; 1' "$(put "$TMP/bin:" 2>/dev/null); $(put ''); $(find "$rule" -perm 600 | wc -l | tr -d ' ')"
+
+# GIVEN rules in an ignored folder, a nested package and an agent of Codex, and a task board WHEN the printed search runs THEN it lists the rules, most hits first
+mkdir "$TMP/homes"; cd "$TMP/homes" || exit 1; git init -q . && echo '.claude/' > .gitignore
+seed() { mkdir -p "$(dirname "$1")"; printf '%b' "$2" > "$1"; }
+seed .claude/rules/a.md 'testing\nCI\npinned\n'; seed web/.claude/agents/b.md 'tests\nflaky\n'; seed .codex/agents/c.toml 'coverage\n'
+seed .claude/features/board.md 'test\n'; seed docs/d.md 'latest contest\n'; git add -f .
+search="$(awk '/^```bash/ { p = 1; next } /^```/ { exit } p' "$HERE/references/rules.md")"
+check 'search finds the homes' '.claude/rules/a.md:3 web/.claude/agents/b.md:2 .codex/agents/c.toml:1' "$(bash -c "$search" | paste -sd' ' -)"
+
 # GIVEN the loading table of SKILL.md WHEN compared with the folder THEN both name the same files, each within the limit
 skill="$HERE/SKILL.md"
 check 'references named and present' "$(awk -F'|' '/^\| Reference \|/ { t = 1 } t && !/^\|/ { exit } t { print $2 }' "$skill" | grep -oE '`[a-z-]+\.md`' | tr -d '`' | sort -u | paste -sd' ' -)" \
@@ -97,13 +142,15 @@ section() { awk -v h="$1" '/^## / { p = index($0, h) == 1 } p' "$skill"; }
 check 'gate in the contract, without the shared auto sentences' '6 parts, 0 shared' \
   "$(section '## Prompt contract' | grep -oF -- "$(printf '%s' "$gate" | tr '|' '\n')" | sort -u | wc -l | tr -d ' ') parts, $(section '## Prompt contract' | grep -c 'finish the work') shared"
 check 'entry check before the first stage' yes "$(section '## 5. Work' | awk 'NF && !/^## /' | head -n 1 | grep -q '^Entry check: .* answered `Start` in this run\. No such answer -> back to step 4' && echo yes)"
+check 'stage that keeps it this way, in the home the project has' yes "$(section '## 5. Work' | grep -q '^6\. \*\*Rules for later\*\*.*`rules\.md`.*the home the project already has' && echo yes)"
+check 'question on the instructions' ' Yes | Yes' "$(section '## 2. Settle' | awk -F'|' '/instructions \(rules, agents, skills\)/ { print substr($3, 1, 4) " |" substr($4, 1, 4) }')"
 check 'safety bullets' '- Required checks keep|- No job gets|- Critical = money,|- A red or|- Files, stashes, branches,' "$(section '## Safety' | grep '^- ' | cut -d' ' -f1-4 | paste -sd'|' -)"
 check 'commands that never run' yes "$(section '## 3. Baseline' | grep -qF 'reaches a shared or production database or needs real credentials **never runs, also not after the yes**' && echo yes)"
 check 'the turn stays open while agents work' yes "$(section '## Agents' | grep -qF '**Never end your turn while an agent works**' && echo yes)"
-# Each filled example of plan.md fits the question tool and closes with its five lines.
-examples="$(awk '/^```/ { if (p) { print size, "[" ends "]" } p = 0 } /^```text/ { p = 1; size = 0; ends = ""; next }
-  p { size += length($0) + 1; if (/^(KEPT SAFE|NOT TOUCHED|DELIVERY|LIMIT|RISK)  ./) { split($0, w, "  "); ends = ends w[1] ";" } }' "$HERE/references/plan.md" | awk '$1 > 300')"
-check 'examples in plan.md' '2 whole, 0 too long' "$(printf '%s\n' "$examples" | awk '/\[KEPT SAFE;NOT TOUCHED;DELIVERY;LIMIT;RISK;\]/ { ok++ } $1 > 1500 { long++ } END { print ok + 0 " whole, " long + 0 " too long" }')"
+# Each filled example of plan.md fits the question tool, has the stage for the rules and closes with its five lines.
+examples="$(awk '/^```/ { if (p) { print size, rows, "[" ends "]" } p = 0 } /^```text/ { p = 1; size = rows = 0; ends = ""; next }
+  p { rows++; size += length($0) + 1; if (/^[0-9]\. RULES FOR LATER/) ends = ends "RULES;"; if (/^(KEPT SAFE|NOT TOUCHED|DELIVERY|LIMIT|RISK)  ./) { split($0, w, "  "); ends = ends w[1] ";" } }' "$HERE/references/plan.md" | awk '$1 > 300')"
+check 'examples in plan.md' '2 whole, 0 too long' "$(printf '%s\n' "$examples" | awk '/\[RULES;KEPT SAFE;NOT TOUCHED;DELIVERY;LIMIT;RISK;\]/ { ok++ } $1 > 1500 || $2 > 25 { long++ } END { print ok + 0 " whole, " long + 0 " too long" }')"
 
 [ "$fail" -eq 0 ] && echo "ci-tests: $n passed"
 exit "$fail"

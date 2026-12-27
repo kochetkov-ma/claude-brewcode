@@ -9,10 +9,10 @@ Without them the suite grows back and CI gets slow again: the next session copie
 Rules on tests, CI and versions stand in main files, rules, conventions, agents, skills and documents for people. Ask Git, not `rg`: an ignore list often hides `.claude/`.
 
 ```bash
-git -c core.quotePath=false grep -c -i -E '(^|[^a-z])(tests?|CI|coverage|flaky|workflows?|pinn?(ed)?|versions?)([^a-z]|$)' -- '*CLAUDE.md' '*AGENTS.md' '*GEMINI.md' '.claude/*.md' '.codex/*.md' '.agents/*.md' '.cursor/*' '.github/*.md' '*CONTRIBUTING*' 'docs/*test*' 'docs/*.md'
+git -c core.quotePath=false grep -c -i -E '(^|[^a-z])(test(s|ed|ing)?|CI|coverage|flaky|workflows?|pin(s|ned|ning)?|versions?)([^a-z]|$)' -- '*CLAUDE.md' '*AGENTS.md' '*GEMINI.md' '*.claude/*.md' '*.codex/*.md' '*.codex/*.toml' '*.agents/*.md' '*.cursor/*' '.cursorrules' '.github/*.md' '*CONTRIBUTING*' 'README.md' 'docs/*.md' 'docs/*.rst' 'docs/*.adoc' ':!*.claude/features/*' ':!*.claude/reports/*' | sort -t: -k2 -nr | head -100
 ```
 
-Rules in another language: add its words. Read the files with the most hits, the main file, and whatever they link to. Note for the plan: the home of each topic, how it is loaded, copies, lines that say the opposite of the chosen direction (a floor such as "at least 255 tests", "cover all edge cases", "two tests per change", "minimal tests" when more are wanted).
+100 lines = cut off: run it per folder. Rules in another language: add its words. It does not show links and files that Git does not have: `ls -la CLAUDE.md AGENTS.md GEMINI.md .claude`. Read the files with the most hits, the main file, and whatever they link to. Note for the plan: the home of each topic, how it is loaded, copies, lines that say the opposite of the chosen direction (a floor such as "at least 255 tests", "cover all edge cases", "two tests per change", "minimal tests" when more are wanted).
 
 ## 2. The home: edit where such rules already stand
 
@@ -23,16 +23,16 @@ First row that fits, for each topic (tests, CI, versions) on its own:
 | a file that says which tests to write, or how | that file: a section `What earns a test` near its top, or the one it has, rewritten. `.claude/convention/testing-conventions.md` counts; its setup keeps the section |
 | a file on CI, deployment or versions, a table of things to avoid | that file, in its form and numbering |
 | several files with parts of the topic | the one that fits the line; the others keep their part and lose the copy |
-| nothing | one new file `.claude/rules/tests-and-ci.md`, sections only for what is needed. No `.claude/` in the project: `docs/tests-and-ci.md` |
-| nothing, and under about 20 tests | only the lines in the main file |
+| nothing, and under about 20 tests | only the lines in the main file, without the sentence on `<home>` |
+| nothing | one new file `.claude/rules/tests-and-ci.md`, sections only for what is needed. Git has no file under `.claude/`: `docs/tests-and-ci.md` |
 
 - A new rule file gets `paths:` in its frontmatter with **every** folder that holds tests, `.github/workflows/**` or its counterpart, and the manifests; compare them with the list of test files. An existing `paths:` that misses a test tree is repaired. It is loaded only when such a file is read, so the main file names it as well.
-- Main file = what is loaded in every session: `CLAUDE.md`, `AGENTS.md`, or both when neither includes the other. A link or an `@AGENTS.md` line: only the target.
-- Not in Git, or ignored and none of its neighbours tracked: change nothing there, put the finished lines under `Open:`. Never touch `~/.claude` or another profile; a project that relies on rules there gets its own line.
+- Main file = what is loaded in every session: `CLAUDE.md`, `AGENTS.md`, or both when neither includes the other. A link or an `@AGENTS.md` line: only the target. No main file: a new `CLAUDE.md`, if the plan names it.
+- An existing file that Git does not have (`git ls-files '<path>'` prints nothing): change nothing there, put the finished lines under `Open:`. Never touch `~/.claude` or another profile; a project that relies on rules there gets its own line.
 
 ## 3. What is adequate here
 
-A number copied from another project is wrong. The referee judges by this project: what this run deleted and why, which guards were lost and came back, tests added per change in the last months, the cost of a fault.
+A number copied from another project is wrong. The referee judges by this project: what this run deleted and why, the list of losses, tests added per change in the last months, the cost of a fault.
 
 | Project | Sentence |
 |---|---|
@@ -50,7 +50,7 @@ Beside its test commands, else as a section `Tests and CI`. The direction the us
 - **Fewer:** "Few tests: each alone protects a behavior or a past bug; same steps, other data = a row. Before you change a test, a CI job or a version, read `<home>`."
 - **Keep:** "All behaviors stay tested and the suite stays fast: new tests use the shared setup. Before ... read `<home>`."
 - **More:** "A change in <critical areas> brings a test that was red once. Before ... read `<home>`."
-- **CI only:** nothing on how many tests, only the next line.
+- **CI only:** nothing on how many tests: "Before you change a CI job or a version, read `<home>`."
 - **Always:** "`make test` before each push. `make test-heavy` (load, browser): only on your machine, before a release and after changes in `db/`." What CI runs and what it does not.
 
 ## 5. The home: at most 15 lines
@@ -60,7 +60,7 @@ Take only lines that hold here and that a model would get wrong without them; fi
 | Topic | Line | Write it if |
 |---|---|---|
 | Tests | "Earns its place if you can finish: fails alone when ..." with the sentence of section 3 | tests were cut or written |
-| | "Behavior changed: change its test. Behavior gone: delete its test in the same change." | always |
+| | "Behavior changed: change its test. Behavior gone: delete its test in the same change." | always, unless CI only |
 | | "Same steps, other data = a row of the existing table. One row per branch and per side of a limit, no cross product." | fewer, more |
 | | "Not tested: the framework, mocks, constants, log lines, exact wording." | such tests were there |
 | | "Setup: `<fixture>`. No own database, container, migration, fixed port or sleep." | this run made or found a shared setup |
@@ -91,17 +91,17 @@ A stamp line (`brewcode-meta`, `generated_by`, "generated by") stays as it is; a
 
 ## 7. How
 
-1. **Referee** (`SKILL.md`, Agents), started together with the breaker; you write when both have reported, the reader comes after that. No referee: you do its work. It returns per topic the home, the finished lines each with the fact behind it, and `file:line | old | new` for section 6. You write; it changes nothing.
-2. Edit and Write below `.claude/` ask the user each time. Copy the file into the log folder, edit the copy, then one plain command per file, from the root of the worktree:
+1. **Referee** (`SKILL.md`, Agents), started together with the breaker; you write when both have reported (a guard the breaker found lost may change a line), the reader comes after that. No referee: you do its work. It returns per topic the home, the finished lines each with the fact behind it, and `file:line | old | new` for section 6. You write; it changes nothing.
+2. Edit and Write below `.claude/` ask the user each time. Copy the worktree's file into the log folder, edit the copy, then one command per file. `cd` stands in the same call: a worktree lies outside the project, so the next call starts in the old checkout and would write there.
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/put.sh" '.claude/rules/tests-and-ci.md' < '<log folder>/tests-and-ci.md'
+cd '<worktree>' && bash "${CLAUDE_SKILL_DIR}/scripts/put.sh" '.claude/rules/tests-and-ci.md' < '<log folder>/tests-and-ci.md'
 ```
 
-   Other files with Edit. `IGNORED by git` and other files there are tracked: `git add -f` that file. Refused: put the finished text under `Open:`.
+   Other files with Edit. `IGNORED by git` and other files there are tracked: `git add -f` that file. Refused as a link: write its target. Refused otherwise: put the finished text under `Open:`.
 3. Compress: a line that repeats another, or that every model knows, goes. The main file grows by at most 3 lines, all files together by at most 20; where rules stood before they should shrink.
 4. Own commit. The reader checks it (`proof.md` 4).
 
 ## 8. Only the rules
 
-"Only write the rules" (the suite was cleaned earlier): no baseline run, NOW = the number of tests and CI jobs from files, one stage, the reader as proof. Direction by the prompt and the last changes to tests and CI in Git, else question 1. The plan is asked all the same.
+"Only write the rules" (the suite was cleaned earlier): no baseline run, NOW = the number of tests and CI jobs from files, one stage, as proof the reader (`proof.md`, end of 4), then `proof.md` 11. Direction by the prompt and the last changes to tests and CI in Git, else question 1. The plan is asked all the same.

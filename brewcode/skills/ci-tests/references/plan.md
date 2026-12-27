@@ -29,8 +29,7 @@ NOW  2,140 tests | local 9:40 (CPU 14:10, load 3 of 16) | CI 12:10, longest: tes
    - 41 load and browser tests -> `make test-heavy`, before each release
 4. FEWER TESTS  2,140 -> about 1,200
    - out: copies, tests of mocks and of the framework
-5. RULES FOR LATER
-   - `.claude/rules/testing.md`: what earns a test; CLAUDE.md +2 lines
+5. RULES FOR LATER  `.claude/rules/testing.md`: what earns a test; CLAUDE.md +2 lines
    - "cover all cases" in 2 agents goes, as do lines like it
 6. PROOF
    - another agent breaks the code on purpose, old against new tests
@@ -79,7 +78,7 @@ RISK  new tests can show real bugs; big ones are listed, not fixed
 - Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), production code made faster, a new tool or dependency (a plugin for random order too), a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
 - DELIVERY with a release: "release by <the project's way>". If the plan also changes the publishing steps: "the new steps are tried without upload first, then the release", or "it stops before the release".
 - Fewer and Keep: no stage and no line with new tests; only a lost guard comes back.
-- RULES FOR LATER: the home by path (new or existing), what the main file gets, the rules that change because they say the opposite. More of the same kind may turn up in the work: say "and lines like it". Answered No: no such stage, and NOT TOUCHED names "project rules".
+- RULES FOR LATER: the home by path (new or existing), what the main file gets, the rules that change because they say the opposite. More of the same kind may turn up in the work: say "and lines like it". Answered No: no such stage, and NOT TOUCHED names "project rules, except names of deleted tests".
 - A project rule the prompt overrides: its file and the new text.
 - KEPT SAFE names what you found in this code, not a general list.
 - Keep: no stage for cuts; PROOF = the same test names before and after. CI only: NOT TOUCHED starts with "tests". Two directions: one stage each, with its area in the name.

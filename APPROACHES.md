@@ -102,7 +102,7 @@ Files: [`brewcode/skills/ci-tests/references/proof.md`](brewcode/skills/ci-tests
 
 ## Building skills
 
-**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. `auto` means no question: the skill takes the answer it would recommend and lists what it decided and what stayed open. `/brewcode:ci-tests` is the exception: every run of it can delete tests or change what your CI checks, so it shows its plan and waits for your yes whatever the prompt allows. `fast` and `max` set the size. A destructive mode is never guessed, and `auto` is no yes to it. The final report starts with the mode and why it was chosen.
+**Modes by meaning.** Flags in a skill are guesswork for the user. A prompt is free text in any language; a named mode wins, else the meaning decides, else a stated default. `auto` means no question: the skill takes the answer it would recommend and lists what it decided and what stayed open. `/brewcode:ci-tests` is the exception: it can delete tests, change what your CI checks and rewrite project rules, so every run shows its plan and waits for your yes whatever the prompt allows. `fast` and `max` set the size. A destructive mode is never guessed, and `auto` is no yes to it. The final report starts with the mode and why it was chosen.
 
 Files: [`brewcode/references/prompt-contract.md`](brewcode/references/prompt-contract.md)
 

@@ -6,7 +6,8 @@ Bring in `main` first, then prove, then fix, then prove the fixed part again. `m
 
 | Direction | Sections |
 |---|---|
-| all | 1, 5, 9-11, and 6-8 for what was changed |
+| all | 1, 5, 9-11, 6-8 for what was changed, the end of 4 if rules were written |
+| only the rules | the end of 4, and 11 |
 | CI only | of 5 the fresh checkout; random order only if tests, setup or parallelism changed |
 | fewer | also 2, 3, 4 |
 | more | also 3 (new tests red once), 4 |
