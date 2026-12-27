@@ -55,11 +55,12 @@ Beside its test commands, else as a section `Tests and CI`. What the main file a
 
 ## 5. The home: at most 15 lines
 
-Take only lines that hold here and that a model would get wrong without them; fill in the real names. One line each.
+Take only lines that hold here and that a model would get wrong without them; fill in the real names. One line each. "Always" holds also for a topic this run did not change, unless the line stands there already.
 
 | Topic | Line | Write it if |
 |---|---|---|
 | Tests | "Earns its place if you can finish: fails alone when ..." with the sentence of section 3 | tests were cut or written |
+| | "Few tests, not fewer checks in the code: it still refuses values out of range, and one row proves it." | fewer |
 | | "Behavior changed: change its test. Behavior gone: delete its test in the same change." | always, unless CI only |
 | | "Same steps, other data = a row of the existing table. One row per branch and per side of a limit, no cross product." | fewer, more |
 | | "Not tested: the framework, mocks, constants, log lines, exact wording." | such tests were there |
@@ -71,7 +72,7 @@ Take only lines that hold here and that a model would get wrong without them; fi
 | | "Tests in CI: <what>. Never add <what was moved out>." | the user chose the place |
 | | "Names of required checks stay." | there are required checks |
 | Versions | "Exact versions; actions by commit SHA with the version as comment; no `latest`, no branch." | the project pins so, or does since this run; in the form it uses, without forbidding a stricter one |
-| | "Raise: look the number up in its registry, one kind per commit, before other changes; names and number of tests stay the same." | always, unless tests and CI pin nothing |
+| | "Raise: look the number up in its registry, one kind per commit, before other changes; names and number of tests stay the same." | always, if the project has CI or a manifest |
 | | "The version of <X> stands in <files>: change all in one commit." | it stands in several places |
 
 - When versions are raised and by whom: only what the project does (a bot, each release) or the prompt says; else `Open:`.
