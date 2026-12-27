@@ -71,7 +71,7 @@ Take only lines that hold here and that a model would get wrong without them; fi
 | CI | "A new job stands beside the longest chain and waits only for files it uses." | CI was changed |
 | | "Tests in CI: <what>. Never add <what was moved out>." | the user chose the place |
 | | "Names of required checks stay." | there are required checks |
-| Versions | "Exact versions; actions by commit SHA with the version as comment; no `latest`, no branch." | the project pins so, or does since this run; in the form it uses, without forbidding a stricter one |
+| Versions | "Exact versions; actions by commit SHA with the version as comment; no `latest`, no branch." | the project pins so, or does since this run; in the form it uses, without forbidding a stricter one. A bare major tag of an action moves, it is not exact: `Open:` |
 | | "Raise: look the number up in its registry, one kind per commit, before other changes; names and number of tests stay the same." | always, if the project has CI or a manifest |
 | | "The version of <X> stands in <files>: change all in one commit." | it stands in several places |
 

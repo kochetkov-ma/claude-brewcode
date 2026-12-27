@@ -4,6 +4,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 export PYTHONDONTWRITEBYTECODE=1
+# After a commit Git's background maintenance holds a lock file in .git/objects for a moment: a suite that copies the repo then dies with ENOENT.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 
 # Suites are found on disk, so a new or deleted one needs no edit here; the gates come first, they run longest.
 batch() {
