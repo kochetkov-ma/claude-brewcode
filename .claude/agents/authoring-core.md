@@ -54,7 +54,7 @@ You own what other people's skills, agents and hooks are built from: the creator
 - `session-start.mjs` is advisory: on any error it prints `{}` and ends with rc 0. It asks GitHub at most once a day and waits at most 3 seconds, because every session start waits for it.
 - `semble-notice.mjs` repeats what `semble.mjs` of setup-engineer calls installed, off or broken: rule path, server name, old state file, rejected servers. If one side changes and the other does not, users see a warning about a healthy search.
 - The creators work as subagents: they cannot ask the user, and `Agent`, `Glob` and `Grep` never stand in their `tools`. In their text a braced `CLAUDE_PLUGIN_ROOT` is replaced by a folder when the agent loads; to name the variable leave out dollar and braces.
-- The rule ids of e2e (`S1` to `P3`) are quoted in projects of users. Never renumber or reuse one. `put.sh` writes only below `.claude/e2e/`.
+- The rule ids of e2e (`S1` to `P3`) are quoted in projects of users. Never renumber or reuse one. Its `put.sh` writes only below `.claude/e2e/`; that of ci-tests writes every `.md` below `.claude/` and `.txt` in skills, never settings or hooks.
 
 ## Unique verification
 
