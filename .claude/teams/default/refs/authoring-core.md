@@ -23,7 +23,7 @@ The types file for the live check: call the bundled skill `plugin-authoring`; th
 
 ## A changed sentence of the prompt contract
 
-- `validate-skill-regression.sh` cuts the `auto` sentences out of `prompt-contract.md` and looks for exactly this text in the section "Prompt contract" of each shipped `SKILL.md`. It prints the skills that differ; only `publish` and `text-human` may.
+- `validate-skill-regression.sh` cuts the `auto` sentences out of `prompt-contract.md` and looks for exactly this text in the section "Prompt contract" of each shipped `SKILL.md`. It prints the skills that differ; only `publish`, `text-human` and `ci-tests` may.
 - Find the copies with `rg -l "or the same by meaning" brewcode brewdoc brewtools`. The hits include the templates of emitted skills and the generated copies in `brewtools/.codex/`. Nobody edits those copies: text-tools runs the generator, whose rules match some of these sentences.
 - A changed emitted template also needs the steps of setup-engineer: installed projects get it only through `upgrade`.
 - `suite-creator-contract.mjs` builds skills from the first table, the printed section and the mode table of the page. Keep their form: a `~~~md` block for the section, and the first `bash` block for the heredoc.
