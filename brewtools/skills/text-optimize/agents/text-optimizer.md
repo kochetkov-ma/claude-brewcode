@@ -1,9 +1,9 @@
 ---
 doc_type: llm
-version: "8.5.0"
+version: "8.5.1"
 content_version: "8.1.0"
 generated_by: "brewtools"
-last_updated: "2026-12-26"
+last_updated: "2026-12-27"
 ---
 
 # Text Optimizer Worker

@@ -2,7 +2,7 @@
 
 Two tools for Claude Code: a project command that keeps your instruction files true to the code, and a skill that turns a report, a page or a built site into a link.
 
-| Version | 8.5.0 |
+| Version | 8.5.1 |
 |---|---|
 
 ## Install
