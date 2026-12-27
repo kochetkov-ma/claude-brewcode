@@ -95,4 +95,4 @@ rg -n --hidden -g '!.git' -F -f "/abs/logs/names.txt" .
 
   (rc 1 = no hit; an empty `names.txt` finds nothing. Names like `index` or `conftest` hit everywhere: search those by path.)
 - Delete fixtures, mocks and snapshots that only deleted tests used.
-- One line in the project's test rules (the plan names it), so that the suite does not grow back: "A test needs a behavior or a past bug that it alone protects; same steps, other data = a row." No such file: put it where the test commands are documented.
+- What keeps the suite from growing back: `rules.md`.

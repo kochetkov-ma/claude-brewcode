@@ -71,4 +71,4 @@ Getters and generated code; "is not null"; snapshots nobody reads; tests that re
 
 ## 7. Budget
 
-New tests may not make the longest chain longer. Share the setup first (`measure.md` 3), then add. Compare CI after the last test with the baseline; over it -> find the expensive new ones, move them a level down, or run them beside the chain. Write one line "what earns a test" into the project's test rules (the plan names it).
+New tests may not make the longest chain longer. Share the setup first (`measure.md` 3), then add. Compare CI after the last test with the baseline; over it -> find the expensive new ones, move them a level down, or run them beside the chain. What earns a test from now on: `rules.md`.

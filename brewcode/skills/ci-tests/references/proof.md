@@ -60,6 +60,8 @@ Good breaks: turn a comparison (`>` to `>=`), drop a check, swap the owner's id 
 
 A reader goes through all merged and rewritten tests: empty list against empty list, literal against literal, loop over no rows, assert behind an early return or in a callback that is never called, missing `await`, failure text without the row name, a wait on a state that is already true before the action.
 
+New rules (`rules.md`): the reader runs or finds each command, path and name in them; compares each line with what this run really did; checks that `paths:` cover all tests; searches the instruction files for a second copy and for lines that still say the opposite; names each line that says nothing a model would not do anyway.
+
 ## 5. Order, then a fresh checkout
 
 - Whole suite, slow tests included, three times in random order; write down the seeds. The runner has no switch for it: a plugin only if the plan names it, else the order stands under `Not proven:`. Check how far the runner shuffles: many shuffle only inside a file or a package.
@@ -125,6 +127,6 @@ After the contract line one sentence with the verdict, then the table Before / A
 | Image | size, if images are built here or changed; the compressed size in the registry apart from the local one |
 | Versions | `versions.md` 5, if raised |
 
-`Proof:` breaks caught of tried, new tests seen red n of m, rows restored, random orders, fresh checkout. `Not proven:`, `Taken back:` with the reason, `Delivered:`, `Logs:`, `Decided for you:`, `Open:` (also shared things left in place: a fixed port, one database for all).
+`Rules:` the home, lines before and after per file, each changed rule old -> new; or "not changed" and why. `Proof:` breaks caught of tried, new tests seen red n of m, rows restored, random orders, fresh checkout. `Not proven:`, `Taken back:` with the reason, `Delivered:`, `Logs:`, `Decided for you:`, `Open:` (also shared things left in place: a fixed port, one database for all).
 
 `Permissions:` always. How many questions of Claude Code to expect next time: none if you waited for every agent within the turn; else about one per command and edit after that point, the agents' too. Then the exact rules for `permissions.allow` of this run, `//` = absolute path: `Bash(<test command> *)`, `Bash(bash <absolute path of measure.sh> *)` until the next plugin update, `Edit(//<folder beside the repository>/**)`, `Bash(git commit *)`. A command with a variable, loop or heredoc matches no rule: put it into a script file in the log folder.
