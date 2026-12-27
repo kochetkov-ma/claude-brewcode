@@ -7,7 +7,7 @@ maxTurns: 120
 doc_type: llm
 version: "8.1.1"
 generated_by: "brewcode:teams-setup"
-last_updated: "2026-12-22"
+last_updated: "2026-12-27"
 ---
 
 ## Mission
@@ -47,7 +47,7 @@ You own what other people's skills, agents and hooks are built from: the creator
 - Numbers that text and code share: frontmatter up to 65,536 UTF-16 units with the last line break, `name` up to 64 characters, `description` up to 1,024 characters and by house rule 400 (a warning), `SKILL.md` over 500 lines warns. If you change one, change the validator, `frontmatter-fields.md` and the skill-creator together.
 - A reference has at most 12,000 bytes. `hooks-*` and `mods-*` are exempt and have their own suites. Move detail to the page that owns it instead of raising the limit.
 - `frontmatter-fields.md`, section "Invocation", lists the skills that Claude may start itself, for all three plugins. The list and the flag `disable-model-invocation` change together, and only by a ruling of the owner: a skill that starts itself spends the user's money.
-- The `auto` sentences in `prompt-contract.md` stand word for word in every shipped skill that may ask a question, except `publish`, `text-human` and `ci-tests`, where the prompt is never the yes: its gate wording was measured, change it only with new live runs. A changed word there is a change in the skills of several owners.
+- The `auto` sentences in `prompt-contract.md` stand word for word in every shipped skill that may ask a question, except `publish`, `text-human` and `ci-tests`. A changed word in them is a change in the skills of several owners. In `ci-tests` the prompt is never the yes: its gate wording was measured, change it only with new live runs.
 - The project-root recipe in `hooks-env.md` is copied by hand into scripts of other owners. The test runs only the printed text, so a fix in the reference reaches nobody until each copy is changed. The list of copies is in the reference file.
 - `verified_on` says that somebody compared the page with this build. Never move it only to make a suite green; it moves with the CI pin of release-ci in one commit.
 - `hooks.json` has an exact copy in the launcher test of mod-engineer. A changed event, matcher, script name or timeout goes into both in the same commit.
