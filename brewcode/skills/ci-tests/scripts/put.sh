@@ -10,7 +10,7 @@ dst=${1:-}
 case "$dst" in "$PWD"/*) dst=${dst#"$PWD"/} ;; esac
 case "$dst" in
   *..*) err "'..' not allowed: $dst" ;;
-  .claude/?*.md) ;; # settings and hooks are no .md
+  .claude/?*.md|.claude/skills/?*.txt) ;; # settings and hooks are neither
   *) err "no instruction text of the project: $dst" ;;
 esac
 p=$dst

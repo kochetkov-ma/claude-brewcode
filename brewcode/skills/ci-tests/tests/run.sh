@@ -102,6 +102,7 @@ nested skill file, absolute path||ROOT/.claude/skills/review/references/a.md|new
 main file is replaced|.claude/CLAUDE.md=old|.claude/CLAUDE.md|new\n|0 PUT .claude/CLAUDE.md 1 lines|new
 settings|.claude/settings.json=old|.claude/settings.json|{}|2 |old
 rules of a team||.claude/teams/default/refs/a.md|new\n|0 PUT .claude/teams/default/refs/a.md 1 lines|new
+values of a review skill|.claude/skills/superreview/slots.txt=old|.claude/skills/superreview/slots.txt|new\n|0 PUT .claude/skills/superreview/slots.txt 1 lines|new
 hook||.claude/hooks/a.mjs|new|2 |ABSENT
 outside .claude|CLAUDE.md=old|CLAUDE.md|new|2 |old
 dot-dot escape||.claude/rules/../hooks/a.md|new|2 |ABSENT
