@@ -9,7 +9,7 @@ Lines of up to 96 characters. Plain text with line breaks and spaces; no Markdow
 1. **Headline:** project, direction, "Nothing is changed yet."
 2. **NOW:** number of tests; local wall time (CPU, load of cores); CI median and its longest job. Unknown = "not measured", never a guess.
 3. **Stages**, numbered, in the order of the work. Each: name and what happens to the number of tests; `-` one concrete change with a fact found in this project; `->` rough aim.
-4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (agents; hours for the stages before RULES and PROOF), RISK (one honest sentence).
+4. **Five closing lines, none left out:** KEPT SAFE (the critical areas by name), NOT TOUCHED, DELIVERY (the last step, and what does not happen), LIMIT (the most agents, not the expected number; hours for the stages before RULES and PROOF), RISK (one honest sentence).
 
 ## 2. Filled: fewer tests
 
@@ -76,7 +76,7 @@ RISK  new tests can show real bugs; big ones are listed, not fixed
 - Every number comes from this project. Derived instead of measured -> the word "estimate" beside it. Aims are ranges in minutes; no percentages, no "x times faster".
 - What leaves CI is called moved, with the command and when it is due.
 - Its own line, because the yes covers only what is written: tests deleted, versions raised (own first stage), production code made faster, a new tool or dependency (a plugin for random order too), a paid or live service, an upload, a check renamed, a project rule changed, merge, release.
-- DELIVERY with a release: "release by <the project's way>". If the plan also changes the publishing steps: "the new steps are tried without upload first, then the release", or "it stops before the release".
+- DELIVERY with a release: "release by <the project's way>". The project has no release process: no release, and say so; never invent a tag. If the plan also changes the publishing steps: "the new steps are tried without upload first, then the release", or "it stops before the release".
 - Fewer and Keep: no stage and no line with new tests; only a lost guard comes back.
 - RULES FOR LATER: the home by path (new or existing), what the main file gets, the rules that change because they say the opposite. More of the same kind may turn up in the work: say "and lines like it". Answered No: no such stage, and NOT TOUCHED names "project rules, except names of deleted tests".
 - A project rule the prompt overrides: its file and the new text.

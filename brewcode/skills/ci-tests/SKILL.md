@@ -54,7 +54,7 @@ One `AskUserQuestion` call, only what prompt and project rules leave open, recom
 | Where shall slow tests run? (only if they take over 30 s together) | Stay in CI / Nightly in CI / Local command | where they run now |
 | How far shall I deliver? | Branch with commits / Pull request / Merge after green CI / Merge and release | Pull request if a remote and `gh` work, else branch |
 | Shall I also write this into the project's instructions (rules, agents, skills), so that tests, CI and versions stay this way? | Yes, short, where such rules already stand / No | Yes |
-| Your request and `<rule, file>` disagree: which wins? (prompt overrides the rules -> no question, the plan names rule and new text) | Your request, rule updated too / The rule | The rule |
+| Your request and `<rule, file>` disagree: which wins? (prompt overrides the rules -> no question, the plan names rule and new text) | Your request, rule updated too / The rule | Your request, if the prompt names the direction and the rule only wants the opposite (a floor, "cover all cases"); else the rule |
 
 The question on the instructions is asked even if it is the only open one. All five open: leave out the last, the rule wins and the plan says so. Areas may differ. Never call a direction given that the prompt did not name. Question 1 ends: "Then I measure for up to 10 minutes and show you the plan. Nothing is changed before your yes."
 

@@ -23,7 +23,7 @@ First row that fits, for each topic (tests, CI, versions) on its own:
 | a file that says which tests to write, or how | that file: a section `What earns a test` near its top, or the one it has, rewritten. `.claude/convention/testing-conventions.md` counts; its setup keeps the section |
 | a file on CI, deployment or versions, a table of things to avoid | that file, in its form and numbering |
 | several files with parts of the topic | the one that fits the line; the others keep their part and lose the copy |
-| nothing, and under about 20 tests | only the lines in the main file, without the sentence on `<home>` |
+| nothing, and under about 20 tests after this run | only the lines in the main file, without the sentence on `<home>` |
 | nothing | one new file `.claude/rules/tests-and-ci.md`, sections only for what is needed. Git has no file under `.claude/`: `docs/tests-and-ci.md` |
 
 - A new rule file gets `paths:` in its frontmatter with **every** folder that holds tests, `.github/workflows/**` or its counterpart, and the manifests; compare them with the list of test files. An existing `paths:` that misses a test tree is repaired. It is loaded only when such a file is read, so the main file names it as well.
