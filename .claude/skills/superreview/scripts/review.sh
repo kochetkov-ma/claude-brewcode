@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# brewcode-meta: version=8.1.1 content_version=8.1.1 generated_by=brewcode:superreview-setup last_updated=2026-12-22
+# brewcode-meta: version=8.5.1 content_version=8.5.1 generated_by=brewcode:superreview-setup last_updated=2026-12-22
 # Shell side of /superreview: review.sh scope [TOKEN|--all] | roster | baseline DIR | gates DIR | report DIR | append DIR
 set -uo pipefail
 

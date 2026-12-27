@@ -1,9 +1,9 @@
 ---
 doc_type: llm
-version: "8.1.1"
-content_version: "8.1.1"
+version: "8.5.1"
+content_version: "8.5.1"
 generated_by: "brewcode:superreview-setup"
-last_updated: "2026-12-22"
+last_updated: "2026-12-27"
 ---
 
 # Experts: selection and review procedure (claude-brewcode)
@@ -83,6 +83,6 @@ Models write too many tests. Look for these and report them as `test-quality`, w
 
 - redundant tests to delete: double coverage, trivial getters, "was X called once" on internal mocks;
 - tests to merge, or to parametrize the way this project does it;
-- many tiny tests where a few scenario tests over whole user journeys would do.
+- copies that one table would hold, and tests above the lowest level that proves the behavior.
 
 Never trade quality for fewer tests: what remains is isolated, fast and real (fakes over mocks, real dependencies where needed). Do not suggest a merge that makes a test slow or dependent. A test that is already slow or dependent (shared mutable state, order, network, real clock) is a finding of its own.
