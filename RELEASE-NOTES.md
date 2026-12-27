@@ -11,9 +11,9 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 **What changed for you**
 
 - **`/brewcode:ci-tests` helps your suite stay the way you made it.** After the work it writes the direction you chose for tests, CI and versions into the project's own instructions, so that later sessions do not grow the suite back or slow CI down. It uses the rules you already have, or adds one short file, and puts two or three lines into `CLAUDE.md` or `AGENTS.md`. Lines in agents, skills and other rules that say the opposite are corrected.
-- **You decide, before anything is written.** It asks once, and the plan shows the stage. `auto` takes yes; `no rules` in the prompt leaves your instructions alone. The changes are a commit of their own, and the report shows each changed rule, old and new. Rules guide the model, they enforce nothing. In our trial with a small Python service, new sessions wrote 5 to 7 test functions for a feature with these rules, and 19 to 40 without them.
+- **You decide, before anything is written.** It asks once, and the plan shows the stage. `auto` takes yes; `no rules` in the prompt leaves your instructions alone. The changes are a commit of their own, and the report shows each changed rule, old and new. Rules guide the model, they enforce nothing. In our trial with a small Python service, new sessions wrote 7 or 8 test functions for a feature with these rules, and 19 to 40 with the old ones, which wanted a test for every edge case.
 - **Tests already cleaned? Write only the rules:** `/brewcode:ci-tests only write the rules: few tests, slow ones local`. It skips the measuring, changes no test and still shows its plan first.
-- **`/superreview` no longer asks for scenario tests over whole user journeys instead of small ones.** That line contradicted most test rules, the new ones too. It now looks for copies that one table would hold, and for tests above the lowest level that proves the behavior.
+- **`/superreview` no longer asks for scenario tests over whole user journeys instead of small ones.** That line contradicted the rules that `ci-tests` writes. It now looks for copies that one table would hold, and for tests above the lowest level that proves the behavior.
 
 **Migration:**
 

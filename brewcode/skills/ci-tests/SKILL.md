@@ -84,7 +84,7 @@ Entry check: an `AskUserQuestion` call with header `Plan` was answered `Start` i
 3. **CI and containers.** Longest chain first, then caches.
 4. **Slow tests** to their place by `fewer.md` 5; run them there once for real.
 5. **Tests.** Cut by `fewer.md` or write by `more.md`. "Keep": test names stay identical. "Fewer" and "Keep" add a test only for a lost guard; other gaps go under `Open:`.
-6. **Rules for later**, unless answered No: by `rules.md`, in the home the project already has; written between breaker and reader.
+6. **Rules for later**, unless answered No: by `rules.md`, in the home the project already has; written between breaker and reader. Every write below `.claude/`, each later correction too, is one call of `put.sh` (`rules.md` 7), never Edit or Write: those ask the user each time.
 
 Take back what does not pay (`measure.md` 1). The plan is the ceiling: a wider cut, a further delivery step, a version or a paid service goes under `Open:`. Run `date` at each stage; at the limit finish or undo it, then always stage 6 and the proof (step 6). Production code changes only for a real bug a test shows, or where it slows the tests and the plan names it (behavior proven unchanged), own commit; big or public ones go under `Open:`.
 
@@ -107,7 +107,7 @@ At most 3 at a time, cores / 4 that start tests. You keep steps 1-4, stages 1-4 
 
 - **Writer**, 1 per behavior area, up to 4, only above about 30 test files: its files, decision list or ranked gaps, critical areas, narrow test command. Tests each file, returns losses. In a critical area it deletes only after it broke the rule and saw a kept test red.
 - **Breaker**, if tests were deleted, merged or added; 2 above 100 deleted: wrote none, gets an old and a new worktree that you create, the losses without the reasons, puts all breaks into one script (`proof.md` 3) and runs it, fixes nothing.
-- **Referee**, 1, if rules are written and tests were in scope: judges by `rules.md` what is adequate for this project and where it belongs; gets the decisions, the losses and the files found in step 1; changes nothing.
+- **Referee**, 1, if rules on tests are written: judges by `rules.md` what is adequate for this project and where it belongs; gets the decisions, the losses and the files found in step 1; changes nothing.
 - **Reader**, always 1, last, whole diff: weak asserts, tests that cannot fail, lost gates, secrets, deleted names in docs, new rules against the code, scope against the plan.
 
 Every `Agent` call: `model: "opus"`. **Never end your turn while an agent works**, whatever the tool result says: that ends this skill's tool approval, for the agents too. Each agent writes its report as last act to `<log folder>/<name>.md`; wait for that file in the foreground (`measure.md` 2). An agent sees nothing of this: give it GOAL, ROLE, SCOPE, CONTEXT (absolute paths of references and rules, what is settled), CONSUMER, DONE, 15 minutes. Always add: no further agents, no Git writes, end only your own processes, no command over 3 minutes (`measure.md` 2), never cure a red test with retries, longer limits, skips or weaker asserts, read with the Read tool, Bash only as one plain command with literal paths, else it waits for a yes nobody gives.

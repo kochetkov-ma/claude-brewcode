@@ -137,7 +137,7 @@ The rules hold no target number of tests. If the run is about tests, an agent of
 - **How to say no:** answer `No` to the question, write `no rules` into the prompt, or choose `Change it` at the plan. With `auto` the answer is yes, and the plan shows it.
 - **What stays untouched:** your personal `~/.claude`, and instruction files that you keep out of Git. For those the finished lines stand under `Open:` in the report.
 
-How much it helps, in one trial with a small Python service: new sessions got the same feature to build, four times each. With the rules they wrote 5 to 7 test functions, without them 19 to 40. The price: of 48 deliberate breaks of the new code the leaner tests caught 43, the many tests all 48. The five were one and the same check, broken in a second place; where the check itself is, all runs caught it.
+How much it helps, in one trial with a small Python service: new sessions got the same feature to build, four times each. With the rules they wrote 7 or 8 test functions; with the old rules, which wanted a test for every edge case, 19 to 40. The price: a few of the errors we planted on purpose slipped through the fewer tests in some of the runs.
 
 Rules only guide the model. They enforce nothing: a later session can still ignore them, and no check fails because of it.
 
