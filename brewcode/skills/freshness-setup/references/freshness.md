@@ -40,6 +40,8 @@ These files get no fields and are never changed by a check. Asked to add one, re
 
 The user has limited what may be changed: do nothing and write nothing.
 
+A handed over file that a row under Never covers: take out its fields, change nothing else in it.
+
 1. `ask`: one AskUserQuestion for all of these files. What is declined stays as it is.
 2. `auto` and what was agreed: start `general-purpose` agents, model `sonnet`, all in one message, at most 5 files each, files that refer to each other together: "Follow the section Check of <path of this file> for: <files>". Do not check the files yourself.
 3. `skill <name>`: start that skill once with "all, only <files>". A file that it compared whole but did not date: set `last_updated` to today.

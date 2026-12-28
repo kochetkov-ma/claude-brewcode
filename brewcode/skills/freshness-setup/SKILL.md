@@ -85,7 +85,7 @@ A request for a file that stands under Never is refused: name its row, only the 
 
 ## upgrade, enable, disable, uninstall
 
-Run the mode with `--apply`; the request is the consent. With only a global install `disable` switches it off in this project; the global one itself needs `--scope global`, as do `enable` and `uninstall` of it. `KEPT`: pass the line on. After `uninstall` say that `.claude/setup-skip.txt` keeps `/brewcode:setup-status apply` from installing it again; `install` takes that line out.
+Run the mode with `--apply`; the request is the consent. With only a global install `disable` switches it off in this project; the global one itself needs `--scope global`, as do `enable` and `uninstall` of it. After `uninstall` say that `.claude/setup-skip.txt` keeps `/brewcode:setup-status apply` from installing it again; `install` takes that line out.
 
 ## Report
 

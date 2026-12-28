@@ -11,6 +11,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { KNOWN_FILES, KNOWN_FOLDERS, localDay as day, MEMORY, overdue, profile, readFields, skillGap } from '../../../hooks/freshness.mjs';
 import { globalText, isProfile } from '../../setup-status/scripts/setup-status.mjs';
 import { noteSkip } from '../../teams-setup/scripts/team.mjs';
 
@@ -24,16 +25,13 @@ const ASSET = fileURLToPath(new URL('../references/freshness.md', import.meta.ur
 export const RELEASED = { text: [], days: [], never: [] };
 export const LINE = (path) => `Before you create or edit an agent, skill, command, rule, output style, convention document, \`CLAUDE.md\`, \`CLAUDE.local.md\`, \`AGENTS.md\`, \`AGENTS.override.md\`, \`REVIEW.md\` or a file with \`update_every\` in its frontmatter, read ${path} once per session and follow it.`;
 const HOMES = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md', '.claude/AGENTS.md'], LOCAL = 'CLAUDE.local.md';
-const MEMORY = ['CLAUDE.md', LOCAL, 'AGENTS.md', 'AGENTS.override.md', 'REVIEW.md'];
-// Read from the disk, because an ignore file may hide them; the Stop hook reads the same places.
-const KNOWN = [...MEMORY, '.claude/CLAUDE.md', '.claude/loop.md',
-  ...['agents', 'skills', 'commands', 'rules', 'convention', 'teams', 'output-styles'].map((d) => `.claude/${d}`), ...['.codex', '.agents'].flatMap((d) => [`${d}/rules`, `${d}/skills`])];
 
 const refuse = (message) => { throw new Error(message); };
 const read = (path) => (existsSync(path) ? readFileSync(path) : null);
 const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
-const day = (date) => date.toLocaleDateString('sv');
 const few = (items, max = 8) => items.slice(0, max).join(', ') + (items.length > max ? ` and ${items.length - max} more` : '');
+// Like Map.groupBy, which Node 20 lacks.
+const groupBy = (items, key) => { const groups = new Map(); for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]); return groups; };
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function git(cwd, args, bad = [0]) {
@@ -78,14 +76,6 @@ export function parse(bytes) {
 }
 const field = (file, key) => file.keys?.get(key)?.replace(/^(["'])(.*)\1.*$/, '$2').replace(/\s+#.*$/, '');
 
-// What the Stop hook reads (readFields in brewcode/hooks/freshness.mjs), also in a header that parse() refuses; null = takes no part.
-function hookView(text) {
-  const head = /^\uFEFF?---\r?\n([^]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  const value = (key) => { const hit = new RegExp(`^${key}:[ \\t]*(?:"([^"\\r\\n]*)"|'([^'\\r\\n]*)'|([^#\\r\\n]*))`, 'm').exec(head); return hit && (hit[1] || hit[2] || hit[3] || '').trim(); };
-  const every = value('update_every'), raw = value('update_mode') || 'auto', skill = /^skill: *([\w:.-]+)$/.exec(raw)?.[1];
-  if (every === null) return null;
-  return { days: /^\d+ *d?$/.test(every) ? parseInt(every, 10) : 14, date: value('last_updated') ?? '', raw, skill, mode: skill ? `skill:${skill}` : ['auto', 'ask'].includes(raw) ? raw : 'notify' };
-}
 // Adds the missing fields under `name`, else as the first ones. Values that stand there stay.
 export function withFields(file, fields) {
   const add = fields.filter(([key]) => !file.keys?.has(key)).map(([key, value]) => `${key}: ${value}${file.eol}`);
@@ -95,10 +85,10 @@ export function withFields(file, fields) {
   while (at && /^ +\S/.test(file.head[at] ?? '')) at += 1;
   return file.bom + file.open + file.head.toSpliced(at, 0, ...add).join('') + file.rest;
 }
-// Sets a key that the user named; null = the line goes.
-const reset = (file, key, value) => {
-  const head = file.head.filter((line) => !line.startsWith(`${key}:`) || value !== null).map((line) => (line.startsWith(`${key}:`) ? `${key}: ${value}${file.eol}` : line));
-  if (value !== null && !file.keys.has(key)) head.splice(head.findIndex((line) => line.startsWith('update_every:')) + 1, 0, `${key}: ${value}${file.eol}`);
+// The text with a key that the user named, under `update_every` if it is new; null = the line goes.
+const reset = (text, key, value) => {
+  const file = parse(Buffer.from(text)), line = value === null ? [] : [`${key}: ${value}${file.eol}`];
+  const head = file.head.flatMap((old) => (old.startsWith(`${key}:`) ? line : file.keys.has(key) || !old.startsWith('update_every:') ? [old] : [old, ...line]));
   return file.bom + file.open + head.join('') + file.rest;
 };
 
@@ -162,11 +152,9 @@ function kindOf(path) {
 const KINDS = { agent: 'agent', skill: 'skill file', command: 'command', style: 'output style', loop: 'loop file', memory: 'CLAUDE.md or the like', rule: 'rule', convention: 'convention document', refs: 'team detail', linked: 'linked document', other: 'other document' };
 
 const start = (text, n) => text.split('\n').slice(0, n);
+const madeBy = (text) => start(text, 40).map((line) => /generated_by\W{1,4}(brew(?:code|doc|tools):[\w-]+)/.exec(line)?.[1]).find(Boolean) ?? '';
 // Files of a setup; the agents of a team and the three convention documents hold the project's own knowledge.
-function isKit(path, text) {
-  const by = start(text, 40).map((line) => /generated_by\W{1,4}(brew(?:code|doc|tools):[\w-]+)/.exec(line)?.[1]).find(Boolean) ?? '';
-  return Boolean(by) && !(/:teams(-setup)?$/.test(by) && kindOf(path) === 'agent') && !(/:convention(-setup)?$/.test(by) && kindOf(path) === 'convention');
-}
+const isKit = (path, by) => Boolean(by) && !(/:teams(-setup)?$/.test(by) && kindOf(path) === 'agent') && !(/:convention(-setup)?$/.test(by) && kindOf(path) === 'convention');
 const isGenerated = (text) => start(text, 10).some((line) => !/generated_by/.test(line) && ((/^\s*<!--/.test(line) && /generated|do not edit/i.test(line))
   || /^[\s>*_#/]*(this (file|document|page) (is|was) (auto-?|automatically )?generated|(auto-?|automatically )?generated (by|from|with|file)|do not edit)/i.test(line)));
 const isCopied = (text) => /^\s*<!-- BEGIN[^]*END[^\n]*-->\s*$/.test(text);
@@ -190,7 +178,7 @@ function isShipped(top, path) {
   }
 }
 const CLASSES = [
-  [/\bsetup copies\b/, 'belong to a setup, its upgrade renews them', (f) => isKit(f.path, f.text) || isCopied(f.text)],
+  [/\bsetup copies\b/, 'belong to a setup, its upgrade renews them', (f) => isKit(f.path, madeBy(f.text)) || isCopied(f.text)],
   [/\bscript generates\b/, 'generated, the next run overwrites them', (f) => isGenerated(f.text)],
   [/\bplugin ships\b/, 'shipped by a plugin', (f, top) => isShipped(top, f.path)],
   [/\bpublished pages\b/, 'published pages, a build checks their header', (f, top) => !kindOf(f.path) && isPage(top, f.path, f)],
@@ -228,13 +216,13 @@ const isLink = (top, path) => path.split('/').some((_, i, parts) => lstatSync(jo
 function survey(top, instruction, ask = [], extra = []) {
   const { days, never } = split(instruction), rows = { days: cells(days), never: [...extra.map((t) => [`\`${t}\``, 'left out by the user']), ...cells(never)] };
   const tracked = new Set(git(top, ['ls-files', '-z', '--', '*.md']).split('\0').filter(Boolean)), nfc = new Set([...tracked].map((p) => p.normalize()));
-  const all = [...tracked, ...KNOWN.flatMap((path) => walk(top, path)).filter((p) => !nfc.has(p.normalize()))].filter((p) => lstatSync(join(top, p), { throwIfNoEntry: false }));
+  const all = [...tracked, ...[...KNOWN_FILES, ...KNOWN_FOLDERS].flatMap((path) => walk(top, path)).filter((p) => !nfc.has(p.normalize()))].filter((p) => lstatSync(join(top, p), { throwIfNoEntry: false }));
   const look = (path, kind) => {
     const f = { path, kind, state: 'out', why: '' }, out = (why) => Object.assign(f, { why });
     if (isLink(top, path)) return out('links, their targets count');
     const bytes = readFileSync(join(top, path));
     Object.assign(f, { text: bytes.toString('utf8') }, parse(bytes));
-    const seen = hookView(f.text), has = Boolean(seen), no = neverOf(rows.never, f, top);
+    const seen = readFields(f.text), has = Boolean(seen), no = neverOf(rows.never, f, top);
     f.source = !no && !f.bad;
     if (has && !no) return Object.assign(f, { state: 'has', ...seen });
     if (no) return Object.assign(f, { why: no, clash: has });
@@ -253,7 +241,7 @@ function survey(top, instruction, ask = [], extra = []) {
   for (const f of files.filter((x) => x.source)) for (const targets of linksOf(f.path, f.text)) { const hit = targets.find((t) => tracked.has(t)); if (hit && hit !== TEXT) add(hit, 'linked'); }
   for (const path of tracked) if (ask.some((rx) => rx.test(path)) && path !== TEXT) add(path, 'other');
   // A document with the field was asked for once, linked or not.
-  for (const path of git(top, ['grep', '-lzE', '^update_every:', '--', '*.md'], [0, 1]).split('\0').filter(Boolean)) if (!known.has(path) && !isLink(top, path) && hookView(readFileSync(join(top, path), 'utf8'))) add(path, 'other');
+  for (const path of git(top, ['grep', '-lzE', '^update_every:', '--', '*.md'], [0, 1]).split('\0').filter(Boolean)) if (!known.has(path) && !isLink(top, path) && readFields(readFileSync(join(top, path), 'utf8'))) add(path, 'other');
   const fresh = files.filter((f) => f.state === 'new'), born = commits(top, fresh.map((f) => f.path));
   for (const f of fresh) Object.assign(f, { date: field(f, 'last_updated') || born.get(f.path) || day(statSync(join(top, f.path)).mtime) });
   if (fresh.length && born.size) {
@@ -282,13 +270,6 @@ function syncFiles(top) {
   if (r.status !== 0) return `failed: ${r.stderr.trim().split('\n')[0]}`;
   return new Set(r.stdout.split('\n').map((line) => line.split('\t')).filter(([, treatment]) => treatment === 'edit').map(([, , path]) => path));
 }
-// Like isUserOnly of the hook: '' = Claude can start it, else why only a line for the user comes.
-function skillGap(top, name) {
-  if (name.includes(':')) return '';
-  const path = [join(top, '.claude'), process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')].flatMap((dir) => [`skills/${name}/SKILL.md`, `commands/${name}.md`].map((p) => join(dir, p))).find((p) => existsSync(p));
-  if (!path) return 'is not here';
-  return /^---\r?\n(?:(?!---).*\n)*?disable-model-invocation: *["']?true/.test(readFileSync(path, 'utf8')) ? 'can only be started by you' : '';
-}
 
 // ── the rule line ──
 const bytesOf = (line) => Buffer.from(line).toString('latin1'); // files are handled as latin1: every foreign byte stays
@@ -313,13 +294,9 @@ function folderOf(path) {
   return /^(?:.*\/)?\.(?:claude|codex|agents)\/(?:[^/]+\/)?/.exec(path)?.[0] ?? (dirname(path) === '.' ? './' : `${dirname(path)}/`);
 }
 function table(files) {
-  const rows = new Map(), all = Map.groupBy(files, (f) => folderOf(f.path));
-  for (const f of files.filter((x) => x.state === 'has')) {
-    const key = [folderOf(f.path), f.mode, f.days].join('\0');
-    rows.set(key, [...(rows.get(key) ?? []), f]);
-  }
+  const all = groupBy(files, (f) => folderOf(f.path)), rows = groupBy(files.filter((f) => f.state === 'has'), (f) => [folderOf(f.path), f.mode, f.days].join('\0'));
   // A nested CLAUDE.md in every other folder would give a row each: from six on they share one.
-  const alike = Map.groupBy([...rows].filter(([, some]) => some.length === 1 && some[0].kind === 'memory' && !/^\.(claude|codex|agents)\//.test(some[0].path)), ([key, [f]]) => [basename(f.path), ...key.split('\0').slice(1)].join('\0'));
+  const alike = groupBy([...rows].filter(([, some]) => some.length === 1 && some[0].kind === 'memory' && !/^\.(claude|codex|agents)\//.test(some[0].path)), ([key, [f]]) => [basename(f.path), ...key.split('\0').slice(1)].join('\0'));
   const shared = [...alike].filter(([, list]) => list.length > 5), gone = new Set(shared.flatMap(([, list]) => list.map(([key]) => key)));
   const merged = shared.map(([key, list]) => { const [name, mode, days] = key.split('\0'); return `| ${list.length} folders: ${few(list.map(([k]) => k.split('\0')[0]))} | their ${name} | ${mode} | ${days} |`; });
   return ['| Folder | Files | Mode | Days |', '|---|---|---|---|', ...merged, ...[...rows].filter(([key]) => !gone.has(key)).map(([key, some]) => {
@@ -328,18 +305,16 @@ function table(files) {
     return `| ${folder} | ${what} | ${mode} | ${days} |`;
   })];
 }
-// Whole days past the period, no readable date = Infinity, as in the hook.
-const over = (f) => { const age = Math.round((Date.parse(day(new Date())) - Date.parse(/^\d{4}-\d\d-\d\d/.exec(f.date)?.[0])) / 864e5); return Number.isNaN(age) ? Infinity : age - f.days; };
 function report(top, files) {
   const has = files.filter((f) => f.state === 'has'), lines = has.length ? ['', ...table(files), ''] : ['No file has the fields.'];
-  const why = Map.groupBy(files.filter((f) => f.state === 'out'), (f) => f.why);
+  const why = groupBy(files.filter((f) => f.state === 'out'), (f) => f.why);
   if (why.size) lines.push('Left out:', ...[...why].map(([reason, list]) => `- ${few(list.map((f) => f.path))} (${reason})`));
-  if (has.length) lines.push(`Overdue now: ${count(has.filter((f) => over(f) >= 0).length, 'file')}. A check comes at the end of a long task in auto mode when a file is 3 days over; files with uncommitted changes wait.`);
+  if (has.length) lines.push(`Overdue now: ${count(has.filter((f) => overdue(f) >= 0).length, 'file')}. A check comes at the end of a long task in auto mode when a file is 3 days over; files with uncommitted changes wait.`);
   for (const f of files.filter((x) => x.clash)) lines.push(`OPEN ${f.path} has the field, but stands under Never: the hook takes it. Take the field or the row out`);
-  const by = (key, some) => [...Map.groupBy(has.filter(some), key)].map(([value, list]) => [value, few(list.map((f) => f.path))]), fix = '--change --files <them> --how auto';
+  const by = (key, some) => [...groupBy(has.filter(some), key)].map(([value, list]) => [value, few(list.map((f) => f.path))]), fix = '--change --files <them> --how auto';
   for (const [skill, paths] of by((f) => f.skill, (f) => f.skill && skillGap(top, f.skill))) lines.push(`OPEN skill:${skill} ${skillGap(top, skill)}: Claude checks nothing, one line tells you what is due: ${paths}. ${fix}`);
   for (const [raw, paths] of by((f) => f.raw, (f) => f.raw && f.mode === 'notify' && f.raw !== 'notify')) lines.push(`OPEN update_mode "${raw}" is unknown and counts as notify: ${paths}. ${fix}`);
-  for (const [, paths] of by(() => '', (f) => over(f) === Infinity)) lines.push(`OPEN no readable last_updated, counts as overdue: ${paths}`);
+  for (const [, paths] of by(() => '', (f) => overdue(f) === Infinity)) lines.push(`OPEN no readable last_updated, counts as overdue: ${paths}`);
   for (const f of has.filter((x) => x.bad)) lines.push(`OPEN ${f.path}: ${f.bad}. The hook takes it all the same, this setup leaves it alone`);
   return lines;
 }
@@ -362,7 +337,7 @@ function main() {
 }
 
 function run(mode, o) {
-  const given = resolve(o.root), config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  const given = resolve(o.root), config = profile();
   if (!statSync(given, { throwIfNoEntry: false })?.isDirectory()) refuse(`${given} is not a folder`);
   const top = git(given, ['rev-parse', '--show-toplevel'], [0, 128]).replace(/\r?\n$/, '') || refuse(`${given} is in no Git repository: the check at the end of a turn needs one, nothing written`);
   if (isProfile(top, homedir(), config)) refuse(`${top} is a home or profile folder, not a project`);
@@ -372,15 +347,9 @@ function run(mode, o) {
   const empty = project.parked && !statSync(project.path + OFF).size, here = project.live || (project.parked && !empty);
   const scope = o.scope ?? (here || !world.live || !['status', 'upgrade'].includes(mode) ? 'project' : 'global'), place1 = scope === 'global' ? world : project;
   const show = (path) => (path.startsWith(top + sep) ? relative(top, path) : short(path)), say = (...lines) => lines.forEach((line) => console.log(line));
-  const steps = [], step = (line, act) => steps.push({ line, act });
+  const steps = [], step = (line, act) => steps.push({ line, act }), linesOf = (p) => p.homes.map((h) => [h, whose(h, p.line)]).filter(([, who]) => who);
   const isClean = (path) => { const r = spawnSync('git', ['cat-file', '--filters', `HEAD:./${relative(top, path)}`], { cwd: top, maxBuffer: 2 ** 27 }); return r.status === 0 && r.stdout.equals(readFileSync(path)); };
   say(`project=${top}${realpathSync(given) === realpathSync(top) ? '' : ` (started in ${relative(realpathSync(top), realpathSync(given))}, it counts for the whole repository)`}`);
-  const states = () => [project, world].forEach((p, i) => {
-    const file = p.live ? p.path : p.path + OFF, homes = p.homes.map((h) => [h, whose(h, p.line)]).filter(([, who]) => who);
-    const state = p.parked ? (i === 0 && empty ? 'switched off here' : 'disabled') : p.live ? 'installed' : 'none';
-    const behind = p.live && newer(cv(split(asset).stamp), cv(split(readFileSync(file, 'utf8')).stamp)) ? ', behind: upgrade' : '';
-    say(`${i ? 'global' : 'project'}: ${state}${behind}${state === 'none' ? '' : `, line ${homes.map(([h, who]) => `${who === 'ours' ? 'in' : 'in your words in'} ${show(h)}`).join(' and ') || 'nowhere'}`}`);
-  });
   const finish = () => {
     for (const { line, act } of steps) { if (o.apply) act(); say(`${o.apply ? 'DID' : 'WILL'} ${line}`); }
     if (!steps.length) say('nothing to change');
@@ -389,7 +358,12 @@ function run(mode, o) {
   const text = readFileSync(here && scope === 'project' ? (project.live ? project.path : project.path + OFF) : world.live ? world.path : ASSET, 'utf8');
 
   if (mode === 'status') {
-    states();
+    [project, world].forEach((p, i) => {
+      const file = p.live ? p.path : p.path + OFF, homes = linesOf(p);
+      const state = p.parked ? (i === 0 && empty ? 'switched off here' : 'disabled') : p.live ? 'installed' : 'none';
+      const behind = p.live && newer(cv(split(asset).stamp), cv(split(readFileSync(file, 'utf8')).stamp)) ? ', behind: upgrade' : '';
+      say(`${i ? 'global' : 'project'}: ${state}${behind}${state === 'none' ? '' : `, line ${homes.map(([h, who]) => `${who === 'ours' ? 'in' : 'in your words in'} ${show(h)}`).join(' and ') || 'nowhere'}`}`);
+    });
     const files = survey(top, text), fresh = files.filter((f) => f.state === 'new');
     say(...report(top, files));
     if (fresh.length) say(`Without fields: ${count(fresh.length, 'file')}: ${few(fresh.map((f) => f.path))}`);
@@ -416,7 +390,7 @@ function run(mode, o) {
     return 0;
   }
   if (mode === 'uninstall') {
-    const lines = place1.homes.map((h) => [h, whose(h, place1.line)]).filter(([, who]) => who), file = [place1.path, place1.path + OFF].filter((p) => existsSync(p) && statSync(p).size);
+    const lines = linesOf(place1), file = [place1.path, place1.path + OFF].filter((p) => existsSync(p) && statSync(p).size);
     if (!file.length && !lines.some(([, who]) => who === 'ours')) refuse(`not installed: no ${show(place1.path)}${world.live && scope === 'project' ? '. The global install works here: "disable" switches it off in this project, --scope global removes it' : ''}`);
     if (scope === 'project') step('note the removal in .claude/setup-skip.txt', () => noteSkip(top, ID, `removed ${day(new Date())}`));
     for (const [home, who] of lines) if (who === 'ours') step(`take the line out of ${show(home)}`, () => lineOut(home, place1.line));
@@ -445,29 +419,26 @@ function run(mode, o) {
   const fresh = o.change ? [] : files.filter((f) => f.state === 'new' && taken(f)), left = files.filter((f) => f.state === 'new' && !fresh.includes(f));
   const edits = [], edit = (f, next, line) => { edits.push(f); steps.push({ line: `${line} ${f.path}`, quiet: line.startsWith('add'), act: () => put(at(f.path), next) }); };
   for (const f of files.filter((x) => x.clash && !x.bad && never.some((t) => pattern(t).test(x.path)))) {
-    const next = ['update_every', 'update_mode', 'update_compress', 'update_protocol'].reduce((file, key) => parse(Buffer.from(reset(file, key, null))), f);
-    edit(f, `${next.bom}${next.open}${next.head.join('')}${next.rest}`, 'take the fields out of');
+    edit(f, ['update_every', 'update_mode', 'update_compress', 'update_protocol'].reduce((next, key) => reset(next, key, null), f.text), 'take the fields out of');
     f.clash = false;
   }
   if (o.change) {
     for (const f of files.filter((x) => x.state === 'has' && !x.bad && taken(x))) {
-      let next = f;
-      if (o.how) next = parse(Buffer.from(reset(next, 'update_mode', how === 'auto' ? null : how)));
-      if (o.days) next = parse(Buffer.from(reset(next, 'update_every', `${o.days}d`)));
-      const whole = `${next.bom}${next.open}${next.head.join('')}${next.rest}`;
-      if (whole !== f.text) edit(f, whole, 'change');
-      Object.assign(f, o.how ? { mode: how, raw: how, skill: name || undefined } : {}, { days: o.days ? Number(o.days) : f.days });
+      let next = f.text;
+      if (o.how) next = reset(next, 'update_mode', how === 'auto' ? null : how);
+      if (o.days) next = reset(next, 'update_every', `${o.days}d`);
+      if (next !== f.text) edit(f, next, 'change');
+      Object.assign(f, readFields(next));
     }
   }
   for (const f of fresh) {
-    f.mode = o.how === 'recommended' ? (sync.has(f.path) ? 'skill:memory-sync' : 'auto') : how;
-    f.skill = f.mode.startsWith('skill:') ? f.mode.slice(6) : undefined;
-    const next = withFields(f, [['last_updated', `"${f.date}"`], ['update_every', `${f.days}d`], ...(f.mode === 'auto' ? [] : [['update_mode', f.mode]]), ...(f.compress ? [['update_compress', f.compress]] : []),
-      ...(f.kind === 'convention' && isKitOf(f, 'convention') && field(f, 'last_updated') ? [['code_read', `"${field(f, 'last_updated')}"`]] : [])]);
+    const wish = o.how === 'recommended' ? (sync.has(f.path) ? 'skill:memory-sync' : 'auto') : how, readUntil = f.kind === 'convention' && /:convention(-setup)?$/.test(madeBy(f.text)) && field(f, 'last_updated');
+    const next = withFields(f, [['last_updated', `"${f.date}"`], ['update_every', `${f.days}d`], ...(wish === 'auto' ? [] : [['update_mode', wish]]), ...(f.compress ? [['update_compress', f.compress]] : []),
+      ...(readUntil ? [['code_read', `"${readUntil}"`]] : [])]);
     edit(f, next, 'add the fields to');
-    f.state = 'has';
+    Object.assign(f, readFields(next), { state: 'has' });
   }
-  const open = [], wrote = [], first = !place1.live, homes = place1.homes.map((h) => [h, whose(h, place1.line)]).filter(([, who]) => who);
+  const open = [], wrote = [], first = !place1.live, homes = linesOf(place1);
   const home = scope === 'global' ? place1.homes[0] : o.line === 'local' ? at(LOCAL) : HOMES.map(at).find((h) => existsSync(h));
   // Once installed, a line that is gone was taken out by somebody; only a named place brings it back.
   if (!homes.length && (first || o.line)) {
@@ -485,7 +456,7 @@ function run(mode, o) {
   if (first || never.length) { step(`write ${show(place1.path)}`, () => put(place1.path, mine)); if (scope === 'project') wrote.push(TEXT); }
   if (steps.length && existsSync(at('.claude/setup-skip.txt'))) steps.push({ line: '', act: () => noteSkip(top, ID) });
   if (!o.apply) {
-    const kinds = [...Map.groupBy(fresh, (f) => f.kind)].map(([kind, list]) => (kind === 'memory' ? few(list.map((f) => f.path), 4) : count(list.length, KINDS[kind])));
+    const kinds = [...groupBy(fresh, (f) => f.kind)].map(([kind, list]) => (kind === 'memory' ? few(list.map((f) => f.path), 4) : count(list.length, KINDS[kind])));
     say(`NEW ${count(fresh.length, 'file')}${kinds.length ? `: ${kinds.join(', ')}` : ''}`, `MEMORY-SYNC ${typeof sync === 'string' ? sync : `takes ${fresh.filter((f) => sync.has(f.path)).length} of them`}`);
   }
   const some = steps.some((s) => s.line);
@@ -500,6 +471,5 @@ function run(mode, o) {
   open.forEach((line) => say(`OPEN ${line}`));
   return 0;
 }
-const isKitOf = (f, word) => start(f.text, 40).some((line) => new RegExp(`generated_by\\W{1,4}brewcode:${word}(-setup)?\\b`).test(line));
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();

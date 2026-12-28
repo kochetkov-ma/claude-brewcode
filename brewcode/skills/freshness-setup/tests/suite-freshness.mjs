@@ -44,6 +44,13 @@ function snapshot({ base, top }) {
 const run = ({ base, top }, args, root = top) => new Promise((done) => {
   execFile(process.execPath, [SCRIPT, ...(Array.isArray(args) ? args : args.split(' ')), '--root', root], { env: envOf(base), cwd: base }, (error, stdout, stderr) => done({ rc: error ? error.code : 0, out: (stdout + stderr).replaceAll(today, '<today>').replaceAll(base, '<base>').trimEnd().split('\n') }));
 });
+// Runs the calls in order; a word in capitals is an act of the owner. Resolves to the last output.
+async function play(w, calls) {
+  const acts = { COMMIT: () => { w.git('add', '-Af'); w.git('commit', '-qm', 'x'); }, OUT: () => w.write({ '.claude/rules/b.md': 'b\n' }), CUT: () => w.write({ 'CLAUDE.md': '# P\n' }), EDIT: () => w.write({ [GUIDE]: edited }) };
+  let last;
+  for (const call of calls) if (acts[call]) acts[call](); else last = await run(w, call);
+  return last.out;
+}
 const raw = (text) => (typeof text === 'string' ? Buffer.from(text).toString('latin1').replaceAll(today, '<today>') : text);
 const tree = (files) => Object.fromEntries(Object.entries(files).filter(([, text]) => text !== null).map(([path, text]) => [path, raw(text)]).sort(([a], [b]) => (a < b ? -1 : 1)));
 
@@ -187,10 +194,8 @@ const RUNS = {
 describe('GIVEN a project, limits and wishes WHEN install runs THEN exactly these files change and the output says it', PARALLEL, () => {
   for (const [name, [files, options, calls, wanted, line, only]] of Object.entries(RUNS)) {
     test(name, async () => {
-      const w = world(files, options), special = { COMMIT: () => { w.git('add', '-Af'); w.git('commit', '-qm', 'x'); }, OUT: () => w.write({ '.claude/rules/b.md': 'b\n' }), CUT: () => w.write({ 'CLAUDE.md': '# P\n' }) };
-      let last;
-      for (const call of calls) if (special[call]) special[call](); else last = await run(w, call);
-      assert.deepEqual({ files: snapshot(w), line: last.out.find((l) => l === line) }, { files: tree(only ? { ...(only === 'bare' ? {} : { [GUIDE]: TEXT }), ...wanted } : { ...DONE, ...wanted }), line }, last.out.join('\n'));
+      const w = world(files, options), out = await play(w, calls);
+      assert.deepEqual({ files: snapshot(w), line: out.find((l) => l === line) }, { files: tree(only ? { ...(only === 'bare' ? {} : { [GUIDE]: TEXT }), ...wanted } : { ...DONE, ...wanted }), line }, out.join('\n'));
     });
   }
 });
@@ -240,11 +245,8 @@ const LIFE = {
 describe('GIVEN an install WHEN it is switched, upgraded or removed THEN exactly these files change', PARALLEL, () => {
   for (const [name, [start, calls, wanted, line]] of Object.entries(LIFE)) {
     test(name, async () => {
-      const w = world(SMALL), special = { COMMIT: () => { w.git('add', '-Af'); w.git('commit', '-qm', 'x'); }, EDIT: () => w.write({ [GUIDE]: edited }) };
-      await run(w, start);
-      let last;
-      for (const call of calls) if (special[call]) special[call](); else last = await run(w, call);
-      assert.deepEqual({ files: snapshot(w), line: last.out.find((l) => l === line) }, { files: tree({ ...DONE, ...wanted }), line }, last.out.join('\n'));
+      const w = world(SMALL), out = await play(w, [start, ...calls]);
+      assert.deepEqual({ files: snapshot(w), line: out.find((l) => l === line) }, { files: tree({ ...DONE, ...wanted }), line }, out.join('\n'));
     });
   }
 });
@@ -291,7 +293,7 @@ const BAD = {
 test('GIVEN wrong calls and places WHEN the script runs THEN it says why and writes nothing', async () => {
   const w = world(SMALL), before = snapshot(w), said = {};
   for (const [name, [args]] of Object.entries(BAD)) { const { rc, out } = await run(w, args ? args.split(' ') : []); said[name] = [rc, out.find((l) => /^(ERROR|FAIL)/.test(l))]; }
-  const none = await run(w, setup, w.base), home = await run({ ...w, base: w.base }, setup, (put(join(w.base, 'home/x'), ''), execFileSync('git', ['init', '-q'], { cwd: join(w.base, 'home'), env: envOf(w.base) }), join(w.base, 'home')));
+  const none = await run(w, setup, w.base), home = await run(w, setup, (put(join(w.base, 'home/x'), ''), execFileSync('git', ['init', '-q'], { cwd: join(w.base, 'home'), env: envOf(w.base) }), join(w.base, 'home')));
   assert.deepEqual({ said, none: [none.rc, none.out], home: [home.rc, home.out], same: snapshot(w) },
     { said: Object.fromEntries(Object.entries(BAD).map(([name, [, rc, line]]) => [name, [rc, line]])), none: [1, ['FAIL <base> is in no Git repository: the check at the end of a turn needs one, nothing written']], home: [1, ['FAIL <base>/home is a home or profile folder, not a project']], same: before }, 'code, reason, no change');
 });

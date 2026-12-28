@@ -16,7 +16,7 @@ const ENV = { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: ENV, stdio: 'pipe' });
 const put = (root, tree) => { for (const [path, text] of Object.entries(tree)) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); } };
 const commit = (root, tree) => { put(root, tree); git(root, 'add', '-Af', '.'); git(root, 'commit', '-qm', 'x'); };
-const day = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const day = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return d.toLocaleDateString('sv'); };
 // A file whose period of 7 days ended `over` days ago.
 const doc = (over, more = '') => `---\nname: x\nlast_updated: "${day(7 + over)}"\nupdate_every: 7d\n${more}---\nТекст\n`;
 

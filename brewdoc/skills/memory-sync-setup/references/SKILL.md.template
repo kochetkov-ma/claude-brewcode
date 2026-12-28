@@ -94,7 +94,7 @@ The reports may come as the result of the call, as a message or as a notificatio
 
 ## 3. Close
 
-A limit of the prompt binds here too: a file it leaves out is named, never edited.
+A limit of the prompt binds here too: a file it leaves out is named, never edited; what the `update_protocol:` of a file leaves alone stays, leftover copies too.
 
 1. `dedup_cross` rows, only when no agent runs: read both places. In both: keep the home (`memory-guide.md`), cut the other. In none: restore the line from `RUN/base/<file>`.
 2. `V final RUN '<old value>' '<old value>'` with every old value that was corrected or removed, each as the shortest text only this fact has. `FINAL` is its last row; `TOTAL` = lines before and after, instructions must not grow.

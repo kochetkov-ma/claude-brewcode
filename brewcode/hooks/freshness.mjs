@@ -5,7 +5,9 @@
 // Stop: after a long working turn hands files whose `update_every` has run out to the session; the rules stand in freshness.md.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const NOTE = 'Freshness sync, set up by the user.';
 const SYNCED = '🟢 Main task finished. 🔵 Freshness sync: ';
@@ -14,15 +16,49 @@ const RUN_SKILL = '🔵 Freshness: due, run /';
 const LONG_TURN = 20, AGENT_WEIGHT = 7, BRAKE_DAYS = 3, MAX_FILES = 20, DEFAULT_PERIOD = 14;
 const TYPED = ['human', 'plugin', 'auto-continuation'];
 const COMMIT = /\bgit\b[^\n;&|]*\scommit\b/;
+
+// Shared with freshness-setup: places, fields, dates and skills are read in one way.
+export const MEMORY = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENTS.override.md', 'REVIEW.md'];
 // Read directly, because an ignore file may hide them from git grep.
-const KNOWN_FILES = ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENTS.override.md', 'REVIEW.md', '.claude/CLAUDE.md', '.claude/loop.md'];
-const KNOWN_FOLDERS = [
+export const KNOWN_FILES = [...MEMORY, '.claude/CLAUDE.md', '.claude/loop.md'];
+export const KNOWN_FOLDERS = [
   ...['agents', 'skills', 'commands', 'rules', 'convention', 'teams', 'output-styles'].map((name) => `.claude/${name}`),
   '.codex/rules', '.codex/skills', '.agents/rules', '.agents/skills',
 ];
 
 const attempt = (work, otherwise) => { try { return work(); } catch { return otherwise; } };
-const profile = () => process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME || '', '.claude');
+export const profile = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+export const localDay = (date) => new Date(date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// The fields in the frontmatter of a text; undefined = the file takes no part.
+export function readFields(text) {
+  const head = (/^\uFEFF?---\r?\n([^]*?)\r?\n---/.exec(text) || [])[1] || '';
+  const field = (key) => {
+    const hit = new RegExp(`^${key}:[ \\t]*(?:"([^"\\r\\n]*)"|'([^'\\r\\n]*)'|([^#\\r\\n]*))`, 'm').exec(head);
+    return hit ? (hit[1] || hit[2] || hit[3] || '').trim() : undefined;
+  };
+  const every = field('update_every'), raw = field('update_mode') || 'auto', skill = (/^skill: *([\w:.-]+)$/.exec(raw) || [])[1];
+  if (every === undefined) return undefined;
+  return {
+    days: /^\d+ *d?$/.test(every) ? parseInt(every, 10) : DEFAULT_PERIOD, date: field('last_updated') || '', compress: field('update_compress'),
+    raw, skill, mode: skill ? `skill:${skill}` : ['auto', 'ask'].includes(raw) ? raw : 'notify',
+  };
+}
+// Days past the period; unreadable date = Infinity.
+export function overdue({ date, days }) {
+  const age = Math.round((Date.parse(localDay(new Date())) - Date.parse((/^\d{4}-\d\d-\d\d/.exec(date) || [])[0])) / 864e5);
+  return Number.isNaN(age) ? Infinity : age - days;
+}
+
+// '' = Claude can start the skill or command, else why only the user can; one of a plugin counts as there.
+export function skillGap(root, name) {
+  if (name.includes(':')) return '';
+  const text = [join(root, '.claude'), profile()].flatMap((base) => [join(base, 'skills', name, 'SKILL.md'), join(base, 'commands', `${name}.md`)])
+    .map((file) => attempt(() => readFileSync(file, 'utf8'), '')).find(Boolean);
+  if (!text) return 'is not here';
+  return /^---\r?\n(?:(?!---).*\n)*?disable-model-invocation: *["']?true/.test(text) ? 'can only be started by you' : '';
+}
+
 const git = (cwd, ...args) => spawnSync('git', ['--no-optional-locks', ...args], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
 // Names behind `-z`; `nothing` = the exit code that only says "no hit".
 function gitNames(nothing, cwd, ...args) {
@@ -112,25 +148,9 @@ function candidates(root, prefix) {
   return [...new Set([...tracked, ...KNOWN_FILES.map((file) => prefix + file), ...found])];
 }
 
-const localDay = (now) => new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-
-// Undefined when the file takes no part; `over` = days past its period, unreadable date = Infinity.
-function readFields(root, path, today) {
-  const text = attempt(() => (lstatSync(join(root, path)).isFile() ? readFileSync(join(root, path), 'utf8') : ''), '');
-  const head = (/^\uFEFF?---\r?\n([^]*?)\r?\n---/.exec(text) || [])[1] || '';
-  const field = (key) => {
-    const hit = new RegExp(`^${key}:[ \\t]*(?:"([^"\\r\\n]*)"|'([^'\\r\\n]*)'|([^#\\r\\n]*))`, 'm').exec(head);
-    return hit ? (hit[1] || hit[2] || hit[3] || '').trim() : undefined;
-  };
-  const every = field('update_every');
-  if (every === undefined) return undefined;
-  const period = /^\d+ *d?$/.test(every) ? parseInt(every, 10) : DEFAULT_PERIOD;
-  const age = Math.round((Date.parse(today) - Date.parse((/^\d{4}-\d\d-\d\d/.exec(field('last_updated') || '') || [])[0])) / 864e5);
-  const compress = field('update_compress');
-  return {
-    path, over: Number.isNaN(age) ? Infinity : age - period, mode: field('update_mode') || 'auto',
-    mark: compress === 'standard' || compress === 'none' ? ` (${compress})` : '',
-  };
+function dueSoon(root, path) {
+  const file = join(root, path), fields = readFields(attempt(() => (lstatSync(file).isFile() ? readFileSync(file, 'utf8') : ''), '')), over = fields && overdue(fields);
+  return fields && over >= -BRAKE_DAYS ? [{ ...fields, path, over }] : [];
 }
 
 // A tracked file waits until its changes are committed; an untracked one would be lost with a linked worktree.
@@ -142,19 +162,10 @@ function withoutOpenChanges(root, files, linked) {
   return files.filter(({ path }) => (tracked.has(path) ? !changed.has(path) : !linked));
 }
 
-// Only the user may start it: `disable-model-invocation`, or no such skill outside a plugin.
-function isUserOnly(root, name) {
-  if (name.includes(':')) return false;
-  const text = [join(root, '.claude'), profile()].flatMap((base) => [join(base, 'skills', name, 'SKILL.md'), join(base, 'commands', `${name}.md`)])
-    .map((file) => attempt(() => readFileSync(file, 'utf8'), '')).find(Boolean);
-  return !text || /^---\r?\n(?:(?!---).*\n)*?disable-model-invocation: *["']?true/.test(text);
-}
-
-const isDueSoon = (file) => file && file.over >= -BRAKE_DAYS;
 const mostOverdueFirst = (a, b) => (a.over === b.over ? (a.path < b.path ? -1 : 1) : b.over - a.over);
 // One file past the brake releases all that are due soon.
 const release = (files) => (files.some((file) => file.over >= BRAKE_DAYS) ? files.slice(0, MAX_FILES) : []);
-const list = (files, withMark) => files.map((file) => file.path + (withMark ? file.mark : '')).join(', ');
+const list = (files, withMark) => files.map((file) => file.path + (withMark && /^(standard|none)$/.test(file.compress) ? ` (${file.compress})` : '')).join(', ');
 
 function answer(input) {
   const asks = /[?？][\s"'`*_)\]»”]*$/.test(input.last_assistant_message || '');
@@ -167,13 +178,9 @@ function answer(input) {
   const guide = instruction(root);
   if (!guide || !isLongTurn(input.transcript_path)) return undefined;
 
-  const today = localDay(new Date());
-  const soon = candidates(root, start.prefix).map((path) => readFields(root, path, today)).filter(isDueSoon);
-  const files = withoutOpenChanges(root, soon, linked).sort(mostOverdueFirst).map((file) => {
-    const skill = (/^skill: *([\w:.-]+)$/.exec(file.mode) || [])[1];
-    if (skill) return { ...file, skill, group: isUserOnly(root, skill) ? 'tell' : 'skill' };
-    return { ...file, group: ['auto', 'ask'].includes(file.mode) ? file.mode : 'notify' };
-  });
+  const soon = candidates(root, start.prefix).flatMap((path) => dueSoon(root, path));
+  const files = withoutOpenChanges(root, soon, linked).sort(mostOverdueFirst)
+    .map((file) => ({ ...file, group: !file.skill ? file.mode : skillGap(root, file.skill) ? 'tell' : 'skill' }));
   const of = (all, group) => all.filter((file) => file.group === group);
   const bySkill = (all) => [...new Set(all.map((file) => file.skill))].map((skill) => [skill, all.filter((file) => file.skill === skill)]);
   // Once per session: a declined question and the lines that ask the user for something.
@@ -195,5 +202,6 @@ function answer(input) {
   return { systemMessage, hookSpecificOutput: { hookEventName: 'Stop', additionalContext } };
 }
 
-const result = attempt(() => answer(JSON.parse(readFileSync(0, 'utf8'))), undefined);
+const isMain = attempt(() => realpathSync(process.argv[1]) === fileURLToPath(import.meta.url), false);
+const result = isMain && attempt(() => answer(JSON.parse(readFileSync(0, 'utf8'))), undefined);
 if (result) console.log(JSON.stringify(result));
