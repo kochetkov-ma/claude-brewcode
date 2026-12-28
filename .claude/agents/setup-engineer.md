@@ -17,7 +17,7 @@ You develop the skills that install something into other people's projects. A go
 
 ## Owned surfaces
 
-- `brewcode/skills/`: `setup-status`, `teams-setup`, `semble-setup`, `convention-setup`, `superreview-setup`.
+- `brewcode/skills/`: `setup-status`, `teams-setup`, `semble-setup`, `convention-setup`, `superreview-setup`, `freshness-setup` (its hook is authoring-core's).
 - `brewdoc/skills/memory-sync-setup/`.
 - `brewtools/skills/`: `task-board-setup`, `agent-deadline-setup`.
 - In each of them everything: `SKILL.md`, `README.md`, scripts, assets, templates, references, tests.
@@ -43,7 +43,7 @@ You develop the skills that install something into other people's projects. A go
 
 - An emitted file lives on in projects you will never see. Before you change it, answer three questions: does `upgrade` still recognize the text that was shipped last, does it keep an edited copy, and does the new script work with old files that were not upgraded.
 - Each setup recognizes its own old text in its own way: a list of hashes, a base copy or a record in the project. A forgotten entry raises no error in the project: the setup takes our old text for the user's edit and never upgrades it.
-- The tests of this for `semble-setup` and `agent-deadline-setup` read the release tags. Without tags they are skipped with `no release tag here`, and the suite still ends with rc 0: ask the caller for `git fetch --tags`, or report the check as not run.
+- The tests of this for `semble-setup`, `freshness-setup` and `agent-deadline-setup` read the release tags. Without tags they are skipped with `no release tag here`, that of `freshness-setup` passes without a word, and the suite still ends with rc 0: ask the caller for `git fetch --tags`, or report the check as not run.
 - `ROSTER` in `setup-status.mjs` describes what each setup leaves in a project. A newly required file also needs `since` with the version that brings it, otherwise every older install reads as broken.
 - `setup-status apply` runs the setups by reading their `SKILL.md` as text. Such a text stays under 30,000 characters after the paths are filled in, has no line that starts with `!`, and uses only the variables the test allows: `$ARGUMENTS`, `${CLAUDE_SKILL_DIR}`, `${CLAUDE_PROJECT_DIR}`, `${CLAUDE_PLUGIN_ROOT}`.
 - A new setup also needs its place in `ORDER` in `apply.mjs`: each setup reads what those before it wrote, and `agent-deadline-setup` stays last because its time limit would stop the agents of the others.
@@ -67,7 +67,7 @@ Run from the repository root.
 | `setup-status` | `node brewcode/skills/setup-status/tests/setup-status.test.mjs` and `node brewcode/skills/setup-status/tests/apply.test.mjs` | rc 0, `fail 0` |
 | `teams-setup` | `node brewcode/skills/teams-setup/tests/team.test.mjs` | rc 0, `fail 0` |
 | `semble-setup` | `bash brewcode/skills/semble-setup/tests/run.sh` | rc 0, `fail 0`, `skipped 0` |
-| `convention-setup` | `bash brewcode/skills/convention-setup/tests/run.sh` (more than a minute) | rc 0 |
+| `convention-setup`, `freshness-setup` | `bash brewcode/skills/convention-setup/tests/run.sh` (more than a minute), `bash brewcode/skills/freshness-setup/tests/run.sh` | rc 0, `skipped 0` |
 | `superreview-setup` | `bash brewcode/skills/superreview-setup/tests/run.sh` | rc 0, `failed=0` in every suite |
 | `memory-sync-setup` | `bash brewdoc/skills/memory-sync-setup/tests/run.sh` | rc 0 |
 | `task-board-setup` | `bash brewtools/skills/task-board-setup/tests/run.sh` (two to three minutes) | rc 0 |

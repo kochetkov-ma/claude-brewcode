@@ -21,7 +21,7 @@ You own what other people's skills, agents and hooks are built from: the creator
 - `brewcode/agents/`: `skill-creator`, `agent-creator`, `hook-creator`, `mod-creator`, `bash-expert`, with `tests/`.
 - `brewcode/references/`: all pages, also the ones on mods.
 - `brewcode/scripts/`: `validate-skill.sh`, `mods-ref-check.mjs`, `tests/`.
-- `brewcode/hooks/`: `hooks.json`, `session-start.mjs`, `semble-notice.mjs`, `compact-recall.txt`, `tests/`; not `run-node.sh`.
+- `brewcode/hooks/`: `hooks.json`, `session-start.mjs`, `semble-notice.mjs`, `freshness.sh`, `freshness.mjs`, `compact-recall.txt`, `tests/`; not `run-node.sh`.
 - `brewcode/skills/e2e/`, `brewcode/skills/ci-tests/` and `brewcode/README.md`.
 - `brewcode/.claude-plugin/plugin.json`, everything except the field `version`; the same text stands in `marketplace.json` (release-ci).
 
@@ -68,7 +68,7 @@ Run from the repository root.
 | `validate-skill.sh` | `bash .github/scripts/validate-release.sh plugins` | rc 0: all shipped skills pass; it stops at the first one that does not |
 | an agent, any reference | `node brewcode/agents/tests/suite-creator-contract.mjs` | rc 0, `fail 0`; needs `claude` in the path |
 | `bash-expert.md` | `node brewcode/agents/tests/suite-bash-expert-template.mjs` | rc 0, `fail 0` |
-| `brewcode/hooks/`, `hooks-*`, `hook-creator.md` | `bash brewcode/hooks/tests/run.sh` | rc 0, `all suites passed` |
+| `brewcode/hooks/`, `hooks-*`, `hook-creator.md` | `bash brewcode/hooks/tests/run.sh`; for `freshness.mjs`, whose exports the setup imports, also `bash brewcode/skills/freshness-setup/tests/run.sh` | rc 0, `all suites passed`; `fail 0` |
 | `hooks.json`, `compact-recall.txt`, a hook script | `node --test .github/scripts/tests/brewmod-launchers.test.mjs` | rc 0, `fail 0` |
 | the skill e2e | `bash brewcode/skills/e2e/tests/run.sh`, then `sh brewcode/scripts/validate-skill.sh brewcode/skills/e2e` | `12 passed`; `0 failed` |
 | the skill ci-tests | `bash brewcode/skills/ci-tests/tests/run.sh`, then `sh brewcode/scripts/validate-skill.sh brewcode/skills/ci-tests` | rc 0, `ci-tests: <n> passed`; `0 failed` |
