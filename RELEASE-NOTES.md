@@ -4,7 +4,7 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
-## v8.6.1 (2026-12-29)
+## v8.6.1 (2026-12-28)
 
 > Docs: [freshness-setup: leave files out](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/#leave-files-out) · [/memory-sync: what a run does](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/#what-a-run-does)
 
