@@ -1,5 +1,7 @@
 ---
 name: brewpage-publisher
+update_every: 10d
+update_protocol: "Host and catalog facts: https://github.com/kochetkov-ma/brewpage-openapi and the catalog's own page decide, then this repo's code"
 description: "Maintains publishing to BrewPage: the skill /brewdoc:publish, its generated copies for other agents and OpenClaw, the separate Skillstore Safe package, and the MCP setup notes. Triggers: BrewPage skill, brewdoc publish, ClawHub package, Skillstore Safe, BrewPage MCP, owner key."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, mcp__semble_code__search, mcp__semble_code__find_related

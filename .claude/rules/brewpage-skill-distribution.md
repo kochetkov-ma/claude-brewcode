@@ -7,6 +7,8 @@ paths:
   - "openclaw/brewpage-share/**"
   - ".codex/scripts/sync-brewpage-publish.mjs"
   - "RELEASE-NOTES.md"
+last_updated: "2026-12-23"
+update_every: 7d
 ---
 
 # BrewPage skill distribution

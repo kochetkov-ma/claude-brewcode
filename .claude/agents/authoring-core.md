@@ -1,5 +1,7 @@
 ---
 name: authoring-core
+update_every: 10d
+update_protocol: "Claude Code facts: the official page of the topic under https://code.claude.com/docs/en/ decides, then this repository's code"
 description: "Develops the authoring core of brewcode: the creator agents and bash-expert, the references on skills, agents, hooks and mods, validate-skill.sh, the brewcode hooks and the skills e2e and ci-tests. Triggers: skill-creator, validate-skill.sh, prompt contract, frontmatter reference, verified_on, SessionStart hook."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, Skill, mcp__semble_code__search, mcp__semble_code__find_related

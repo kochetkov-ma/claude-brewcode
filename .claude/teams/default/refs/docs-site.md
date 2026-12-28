@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-26"
+update_every: 7d
+---
+
 # docs-site: details for some tasks
 
 ## Mod clips, `assets/brewmods/`

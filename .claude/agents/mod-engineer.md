@@ -1,5 +1,7 @@
 ---
 name: mod-engineer
+update_every: 10d
+update_protocol: "Mod API facts: https://code.claude.com/docs/en/plugins/mods/reference decides, then the code of the brewmod folders here"
 description: "Builds and fixes the three Claude Code mods (placeholders, plan-effort, reminders), the Codex adapter of the placeholders, the Node launcher of the hooks and the live runs. Triggers: ++ placeholder, placeholder band, /remind, /plan-effort, run-node.sh, Codex picker."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, Skill, mcp__semble_code__search, mcp__semble_code__find_related

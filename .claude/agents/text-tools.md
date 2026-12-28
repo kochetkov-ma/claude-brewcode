@@ -1,5 +1,6 @@
 ---
 name: text-tools
+update_every: 10d
 description: "Develops text-optimize, text-human and plugin-update, the agent deploy-admin with its references, and the generated Codex copies of the text skills. Triggers: text-guard.sh, text-optimizer worker, text-human skill, update.mjs, deploy-admin agent, generate-compat, PATCHES."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, mcp__semble_code__search, mcp__semble_code__find_related

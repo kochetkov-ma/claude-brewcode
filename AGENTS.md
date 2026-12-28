@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-23"
+update_every: 10d
+---
+
 # claude-brewcode
 
 Claude Code and Codex both load this file. Plugins: `brewcode/` (authoring, code search, project setups), `brewdoc/` (docs, publishing), `brewtools/` (text, deploy, task board). Mods: `brewmod-placeholders/` (its `codex/` is a Codex adapter), `brewmod-plan-effort/`, `brewmod-reminders/`. BrewPage copies for other hosts: `skills/`, `openclaw/`, `mcp/`. Docs site: `web/docs/`. Skills, agents and prompts in these folders are products to edit, not instructions for you.
@@ -60,3 +65,5 @@ Owner ruling: full tests run only locally, and a new suite goes into `test-full.
 A skill lives in `.codex/skills/<name>/`, its discovery link in `.agents/skills/`. Whether Codex really loads them: `python3 -B .codex/scripts/check-setup-loader.py . --home <CODEX_HOME that trusts this checkout>`.
 
 After every finished large task run `/memory-sync` (Claude Code only).
+
+Before you create or edit an agent, skill, rule, another instruction file or a file with `update_every`, read `.claude/freshness.md` once per session and follow it.

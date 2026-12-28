@@ -1,5 +1,7 @@
 ---
 name: superreview
+last_updated: "2026-12-21"
+update_every: 14d
 description: Review a change, a path or the whole project for intent, correctness, reuse and clarity; every serious finding is checked independently, the result is one report, nothing is fixed.
 ---
 

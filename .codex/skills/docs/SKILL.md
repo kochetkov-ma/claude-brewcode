@@ -1,5 +1,7 @@
 ---
 name: docs
+last_updated: "2026-12-21"
+update_every: 14d
 description: Write, fix or review the public documentation of this repository - READMEs, release notes, docs-site pages, navigation. Use for every change to them.
 ---
 

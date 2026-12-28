@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-23"
+update_every: 7d
+---
+
 # Reference of brewpage-publisher
 
 Read the section your task needs.

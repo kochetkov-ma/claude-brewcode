@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-22"
+update_every: 7d
+---
+
 # setup-engineer: details for some tasks
 
 ## How each setup recognizes its own old text

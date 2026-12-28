@@ -6,6 +6,8 @@ paths:
   - "RELEASE-NOTES.md"
   - "web/docs/**"
   - ".github/release-footer.md"
+last_updated: "2026-12-23"
+update_every: 7d
 ---
 
 # Public documentation

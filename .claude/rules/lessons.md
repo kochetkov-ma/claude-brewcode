@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-27"
+update_every: 7d
+---
+
 # Lessons
 
 - Authoring refs drifted 31 CC releases and CI pinned an older CC than the refs claimed -> on each refresh bump `CLAUDE_CODE_VERSION` (validate.yml only) with every `verified_on` (mods: only `mods-symbols.md`) `checked on` in `hooks-events.md` and `Ref ver` in `hook-creator.md`, then run `mods-ref-check.mjs`, `suite-creator-contract.mjs` and `suite-hook-refs.mjs` -> one version for docs and gates.
