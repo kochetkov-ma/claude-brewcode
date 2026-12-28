@@ -53,7 +53,7 @@ All of this has to be true:
 | Condition | In detail |
 |---|---|
 | Claude may work without asking | auto mode or bypassPermissions. Never in the other modes, never in `claude -p` |
-| the task was long | since your last prompt at least 20 tool calls, a started agent counts as 7, and at least one edit, commit or agent among them |
+| the task was long | since your last prompt at least 20 tool calls, a started agent or a call that commits counts as 7, and at least one edit, commit or agent among them |
 | the task is over | no agent is still at work, and Claude's answer does not end with a question |
 | a file is 3 days overdue | then Claude takes all files that are due now or within 3 days, the most overdue first, at most 20 |
 

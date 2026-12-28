@@ -13,7 +13,7 @@ const NOTE = 'Freshness sync, set up by the user.';
 const SYNCED = '🟢 Main task finished. 🔵 Freshness sync: ';
 const NOT_TOUCHED = '🔵 Freshness: due, not touched: ';
 const RUN_SKILL = '🔵 Freshness: due, run /';
-const LONG_TURN = 20, AGENT_WEIGHT = 7, BRAKE_DAYS = 3, MAX_FILES = 20, DEFAULT_PERIOD = 14;
+const LONG_TURN = 20, BIG_CALL = 7, BRAKE_DAYS = 3, MAX_FILES = 20, DEFAULT_PERIOD = 14;
 const TYPED = ['human', 'plugin', 'auto-continuation'];
 const COMMIT = /\bgit\b[^\n;&|]*\scommit\b/;
 
@@ -119,8 +119,9 @@ function isLongTurn(transcript) {
     if (record.type !== 'assistant') continue;
     for (const { type, name, input } of record.message.content) {
       if (type !== 'tool_use') continue;
-      calls += name === 'Agent' ? AGENT_WEIGHT : 1;
-      work = work || /^(Edit|Write|NotebookEdit|Agent)$/.test(name) || COMMIT.test((input && input.command) || '');
+      const big = name === 'Agent' || COMMIT.test((input && input.command) || '');
+      calls += big ? BIG_CALL : 1;
+      work = work || big || /^(Edit|Write|NotebookEdit)$/.test(name);
     }
   }
   return work && calls >= LONG_TURN;
