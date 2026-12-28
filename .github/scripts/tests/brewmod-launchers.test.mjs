@@ -18,6 +18,8 @@ const HOOKS = {
   brewcode: { hooks: { SessionStart: [
     { matcher: 'startup', hooks: [hook('session-start.mjs', 10)] },
     { matcher: 'compact', hooks: [{ type: 'command', command: '/bin/cat', args: ['${CLAUDE_PLUGIN_ROOT}/hooks/compact-recall.txt'], timeout: 10 }] },
+  ], Stop: [
+    { hooks: [{ type: 'command', command: '/bin/sh', args: ['-c', '[ ! -f "$0" ] || . "$0"; exit 0', '${CLAUDE_PLUGIN_ROOT}/hooks/freshness.sh'], timeout: 15 }] },
   ] } },
   'brewmod-placeholders': { modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook('inject.mjs', 5)] }] } },
   'brewmod-reminders': { modules: ['./register.ts'], hooks: { UserPromptSubmit: [{ hooks: [hook('remind.mjs', 5)] }], SessionStart: [{ matcher: 'compact', hooks: [hook('remind.mjs', 5)] }] } },
@@ -283,6 +285,7 @@ test('GIVEN markers that cannot be written WHEN Node is missing THEN the launche
 const E2E_OUTPUT = {
   'brewcode session-start.mjs': { out: '{}\n', err: '' },
   'brewcode compact-recall.txt': { out: readFileSync(join(ROOT, 'brewcode/hooks/compact-recall.txt'), 'utf8'), err: '' },
+  'brewcode freshness.sh': { out: '', err: '' },
   'brewmod-placeholders inject.mjs': { out: '{}', err: '' },
   'brewmod-reminders remind.mjs': { out: '{}', err: '' },
 }
