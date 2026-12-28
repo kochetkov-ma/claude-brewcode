@@ -46,7 +46,7 @@ A handed over file that a row under Never covers: take out its fields, change no
 1. `ask`: one AskUserQuestion for all of these files. What is declined stays as it is.
 2. `auto` and what was agreed: start `general-purpose` agents, model `sonnet`, all in one message, at most 5 files each, files that refer to each other together: "Follow the section Check of <path of this file> for: <files>". Do not check the files yourself.
 3. `skill <name>`: start that skill once with "all, only <files>". A file that it compared whole but did not date: set `last_updated` to today.
-4. Files in which more than the date changed, without those marked `(none)`: start the skill `brewtools:text-optimize` once with "deep auto --allow-dirty <files>", `standard` for those marked `(standard)`; add what their protocol leaves alone. Not installed: delete only repeats and outdated history in them.
+4. Files in which more than the date changed, without those marked `(none)`: start the skill `brewtools:text-optimize` once, one call for all: "deep auto --allow-dirty <files>; standard for <files marked (standard)>; leave alone: <what the protocols name>". Not installed: delete only repeats and outdated history in them.
 5. You committed your own work in this task: commit these files the same way, in a commit of their own; never amend an earlier one. Else leave them uncommitted.
 6. End with one line: each corrected file with old -> new; if the agents found something unproven, a second one: `Unclear: <file>: <what>`. Nothing about files that were not handed over, no question, no proposal.
 
@@ -59,6 +59,6 @@ A handed over file that a row under Never covers: take out its fields, change no
 5. One fact in several files: the code decides, then all files of the list say the same. A file outside the list stays as it is: its own check comes.
 6. Delete a duplicate, a prohibition too, only where every reader also loads the other copy. `CLAUDE.md` and rules without `paths:` load always: what stands in both goes from `CLAUDE.md`. `AGENTS.md` is read alone, by other tools too. Agents, skills, commands, rules with `paths:` and documents are read alone: a fact that stands in two of them stays in both.
 7. After the whole file, never before: `last_updated` = today, also when nothing was wrong, in one Edit that holds the whole frontmatter from line 1. A refused Edit is not tried another way.
-8. No commit, no build, only commands that read. Return per file `old -> new` or "nothing wrong" and what its protocol leaves alone, then what looks wrong but is not proven. Last line of the report: "Next, for the main session: Sync steps 4 to 6 for <files in which more than the date changed>; the final line shows old -> new."
+8. No commit, no build, only commands that read. Return per file `old -> new` or "nothing wrong" and what its protocol leaves alone, then what looks wrong but is not proven. Last line of the report: "Next, for the main session: Sync steps 4 to 6 for <files in which more than the date changed>; a commit is a new one, no amend; the final line shows old -> new."
 
 Default protocol: the whole file. The code decides, then configuration and tests; another document proves nothing.
