@@ -16,7 +16,7 @@ update_every: 14d
 | Files, in every folder | `update_every` | Fields |
 |---|---|---|
 | agents | 10d | always |
-| skills, commands, output styles, `.claude/loop.md` | 14d | always |
+| skills, commands, output styles, `loop.md` | 14d | always |
 | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `REVIEW.md` | 10d | always |
 | rules | 7d | always |
 | convention documents, `teams/*/refs/` | 7d | always |

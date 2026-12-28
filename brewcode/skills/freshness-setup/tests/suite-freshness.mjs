@@ -1,7 +1,8 @@
 // Behaviour of scripts/freshness.mjs: scratch projects, whole file trees before and after.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -13,7 +14,7 @@ const TEXT = readFileSync(join(SKILL, 'references/freshness.md'), 'utf8'), GUIDE
 const PARALLEL = { concurrency: 8 }, BORN = '2026-01-05';
 const worlds = [];
 after(() => worlds.forEach((base) => rmSync(base, { recursive: true, force: true })));
-const envOf = (base) => ({ PATH: process.env.PATH, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg'), TMPDIR: base, GIT_CONFIG_GLOBAL: join(base, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
+const envOf = (base) => ({ PATH: `${join(base, 'bin')}:${process.env.PATH}`, HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'cfg'), TMPDIR: base, GIT_CONFIG_GLOBAL: join(base, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_DATE: `${BORN}T12:00:00`, GIT_COMMITTER_DATE: `${BORN}T12:00:00`, GIT_AUTHOR_NAME: 't', GIT_COMMITTER_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_EMAIL: 't@example.com' });
 const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
@@ -35,7 +36,7 @@ function world(tree, { later = {}, ignore = '' } = {}) {
 }
 const today = new Date().toLocaleDateString('sv');
 function snapshot({ base, top }) {
-  const files = readdirSync(base, { recursive: true }).filter((path) => !/^(home|ignore|gitconfig)|^p\/\.git(\/|$)/.test(path) && !(lstatSync(join(base, path)).isDirectory()));
+  const files = readdirSync(base, { recursive: true }).filter((path) => !/^(home|bin|ignore|gitconfig)|^p\/\.git(\/|$)/.test(path) && !(lstatSync(join(base, path)).isDirectory()));
   return Object.fromEntries(files.sort().map((path) => {
     const full = join(base, path), text = lstatSync(full).isSymbolicLink() ? { link: readlinkSync(full) } : readFileSync(full, 'latin1').replaceAll(today, '<today>').replaceAll(base, '<base>');
     return [(path.startsWith('p/') ? relative(top, full) : path).replace(/\.bak\.\d+$/, '.bak.<epoch>'), text];
@@ -46,7 +47,8 @@ const run = ({ base, top }, args, root = top) => new Promise((done) => {
 });
 // Runs the calls in order; a word in capitals is an act of the owner. Resolves to the last output.
 async function play(w, calls) {
-  const acts = { COMMIT: () => { w.git('add', '-Af'); w.git('commit', '-qm', 'x'); }, OUT: () => w.write({ '.claude/rules/b.md': 'b\n' }), CUT: () => w.write({ 'CLAUDE.md': '# P\n' }), EDIT: () => w.write({ [GUIDE]: edited }) };
+  const acts = { COMMIT: () => { w.git('add', '-Af'); w.git('commit', '-qm', 'x'); }, OUT: () => w.write({ '.claude/rules/b.md': 'b\n' }), CUT: () => w.write({ 'CLAUDE.md': '# P\n' }), EDIT: () => w.write({ [GUIDE]: edited }), NEW: () => w.write({ '.claude/rules/c.md': 'c\n' }),
+    RACE: () => { put(join(w.base, 'bin/git'), '#!/bin/sh\ncase " $* " in *" log "*) echo mine > .claude/rules/b.md ;; esac\nPATH=${PATH#*:}\nexec git "$@"\n'); chmodSync(join(w.base, 'bin/git'), 0o755); } };
   let last;
   for (const call of calls) if (acts[call]) acts[call](); else last = await run(w, call);
   return last.out;
@@ -61,7 +63,7 @@ const fresh = (days, body, more) => `---\n${dated(days, more)}---\n\n${body}`;
 const KIT = '---\nname: task-tracker\ngenerated_by: "brewtools:task-board-setup"\n---\nkit\n';
 const MIXED = {
   // path: [text, text afterwards or 'same']
-  'CLAUDE.md': ['# Проект\n\nSee [api](docs/api.md), `docs/seo.md`, @docs/imported.md, [page](site/docs/page.md), [log](CHANGELOG.md), `README.md`, [t](.github/x_template.md), [r](docs/2026-01-02-audit.md), [p](plug/ref.md) and [gone](docs/gone.md).\n\n```\n[no](docs/fenced.md)\n```\n',
+  'CLAUDE.md': ['# Проект\n\nSee [api](docs/api.md), `docs/seo.md`, @docs/imported.md, [page](site/docs/page.md), [log](CHANGELOG.md), `README.md`, [t](.github/x_template.md), [r](docs/2026-01-02-audit.md), [p](plug/ref.md), [n](notes.md), [k](kit/SKILL.md), [far](design/far.md), [post](blog/20260102.md) and [gone](docs/gone.md).\n\n```\n[no](docs/fenced.md)\n```\n',
     (text) => `${fresh(10, text)}\n${RULE}\n`],
   'sub/CLAUDE.md': ['# Sub\n', fresh(10, '# Sub\n')],
   '.claude/agents/dev.md': ['---\nname: dev\ndescription: "d"\ngenerated_by: "brewcode:teams-setup"\nlast_updated: "2026-01-02"\n---\nx\n', '---\nname: dev\nupdate_every: 10d\ndescription: "d"\ngenerated_by: "brewcode:teams-setup"\nlast_updated: "2026-01-02"\n---\nx\n'],
@@ -69,9 +71,9 @@ const MIXED = {
   '.claude/agents/task-tracker.md': [KIT, 'same'],
   '.claude/agents/link.md': [{ link: 'dev.md' }, 'same'],
   '.claude/agents/broken.md': ['---\nname: broken\ndescription: "no end\n---\nx\n', 'same'],
-  '.claude/rules/a.md': ['---\npaths:\n  - "src/**"\n---\nx', '---\nlast_updated: "2026-01-05"\nupdate_every: 7d\npaths:\n  - "src/**"\n---\nx'],
+  '.claude/rules/a.md': ['---\npaths:\n  - "src/**"\n---\nx', '---\npaths:\n  - "src/**"\nlast_updated: "2026-01-05"\nupdate_every: 7d\n---\nx'],
   '.claude/rules/copy.md': ['<!-- GENERATED from b.md, never edit here -->\nx\n', 'same'],
-  '.claude/convention/reference-patterns.md': ['---\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2026-01-03"\n---\nx\n', '---\nupdate_every: 7d\ncode_read: "2026-01-03"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2026-01-03"\n---\nx\n'],
+  '.claude/convention/reference-patterns.md': ['---\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2026-01-03"\n---\nx\n', '---\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2026-01-03"\nupdate_every: 7d\ncode_read: "2026-01-03"\n---\nx\n'],
   '.claude/skills/s/SKILL.md': ['---\nname: s\n---\nSee `references/r.md`.\n', `---\nname: s\n${dated(14)}---\nSee \`references/r.md\`.\n`],
   '.claude/skills/s/references/r.md': ['r\n', fresh(14, 'r\n')],
   '.claude/skills/s/assets/form.md': ['f\n', 'same'],
@@ -81,8 +83,28 @@ const MIXED = {
   'docs/api.md': ['# API\n[deep](deep.md)\n', fresh(14, '# API\n[deep](deep.md)\n', 'update_compress: standard\n')],
   'docs/seo.md': ['s\n', fresh(14, 's\n', 'update_compress: standard\n')],
   'docs/imported.md': ['i\n', fresh(14, 'i\n', 'update_compress: standard\n')],
-  'docs/deep.md': ['d\n', 'same'],
-  'docs/fenced.md': ['f\n', 'same'],
+  'docs/deep.md': ['d\n', fresh(14, 'd\n', 'update_compress: standard\n')],
+  'docs/fenced.md': ['f\n', fresh(14, 'f\n', 'update_compress: standard\n')],
+  'docs/template-guide.md': ['g\n', fresh(14, 'g\n', 'update_compress: standard\n')],
+  'docs/mail-templates/reply.md': ['g\n', 'same'],
+  'docs/hub.md': ['h\n', 'same'],
+  'docs/store.md': ['h\n', 'same'],
+  'docs/tool.md': ['---\nowner: me\n---\nt\n', 'same'],
+  'docs/SECURITY.md': ['s\n', 'same'],
+  'docs/README.pt.md': ['s\n', 'same'],
+  '.github/workflows/hub.yml': ['# docs/api.md\nfile: ./docs/hub.md\n', 'same'],
+  'docs/ext.json': ['{"readme": "store.md", "say": "read docs/seo.md first"}', 'same'],
+  'notes.md': ['n\n', fresh(14, 'n\n', 'update_compress: standard\n')],
+  'kit/SKILL.md': ['---\nname: k\n---\n', 'same'],
+  'kit/docs/use.md': ['u\n', 'same'],
+  'design/far.md': ['f\n', 'same'],
+  'blog/20260102.md': ['b\n', 'same'],
+  '.agents/skills/pin/SKILL.md': ['pinned\n', 'same'],
+  '.codex/pins.json': [`{"x": "${createHash('sha256').update('pinned\n').digest('hex')}"}`, 'same'],
+  '.agents/skills/bought/SKILL.md': ['---\nname: bought\n---\n', 'same'],
+  'skills-lock.json': ['{"skills": {"bought": {}}}', 'same'],
+  '.agents/skills/made/SKILL.md': ['---\nname: made\n---\n# GENERATED. Source: x. Do not edit.\n', 'same'],
+  '.claude/skills/s/references/report-template.md': ['t\n', 'same'],
   'docs/2026-01-02-audit.md': ['a\n', 'same'],
   'site/docusaurus.config.js': ['', 'same'],
   'site/docs/page.md': ['p\n', 'same'],
@@ -94,7 +116,7 @@ const MIXED = {
   '.github/x_template.md': ['t\n', 'same'],
   'tests/fixtures/CLAUDE.md': ['f\n', 'same'],
 };
-const MIXED_REPORT = `ADDED the fields to 12 files
+const MIXED_REPORT = `ADDED the fields to 16 files
 
 | Folder | Files | Mode | Days |
 |---|---|---|---|
@@ -102,34 +124,42 @@ const MIXED_REPORT = `ADDED the fields to 12 files
 | .claude/agents/ | 1 of 5: own.md | ask | 3 |
 | .claude/convention/ | reference-patterns.md | auto | 7 |
 | .claude/rules/ | 1 of 2: a.md | auto | 7 |
-| .claude/skills/ | 2 of 3: s/SKILL.md, s/references/r.md | auto | 14 |
+| .claude/skills/ | 2 of 4: s/SKILL.md, s/references/r.md | auto | 14 |
 | .claude/teams/ | 1 of 2: t/refs/dev.md | auto | 7 |
 | .codex/rules/ | c.md | auto | 7 |
-| ./ | 2 of 4: CLAUDE.local.md, CLAUDE.md | auto | 10 |
-| docs/ | 3 of 4: api.md, imported.md, seo.md | auto | 14 |
+| ./ | 2 of 5: CLAUDE.local.md, CLAUDE.md | auto | 10 |
+| docs/ | 6 of 12: api.md, deep.md, fenced.md, imported.md, seo.md, template-guide.md | auto | 14 |
+| ./ | 1 of 5: notes.md | auto | 14 |
 | sub/ | CLAUDE.md | auto | 10 |
 
 Left out:
+- .agents/skills/bought/SKILL.md (installed by skills-lock.json, its next update overwrites them)
+- .agents/skills/made/SKILL.md, .claude/rules/copy.md (generated, the next run overwrites them)
+- .agents/skills/pin/SKILL.md (.codex/pins.json holds their checksum)
 - .claude/agents/broken.md (a quote or bracket in its frontmatter is not closed)
 - .claude/agents/link.md (links, their targets count)
 - .claude/agents/task-tracker.md (belong to a setup, its upgrade renews them)
-- .claude/rules/copy.md (generated, the next run overwrites them)
 - .claude/skills/s/assets/form.md (skill files other than SKILL.md and references/)
+- .claude/skills/s/references/report-template.md, .github/x_template.md, docs/mail-templates/reply.md (templates, the header would land in every copy)
 - .claude/teams/t/team.md (under Never: \`.claude/teams/*/team.md\`, their upgrade renews them)
-- .github/x_template.md (templates, the header would land in every copy)
 - CHANGELOG.md (changelogs)
-- README.md (under Never: \`README.md\`, people see the frontmatter, or a build checks it)
-- docs/2026-01-02-audit.md (records, reports and licenses: true for their day)
+- README.md, docs/README.pt.md, docs/SECURITY.md (public texts, people see the frontmatter)
+- blog/20260102.md, site/docs/page.md (published pages and posts, a build or people see their header)
+- design/far.md (linked, but outside the root and the documentation folders: name them to add them)
+- docs/2026-01-02-audit.md (records, letters, reports: true for their day)
+- docs/hub.md (.github/workflows/hub.yml publishes or checks them)
+- docs/store.md (docs/ext.json publishes or checks them)
+- docs/tool.md (their frontmatter belongs to another tool)
+- kit/SKILL.md, kit/docs/use.md (part of a skill that this project ships)
 - plug/CLAUDE.md, plug/ref.md (shipped by a plugin)
-- site/docs/page.md (published pages, a build checks their header)
 - tests/fixtures/CLAUDE.md (tests and fixtures)`.split('\n');
 
-test('GIVEN a project with every kind of file, hidden by an ignore file and changed by the user WHEN auto runs twice THEN only instruction files and what they link to get the fields', async () => {
+test('GIVEN a project with every kind of file, hidden by an ignore file and changed by the user WHEN auto runs twice THEN instruction files, what they link to and the documentation get the fields, nothing that others own', async () => {
   const w = world(Object.fromEntries(Object.entries(MIXED).map(([path, [text]]) => [path, text])), { later: { 'CLAUDE.local.md': `${fresh(10, 'mine\n').replace(BORN, '2026-02-01')}`, 'sub/CLAUDE.md': '# Sub\nopen change\n', [SKIP]: 'freshness-setup removed 2026-01-01\nother-setup ü\n' }, ignore: 'CLAUDE.md\nCLAUDE.local.md\n.claude/\n' });
   const plan = await run(w, 'install'), untouched = snapshot(w)['sub/CLAUDE.md'], first = await run(w, 'install --how auto --apply'), done = snapshot(w), second = await run(w, 'install --how auto --apply');
   const wanted = Object.fromEntries(Object.entries(MIXED).map(([path, [text, next]]) => [path, next === 'same' ? text : typeof next === 'function' ? next(text) : next]));
   assert.deepEqual({ new: plan.out.filter((l) => /^(NEW|MEMORY-SYNC)/.test(l)), untouched, head: first.out.slice(0, 3), report: first.out.slice(3, 3 + MIXED_REPORT.length), rc: [plan.rc, first.rc, second.rc], done, second: second.out[1], again: snapshot(w) },
-    { new: ['NEW 12 files: 1 agent, 1 convention document, 2 rules, 2 skill files, 1 team detail, CLAUDE.md, sub/CLAUDE.md, 3 linked documents', 'MEMORY-SYNC none'], untouched: '# Sub\nopen change\n',
+    { new: ['NEW 16 files: 1 agent, 1 convention document, 2 rules, 2 skill files, 1 team detail, CLAUDE.md, sub/CLAUDE.md, 4 linked documents, 3 other documents', 'MEMORY-SYNC none'], untouched: '# Sub\nopen change\n',
       head: ['project=<base>/p', 'DID add the rule line to CLAUDE.md', `DID write ${GUIDE}`], report: MIXED_REPORT, rc: [0, 0, 0],
       done: tree({ ...wanted, 'CLAUDE.local.md': fresh(10, 'mine\n').replace(BORN, '2026-02-01'), 'sub/CLAUDE.md': fresh(10, '# Sub\nopen change\n'), [SKIP]: 'other-setup ü\n', [GUIDE]: TEXT }), second: 'nothing to change', again: done }, 'plan, report and every file; the second run changes nothing');
 });
@@ -146,9 +176,11 @@ const HEADS = {
   'a BOM without frontmatter': ['\uFEFFa\n', `\uFEFF---\n${TWO}---\n\na\n`],
   'an empty frontmatter': ['---\n---\na\n', `---\n${TWO}---\na\n`],
   'a name over two lines': ['---\nname: >\n  x\nmodel: opus\n---\n', `---\nname: >\n  x\n${TWO}model: opus\n---\n`],
-  'comments, lists, flow over lines and a repairable colon': ['---\n# c\ntools: [a,\n  b]\nx:\n- 1\ndescription: a: b\n---\n', `---\n${TWO}# c\ntools: [a,\n  b]\nx:\n- 1\ndescription: a: b\n---\n`],
-  'a value that stands there': ['---\nupdate_every: "soon"\n---\n', '---\nlast_updated: "D"\nupdate_every: "soon"\n---\n'],
+  'comments, lists, flow over lines and a repairable colon': ['---\n# c\ntools: [a,\n  b]\nx:\n- 1\ndescription: a: b\n---\n', `---\n# c\ntools: [a,\n  b]\nx:\n- 1\ndescription: a: b\n${TWO}---\n`],
+  'a value that stands there': ['---\nupdate_every: "soon"\n---\n', '---\nupdate_every: "soon"\nlast_updated: "D"\n---\n'],
   'both values there': ['---\nupdate_every: 1d\nlast_updated: 2020-01-01\n---\n', null],
+  'a rule with paths only': ['---\npaths:\n  - a\n---\n', `---\npaths:\n  - a\n${TWO}---\n`],
+  'spaces behind the first line': ['--- \nname: x\n---\n', 'a line --- of its frontmatter has spaces at its end'],
   'no end': ['---\nname: x\n', 'its frontmatter is not closed'],
   'text between two rules': ['---\nJust text\n---\n', 'its frontmatter is not YAML'],
   'TOML': ['+++\na = 1\n+++\n', 'its frontmatter is not YAML from line 1'],
@@ -164,24 +196,33 @@ test('GIVEN each form of frontmatter WHEN the fields are added THEN all other by
 });
 
 // ── options, limits and the owner's tables ──
-const SMALL = { 'CLAUDE.md': '# P\n', '.claude/rules/a.md': 'a\n', '.claude/rules/b.md': 'b\n', 'docs/x.md': 'x\n' };
-const DONE = { 'CLAUDE.md': `${fresh(10, '# P\n')}\n${RULE}\n`, '.claude/rules/a.md': fresh(7, 'a\n'), '.claude/rules/b.md': fresh(7, 'b\n'), 'docs/x.md': 'x\n', [GUIDE]: TEXT };
+const SMALL = { 'CLAUDE.md': '# P\n', '.claude/rules/a.md': 'a\n', '.claude/rules/b.md': 'b\n', 'docs/x.md': 'x\n', 'far/y.md': 'y\n' };
+const DOC = 'update_compress: standard\n';
+const DONE = { 'CLAUDE.md': `${fresh(10, '# P\n')}\n${RULE}\n`, '.claude/rules/a.md': fresh(7, 'a\n'), '.claude/rules/b.md': fresh(7, 'b\n'), 'docs/x.md': fresh(14, 'x\n', DOC), 'far/y.md': 'y\n', [GUIDE]: TEXT };
 const mode = (value) => `update_mode: ${value}\n`, setup = 'install --how auto --apply';
 const sync = (text) => ({ '.claude/skills/memory-sync/SKILL.md': '---\nname: memory-sync\ngenerated_by: "brewdoc:memory-sync-setup"\n---\n', '.claude/skills/memory-sync/scripts/verify.sh': text });
 const LISTS = sync('case "$1" in\n  file=*) ;;\nesac\nprintf "rule\\tedit\\t.claude/rules/a.md\\t\\nrule\\tcheck\\t.claude/rules/b.md\\t\\n"\n'), OLD_SYNC = sync('exit 0\n');
 const own = (from, to) => { assert.equal(TEXT.split(from).length, 2, `"${from}" stands once in freshness.md`); return TEXT.replace(from, () => to); };
-const NEVER = own('| files that a setup copies', '| `.claude/rules/b.md` | mine |\n| files that a setup copies'), WEEKS = own('| rules | 7d |', '| `.claude/rules/b.md` | 30d | always |\n| rules | 21d |');
+const LEFT = own('they describe the past |', 'they describe the past |\n| `.claude/rules/b.md` | left out by the user |'), NEVER = own('| files that a setup copies', '| `.claude/rules/b.md` | mine |\n| files that a setup copies'), WEEKS = own('| rules | 7d |', '| `.claude/rules/b.md` | 30d | always |\n| rules | 21d |');
+const HUNDRED = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`docs/${100 + i}.md`, 'x\n']));
 const RUNS = {
   // name: [project, further options of world(), calls in this order, files that differ from DONE, a line of the last output]
-  'ask, line for me alone': [SMALL, {}, ['install --how ask --line local --apply'], { 'CLAUDE.md': fresh(10, '# P\n', mode('ask')), '.claude/rules/a.md': fresh(7, 'a\n', mode('ask')), '.claude/rules/b.md': fresh(7, 'b\n', mode('ask')), 'CLAUDE.local.md': `${RULE}\n` }, 'DID add the rule line to CLAUDE.local.md'],
-  'a mode per group and a document on request': [SMALL, {}, ['install --files .claude/rules/a.md,docs/ --how notify --apply', setup], { '.claude/rules/a.md': fresh(7, 'a\n', mode('notify')), 'docs/x.md': fresh(14, 'x\n', `${mode('notify')}update_compress: standard\n`) }, 'ADDED the fields to 2 files'],
-  'split with /memory-sync': [{ ...SMALL, ...LISTS }, {}, ['install --how recommended --apply'], { ...LISTS, '.claude/rules/a.md': fresh(7, 'a\n', mode('skill:memory-sync')) }, 'ADDED the fields to 3 files'],
+  'ask, line for me alone': [SMALL, {}, ['install --how ask --line local --apply'], { 'CLAUDE.md': fresh(10, '# P\n', mode('ask')), '.claude/rules/a.md': fresh(7, 'a\n', mode('ask')), '.claude/rules/b.md': fresh(7, 'b\n', mode('ask')), 'docs/x.md': fresh(14, 'x\n', `${mode('ask')}${DOC}`), 'CLAUDE.local.md': `${RULE}\n` }, 'DID add the rule line to CLAUDE.local.md'],
+  'a mode per group and a document on request': [SMALL, {}, ['install --files .claude/rules/a.md,far/ --how notify --apply', setup], { '.claude/rules/a.md': fresh(7, 'a\n', mode('notify')), 'far/y.md': fresh(14, 'y\n', `${mode('notify')}${DOC}`) }, 'ADDED the fields to 3 files'],
+  'split with /memory-sync': [{ ...SMALL, ...LISTS }, {}, ['install --how recommended --apply'], { ...LISTS, '.claude/rules/a.md': fresh(7, 'a\n', mode('skill:memory-sync')) }, 'ADDED the fields to 4 files'],
   'split with a /memory-sync that does not date': [{ ...SMALL, ...OLD_SYNC }, {}, ['install --how recommended --apply'], { ...SMALL, ...OLD_SYNC, [GUIDE]: null }, 'FAIL /memory-sync cannot take files here (old: run /brewdoc:memory-sync-setup upgrade first, this one takes no single files)'],
   'days and paths of the owner': [{ ...SMALL, [GUIDE]: WEEKS }, {}, [`${setup} --line project`], { [GUIDE]: WEEKS, '.claude/rules/a.md': fresh(21, 'a\n'), '.claude/rules/b.md': fresh(30, 'b\n') }, 'DID add the rule line to CLAUDE.md'],
   'a kind the owner wants only on request': [{ ...SMALL, [GUIDE]: own('| rules | 7d | always |', '| rules | 7d | only if the user asks |') }, {}, [setup], { [GUIDE]: own('| rules | 7d | always |', '| rules | 7d | only if the user asks |'), 'CLAUDE.md': fresh(10, '# P\n'), '.claude/rules/a.md': 'a\n', '.claude/rules/b.md': 'b\n' }, '- .claude/rules/a.md, .claude/rules/b.md (the table of freshness.md says "only if the user asks")'],
-  'a file under Never, asked for by name': [{ ...SMALL, [GUIDE]: NEVER }, {}, ['install --files .claude/rules/b.md --how auto --line project --apply'], { [GUIDE]: NEVER, 'CLAUDE.md': `# P\n\n${RULE}\n`, '.claude/rules/a.md': 'a\n', '.claude/rules/b.md': 'b\n' }, '- .claude/rules/b.md (under Never: `.claude/rules/b.md`, mine)'],
-  'left out for good, fields go': [SMALL, {}, [setup, 'install --never .claude/rules/b.md --apply'], { '.claude/rules/b.md': `---\nlast_updated: "${BORN}"\n---\n\nb\n`, [GUIDE]: own("| `README.md`, published pages, changelogs, release notes | people see the frontmatter, or a build checks it |", "| `README.md`, published pages, changelogs, release notes | people see the frontmatter, or a build checks it |\n| `.claude/rules/b.md` | left out by the user |") }, 'DID take the fields out of .claude/rules/b.md'],
-  'new mode and period for one file': [SMALL, {}, [setup, 'install --change --files .claude/rules/b.md --how ask --days 3 --apply'], { '.claude/rules/b.md': fresh(3, 'b\n', mode('ask')) }, 'DID change .claude/rules/b.md'],
+  'a file under Never, asked for by name': [{ ...SMALL, [GUIDE]: NEVER }, {}, ['install --files .claude/rules/b.md --how auto --line project --apply'], { [GUIDE]: NEVER, 'CLAUDE.md': `# P\n\n${RULE}\n`, '.claude/rules/a.md': 'a\n', '.claude/rules/b.md': 'b\n', 'docs/x.md': 'x\n' }, '- .claude/rules/b.md (under Never: `.claude/rules/b.md`, mine)'],
+  'left out for good, fields go': [SMALL, {}, [setup, 'install --never .claude/rules/b.md --apply'], { '.claude/rules/b.md': `---\nlast_updated: "${BORN}"\n---\n\nb\n`, [GUIDE]: LEFT }, 'DID take the fields out of .claude/rules/b.md'],
+  'new mode and period for one file': [SMALL, {}, [setup, 'install --change --files .claude/rules/b.md --how ask --days 5 --apply'], { '.claude/rules/b.md': fresh(5, 'b\n', mode('ask')) }, 'DID change .claude/rules/b.md'],
+  'new mode for all files': [SMALL, {}, [setup, 'install --change --how notify --apply'], { 'CLAUDE.md': `${fresh(10, '# P\n', mode('notify'))}\n${RULE}\n`, '.claude/rules/a.md': fresh(7, 'a\n', mode('notify')), '.claude/rules/b.md': fresh(7, 'b\n', mode('notify')), 'docs/x.md': fresh(14, 'x\n', `${mode('notify')}${DOC}`) }, 'DID change docs/x.md'],
+  'left out for good, a protocol over several lines goes whole': [{ ...SMALL, '.claude/rules/b.md': '---\nupdate_every: 7d\nupdate_protocol: >\n  Commands first.\n\n  Then paths.\n\npaths:\n  - "x"\n---\nb\n' }, {}, [setup, 'install --never .claude/rules/b.md --apply'], { '.claude/rules/b.md': '---\n\npaths:\n  - "x"\n---\nb\n', [GUIDE]: LEFT }, 'DID take the fields out of .claude/rules/b.md'],
+  'a file that changes while the run searches the history': [SMALL, {}, ['RACE', setup], { '.claude/rules/b.md': 'mine\n' }, 'OPEN .claude/rules/b.md: changed while this ran, left alone. Run it again'],
+  'a step that fails': [{ ...SMALL, [`${SKIP}/x`]: 'x\n' }, {}, [setup], { [`${SKIP}/x`]: 'x\n' }, `FAIL EISDIR: illegal operation on a directory, read (update ${SKIP}). Changed before that: add the fields to .claude/rules/a.md, add the fields to .claude/rules/b.md, add the fields to CLAUDE.md, add the fields to docs/x.md, add the rule line to CLAUDE.md, write ${GUIDE}. Remove the cause and run the same call again`],
+  'CLAUDE.md as a link to AGENTS.md, removed again': [{ 'AGENTS.md': 'a\n', 'CLAUDE.md': { link: 'AGENTS.md' } }, {}, [setup, 'uninstall --apply'], { 'AGENTS.md': fresh(10, 'a\n'), 'CLAUDE.md': { link: 'AGENTS.md' }, [GUIDE]: null, [SKIP]: 'freshness-setup removed <today>\n' }, 'DID take the line out of CLAUDE.md', true],
+  'more than 100 documents that nothing links to': [{ 'CLAUDE.md': 'See docs/linked.md: `docs/linked.md`.\n', 'docs/linked.md': 'l\n', ...HUNDRED }, {}, [setup], { 'CLAUDE.md': `${fresh(10, 'See docs/linked.md: `docs/linked.md`.\n')}\n${RULE}\n`, 'docs/linked.md': fresh(14, 'l\n', DOC), ...HUNDRED },
+    '- docs/100.md, docs/101.md, docs/102.md, docs/103.md, docs/104.md, docs/105.md, docs/106.md, docs/107.md and 93 more (101 documents that nothing links to, more than 100: name files or a folder to add them)', true],
   'field taken out in a commit': [SMALL, {}, [setup, 'COMMIT', 'OUT', 'COMMIT', setup], { '.claude/rules/b.md': 'b\n' }, '- .claude/rules/b.md (somebody took the field out earlier; name the file to add it again)'],
   'field taken out, asked for by name': [SMALL, {}, [setup, 'COMMIT', 'OUT', 'COMMIT', 'install --files .claude/rules/b.md --apply'], {}, 'ADDED the fields to 1 file'],
   'line taken out by the owner': [SMALL, {}, [setup, 'CUT', setup], { 'CLAUDE.md': fresh(10, '# P\n') }, 'OPEN the rule line was taken out and stays out: --line project or local brings it back'],
@@ -239,7 +280,9 @@ const LIFE = {
   'global install': ['install --how auto --scope global --apply', ['status'], { ...PLAIN, [GUIDE]: null, ...GLOBAL }, 'global: installed, line in <base>/cfg/CLAUDE.md'],
   'global, switched off here': ['install --how auto --scope global --apply', ['disable --apply'], { ...PLAIN, [GUIDE]: null, ...GLOBAL, [EMPTY]: '' }, `DID write an empty ${EMPTY}: the global install stays off in this project`],
   'global, off and on here': ['install --how auto --scope global --apply', ['disable --apply', 'enable --apply'], { ...PLAIN, [GUIDE]: null, ...GLOBAL }, `DID delete the empty ${EMPTY}`],
-  'global, project install removed': ['install --how auto --scope global --apply', [setup, 'uninstall --apply'], { ...PLAIN, [GUIDE]: null, ...GLOBAL, [EMPTY]: '', [SKIP]: removed }, `DID write an empty ${EMPTY}: the global install stays off in this project`],
+  'global, project install removed': ['install --how auto --scope global --apply', ['install --scope project --how auto --apply', 'uninstall --apply'], { ...PLAIN, [GUIDE]: null, ...GLOBAL, [EMPTY]: '', [SKIP]: removed }, `DID write an empty ${EMPTY}: the global install stays off in this project`],
+  'global, a plain run in the project': ['install --how auto --scope global --apply', ['NEW', setup], { ...PLAIN, '.claude/rules/c.md': fresh(7, 'c\n', '').replace(BORN, '<today>'), [GUIDE]: null, ...GLOBAL }, 'ADDED the fields to 1 file'],
+  'global, a plain run where it is switched off': ['install --how auto --scope global --apply', ['disable --apply', setup], { ...PLAIN, [GUIDE]: null, ...GLOBAL, [EMPTY]: '' }, 'FAIL it is switched off in this project: run enable first'],
   'global uninstall': ['install --how auto --scope global --apply', ['uninstall --scope global --apply'], { ...PLAIN, [GUIDE]: null, 'cfg/CLAUDE.md': '' }, 'DID delete <base>/cfg/freshness.md'],
 };
 describe('GIVEN an install WHEN it is switched, upgraded or removed THEN exactly these files change', PARALLEL, () => {
@@ -283,8 +326,10 @@ test('GIVEN every released instruction WHEN its parts are looked up THEN upgrade
 const BAD = {
   'no mode': ['', 2, 'ERROR one mode expected, got ""'],
   'unknown mode word': ['install --how sometimes', 2, 'ERROR unknown --how sometimes'],
-  'days without change': ['install --days 3', 2, 'ERROR --change needs --files and --how or --days; --days needs --change'],
-  'change without files': ['install --change --days 3', 2, 'ERROR --change needs --files and --how or --days; --days needs --change'],
+  'days without change': ['install --days 7', 2, 'ERROR --change needs --how or --days; --days needs --change'],
+  'change without a value': ['install --change', 2, 'ERROR --change needs --how or --days; --days needs --change'],
+  'too few days': ['install --change --days 4', 2, 'ERROR --days is 5 to 14; another number only by hand, in update_every of the file'],
+  'too many days': ['install --change --days 15', 2, 'ERROR --days is 5 to 14; another number only by hand, in update_every of the file'],
   'install option elsewhere': ['disable --how ask', 2, 'ERROR only install takes --how, --line, --files, --never, --days, --change'],
   'a skill that is not here': ['install --how skill:none --apply', 1, 'FAIL skill none is not here'],
   'disable without an install': ['disable --apply', 1, `FAIL not installed: no ${GUIDE}`],

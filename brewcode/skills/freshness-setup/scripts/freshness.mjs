@@ -18,12 +18,12 @@ import { noteSkip } from '../../teams-setup/scripts/team.mjs';
 const MODES = ['status', 'install', 'upgrade', 'enable', 'disable', 'uninstall'];
 const USAGE = `usage: freshness.mjs <${MODES.join('|')}> --root <dir> [--scope project|global] [--apply]
   install: [--how auto|recommended|ask|notify|skill:<name>] [--line project|local] [--files <path|folder/>,..] [--never <path|folder/>,..]
-           --change --files .. [--how ..] [--days 1-365]   new values for files that have the fields`;
+           --change [--files ..] [--how ..] [--days 5-14]   new values for files that have the fields`;
 const ID = 'freshness-setup', TEXT = '.claude/freshness.md', OFF = '.disabled';
 const ASSET = fileURLToPath(new URL('../references/freshness.md', import.meta.url));
 // Hashes of the outgoing parts of references/freshness.md, added when one changes; any other part was edited in the project.
 export const RELEASED = { text: [], days: [], never: [] };
-export const LINE = (path) => `Before you create or edit an agent, skill, command, rule, output style, convention document, \`CLAUDE.md\`, \`CLAUDE.local.md\`, \`AGENTS.md\`, \`AGENTS.override.md\`, \`REVIEW.md\` or a file with \`update_every\` in its frontmatter, read ${path} once per session and follow it.`;
+export const LINE = (path) => `Before you create or edit an agent, skill, rule, another instruction file or a file with \`update_every\`, read ${path} once per session and follow it.`;
 const HOMES = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md', '.claude/AGENTS.md'], LOCAL = 'CLAUDE.local.md';
 
 const refuse = (message) => { throw new Error(message); };
@@ -34,10 +34,10 @@ const few = (items, max = 8) => items.slice(0, max).join(', ') + (items.length >
 const groupBy = (items, key) => { const groups = new Map(); for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]); return groups; };
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function git(cwd, args, bad = [0]) {
+function git(cwd, args, bad = [0], input = '') {
   const env = { ...process.env, LC_ALL: 'C', GIT_OPTIONAL_LOCKS: '0' };
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[key];
-  const r = spawnSync('git', args, { cwd, env, maxBuffer: 2 ** 29 });
+  const r = spawnSync('git', args, { cwd, env, input, maxBuffer: 2 ** 29 });
   if (r.error || !bad.includes(r.status)) refuse(`git ${args.find((a) => !a.startsWith('-'))} failed: ${r.error?.message ?? r.stderr.toString().trim().split('\n')[0]}`);
   return r.stdout.toString();
 }
@@ -46,10 +46,14 @@ function git(cwd, args, bad = [0]) {
 function put(path, text) {
   const target = existsSync(path) ? realpathSync(path) : path, temp = `${target}.${process.pid}.tmp`;
   mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(temp, text);
-  if (existsSync(target)) chmodSync(temp, statSync(target).mode);
-  renameSync(temp, target);
+  try {
+    writeFileSync(temp, text);
+    if (existsSync(target)) chmodSync(temp, statSync(target).mode);
+    renameSync(temp, target);
+  } catch (error) { rmSync(temp, { force: true }); throw error; }
 }
+// Only over the bytes that were read before; false = somebody changed the file in between.
+const putOver = (path, was, text) => Boolean(read(path)?.equals(was)) && (put(path, text), true);
 
 // ── frontmatter ──
 // { bad } = left alone, else the parts of the file; `head` null = no frontmatter.
@@ -62,6 +66,7 @@ export function parse(bytes) {
   if (!fence(lines[0] ?? '')) return { bom, eol, head: null, rest: body };
   const end = lines.findIndex((line, i) => i > 0 && fence(line));
   if (end < 0) return { bad: 'its frontmatter is not closed' };
+  if ([lines[0], lines[end]].some((line) => /[ \t]/.test(line))) return { bad: 'a line --- of its frontmatter has spaces at its end' };
   const head = lines.slice(1, end), keys = [];
   for (const line of head) {
     const [, key, value] = /^([\w.$-]+|"[^"]+"|'[^']+')[ \t]*:(?:[ \t]+(.*?))?\s*$/.exec(line) ?? [];
@@ -76,19 +81,22 @@ export function parse(bytes) {
 }
 const field = (file, key) => file.keys?.get(key)?.replace(/^(["'])(.*)\1.*$/, '$2').replace(/\s+#.*$/, '');
 
-// Adds the missing fields under `name`, else as the first ones. Values that stand there stay.
+// Adds the missing fields under `name`, else as the last ones. Values that stand there stay.
 export function withFields(file, fields) {
   const add = fields.filter(([key]) => !file.keys?.has(key)).map(([key, value]) => `${key}: ${value}${file.eol}`);
   if (!add.length) return null;
   if (!file.head) return `${file.bom}---${file.eol}${add.join('')}---${file.eol}${/^(\r?\n|$)/.test(file.rest) ? '' : file.eol}${file.rest}`;
-  let at = file.head.findIndex((line) => /^name[ \t]*:/.test(line)) + 1;
-  while (at && /^ +\S/.test(file.head[at] ?? '')) at += 1;
+  let at = file.head.findIndex((line) => /^name[ \t]*:/.test(line)) + 1 || file.head.length;
+  while (/^ +\S/.test(file.head[at] ?? '')) at += 1;
   return file.bom + file.open + file.head.toSpliced(at, 0, ...add).join('') + file.rest;
 }
-// The text with a key that the user named, under `update_every` if it is new; null = the line goes.
+// The text with a key that the user named, under `update_every` if it is new; null = the key goes with all its lines.
 const reset = (text, key, value) => {
-  const file = parse(Buffer.from(text)), line = value === null ? [] : [`${key}: ${value}${file.eol}`];
-  const head = file.head.flatMap((old) => (old.startsWith(`${key}:`) ? line : file.keys.has(key) || !old.startsWith('update_every:') ? [old] : [old, ...line]));
+  const file = parse(Buffer.from(text)), line = value === null ? [] : [`${key}: ${value}${file.eol}`], head = [...file.head];
+  const at = head.findIndex((old) => old.startsWith(`${key}:`)), more = (i) => { const next = head.slice(i).find((old) => old.trim()); return next !== undefined && /^([ \t]|-|[\]}])/.test(next); };
+  let end = at + 1;
+  while (at >= 0 && end < head.length && more(end)) end += 1;
+  if (at >= 0) head.splice(at, end - at, ...line); else head.splice(head.findIndex((old) => old.startsWith('update_every:')) + 1, 0, ...line);
   return file.bom + file.open + head.join('') + file.rest;
 };
 
@@ -128,15 +136,16 @@ const pattern = (token) => {
   const text = token.replace(/^\.\//, '').replace(/^\//, ''), rx = text.split(/(\*\*\/?|\*)/).map((s) => (s === '*' ? '[^/]*' : s.startsWith('**') ? '.*' : s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))).join('');
   return new RegExp(`${/^\//.test(token) ? '^' : '(^|/)'}${rx}${text.endsWith('/') ? '' : '(/|$)'}`, 'i');
 };
-const tokens = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+// Paths of a row; the folders behind "outside" are no paths of it.
+const tokens = (cell) => [...cell.replace(/\boutside( and|,)?(( and|,)? `[^`]+`)+/g, '').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
 const WORDS = { agent: /\bagents\b/, skill: /\bskills\b/, command: /\bcommands\b/, style: /\boutput styles\b/, rule: /\brules\b/, convention: /\bconvention documents\b/, linked: /\blinks? to\b/, other: /\bother documentation\b/ };
 
 // Days for a file by the installed table: the longest path that names it, else the row of its kind. Text = why it gets no fields.
-function daysOf(rows, path, kind) {
-  const named = rows.flatMap((row) => tokens(row[0]).filter((t) => pattern(t).test(path)).map((t) => [t.length, row])).sort((a, b) => b[0] - a[0])[0]?.[1];
+function daysOf(rows, path, kind, asked) {
+  const named = rows.filter(([cell]) => !WORDS.other.test(cell)).flatMap((row) => tokens(row[0]).filter((t) => pattern(t).test(path)).map((t) => [t.length, row])).sort((a, b) => b[0] - a[0])[0]?.[1];
   const row = named ?? rows.find(([cell]) => WORDS[kind]?.test(cell.replace(/`[^`]*`/g, '')));
   if (!row) return 'its kind has no row in the table of freshness.md';
-  if (kind !== 'other' && row[2] && !/^always/i.test(row[2])) return `the table of freshness.md says "${row[2]}"`;
+  if (!(kind === 'other' && asked) && row[2] && !/^always/i.test(row[2])) return `the table of freshness.md says "${row[2]}"`;
   return Number(/\d+/.exec(row[1])?.[0]) || `its row in freshness.md has no number of days`;
 }
 
@@ -156,7 +165,7 @@ const madeBy = (text) => start(text, 40).map((line) => /generated_by\W{1,4}(brew
 // Files of a setup; the agents of a team and the three convention documents hold the project's own knowledge.
 const isKit = (path, by) => Boolean(by) && !(/:teams(-setup)?$/.test(by) && kindOf(path) === 'agent') && !(/:convention(-setup)?$/.test(by) && kindOf(path) === 'convention');
 const isGenerated = (text) => start(text, 10).some((line) => !/generated_by/.test(line) && ((/^\s*<!--/.test(line) && /generated|do not edit/i.test(line))
-  || /^[\s>*_#/]*(this (file|document|page) (is|was) (auto-?|automatically )?generated|(auto-?|automatically )?generated (by|from|with|file)|do not edit)/i.test(line)));
+  || /^[\s>*_#/]*(this (file|document|page) (is|was) (auto-?|automatically )?generated|(auto-?|automatically )?generated (by|from|with|file)|(auto-?|automatically )?generated\b.*\b(do not|don't|never)\b.*\bedit|do not edit)/i.test(line)));
 const isCopied = (text) => /^\s*<!-- BEGIN[^]*END[^\n]*-->\s*$/.test(text);
 
 // The content folder of a site generator, else '' ; a header key that only a site reads counts too.
@@ -170,26 +179,35 @@ function isPage(top, path, file) {
     if (dir === '.') return false;
   }
 }
-// Below a plugin folder; the project's own instructions beside a plugin at the root are not shipped.
-function isShipped(top, path) {
-  for (let dir = dirname(path); ; dir = dirname(dir)) {
-    if (existsSync(join(top, dir, '.claude-plugin/plugin.json')) && !(dir === '.' && kindOf(path))) return true;
-    if (dir === '.') return false;
-  }
+// Folders that a product ships: `plugins` hold a manifest, `skills` a SKILL.md outside the folders of the tools.
+function shippedFolders(paths) {
+  const of = (rx) => new Set(paths.filter((path) => rx.test(path)).map((path) => path.replace(rx, '') || '.'));
+  return { plugins: of(/(^|\/)(\.(claude|codex)-plugin\/plugin\.json|gemini-extension\.json)$/), skills: of(/(^|\/)SKILL\.md$/) };
 }
+// The project's own instructions beside a manifest at the root are not shipped.
+const isBelow = (folders, path) => path.split('/').some((_, i, parts) => folders.has(parts.slice(0, i).join('/') || '.') && (i > 0 || !kindOf(path)));
+const inTool = (path) => /(^|\/)\.(claude|codex|agents)\//.test(path);
+const isDocs = (path) => /(^|\/)(docs?|documentation)\//i.test(path);
+const DATE = /(^|\D)(19|20)\d\d([-_.]?)(0[1-9]|1[0-2])\3(0[1-9]|[12]\d|3[01])(\D|$)/;
+const OURS = ['last_updated', 'update_every', 'update_mode', 'update_compress', 'update_protocol'];
 const CLASSES = [
   [/\bsetup copies\b/, 'belong to a setup, its upgrade renews them', (f) => isKit(f.path, madeBy(f.text)) || isCopied(f.text)],
   [/\bscript generates\b/, 'generated, the next run overwrites them', (f) => isGenerated(f.text)],
-  [/\bplugin ships\b/, 'shipped by a plugin', (f, top) => isShipped(top, f.path)],
-  [/\bpublished pages\b/, 'published pages, a build checks their header', (f, top) => !kindOf(f.path) && isPage(top, f.path, f)],
+  [/\bscript generates\b/, 'installed by skills-lock.json, its next update overwrites them', (f, { locked }) => locked(/(?:^|\/)\.(?:claude|codex|agents)\/skills\/([^/]+)\//.exec(f.path)?.[1])],
+  [/\bplugin ships\b/, 'shipped by a plugin', (f, { shipped }) => isBelow(shipped.plugins, f.path)],
+  [/\bskills outside\b/, 'part of a skill that this project ships', (f, { shipped }) => !inTool(f.path) && isBelow(shipped.skills, f.path)],
+  [/\bREADME\b/, 'public texts, people see the frontmatter', (f) => /^readme([-_.]|$)/i.test(basename(f.path)) || (!kindOf(f.path) && /^(SECURITY|CONTRIBUTING|CONTRIBUTORS|GOVERNANCE|CODE_OF_CONDUCT|SUPPORT|MAINTAINERS|AUTHORS|PRIVACY)([-_.]|$)/.test(basename(f.path)))],
+  [/\bpublished pages\b/, 'published pages and posts, a build or people see their header', (f, { top }) => !kindOf(f.path) && (/(^|\/)(_?posts?|blogs?|articles?)\//i.test(f.path) || isPage(top, f.path, f))],
   [/\bchangelogs\b/, 'changelogs', (f) => !kindOf(f.path) && /^(changelog|changes|history)([-_.]|$)/i.test(basename(f.path))],
   [/\brelease notes\b/, 'release notes', (f) => !kindOf(f.path) && /^(releases?\.|release[-_. ]?notes)/i.test(basename(f.path))],
+  [/\brecords\b/, 'records, letters, reports: true for their day', (f) => (kindOf(f.path) ? f.kind !== 'memory' && DATE.test(basename(f.path)) : DATE.test(f.path) || /(^|\/)(archived?|_archive|reports?|research|incidents|adrs?|decisions|letters?)\/|(^|[/_-])(letter|report)s?\.md$/i.test(f.path))],
+  [/\bfrontmatter of another tool\b/, 'their frontmatter belongs to another tool', (f) => !kindOf(f.path) && !inTool(f.path) && [...(f.keys?.keys() ?? [])].some((key) => !OURS.includes(key))],
 ];
-function neverOf(rows, f, top) {
+function neverOf(rows, f, facts) {
   for (const [cell, why = ''] of rows) {
     const hit = tokens(cell).find((t) => pattern(t).test(f.path) && t !== '.claude-plugin/');
     if (hit) return `under Never: \`${hit}\`${why && `, ${why}`}`;
-    const kind = CLASSES.find(([words, , test]) => words.test(cell) && test(f, top));
+    const kind = CLASSES.find(([words, , test]) => words.test(cell) && test(f, facts));
     if (kind) return kind[1];
   }
   return '';
@@ -212,41 +230,71 @@ const walk = (top, path) => {
 };
 const isLink = (top, path) => path.split('/').some((_, i, parts) => lstatSync(join(top, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })?.isSymbolicLink());
 
+// Files whose exact bytes or name something else relies on: path -> why. One search for all of them per question.
+function reliedOn(top, files, never) {
+  const out = new Map(), row = (words) => never.some(([cell]) => words.test(cell));
+  const holders = (patterns, ...where) => (patterns.length ? git(top, ['grep', '-IlzF', '-f', '-', '--', ...where], [0, 1], patterns.join('\n')) : '').split('\0').filter(Boolean).map((path) => [path, readFileSync(join(top, path), 'utf8')]);
+  if (row(/\bchecksum\b/)) {
+    const sums = files.map((f) => [f.path, createHash('sha256').update(f.bytes).digest('hex')]);
+    for (const [holder, text] of holders(sums.map(([, sum]) => sum), '.')) for (const [path, sum] of sums) if (path !== holder && text.includes(sum)) out.set(path, `${holder} holds their checksum`);
+  }
+  if (row(/\bpublished pages\b/)) {
+    const documents = new Set(files.filter((f) => !kindOf(f.path)).map((f) => f.path)), workflows = ['.github/workflows', '.gitlab-ci.yml', '.circleci'];
+    for (const [holder, text] of holders([...new Set([...documents].map((path) => basename(path)))], ...workflows, '*.json', ':(exclude,glob)**/.claude/**', ':(exclude,glob)**/.codex/**', ':(exclude,glob)**/.agents/**')) {
+      const names = holder.endsWith('.json') ? [...text.matchAll(/"([^"\\\n]+\.md)"/gi)].map((m) => m[1]) : text.replace(/(^|\s)#.*$/gm, '').match(/[\w./-]+\.md\b/gi) ?? [];
+      for (const name of names) for (const path of [join(name), join(dirname(holder), name)]) if (documents.has(path)) out.set(path, `${holder} publishes or checks them`);
+    }
+  }
+  return out;
+}
+
 // Every file that takes part or could: { path, kind, state: has | new | out, why, days, date, mode }. `ask` = patterns the user named.
+const MANY = 100;
 function survey(top, instruction, ask = [], extra = []) {
   const { days, never } = split(instruction), rows = { days: cells(days), never: [...extra.map((t) => [`\`${t}\``, 'left out by the user']), ...cells(never)] };
-  const tracked = new Set(git(top, ['ls-files', '-z', '--', '*.md']).split('\0').filter(Boolean)), nfc = new Set([...tracked].map((p) => p.normalize()));
+  const listed = git(top, ['ls-files', '-z']).split('\0').filter(Boolean), tracked = new Set(listed.filter((path) => path.endsWith('.md'))), nfc = new Set([...tracked].map((p) => p.normalize()));
+  const locks = listed.filter((path) => basename(path) === 'skills-lock.json').map((path) => read(join(top, path))?.toString() ?? '');
+  const facts = { top, shipped: shippedFolders(listed.filter((path) => basename(path) !== 'SKILL.md' || !inTool(path))), locked: (name) => Boolean(name) && locks.some((text) => text.includes(`"${name}"`)) };
   const all = [...tracked, ...[...KNOWN_FILES, ...KNOWN_FOLDERS].flatMap((path) => walk(top, path)).filter((p) => !nfc.has(p.normalize()))].filter((p) => lstatSync(join(top, p), { throwIfNoEntry: false }));
+  const isAsked = (path) => ask.some((rx) => rx.test(path));
   const look = (path, kind) => {
-    const f = { path, kind, state: 'out', why: '' }, out = (why) => Object.assign(f, { why });
+    const f = { path, kind, state: 'out', why: '' }, out = (why) => Object.assign(f, { why }), document = ['linked', 'other'].includes(kind);
     if (isLink(top, path)) return out('links, their targets count');
     const bytes = readFileSync(join(top, path));
-    Object.assign(f, { text: bytes.toString('utf8') }, parse(bytes));
-    const seen = readFields(f.text), has = Boolean(seen), no = neverOf(rows.never, f, top);
+    Object.assign(f, { bytes, text: bytes.toString('utf8') }, parse(bytes));
+    const seen = readFields(f.text), has = Boolean(seen), no = neverOf(rows.never, f, facts);
     f.source = !no && !f.bad;
     if (has && !no) return Object.assign(f, { state: 'has', ...seen });
     if (no) return Object.assign(f, { why: no, clash: has });
     if (kind === 'part') return out('skill files other than SKILL.md and references/');
-    if ((kind === 'linked' ? /(^|\/)(tests?|__tests__|fixtures?|test-?data)\//i : /(^|\/)(fixtures?|test-?data)\//i).test(path)) return out('tests and fixtures');
-    if (kind === 'linked' && /(^|\/)(archived?|_archive|reports?|research|incidents|adrs?|decisions|vendor|third[-_]party)\/|\d{4}-\d\d-\d\d|(^|\/)(licen[cs]e|copying|notice)\b/i.test(path)) return out('records, reports and licenses: true for their day');
-    if (kind === 'linked' && /(^|\/)(templates?|\.github)\/|[/._-](template|example|sample)s?[._-][^/]*$/i.test(`/${path}`)) return out('templates, the header would land in every copy');
+    if ((document ? /(^|\/)(tests?|__tests__|fixtures?|test-?data)\//i : /(^|\/)(fixtures?|test-?data)\//i).test(path)) return out('tests and fixtures');
+    if (document && /(^|\/)(vendor|third[-_]party)\/|(^|\/)(licen[cs]e|copying|notice)\b/i.test(path)) return out('licenses and texts of others');
+    // What is copied from: a folder above, a name that ends so, in a skill only below references/.
+    const from = `/${inTool(path) ? `${path.replace(/(^|\/)\.(claude|codex|agents)\/.*$/, '$1')}${/\/references\/(.*)$/.exec(path)?.[1] ?? ''}` : path}`;
+    if (/[/_-]templates?\/|[/._-](template|example|sample)s?\.md$/i.test(from)) return out('templates, the header would land in every copy');
     if (f.bad) return out(f.bad);
     if (f.keys?.has('update_every')) return out('its update_every is spelled in a way the hook does not read');
     if (kind === 'agent' && !f.keys?.has('name')) return out('no agent for Claude Code without a name in the frontmatter');
-    const limit = daysOf(rows.days, path, kind);
-    return typeof limit === 'string' ? out(limit) : Object.assign(f, { state: 'new', days: limit, compress: ['linked', 'other'].includes(kind) && !/(^|\/)\.(claude|codex|agents)\//.test(path) ? 'standard' : undefined });
+    if (document && !isAsked(path) && path.includes('/') && !isDocs(path)) return out('linked, but outside the root and the documentation folders: name them to add them');
+    const limit = daysOf(rows.days, path, kind, isAsked(path));
+    return typeof limit === 'string' ? out(limit) : Object.assign(f, { state: 'new', days: limit, compress: document && !inTool(path) ? 'standard' : undefined });
   };
   const files = all.filter((p) => kindOf(p)).map((p) => look(p, kindOf(p))), known = new Map(files.map((f) => [f.path, f]));
   const add = (path, kind) => { if (!known.has(path)) { known.set(path, look(path, kind)); files.push(known.get(path)); } };
   for (const f of files.filter((x) => x.source)) for (const targets of linksOf(f.path, f.text)) { const hit = targets.find((t) => tracked.has(t)); if (hit && hit !== TEXT) add(hit, 'linked'); }
-  for (const path of tracked) if (ask.some((rx) => rx.test(path)) && path !== TEXT) add(path, 'other');
-  // A document with the field was asked for once, linked or not.
+  for (const path of all) if ((isAsked(path) || isDocs(path)) && path !== TEXT) add(path, 'other');
+  // A document with the field was asked for once, wherever it stands.
   for (const path of git(top, ['grep', '-lzE', '^update_every:', '--', '*.md'], [0, 1]).split('\0').filter(Boolean)) if (!known.has(path) && !isLink(top, path) && readFields(readFileSync(join(top, path), 'utf8'))) add(path, 'other');
-  const fresh = files.filter((f) => f.state === 'new'), born = commits(top, fresh.map((f) => f.path));
+  const isNew = (f) => f.state === 'new', leave = (some, why) => some.forEach((f) => Object.assign(f, { state: 'out', why: typeof why === 'string' ? why : why(f) }));
+  const relied = reliedOn(top, files.filter(isNew), rows.never);
+  leave(files.filter((f) => isNew(f) && relied.has(f.path)), (f) => relied.get(f.path));
+  const unlinked = files.filter((f) => f.kind === 'other' && isDocs(f.path) && f.state !== 'out');
+  if (unlinked.length > MANY) leave(unlinked.filter((f) => isNew(f) && !isAsked(f.path)), `${unlinked.length} documents that nothing links to, more than ${MANY}: name files or a folder to add them`);
+  const fresh = files.filter(isNew), born = commits(top, fresh.map((f) => f.path));
   for (const f of fresh) Object.assign(f, { date: field(f, 'last_updated') || born.get(f.path) || day(statSync(join(top, f.path)).mtime) });
   if (fresh.length && born.size) {
-    const once = new Set(git(top, ['--literal-pathspecs', 'log', '-Supdate_every:', '--format=', '--name-only', '-z', '--', ...fresh.map((f) => f.path)]).split('\0').map((p) => p.trim()).filter(Boolean));
-    for (const f of fresh) if (once.has(f.path) && !ask.some((rx) => rx.test(f.path))) Object.assign(f, { state: 'out', why: 'somebody took the field out earlier; name the file to add it again' });
+    const once = new Set(git(top, ['--literal-pathspecs', 'log', '--no-renames', '-Supdate_every:', '--format=', '--name-only', '-z', '--', ...fresh.map((f) => f.path)]).split('\0').map((p) => p.trim()).filter(Boolean));
+    leave(fresh.filter((f) => once.has(f.path) && !isAsked(f.path)), 'somebody took the field out earlier; name the file to add it again');
   }
   return files.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
@@ -310,7 +358,7 @@ function report(top, files) {
   const why = groupBy(files.filter((f) => f.state === 'out'), (f) => f.why);
   if (why.size) lines.push('Left out:', ...[...why].map(([reason, list]) => `- ${few(list.map((f) => f.path))} (${reason})`));
   if (has.length) lines.push(`Overdue now: ${count(has.filter((f) => overdue(f) >= 0).length, 'file')}. A check comes at the end of a long task in auto mode when a file is 3 days over; files with uncommitted changes wait.`);
-  for (const f of files.filter((x) => x.clash)) lines.push(`OPEN ${f.path} has the field, but stands under Never: the hook takes it. Take the field or the row out`);
+  for (const f of files.filter((x) => x.clash)) lines.push(`OPEN ${f.path} has the fields, but stands under Never: the next check takes them out. Not wanted? Take the row out`);
   const by = (key, some) => [...groupBy(has.filter(some), key)].map(([value, list]) => [value, few(list.map((f) => f.path))]), fix = '--change --files <them> --how auto';
   for (const [skill, paths] of by((f) => f.skill, (f) => f.skill && skillGap(top, f.skill))) lines.push(`OPEN skill:${skill} ${skillGap(top, skill)}: Claude checks nothing, one line tells you what is due: ${paths}. ${fix}`);
   for (const [raw, paths] of by((f) => f.raw, (f) => f.raw && f.mode === 'notify' && f.raw !== 'notify')) lines.push(`OPEN update_mode "${raw}" is unknown and counts as notify: ${paths}. ${fix}`);
@@ -331,8 +379,8 @@ function main() {
   if (o.scope && !['project', 'global'].includes(o.scope)) return usage('--scope is project or global');
   if (o.line && !['project', 'local'].includes(o.line)) return usage('--line is project or local');
   if (o.how && !/^(auto|recommended|ask|notify|skill:[\w:.-]+)$/.test(o.how)) return usage(`unknown --how ${o.how}`);
-  if (o.change ? !o.files || (!o.how && !o.days) || o.how === 'recommended' : o.days !== undefined) return usage('--change needs --files and --how or --days; --days needs --change');
-  if (o.days !== undefined && !(/^\d+$/.test(o.days) && Number(o.days) > 0 && Number(o.days) < 366)) return usage('--days is 1 to 365');
+  if (o.change ? !o.how && !o.days : o.days !== undefined) return usage('--change needs --how or --days; --days needs --change');
+  if (o.days !== undefined && !(/^\d+$/.test(o.days) && Number(o.days) >= 5 && Number(o.days) <= 14)) return usage('--days is 5 to 14; another number only by hand, in update_every of the file');
   try { return run(mode, { ...o, files: listed(o.files), never: listed(o.never) }); } catch (error) { console.log(`FAIL ${error.message}`); return 1; }
 }
 
@@ -342,18 +390,31 @@ function run(mode, o) {
   const top = git(given, ['rev-parse', '--show-toplevel'], [0, 128]).replace(/\r?\n$/, '') || refuse(`${given} is in no Git repository: the check at the end of a turn needs one, nothing written`);
   if (isProfile(top, homedir(), config)) refuse(`${top} is a home or profile folder, not a project`);
   const at = (path) => join(top, path), asset = readFileSync(ASSET, 'utf8'), globalPath = globalText(config), short = (path) => (path.startsWith(`${homedir()}${sep}`) ? `~${path.slice(homedir().length)}` : path);
-  const place = (path, line, homes) => ({ path, line, homes, live: existsSync(path), parked: existsSync(path + OFF) });
+  // Two names of one file, CLAUDE.md as a link to AGENTS.md for example, are one home.
+  const single = (paths) => paths.filter((path, i) => !existsSync(path) || paths.findIndex((p) => existsSync(p) && realpathSync(p) === realpathSync(path)) === i);
+  const place = (path, line, homes) => ({ path, line, homes: single(homes), live: existsSync(path), parked: existsSync(path + OFF) });
   const project = place(at(TEXT), LINE(`\`${TEXT}\``), [...HOMES, LOCAL].map(at)), world = place(globalPath, LINE(`the project's \`${TEXT}\`, else \`${short(globalPath)}\`,`), [join(config, 'CLAUDE.md')]);
   const empty = project.parked && !statSync(project.path + OFF).size, here = project.live || (project.parked && !empty);
-  const scope = o.scope ?? (here || !world.live || !['status', 'upgrade'].includes(mode) ? 'project' : 'global'), place1 = scope === 'global' ? world : project;
+  // With the global install a plain run only adds fields; only a named place installs the project too.
+  const fieldsOnly = mode === 'install' && !o.scope && !o.line && !here && world.live;
+  const scope = o.scope ?? (fieldsOnly || (!here && world.live && ['status', 'upgrade'].includes(mode)) ? 'global' : 'project'), place1 = scope === 'global' ? world : project;
   const show = (path) => (path.startsWith(top + sep) ? relative(top, path) : short(path)), say = (...lines) => lines.forEach((line) => console.log(line));
   const steps = [], step = (line, act) => steps.push({ line, act }), linesOf = (p) => p.homes.map((h) => [h, whose(h, p.line)]).filter(([, who]) => who);
   const isClean = (path) => { const r = spawnSync('git', ['cat-file', '--filters', `HEAD:./${relative(top, path)}`], { cwd: top, maxBuffer: 2 ** 27 }); return r.status === 0 && r.stdout.equals(readFileSync(path)); };
   say(`project=${top}${realpathSync(given) === realpathSync(top) ? '' : ` (started in ${relative(realpathSync(top), realpathSync(given))}, it counts for the whole repository)`}`);
+  // Runs the steps; one that fails names what was already changed. A step that returns false did nothing.
   const finish = () => {
-    for (const { line, act } of steps) { if (o.apply) act(); say(`${o.apply ? 'DID' : 'WILL'} ${line}`); }
-    if (!steps.length) say('nothing to change');
+    const done = [], show1 = () => done.filter((s) => s.line && !s.quiet).forEach((s) => say(`${o.apply ? 'DID' : 'WILL'} ${s.line}`));
+    for (const s of steps) {
+      try { if (!o.apply || s.act() !== false) done.push(s); } catch (error) {
+        refuse(`${error.message} (${s.line || s.what}). ${done.length ? `Changed before that: ${few(done.map((d) => d.line).filter(Boolean), 200)}` : 'Nothing was changed before that'}. Remove the cause and run the same call again`);
+      }
+    }
+    if (!steps.some((s) => s.line)) say('nothing to change');
+    show1();
+    return done;
   };
+  const renewed = (path, was, next) => putOver(path, was, next) || refuse(`${show(path)} changed while this ran`);
   // The text that counts here: the project's own, else the global one, else the shipped one.
   const text = readFileSync(here && scope === 'project' ? (project.live ? project.path : project.path + OFF) : world.live ? world.path : ASSET, 'utf8');
 
@@ -371,9 +432,9 @@ function run(mode, o) {
     return 0;
   }
   if (mode === 'upgrade') {
-    const file = [place1.path, place1.path + OFF].find((p) => existsSync(p) && statSync(p).size) ?? refuse(`not installed: no ${show(place1.path)}`), old = readFileSync(file, 'utf8');
+    const file = [place1.path, place1.path + OFF].find((p) => existsSync(p) && statSync(p).size) ?? refuse(`not installed: no ${show(place1.path)}`), bytes = readFileSync(file), old = bytes.toString('utf8');
     const { text: next, kept } = renew(old, asset);
-    if (next !== old) step(`renew ${show(file)}`, () => put(file, next));
+    if (next !== old) step(`renew ${show(file)}`, () => renewed(file, bytes, next));
     finish();
     const names = { text: 'its text was edited here and stays; ours: ' + ASSET, days: 'the table of days is yours', never: 'the list under Never is yours' };
     kept.forEach((part) => say(`KEPT ${show(file)}: ${names[part]}`));
@@ -408,35 +469,34 @@ function run(mode, o) {
 
   // install
   if (project.parked && !empty) refuse(`it is disabled, not missing: run enable first`);
+  if (fieldsOnly && empty) refuse('it is switched off in this project: run enable first');
   if (scope === 'global' && world.parked) refuse(`the global install is disabled: run enable --scope global first`);
   const never = o.never.map((t) => (/[`|\n]/.test(t) ? refuse(`"${t}" is no path`) : t)).filter((t) => !cells(split(text).never).some(([cell]) => tokens(cell).includes(t)));
-  if (o.never.length && !here && scope === 'project' && world.live) refuse(`only the global install is here: add its row with --scope global, or install this project first`);
+  if (o.never.length && fieldsOnly) refuse(`only the global install is here: add its row with --scope global, or install this project first with --scope project`);
   const asked = o.files.map(pattern), files = survey(top, text, asked, never), taken = (f) => !asked.length || asked.some((rx) => rx.test(f.path));
   for (const [i, t] of o.files.entries()) if (!files.some((f) => asked[i].test(f.path))) say(`NO-FILE ${t}: no Markdown file that Git tracks or Claude Code loads`);
   const sync = !o.apply || o.how === 'recommended' ? syncFiles(top) : 'none', how = o.how ?? 'auto', name = how.startsWith('skill:') && how.slice(6);
   if (o.how === 'recommended' && typeof sync === 'string') refuse(`/memory-sync cannot take files here (${sync})`);
   if (name && skillGap(top, name)) refuse(`skill ${name} ${skillGap(top, name)}`);
   const fresh = o.change ? [] : files.filter((f) => f.state === 'new' && taken(f)), left = files.filter((f) => f.state === 'new' && !fresh.includes(f));
-  const edits = [], edit = (f, next, line) => { edits.push(f); steps.push({ line: `${line} ${f.path}`, quiet: line.startsWith('add'), act: () => put(at(f.path), next) }); };
-  for (const f of files.filter((x) => x.clash && !x.bad && never.some((t) => pattern(t).test(x.path)))) {
-    edit(f, ['update_every', 'update_mode', 'update_compress', 'update_protocol'].reduce((next, key) => reset(next, key, null), f.text), 'take the fields out of');
-    f.clash = false;
-  }
-  if (o.change) {
-    for (const f of files.filter((x) => x.state === 'has' && !x.bad && taken(x))) {
-      let next = f.text;
-      if (o.how) next = reset(next, 'update_mode', how === 'auto' ? null : how);
-      if (o.days) next = reset(next, 'update_every', `${o.days}d`);
-      if (next !== f.text) edit(f, next, 'change');
-      Object.assign(f, readFields(next));
-    }
+  const edits = [], edit = (f, next, line) => {
+    const old = { ...f }, e = { f, line };
+    Object.assign(f, readFields(next) ?? {}, line.startsWith('take') ? { clash: false } : { state: 'has' });
+    steps.push({ line: `${line} ${f.path}`, quiet: line.startsWith('add'), act: () => putOver(at(f.path), old.bytes, next) || (Object.assign(f, old, { late: true }), false) });
+    edits.push(e);
+  };
+  for (const f of files.filter((x) => x.clash && !x.bad && never.some((t) => pattern(t).test(x.path)))) edit(f, OURS.slice(1).reduce((next, key) => reset(next, key, null), f.text), 'take the fields out of');
+  const wish = (f) => (o.how === 'recommended' ? (sync.has(f.path) ? 'skill:memory-sync' : 'auto') : how);
+  for (const f of o.change ? files.filter((x) => x.state === 'has' && !x.bad && taken(x)) : []) {
+    let next = f.text;
+    if (o.how) next = reset(next, 'update_mode', wish(f) === 'auto' ? null : wish(f));
+    if (o.days) next = reset(next, 'update_every', `${o.days}d`);
+    if (next !== f.text) edit(f, next, 'change');
   }
   for (const f of fresh) {
-    const wish = o.how === 'recommended' ? (sync.has(f.path) ? 'skill:memory-sync' : 'auto') : how, readUntil = f.kind === 'convention' && /:convention(-setup)?$/.test(madeBy(f.text)) && field(f, 'last_updated');
-    const next = withFields(f, [['last_updated', `"${f.date}"`], ['update_every', `${f.days}d`], ...(wish === 'auto' ? [] : [['update_mode', wish]]), ...(f.compress ? [['update_compress', f.compress]] : []),
-      ...(readUntil ? [['code_read', `"${readUntil}"`]] : [])]);
-    edit(f, next, 'add the fields to');
-    Object.assign(f, readFields(next), { state: 'has' });
+    const readUntil = f.kind === 'convention' && /:convention(-setup)?$/.test(madeBy(f.text)) && field(f, 'last_updated');
+    edit(f, withFields(f, [['last_updated', `"${f.date}"`], ['update_every', `${f.days}d`], ...(wish(f) === 'auto' ? [] : [['update_mode', wish(f)]]), ...(f.compress ? [['update_compress', f.compress]] : []),
+      ...(readUntil ? [['code_read', `"${readUntil}"`]] : [])]), 'add the fields to');
   }
   const open = [], wrote = [], first = !place1.live, homes = linesOf(place1);
   const home = scope === 'global' ? place1.homes[0] : o.line === 'local' ? at(LOCAL) : HOMES.map(at).find((h) => existsSync(h));
@@ -446,27 +506,26 @@ function run(mode, o) {
     else if (scope === 'project' && existsSync(home) && !realpathSync(home).startsWith(realpathSync(top) + sep)) open.push(`${show(home)} is a link out of the project: the rule line was not added`);
     else { step(`add the rule line to ${show(home)}`, () => lineIn(home, place1.line)); if (scope === 'project') wrote.push(`${show(home)} (rule line)`); }
   } else if (!homes.length) open.push('the rule line was taken out and stays out: --line project or local brings it back');
-  let mine = first ? asset : readFileSync(place1.path, 'utf8');
+  const before = first ? null : readFileSync(place1.path);
+  let mine = before?.toString('utf8') ?? asset;
   if (never.length) {
     const parts = split(mine).parts.find((p) => p.part === 'never') ?? refuse(`${show(place1.path)} has no table under Never`), last = parts.lines.at(-1), eol = /\r\n/.test(mine) ? '\r\n' : '\n';
     mine = mine.replace(last, () => [last, ...never.map((t) => `| \`${t}\` | left out by the user |`)].join(eol));
   }
   if (scope === 'project' && empty) step(`delete the empty ${TEXT}${OFF}`, () => rmSync(project.path + OFF));
   // Last of all: without this file the hook is silent, so half an install does nothing.
-  if (first || never.length) { step(`write ${show(place1.path)}`, () => put(place1.path, mine)); if (scope === 'project') wrote.push(TEXT); }
-  if (steps.length && existsSync(at('.claude/setup-skip.txt'))) steps.push({ line: '', act: () => noteSkip(top, ID) });
+  if (first || never.length) { step(`write ${show(place1.path)}`, () => (first ? put(place1.path, mine) : renewed(place1.path, before, mine))); if (scope === 'project') wrote.push(TEXT); }
+  if (steps.length && existsSync(at('.claude/setup-skip.txt'))) steps.push({ line: '', what: 'update .claude/setup-skip.txt', act: () => noteSkip(top, ID) });
   if (!o.apply) {
     const kinds = [...groupBy(fresh, (f) => f.kind)].map(([kind, list]) => (kind === 'memory' ? few(list.map((f) => f.path), 4) : count(list.length, KINDS[kind])));
-    say(`NEW ${count(fresh.length, 'file')}${kinds.length ? `: ${kinds.join(', ')}` : ''}`, `MEMORY-SYNC ${typeof sync === 'string' ? sync : `takes ${fresh.filter((f) => sync.has(f.path)).length} of them`}`);
+    say(`NEW ${count(fresh.length, 'file')}${kinds.length ? `: ${kinds.join(', ')}` : ''}`, `MEMORY-SYNC ${typeof sync === 'string' ? sync : `takes ${(fresh.length ? fresh : files.filter((f) => f.state === 'has')).filter((f) => sync.has(f.path)).length} of ${fresh.length ? 'them' : 'the files that have the fields'}`}`);
   }
-  const some = steps.some((s) => s.line);
-  if (o.apply) steps.forEach((s) => s.act());
-  if (!some) say('nothing to change');
-  steps.filter((s) => s.line && !s.quiet).forEach((s) => say(`${o.apply ? 'DID' : 'WILL'} ${s.line}`));
-  if (fresh.length) say(`${o.apply ? 'ADDED' : 'WILL ADD'} the fields to ${count(fresh.length, 'file')}`);
+  const done = finish(), added = done.filter((s) => s.quiet).length, late = edits.filter(({ f }) => f.late), changed = edits.length - late.length;
+  if (added) say(`${o.apply ? 'ADDED' : 'WILL ADD'} the fields to ${count(added, 'file')}`);
   say(...report(top, files));
   if (left.length) say(`Without fields: ${count(left.length, 'file')}: ${few(left.map((f) => f.path))}`);
-  if (o.apply && (edits.length || wrote.length)) open.push(`commit ${[edits.length && count(edits.length, 'file'), ...wrote].filter(Boolean).join(', ')}`);
+  if (late.length) open.push(`${few(late.map(({ f }) => f.path))}: changed while this ran, left alone. Run it again`);
+  if (o.apply && (changed || wrote.length)) open.push(`run the project's own checks of its instruction files, then commit ${[changed && count(changed, 'file'), ...wrote].filter(Boolean).join(', ')}`);
   if (o.apply && scope === 'project' && existsSync(project.path) && git(top, ['check-ignore', '--no-index', TEXT], [0, 1])) open.push(`Git ignores ${TEXT}: git add -f ${TEXT}, else a clone has the fields but nobody checks them`);
   open.forEach((line) => say(`OPEN ${line}`));
   return 0;

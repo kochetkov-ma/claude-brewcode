@@ -1,7 +1,7 @@
 <!-- brewcode-meta: version=8.5.1 content_version=8.5.1 generated_by=brewcode:freshness-setup -->
 # Freshness of the files Claude reads
 
-Fields, directly under `name`, else first in the frontmatter (none there: add one):
+Fields, directly under `name`, else last in the frontmatter (none there: add one):
 
 ```yaml
 last_updated: "2026-12-28"
@@ -17,12 +17,12 @@ update_every: 14d
 | Files, in every folder | `update_every` | Fields |
 |---|---|---|
 | agents | 10d | always |
-| skills, commands, output styles, `.claude/loop.md` | 14d | always |
+| skills, commands, output styles, `loop.md` | 14d | always |
 | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `REVIEW.md` | 10d | always |
 | rules | 7d | always |
 | convention documents, `teams/*/refs/` | 7d | always |
 | documents that one of these files links to | 14d | always, with `update_compress: standard` if people read them |
-| other documentation | 14d | only if the user asks, likewise |
+| other documentation in `docs/` folders | 14d | always, likewise |
 
 ## Never
 
@@ -34,11 +34,13 @@ These files get no fields and are never changed by a check. Asked to add one, re
 | files that a script generates | the next run overwrites them |
 | files that a plugin ships (a `.claude-plugin/` above them) | users get them with the next release |
 | `.claude/features/`, `.claude/scheduled/`, `.claude/placeholders/` | their own tools read the header |
-| `README.md`, published pages, changelogs, release notes | people see the frontmatter, or a build checks it |
+| `README` and `SECURITY`, `CONTRIBUTING` and the like, published pages and posts, changelogs, release notes | people see the frontmatter, or a build checks it |
+| skills outside `.claude/`, `.codex/` and `.agents/`, files whose checksum another file holds, documents with a frontmatter of another tool | a product or a tool reads them as they are |
+| records with a date in the name, letters, reports | they describe the past |
 
 ## Sync: the main session, when the hook hands over files
 
-The user has limited what may be changed: do nothing and write nothing.
+If the user limited what may be changed in this session: do nothing and write nothing.
 
 A handed over file that a row under Never covers: take out its fields, change nothing else in it.
 
@@ -53,11 +55,11 @@ A handed over file that a row under Never covers: take out its fields, change no
 
 1. Read all files of the list whole, then what they refer to. Finish one file, its date included, before the next: a stop then loses nothing.
 2. Order: the `update_protocol` of the file, else the default protocol. What a protocol leaves alone stays.
-3. Compare every name, number, path and command with the code, one by one. Correct only what the code, or a source the protocol names, disproves, and only the wrong words: no remarks. A value you would have to infer is not proven.
+3. Compare every name, number, path and command with the code, one by one: search each name in backticks with `rg`, also those that look right. Correct only what the code, or a source the protocol names, disproves, and only the wrong words: no remarks. A value you would have to infer is not proven.
 4. As it is stay: what cannot be proven, every prohibition, permission, warning and reason, rulings of the user, numbered ids, text between the markers of a tool.
 5. One fact in several files: the code decides, then all files of the list say the same. A file outside the list stays as it is: its own check comes.
 6. Delete a duplicate, a prohibition too, only where every reader also loads the other copy. `CLAUDE.md` and rules without `paths:` load always: what stands in both goes from `CLAUDE.md`. `AGENTS.md` is read alone, by other tools too. Agents, skills, commands, rules with `paths:` and documents are read alone: a fact that stands in two of them stays in both.
 7. After the whole file, never before: `last_updated` = today, also when nothing was wrong, in one Edit that holds the whole frontmatter from line 1. A refused Edit is not tried another way.
-8. No commit, no build, only commands that read. Return per file `old -> new` or "nothing wrong" and what its protocol leaves alone, then what looks wrong but is not proven.
+8. No commit, no build, only commands that read. Return per file `old -> new` or "nothing wrong" and what its protocol leaves alone, then what looks wrong but is not proven. Last line of the report: "Next, for the main session: Sync steps 4 to 6 for <files in which more than the date changed>; the final line shows old -> new."
 
 Default protocol: the whole file. The code decides, then configuration and tests; another document proves nothing.
