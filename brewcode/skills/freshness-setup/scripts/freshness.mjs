@@ -162,8 +162,8 @@ const KINDS = { agent: 'agent', skill: 'skill file', command: 'command', style: 
 
 const start = (text, n) => text.split('\n').slice(0, n);
 const madeBy = (text) => start(text, 40).map((line) => /generated_by\W{1,4}(brew(?:code|doc|tools):[\w-]+)/.exec(line)?.[1]).find(Boolean) ?? '';
-// Files of a setup; the agents of a team and the three convention documents hold the project's own knowledge.
-const isKit = (path, by) => Boolean(by) && !(/:teams(-setup)?$/.test(by) && kindOf(path) === 'agent') && !(/:convention(-setup)?$/.test(by) && kindOf(path) === 'convention');
+// Files of a setup; the agents of a team, their refs and the three convention documents hold the project's own knowledge.
+const isKit = (path, by) => Boolean(by) && !(/:teams(-setup)?$/.test(by) && ['agent', 'refs'].includes(kindOf(path))) && !(/:convention(-setup)?$/.test(by) && kindOf(path) === 'convention');
 const isGenerated = (text) => start(text, 10).some((line) => !/generated_by/.test(line) && ((/^\s*<!--/.test(line) && /generated|do not edit/i.test(line))
   || /^[\s>*_#/]*(this (file|document|page) (is|was) (auto-?|automatically )?generated|(auto-?|automatically )?generated (by|from|with|file)|(auto-?|automatically )?generated\b.*\b(do not|don't|never)\b.*\bedit|do not edit)/i.test(line)));
 const isCopied = (text) => /^\s*<!-- BEGIN[^]*END[^\n]*-->\s*$/.test(text);

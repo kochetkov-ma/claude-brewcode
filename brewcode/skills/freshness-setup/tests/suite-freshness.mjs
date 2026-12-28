@@ -79,6 +79,7 @@ const MIXED = {
   '.claude/skills/s/assets/form.md': ['f\n', 'same'],
   '.claude/teams/t/team.md': ['# Team\n', 'same'],
   '.claude/teams/t/refs/dev.md': ['r\n', fresh(7, 'r\n')],
+  '.claude/teams/t/refs/ops.md': ['---\ngenerated_by: "brewcode:teams-setup"\nlast_updated: "2026-01-02"\n---\nr\n', '---\ngenerated_by: "brewcode:teams-setup"\nlast_updated: "2026-01-02"\nupdate_every: 7d\n---\nr\n'],
   '.codex/rules/c.md': ['c\n', fresh(7, 'c\n')],
   'docs/api.md': ['# API\n[deep](deep.md)\n', fresh(14, '# API\n[deep](deep.md)\n', 'update_compress: standard\n')],
   'docs/seo.md': ['s\n', fresh(14, 's\n', 'update_compress: standard\n')],
@@ -116,7 +117,7 @@ const MIXED = {
   '.github/x_template.md': ['t\n', 'same'],
   'tests/fixtures/CLAUDE.md': ['f\n', 'same'],
 };
-const MIXED_REPORT = `ADDED the fields to 16 files
+const MIXED_REPORT = `ADDED the fields to 17 files
 
 | Folder | Files | Mode | Days |
 |---|---|---|---|
@@ -125,7 +126,7 @@ const MIXED_REPORT = `ADDED the fields to 16 files
 | .claude/convention/ | reference-patterns.md | auto | 7 |
 | .claude/rules/ | 1 of 2: a.md | auto | 7 |
 | .claude/skills/ | 2 of 4: s/SKILL.md, s/references/r.md | auto | 14 |
-| .claude/teams/ | 1 of 2: t/refs/dev.md | auto | 7 |
+| .claude/teams/ | 2 of 3: t/refs/dev.md, t/refs/ops.md | auto | 7 |
 | .codex/rules/ | c.md | auto | 7 |
 | ./ | 2 of 5: CLAUDE.local.md, CLAUDE.md | auto | 10 |
 | docs/ | 6 of 12: api.md, deep.md, fenced.md, imported.md, seo.md, template-guide.md | auto | 14 |
@@ -159,7 +160,7 @@ test('GIVEN a project with every kind of file, hidden by an ignore file and chan
   const plan = await run(w, 'install'), untouched = snapshot(w)['sub/CLAUDE.md'], first = await run(w, 'install --how auto --apply'), done = snapshot(w), second = await run(w, 'install --how auto --apply');
   const wanted = Object.fromEntries(Object.entries(MIXED).map(([path, [text, next]]) => [path, next === 'same' ? text : typeof next === 'function' ? next(text) : next]));
   assert.deepEqual({ new: plan.out.filter((l) => /^(NEW|MEMORY-SYNC)/.test(l)), untouched, head: first.out.slice(0, 3), report: first.out.slice(3, 3 + MIXED_REPORT.length), rc: [plan.rc, first.rc, second.rc], done, second: second.out[1], again: snapshot(w) },
-    { new: ['NEW 16 files: 1 agent, 1 convention document, 2 rules, 2 skill files, 1 team detail, CLAUDE.md, sub/CLAUDE.md, 4 linked documents, 3 other documents', 'MEMORY-SYNC none'], untouched: '# Sub\nopen change\n',
+    { new: ['NEW 17 files: 1 agent, 1 convention document, 2 rules, 2 skill files, 2 team details, CLAUDE.md, sub/CLAUDE.md, 4 linked documents, 3 other documents', 'MEMORY-SYNC none'], untouched: '# Sub\nopen change\n',
       head: ['project=<base>/p', 'DID add the rule line to CLAUDE.md', `DID write ${GUIDE}`], report: MIXED_REPORT, rc: [0, 0, 0],
       done: tree({ ...wanted, 'CLAUDE.local.md': fresh(10, 'mine\n').replace(BORN, '2026-02-01'), 'sub/CLAUDE.md': fresh(10, '# Sub\nopen change\n'), [SKIP]: 'other-setup ü\n', [GUIDE]: TEXT }), second: 'nothing to change', again: done }, 'plan, report and every file; the second run changes nothing');
 });

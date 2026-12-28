@@ -9,7 +9,7 @@ model: sonnet
 license: MIT
 ---
 
-<!-- brewcode-meta: version=8.6.0 content_version=8.6.0 generated_by=brewcode:freshness-setup -->
+<!-- brewcode-meta: version=8.6.1 content_version=8.6.0 generated_by=brewcode:freshness-setup -->
 
 # Freshness setup
 

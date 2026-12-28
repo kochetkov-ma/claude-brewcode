@@ -4,6 +4,22 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.6.1 (2026-12-28)
+
+> Docs: [freshness-setup: leave files out](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/#leave-files-out) · [/memory-sync: what a run does](https://doc-claude.brewcode.app/brewdoc/skills/memory-sync-setup/#what-a-run-does)
+
+**What changed for you**
+
+- **`/brewcode:freshness-setup` takes the detail files of a team too.** Files in `.claude/teams/<team>/refs/` that `/brewcode:teams-setup` had marked as its own were left out, even if you named them with `--files`. They hold knowledge of your project, so they now get a date and a period of 7 days, like the agents of the team. `team.md` stays out.
+- **`/memory-sync` notices when a rule or skill for another tool loses a fact.** If a run cut a fact from a file in `.codex/` or `.agents/`, the final check was content when `CLAUDE.md` or `.claude/` still held it, but the readers of these files do not load those. Now only `AGENTS.md`, `AGENTS.override.md`, `.codex/` and `.agents/` count; otherwise the check names the fact as `LOST`.
+
+**Migration:**
+
+- **`/memory-sync`:** run `/brewdoc:memory-sync-setup upgrade` in each project that has it; the plugin update alone does not change the installed files.
+- **`/brewcode:freshness-setup`:** run it once more in each project that has a team of `/brewcode:teams-setup`; it adds the fields to the files it left out.
+
+---
+
 ## v8.6.0 (2026-12-28)
 
 > Docs: [freshness-setup](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) · [What it costs](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/#what-it-costs) · [Hooks](https://doc-claude.brewcode.app/brewcode/hooks/#at-the-end-of-a-task)

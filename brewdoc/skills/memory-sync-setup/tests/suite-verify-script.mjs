@@ -436,6 +436,17 @@ test('GIVEN a fact cut from a rule that a copy for another tool still holds WHEN
     }
     return seen;
   });
+test('GIVEN a fact cut from a rule for another tool WHEN final THEN CLAUDE.md does not keep it, AGENTS.md does, also as a link to CLAUDE.md',
+  [[1, ['LOST\t45 s\t.codex/rules/r.md:2', 'FINAL\tfacts=2\tlost=1']], [0, ['FINAL\tfacts=2\tlost=0']], [0, ['FINAL\tfacts=2\tlost=0']]], async id => {
+    const seen = [], cut = '.codex/rules/r.md';
+    for (const [name, home, link] of [['claude', 'CLAUDE.md'], ['agents', 'AGENTS.md'], ['link', 'CLAUDE.md', 'AGENTS.md']]) {
+      const root = await repo(id, { ...own(), [home]: 'wait 45 s\n', [cut]: 'x\nwait 45 s\n' }, name);
+      if (link) { symlinkSync(home, join(root, link)); await commit(root); }
+      const { run } = await v(root, ['start', 'all']); edit(root, { [cut]: 'x\n' });
+      const r = await v(root, ['final', run]); seen.push([r.code, r.lines.filter(l => !l.startsWith('TOTAL'))]);
+    }
+    return seen;
+  });
 const AGENT = '.claude/agents/a.md', S = '.claude/rules/s.md', LIMITED = { 'CLAUDE.md': 'x\n', [S]: 'port 4000\ny\n', '.claude/rules/t.md': 'x\ny\n', [AGENT]: 'limit 5 MB\nx\n' };
 const grown = { [AGENT]: 'x\ny\nz\n' }, moved = to => ({ [S]: 'y\n', [to]: `port 4000\n${LIMITED[to].split('\n')[1]}\n` }), out = p => `OUTSIDE\t${p}`, facts = (n, lost) => `FINAL\tfacts=${n}\tlost=${lost}`;
 for (const [name, words, files, want] of [
