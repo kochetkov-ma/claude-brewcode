@@ -4,6 +4,28 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 
 ---
 
+## v8.6.0 (2026-12-28)
+
+> Docs: [freshness-setup](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) · [What it costs](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/#what-it-costs) · [Hooks](https://doc-claude.brewcode.app/brewcode/hooks/#at-the-end-of-a-task)
+
+**What changed for you**
+
+- **New setup `/brewcode:freshness-setup`: the files Claude reads keep themselves true.** `CLAUDE.md`, rules, agents, skills, conventions and the documentation in `docs/` folders get a date and a period of 7, 10 or 14 days. When a long task ends and files are overdue, Claude compares them with the code and corrects them. It runs only in auto mode or bypassPermissions, never in `claude -p`. `/brewcode:freshness-setup auto` sets everything up.
+- **It changes files without asking and costs tokens.** Four files cost 0.50 US dollars with Sonnet at API prices; we estimated 3 to 69 dollars a month, depending on the size of the project, and much documentation adds to that. The corrections stay uncommitted, unless Claude committed its own work in the same task. You can let it ask first or only tell you, change the days, leave files out, or switch it off with `disable`.
+- **`/brewcode:setup-status apply` installs it too.** If you do not want that, write `freshness-setup` into `.claude/setup-skip.txt` before you run `apply`.
+- **`/memory-sync` takes single files:** `/memory-sync all, only CLAUDE.md`. It now also corrects `AGENTS.override.md` and the rules and skills in `.codex/` and `.agents/`, which it left alone before; "only" and "not" limit it as usual. Generated files and skills installed through `skills-lock.json` it now only checks. A run limited to a part of the files, such as "only rules", started over with the same files again and again if there were many; now it goes on with the rest and ends.
+- **`last_updated` tells when a file was last compared with the code as a whole.** `/memory-sync` sets it in files with a period that it read whole, also if nothing was wrong. `/brewcode:convention-setup upgrade` no longer moves it and keeps in `code_read` how far it has read your commits. New project agents of `/brewcode:teams-setup`, `agent-creator` and `skill-creator` carry a date and a period from the start.
+
+**Migration:**
+
+- **`/memory-sync`:** run `/brewdoc:memory-sync-setup upgrade` in each project that has it. An older one takes no single files, so the freshness check cannot hand it any.
+- **`/brewcode:convention-setup`:** run `/brewcode:convention-setup upgrade` in each project that has its documents, before the first freshness check. Otherwise its next upgrade can skip commits it has not read.
+- **After a `git clone`** the freshness check runs only if `.claude/freshness.md` is in Git. If your Git ignores `.claude/`, add it with `git add -f .claude/freshness.md`.
+- **Before you commit what `freshness-setup` wrote,** run your project's own checks of its instruction files. Each file grows by up to five lines, `CLAUDE.md` by one more line of text, and a size limit or a link check can react to that.
+- **Scripts of yours that read `last_updated`:** a mere edit no longer has to change this date. In files with `update_every` it moves only when the whole file was compared with the code.
+
+---
+
 ## v8.5.1 (2026-12-27)
 
 > Docs: [ci-tests: rules for later](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/#rules-for-later)

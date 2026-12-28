@@ -98,6 +98,7 @@ user-only-triggers%0%⚠️  description lists triggers, but disable-model-invoc
 path-token%1%❌ Path token at line(s) 10 is not the exact \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR} -- not substituted, unset in Bash%s/^# Fixture/# In \$CLAUDE_SKILL_DIR/
 tab-indent%1%❌ Tab indents a frontmatter line -- CC may drop all fields, disable-model-invocation included; use spaces%s/^allowed-tools/$TAB&/
 stamp%0%✅ All frontmatter keys recognized%s/^user-invocable: .*/refs_cksum: 1/
+freshness%0%$CLEAN_ROW%s/^name: .*/&\\nlast_updated: "2026-12-28"\\nupdate_every: 14d\\nupdate_mode: ask\\nupdate_compress: none\\nupdate_protocol: "Commands first, the script decides."/
 verify%0%⚠️  name 'verify': Claude runs this skill before every commit; rename it or set disable-model-invocation: true%/^disable-/d
 ROWS
 # Shipped skills that may ask carry the `auto` sentences of the contract word for word. Three have their own: publish,

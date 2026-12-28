@@ -50,7 +50,7 @@ A skill folder may be a symlink. A folder that holds `.claude-plugin/plugin.json
 
 Never set `disable-model-invocation: true` together with `user-invocable: false`: nobody can run that skill.
 Claude may run a user-only skill when the user's plain message names it as `/name`, a separate word without punctuation. This does not hold for a subagent, for a name in the arguments or the body of another skill, or, outside auto mode, after the first task notification (probe). The `Skill` call can still ask: `execution-model.md` Tool pre-approval.
-Distributed Brewcode skills set `disable-model-invocation: true` and leave `user-invocable` at its default. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewdoc:memory-sync-setup`, `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
+Distributed Brewcode skills set `disable-model-invocation: true` and leave `user-invocable` at its default. Model-invocable by owner ruling, `disable-model-invocation: false`: `brewcode:freshness-setup`, `brewdoc:memory-sync-setup`, `brewdoc:publish`, `brewtools:text-optimize`, `brewtools:text-human`.
 
 ## Execution
 
@@ -84,6 +84,7 @@ Brewcode convention: `validate-skill.sh` accepts them, Claude Code ignores them.
 | `cli` | string or list, each token `/^[\w.-]{1,42}$/`: the command the skill owns when it is not spelled like the folder. Never taken from `allowed-tools`, never one of `sh bash zsh ls cat stat mv rm cp mkdir df du curl wget python python3 node npm git echo grep sed awk find head tail chmod chown` |
 | `version` | required when the behaviour lives outside the skill folder (binary on PATH, wrapper in an image, remote service): a new value changes the folder's content hash. Free-form, no order |
 | `content_version`, `generated_by`, `last_updated`, `doc_type`, `surface_files`, `refs_cksum` | written by release tooling and generators; do not edit or invent more |
+| `last_updated`, `update_every`, `update_mode`, `update_compress`, `update_protocol` | freshness fields, only in skills of a project: when the file was last compared with the code, how often and how. Defined in `skills/freshness-setup/references/freshness.md` |
 
 ## Hooks field detail
 

@@ -6,10 +6,10 @@ maxTurns: 80
 color: green
 tools: Read, Write, Edit, Bash
 doc_type: llm
-version: "8.5.1"
-content_version: "8.1.0"
+version: "8.6.0"
+content_version: "8.6.0"
 generated_by: "brewcode"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 ---
 
 # Skill Creator
@@ -56,6 +56,8 @@ files, less config, less indirection?
    the skill reads files of its own; scoped rules for a fixed set of calls; bare `Bash`, `Write`, `Edit` only for open-ended
    work in a user-only skill, or in a project skill the user agreed to install; never `Glob` or `Grep`. Distributed
    Brewcode skills are user-only; the exceptions stand in `frontmatter-fields.md` Invocation.
+   A skill of a project, new or changed, never one shipped in a plugin, gets the freshness fields as the project's
+   `.claude/freshness.md` says, without that file as `${CLAUDE_PLUGIN_ROOT}/skills/freshness-setup/references/freshness.md` says.
 4. **Body.** Overview in 1-2 sentences, then imperative steps, the most important rule first, under 500 lines. What only
    one mode needs goes to `references/<mode>.md` ("not found -> stop"). Every line must change what the model does: no
    history, no rule stated twice, no example that repeats its rule.

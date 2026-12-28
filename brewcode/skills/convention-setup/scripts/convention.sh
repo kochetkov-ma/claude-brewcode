@@ -335,7 +335,7 @@ build() {
   for _doc in $DOCS; do
     _f="$DIR/$_doc.md" _old=0
     set -- "$PARTS/$_doc".[0-9].md
-    if [ -e "$_f" ] && [ ! -f "$1" ]; then echo "KEPT $_doc: no part written"; continue; fi
+    if [ -e "$_f" ] && [ ! -f "$1" ]; then echo "KEPT $_doc: no part written"; restamp "$_f"; continue; fi
     if [ -e "$_f" ]; then
       _old=$(($(wc -c <"$_f")))
       stamped "$_f" "$_today" >"$T/doc"
@@ -481,20 +481,27 @@ above() {
   _above=$_hit
 }
 
-# Prints $1 with version and content_version refreshed and missing keys added; last_updated moves only to a date in $2.
+# Prints $1 with version and content_version refreshed and missing keys added; a last_updated stays, it belongs to the
+# freshness check. $2 = day up to which the commits were read -> code_read; without it a document that has none gets its last_updated.
 stamped() {
-  awk -v version="$_pv" -v content="$_cv" -v by="$GENERATED_BY" -v day="${2:-}" -v today="$(date +%F)" '
+  awk -v version="$_pv" -v content="$_cv" -v by="$GENERATED_BY" -v read="${2:-}" -v dir="$DIR/" -v today="$(date +%F)" '
     function put(k) { print k ": " (k == "doc_type" ? "llm" : "\"" val[k] "\""); done[k] = 1 }
     BEGIN {
-      n = split("doc_type version content_version generated_by last_updated", key, " ")
+      n = split("doc_type version content_version generated_by last_updated" (read == "" ? "" : " code_read"), key, " ")
       val["doc_type"] = "llm"; val["version"] = version; val["content_version"] = content; val["generated_by"] = by
-      val["last_updated"] = day == "" ? today : day
+      val["last_updated"] = today; if (read != "") val["code_read"] = read
     }
     NR == 1 { fm = $0 == "---"; print; next }
-    fm && $0 == "---" { for (i = 1; i <= n; i++) if (!(key[i] in done)) put(key[i]); fm = 0 }
+    fm && $0 == "---" { for (i = 1; i <= n; i++) if (!(key[i] in done)) put(key[i])
+      if (read == "" && old != "" && !has && index(FILENAME, dir) == 1) { val["code_read"] = old; put("code_read") }
+      fm = 0 }
     fm {
       k = $0; sub(/:.*/, "", k)
-      if (k == "last_updated" && day == "" && match($0, /[0-9]+-[0-9]+-[0-9]+/)) val[k] = substr($0, RSTART, RLENGTH)
+      if (k == "last_updated") {
+        if (!match($0, /[0-9]+-[0-9]+-[0-9]+/)) { done[k] = 1; print; next } # unreadable = overdue for the freshness check
+        old = val[k] = substr($0, RSTART, RLENGTH)
+      }
+      if (k == "code_read") has = 1
       if (k in val) { put(k); next }
     }
     { print }' "$1"
@@ -521,6 +528,15 @@ end_run() {
   for _f in "$PARTS"/*.md; do [ ! -e "$_f" ] || echo "DROPPED ${_f##*/}: a stopped run never joined it, its code counts as unread"; done
   rm -rf "$PARTS"
   rm -f "$DIR"/*.md.put.[0-9]* .claude/rules/*.put.[0-9]* .claude/setup-skip.txt.put.[0-9]*
+}
+
+# Day up to which the commits were read for all documents: the oldest code_read, last_updated where a document has none.
+read_until() {
+  for _f in $FILES; do
+    for _key in code_read last_updated; do
+      sed -n "2,/^---\$/s/^$_key:[^0-9]*\([0-9][0-9]*-[0-9][0-9]*-[0-9][0-9]*\).*/\1/p" "$_f"
+    done | head -1
+  done | sort | head -1
 }
 
 restamp() {
@@ -623,8 +639,7 @@ upgrade_convention() {
   if [ -n "$_rule" ] && named_in_memory; then
     echo "LOADER duplicate: CLAUDE.md already names the three documents, 'uninstall' removes the rule"
   fi
-  # shellcheck disable=SC2086
-  echo "SINCE $(sed -n 's/^last_updated: "\(.*\)"$/\1/p' $FILES | sort | head -1)"
+  echo "SINCE $(read_until)"
   check_cites ''
   grep -E '^(DEAD|NOSYM|CITED) ' "$T/cite"
 }

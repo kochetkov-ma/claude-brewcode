@@ -75,7 +75,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 
 ## Skills and agents
 
-14 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the four marked * by itself.
+15 skills, 6 agents. You start a skill by typing its name and, after it, what you want in any language. Claude starts only the five marked * by itself.
 
 | Command | What you get |
 |---------|--------------|
@@ -85,6 +85,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 | [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three short documents on how code is written here, every file reference checked |
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain, and one that compares the request with the result |
 | [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the project command `/superreview`: your checks, an intent check, domain experts on request |
+| [`/brewcode:freshness-setup`](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) * | instruction files and documentation that stay true: after a long task in auto mode Claude checks the overdue ones and corrects them without asking. Costs about 0.15 US dollars per file; `ask`, `notify` and `disable` limit it |
 | [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve first |
 | [`/brewcode:ci-tests`](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough: you choose. It shows a plan first and starts after your yes |
 | **[brewtools](brewtools/README.md)** | **text and daily work** |
@@ -133,7 +134,7 @@ The publishing skill for other hosts: [`skills/brewpage-publish`](skills/brewpag
 
 ## Recommended flow
 
-1. **Once per project:** `/brewcode:setup-status apply`, then commit what it writes. Or choose the setups [by hand](https://doc-claude.brewcode.app/full-setup/).
+1. **Once per project:** `/brewcode:setup-status apply`, then commit what it writes. It includes the [freshness check](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/), which later runs by itself and costs tokens. Or choose the setups [by hand](https://doc-claude.brewcode.app/full-setup/).
 2. **Every bigger task:** `++m` and the task; put `/plan` in front if you want to see the design first. Simplifying, review and fixes are part of it.
 3. **Review:** `++r` after a change made without `++m`, `/superreview` with the name of your branch before the merge; without a name it takes only uncommitted work, or if there is none, the last two commits.
 4. **Share:** `/brewdoc:publish docs/report.md` returns a link.

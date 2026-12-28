@@ -13,6 +13,7 @@ Once per project:
 | `/memory-sync` | every instruction file that is not in sync |
 | `/memory-sync full` | the same, plus documentation if the project includes it |
 | `/memory-sync all` | every instruction file again |
+| `/memory-sync all, only CLAUDE.md` | the files you name, again |
 
 | Mode | What it does |
 |------|--------------|

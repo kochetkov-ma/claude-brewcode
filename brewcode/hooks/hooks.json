@@ -23,6 +23,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh",
+            "args": ["-c", "[ ! -f \"$0\" ] || . \"$0\"; exit 0", "${CLAUDE_PLUGIN_ROOT}/hooks/freshness.sh"],
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

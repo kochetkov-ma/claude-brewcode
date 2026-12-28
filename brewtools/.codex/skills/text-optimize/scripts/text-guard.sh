@@ -355,9 +355,9 @@ require_clean() {
   exit 3
 }
 
-# memory-sync-setup finds its line by these words, also where no tracked script holds them.
+# memory-sync-setup and freshness-setup find their lines by these words, also where no tracked script holds them.
 # shellcheck disable=SC2016  # literal backticks
-OWNED_RE='After every finished large task run `/memory-sync`( \(Claude Code only\))?\.'
+OWNED_RE='After every finished large task run `/memory-sync`( \(Claude Code only\))?\.|Before you create or edit an agent, skill, .*freshness\.md`.* once per session and follow it\.'
 
 # Target lines (trimmed, >= 24 chars) that tracked code files contain, and OWNED_RE -> $TMP/pins.<n>, one git grep per repository.
 find_pins() {

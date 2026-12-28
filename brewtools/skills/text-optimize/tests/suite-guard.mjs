@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { LINE as FRESH_LINE } from '../../../../brewcode/skills/freshness-setup/scripts/freshness.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GUARD = join(HERE, '..', 'scripts', 'text-guard.sh');
@@ -191,6 +192,8 @@ const GONE = region('code', fence + 1, fence + 2, fence);
 const SYNC = (rel) => read(join(HERE, '../../../../brewdoc/skills/memory-sync-setup', rel));
 const LINE = /^LINE='(.*)'$/m.exec(SYNC('scripts/generate.sh'))[1];
 const LINE_AGENTS = LINE.slice(0, -1) + /^LINE_AGENTS="\$\{LINE%\.\}(.*)"$/m.exec(SYNC('scripts/generate.sh'))[1];
+// The project form of the line of freshness-setup, and the global one.
+const [FRESH, FRESH_GLOBAL] = ['`.claude/freshness.md`', 'the project\'s `.claude/freshness.md`, else `~/.claude/freshness.md`,'].map(FRESH_LINE);
 const TABLES = {
   'ports.md': '| Port | Role |\n|---|---|\n| 5432 | postgres primary |\n| 6379 | redis |\n',
   'steps.md': '| Step | Do |\n|---|---|\n| 1 | build |\n| 2 | test |\n| 3 | ship |\n',
@@ -201,7 +204,7 @@ const TABLES = {
   'units.md': 'Stop at 5% load, wait 30s.\n',
   'inline.md': '```x``` is the marker.\n\nSome text that can be cut.\n',
   'glue.md': '## Ports in use\n- Run the tests. They live in src.\n- Go\n- Dump first. Always.\n\n  - nested item\n\nProse ends here. A tail.\nSecond prose line with much\ntext.\n\nguide.md is here.\ndocs/guide.md is here.\n\n| a | b |\r\n|---|---|\r\n| x | y |\r\n\n| c |\n|---|\n| z |\n\nLast line. A tail.\n',
-  'owned.md': `Some text.\n${LINE}\n${LINE_AGENTS}\r\n`,
+  'owned.md': `Some text.\n${LINE}\n${LINE_AGENTS}\r\n${FRESH}\n${FRESH_GLOBAL}\n`,
 };
 const CASES = [
   { name: 'num', edit: ['port 8443 only', 'port only'], findings: ['num:8443'] },
@@ -237,6 +240,8 @@ const CASES = [
   { name: 'pin', edit: ['short and readable', 'brief and readable'], accept: false, findings: [`pin:${PIN}`] },
   { name: 'pin.owned-line-bullet', file: 'owned.md', edit: ['\nAfter', '\n- After'], accept: false, findings: [`pin:${LINE}`] },
   { name: 'pin.owned-line-agents', file: 'owned.md', edit: [`${LINE_AGENTS}\r\n`, ''], accept: false, findings: [`pin:${LINE_AGENTS}`] },
+  { name: 'pin.owned-line-freshness', file: 'owned.md', edit: ['an agent, skill,', 'a skill,'], accept: false, findings: [`pin:${FRESH}`] },
+  { name: 'pin.owned-line-freshness-global', file: 'owned.md', edit: ['`, else', '`, or'], accept: false, findings: [`pin:${FRESH_GLOBAL}`] },
   { name: 'join.item', file: 'glue.md', edit: [' They live in src.\n', ''], findings: ['join:L2'] },
   { name: 'join.blank-kept', file: 'glue.md', edit: ['They live in src.\n', ''], findings: ['join:L2'] },
   { name: 'join.nested', file: 'glue.md', edit: [' Always.\n\n', ''], findings: ['join:L4', 'kw:always'] },

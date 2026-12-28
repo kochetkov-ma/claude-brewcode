@@ -44,6 +44,7 @@ You can run the first check yourself from a clone of the repository: `bash brewc
 - The prompt of a skill is free text in any language; a named mode wins, else the meaning decides. A mode that deletes is never guessed.
 - A skill that asks questions also understands `auto`: it asks nothing, takes the answers it would recommend and names them in its report. `auto` is never a yes to a deletion.
 - `allowed-tools` approves calls in advance for one turn. It does not lock anything else out, so the list stays narrow.
+- A skill of a project gets `last_updated` and `update_every`. [freshness-setup](/brewcode/skills/freshness-setup/) uses them to check it; without it they do nothing.
 - Every line of `SKILL.md` must change what Claude does. What only one mode needs goes into its own file under `references/`.
 
 The full reference files for skills are in [brewcode/references](https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/references): `prompt-contract.md`, `frontmatter-fields.md`, `design-patterns.md`, `execution-model.md`, `activation-and-troubleshooting.md`.

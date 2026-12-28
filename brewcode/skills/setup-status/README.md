@@ -12,6 +12,8 @@ Shows which brewcode setups a project has and what they need. `apply` then does 
 
 `apply` needs auto mode (Shift+Tab) or bypassPermissions; `apply anyway` runs it in any other mode, with Claude Code's own questions. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper ([Time and price](https://doc-claude.brewcode.app/brewcode/skills/setup-status/#time-and-price)). Before it starts it names both for the setups it will run. It commits nothing.
 
+One of the setups goes on working by itself: after [freshness-setup](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) Claude corrects outdated instruction files after long tasks, without asking, and that costs tokens. `apply everything except freshness` leaves it out.
+
 It leaves alone what you edited, switched off or removed; only the task board replaces its rule files as one set and saves your versions first. Interrupted? Type `apply` again, it does what is left.
 
 To keep a setup out for good, add a line to `.claude/setup-skip.txt`, for example `teams-setup not needed here`; the reason is optional. A setup you remove stays out as well.

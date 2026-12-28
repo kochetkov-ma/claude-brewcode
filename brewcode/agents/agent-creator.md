@@ -6,10 +6,10 @@ maxTurns: 80
 color: cyan
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
 doc_type: llm
-version: "8.5.1"
-content_version: "8.1.0"
+version: "8.6.0"
+content_version: "8.6.0"
 generated_by: "brewcode"
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 ---
 
 # Agent Creator
@@ -54,6 +54,8 @@ Build for today's scale and problem. Start from the closest well-built agent in 
    `agent-template.md`. `skills:` preloads only model-invocable skills (`frontmatter-fields.md` Invocation names the
    Brewcode ones); the agent reads the files of any other skill with `Read`. A plugin agent ignores `hooks`,
    `mcpServers`, `permissionMode` and `initialPrompt`: an agent that needs one belongs in the project or user folder.
+   An agent of a project, new or changed, never one shipped in a plugin, gets the freshness fields as the project's
+   `.claude/freshness.md` says, without that file as `${CLAUDE_PLUGIN_ROOT}/skills/freshness-setup/references/freshness.md` says.
 4. **Body.** Sections and Guardrails from `agent-template.md`. Write project facts (stack, conventions, commands), not rules
    the agent inherits from CLAUDE.md. Every line must change what the agent does: no history, no rule stated twice, no
    example that repeats its rule. A teams-setup brief: follow

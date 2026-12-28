@@ -113,11 +113,13 @@ strip_meta_for_diff() {
         END { if (held) print hold }'
 }
 
-# What a setup writes into projects, by hand (its suite reports a wrong or missing row): `<SKILL.md>|<path>|<opener>`; an opener keeps opener..next `EOF` line.
+# What a setup writes into projects, by hand (its suite reports a wrong or missing row): `<SKILL.md>|<path>|<opener>`; an opener keeps opener..next `EOF` line, one that ends in `{` its function.
 # shellcheck disable=SC2016 # the opener is literal text
 EMITTED_SETS='brewcode/skills/convention-setup/SKILL.md|references/worker.md|
 brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF
+brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|stamped() {
 brewcode/skills/teams-setup/SKILL.md|assets/team.md.template|
+brewcode/skills/freshness-setup/SKILL.md|references/freshness.md|
 brewcode/skills/superreview-setup/SKILL.md|references/SKILL.md.template|
 brewcode/skills/superreview-setup/SKILL.md|references/agent-prompt.md|
 brewcode/skills/superreview-setup/SKILL.md|references/report-template.md|
@@ -152,7 +154,7 @@ skill_refs_snapshot() {
         printf '%s\n' "$_decl" | while IFS='|' read -r _s _rel _open; do
             printf '== %s\n' "$_dir/$_rel"
             if [ -n "$_rev" ]; then git show "$_rev:$_dir/$_rel" 2>/dev/null || true; else cat "$_dir/$_rel" 2>/dev/null || true; fi |
-                awk -v o="$_open" 'o == "" { print; next } !on && index($0, o) { on = 1 } on { print } on && $0 == "EOF" { exit }' |
+                awk -v o="$_open" 'BEGIN { end = o ~ /[{]$/ ? "}" : "EOF" } o == "" { print; next } !on && index($0, o) { on = 1 } on { print } on && $0 == end { exit }' |
                 strip_meta_for_diff marker
         done
         return 0

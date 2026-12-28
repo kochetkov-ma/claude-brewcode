@@ -58,7 +58,7 @@ Without a prompt you get `status` if the documents exist, else `install`.
 | `install` | writes the documents and the loading rule. If all three documents exist, it goes on as `upgrade` |
 | `install only src/billing, no rules` | the same for one folder, without the question about rules. If the documents exist, it adds rows for that folder |
 | `upgrade` | finds rows whose file or symbol is gone, shows old and new, and repairs them. Your wording and all other rows stay. It also renews the loading rule, unless you edited it |
-| `upgrade, read the code again` | also reads the files that changed since the last update and adds new rows under `## Added <date>` |
+| `upgrade, read the code again` | also reads the files that changed since your code was last read this way and adds new rows under `## Added <date>` |
 | `disable`, `enable` | parks the loading rule as `convention.md.disabled` and restores it |
 | `uninstall` | removes the loading rule and keeps the documents |
 | `purge` | also deletes the three documents, after one question. To start over, run `purge`, then `install` |
@@ -82,6 +82,7 @@ An `install` that was stopped is finished by the next one; in the first ten minu
 ## Good to know
 
 - Do not write to Claude while its agents work: outside auto mode Claude Code may then ask for permission before every further step. The report names the rules that end these questions; they hold until the next plugin update.
+- An `upgrade` does not move the date `last_updated` in the documents: it is the day on which a whole document was last compared with the code. [freshness-setup](/brewcode/skills/freshness-setup/) does that by itself.
 - You can edit the documents by hand. To shorten them, use [text-optimize](/brewtools/skills/text-optimize/).
 - Rules that you accepted stay after every mode, `purge` included. Lines in `CLAUDE.md` that name the documents stay too, and keep them loaded after `disable`.
 - If you already have a file of your own with one of the three names, nothing is written: `.claude/convention/testing-conventions.md is hand-written, nothing changed: rename it first`.

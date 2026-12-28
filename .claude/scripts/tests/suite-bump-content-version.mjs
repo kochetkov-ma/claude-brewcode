@@ -110,25 +110,26 @@ const skill = (ver, fmExtra, body) => `---\nname: s\nuser-invocable: true\n${fmE
     assert.deepEqual(bump, { sh: moved, bash: moved }, 'any body or emitted reference/template change, near-miss marker, absent content_version or untagged one must move to the new release');
 }
 
-// GIVEN skills that DECLARE their emitted units (whole file, or a heredoc region of a script)
-// WHEN only non-emitted bytes change (SKILL.md body, read-only reference, script code outside the heredoc) THEN content_version stays;
-// WHEN an emitted unit changes (template file, heredoc body, emitted file absent at the tag) THEN it moves to 2.0.0
+// GIVEN skills that DECLARE their emitted units (whole file, a heredoc of a script, or its function that writes the keys)
+// WHEN only non-emitted bytes change (SKILL.md body, read-only reference, script code outside both) THEN content_version stays;
+// WHEN an emitted unit changes (template file, heredoc body, stamped key, emitted file absent at the tag) THEN it moves to 2.0.0
 {
-    const script = (code, line) => `#!/bin/sh\n${code}\ninstall() {\n    cat >"$RULE" <<EOF\n---\nversion: "$_pv"\n---\n# Rule\n${line}\nEOF\n}\n`;
-    const emits = ['keep', 'tpl', 'here', 'new'].flatMap(d => [`${d}/SKILL.md|references/guide.md|`, `${d}/SKILL.md|scripts/run.sh|cat >"$RULE" <<EOF`]).join('\n');
-    const skillSet = (d, { body = '# S', guide = 'Template A.\n', layers = 'Layer v1.\n', code = 'old_code', line = 'Read docs.' } = {}, v1 = {}) => ({
+    const script = (code, line, keys = 'version') => `#!/bin/sh\nstamped() {\n    put "${keys}"\n}\n${code}\ninstall() {\n    cat >"$RULE" <<EOF\n---\nversion: "$_pv"\n---\n# Rule\n${line}\nEOF\n}\n`;
+    const emits = ['keep', 'tpl', 'here', 'keys', 'new'].flatMap(d => [`${d}/SKILL.md|references/guide.md|`, `${d}/SKILL.md|scripts/run.sh|cat >"$RULE" <<EOF`, `${d}/SKILL.md|scripts/run.sh|stamped() {`]).join('\n');
+    const skillSet = (d, { body = '# S', guide = 'Template A.\n', layers = 'Layer v1.\n', code = 'old_code', line = 'Read docs.', keys } = {}, v1 = {}) => ({
         [`${d}/SKILL.md`]: ['marker', skill('1.0.0', '', v1.body ?? '# S'), skill('1.0.1', '', body)],
         [`${d}/references/guide.md`]: [null, v1.guide === undefined ? 'Template A.\n' : v1.guide, guide],
         [`${d}/references/layers.md`]: [null, 'Layer v1.\n', layers],
-        [`${d}/scripts/run.sh`]: [null, script('old_code', 'Read docs.'), script(code, line)],
+        [`${d}/scripts/run.sh`]: [null, script('old_code', 'Read docs.'), script(code, line, keys)],
     });
     const declared = contentVersions('declared', {
         ...skillSet('keep', { body: '# S rewritten, P3 dropped', layers: 'Layer v2.\n', code: 'new_code; return 0' }),
         ...skillSet('tpl', { guide: 'Template B.\n' }),
         ...skillSet('here', { line: 'Read docs first.' }),
+        ...skillSet('keys', { keys: 'version code_read' }),
         ...skillSet('new', {}, { guide: null }),
     }, emits);
-    const want = { 'keep/SKILL.md': '1.0.0', 'tpl/SKILL.md': '2.0.0', 'here/SKILL.md': '2.0.0', 'new/SKILL.md': '2.0.0' };
+    const want = { 'keep/SKILL.md': '1.0.0', 'tpl/SKILL.md': '2.0.0', 'here/SKILL.md': '2.0.0', 'keys/SKILL.md': '2.0.0', 'new/SKILL.md': '2.0.0' };
     assert.deepEqual(declared, { sh: want, bash: want }, 'a declared skill moves content_version only when an emitted unit changes');
 }
 

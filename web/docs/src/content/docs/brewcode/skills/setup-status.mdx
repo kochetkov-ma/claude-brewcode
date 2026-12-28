@@ -4,11 +4,11 @@ description: "Shows every brewcode setup of a project and what it needs; apply i
 order: 1118
 ---
 
-import { Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
+import { Callout, Card, CardGrid, Spoiler, UpdateNotice } from '../../../../components/mdx';
 
 # setup-status
 
-A brewcode setup writes files into your project: conventions, agents, a review command. This skill looks after all seven [setups](#the-seven-setups) at once:
+A brewcode setup writes files into your project: conventions, agents, a review command. This skill looks after all eight [setups](#the-eight-setups) at once:
 
 | You type | What happens |
 |---|---|
@@ -16,6 +16,10 @@ A brewcode setup writes files into your project: conventions, agents, a review c
 | `/brewcode:setup-status apply` | all of it is done: installed, repaired, upgraded. It asks nothing |
 
 `apply` skips those whose plugin you do not have and names the install command. The skill needs Node.js 20 or newer.
+
+<Callout type="warning" title="One of the eight goes on working by itself">
+  After [freshness-setup](/brewcode/skills/freshness-setup/) Claude checks and corrects your instruction files and documentation after long tasks, without asking, and that costs tokens. To do without it, see [what `apply` leaves alone](#what-it-leaves-alone).
+</Callout>
 
 ## Set up everything with one command
 
@@ -45,6 +49,7 @@ To keep a setup out for good, write its name into `.claude/setup-skip.txt`, one 
 
 ```text
 teams-setup one person works here
+freshness-setup no checks by themselves
 ```
 
 To get it back, name it: `apply teams-setup`, or run its `install`. That takes the line out again.
@@ -70,14 +75,14 @@ One word sets the size for the four setups that have one:
 
 ### Time and price
 
-All seven setups in a project that has none of them:
+Seven setups in a project that has none of them:
 
 | Files in Git | `fast` | standard | `max` |
 |---|---|---|---|
 | up to about 300 | 10 minutes, 2 US dollars | 13 minutes, 3 dollars | 24 minutes, 8 dollars |
 | more than 300, measured at 700 | 14 minutes, 4 dollars | 40 minutes, 19 dollars | not measured |
 
-These are rounded sums of setups measured one by one, at API prices. With a subscription a run counts against your limits instead. In the larger project `teams-setup` alone takes 29 of the 40 minutes and 14 of the dollars.
+These are rounded sums of setups measured one by one, at API prices. For the eighth, `freshness-setup`, `apply` adds one minute and 0.20 dollars; [its later checks](/brewcode/skills/freshness-setup/#what-it-costs) are not included. With a subscription a run counts against your limits instead. In the larger project `teams-setup` alone takes 29 of the 40 minutes and 14 of the dollars.
 
 ### When it does not start
 
@@ -109,6 +114,7 @@ A project whose search lost its server and whose team is from an older release (
 | superreview-setup | **missing** | | `/brewcode:superreview-setup install` |
 | task-board-setup | **missing** | | `/brewtools:task-board-setup install` |
 | memory-sync-setup | **missing** | left out on purpose: removed 2026-12-22 | `/brewdoc:memory-sync-setup install` |
+| freshness-setup | **missing** | | `/brewcode:freshness-setup install` |
 
 Now type `apply`, or run single commands yourself, `broken` rows before `stale` ones. A `missing` row is an offer, not a fault. Names narrow the table: `/brewcode:setup-status brewtools` or `/brewcode:setup-status teams-setup`.
 
@@ -124,7 +130,7 @@ In the report a mark stands before the state: `🔴` broken, `🔵` stale, `🟢
 | **modified** | you edited a copied file | none, your version stays |
 | **custom** | the project starts the hook with its own launcher | none |
 | **disabled** | switched off | `enable`. None for a server that is off in `/mcp`: switch it on there |
-| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while a folder above has the setup, or files of your own stand at the same paths |
+| **missing** | not installed, or uninstalled with your documents or tasks kept | `install`, or `upgrade` for a kept task board. None while a folder above has the setup, the freshness check is installed for all your projects, or files of your own stand at the same paths |
 | **n/a** | the plugin is not installed for this project, or it is turned off | `claude plugin install ...` or `claude plugin enable ...` |
 
 `current` does not look inside the files: whether a review still names agents that exist, `/brewcode:superreview-setup status` tells you. A new release alone does not make a row `stale`: the version compared is that of the text a setup writes ([Artifact metadata](/brewcode/overview/#artifact-metadata)).
@@ -142,7 +148,7 @@ In the report a mark stands before the state: `🔴` broken, `🔵` stale, `🟢
 
 </Spoiler>
 
-## The seven setups
+## The eight setups
 
 | Setup | Plugin | Gives the project |
 |-------|---|-------------------|
@@ -153,6 +159,7 @@ In the report a mark stands before the state: `🔴` broken, `🔵` stale, `🟢
 | [superreview-setup](/brewcode/skills/superreview-setup/) | brewcode | the review command `/superreview` |
 | [task-board-setup](/brewtools/skills/task-board-setup/) | brewtools | a task board in files |
 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | brewdoc | a command that keeps instruction files true |
+| [freshness-setup](/brewcode/skills/freshness-setup/) | brewcode | checks of these files after long tasks, by themselves |
 
 `apply` runs them in the order of [Full Setup](/full-setup/#by-hand), because later setups build on earlier ones.
 

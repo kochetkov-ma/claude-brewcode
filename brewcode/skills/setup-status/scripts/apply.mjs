@@ -13,7 +13,7 @@ import { foldersAbove, noteSkip, run as teamRun } from '../../teams-setup/script
 import { isProfile, pluginRoot, report, ROSTER, SKIP } from './setup-status.mjs';
 
 // Run order: each one reads what those before it wrote (a new board takes over the agents of the team); the time limit comes last, it would cut the agents of the others.
-const ORDER = ['semble-setup', 'convention-setup', 'teams-setup', 'task-board-setup', 'superreview-setup', 'memory-sync-setup', 'agent-deadline-setup'];
+const ORDER = ['semble-setup', 'convention-setup', 'teams-setup', 'task-board-setup', 'superreview-setup', 'memory-sync-setup', 'freshness-setup', 'agent-deadline-setup'];
 const WRITES_AGENTS = ['teams-setup', 'superreview-setup'];
 // Where the board keeps things, as `slots.md` of superreview-setup says it; folders up to 7.x are gone after an upgrade.
 const TIERS = "TRACKER_LABEL='.claude/features board (read-only)' SPEC_LOCATION='.claude/features/tasks/*/spec*.md, .claude/features/tasks/*/design.md' PLAN_LOCATION='.claude/features/**'";

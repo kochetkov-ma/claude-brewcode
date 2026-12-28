@@ -33,6 +33,7 @@ The plugins and mods are free. What Claude does with them counts as usual: again
 
 - Setting up a project with `/brewcode:setup-status apply` takes about 3 US dollars at API prices with up to 300 files and 19 dollars with 700; `fast` is cheaper. [Time and price](/brewcode/skills/setup-status/#time-and-price).
 - `++m`, `++r` and a deep `/superreview` start several agents, so they use more than a plain prompt.
+- After `/brewcode:setup-status apply` Claude checks and corrects outdated instruction files and documentation by itself after long tasks: about 0.15 dollars per file. [Limit it or switch it off](/brewcode/skills/freshness-setup/#what-it-costs).
 - `claude plugin details brewcode@claude-brewcode` shows how many tokens a plugin adds to every session.
 
 </Spoiler>
@@ -47,7 +48,7 @@ You install, update and remove both in the same way. A plugin adds commands and 
 
 On purpose. Most skills write files into your project or update your installation, so they run only when you type the command. Asking for one in other words does not start it.
 
-Four skills are different: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human` and `/brewdoc:memory-sync-setup`. "Share this as a link" or "make this README sound human" is enough.
+Five skills are different: `/brewdoc:publish`, `/brewtools:text-optimize`, `/brewtools:text-human`, `/brewdoc:memory-sync-setup` and `/brewcode:freshness-setup`. "Share this as a link" or "make this README sound human" is enough.
 
 `/memory-sync`, which that setup writes into a project, Claude usually starts too after a large task, because one line in `CLAUDE.md` asks for it. How to stop that: [memory-sync-setup](/brewdoc/skills/memory-sync-setup/).
 
@@ -83,7 +84,7 @@ First run `uninstall` of the setups in each project, while the plugins still exi
 
 **By itself.** Small scripts on your machine:
 
-- brewcode: at the start of a session it looks for a new release and checks that the code search can run. After a compaction it reminds Claude of the task. [Hooks](/brewcode/hooks/)
+- brewcode: at the start of a session it looks for a new release and checks that the code search can run. After a compaction it reminds Claude of the task. In projects with [freshness-setup](/brewcode/skills/freshness-setup/) it makes Claude correct overdue instruction files and documentation after a long task. [Hooks](/brewcode/hooks/)
 - the mods for placeholders and reminders read each prompt you send, to find `++` words and due reminders
 - the mod for plan-mode effort works only while Claude plans
 

@@ -359,6 +359,12 @@ test('GIVEN a roster row that is a path WHEN any command moves or deletes THEN n
   assert.deepEqual(got, Array(3).fill([{ rc: 1, out: [`FAIL ${T1}: "${ESCAPE}" is not an agent id, fix the row; nothing changed`] }, files]), 'the row stops the command first');
 });
 
+test('GIVEN the install instruction WHEN its paths into the plugin are listed THEN each one exists, the freshness text among them', () => {
+  const paths = [...new Set([...readFileSync(join(SKILL, 'references/mode-install.md'), 'utf8').matchAll(/<(?:skill|abs path)>\/([\w./-]+\w)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(paths.map((path) => [path, fs.existsSync(join(SKILL, path))]), ['../freshness-setup/references/freshness.md', '../superreview-setup/references/slots.md',
+    '../superreview-setup/scripts/generate.sh', 'references/agent-template.md', 'scripts/team.mjs'].map((path) => [path, true]), 'paths of mode-install.md');
+});
+
 test('GIVEN the real command WHEN it runs THEN rc is 0, 1 or 2 and hostile arguments stay data', () => {
   const root = world({ [T1]: oldTeam('legacy-absent', [OLD.accept]), [`${AG}api-dev.md`]: agent('api-dev') });
   const bin = join(BASE, 'team-link.mjs');

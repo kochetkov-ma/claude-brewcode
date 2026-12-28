@@ -1,6 +1,6 @@
 ---
 title: "Hooks"
-description: "The two brewcode hooks: a notice at session start about updates or a broken code search, and a short reminder after a compaction"
+description: "The three brewcode hooks: a notice at session start, a short reminder after a compaction, and the check of overdue files after a long task"
 order: 13
 ---
 
@@ -8,12 +8,13 @@ import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx'
 
 # Hooks
 
-Brewcode registers two hooks. One runs when a session starts, one after a compaction. Both write nothing into your project and never block anything.
+Brewcode registers three hooks. They run when a session starts, after a compaction and when Claude has finished an answer. The scripts themselves write nothing into your project. The third one can make Claude go on and correct files, but only in projects where you set that up.
 
 | Hook | When | What it does |
 |------|------|--------------|
 | `session-start.mjs` | a new session starts | shows you a line if something needs your attention, else nothing |
 | `compact-recall.txt` | after a compaction, manual or automatic | tells Claude to go on with the original task |
+| `freshness.sh` | Claude has finished an answer | silent without [`freshness-setup`](/brewcode/skills/freshness-setup/). With it: after a long task Claude checks the files that are overdue |
 
 <ModPromo variant="strip" />
 
@@ -42,9 +43,25 @@ The original task and its limits are in the compact summary: continue that task,
 If TaskList is available, call it before creating tasks: a task graph made before the compaction still exists, and the built-in reminder can lag or look empty.
 ```
 
+## At the end of a task
+
+In a project with [`freshness-setup`](/brewcode/skills/freshness-setup/) you can see this line, and Claude goes on by itself. It compares the named files with the code and corrects them, which costs tokens:
+
+```text
+🟢 Main task finished. 🔵 Freshness sync: CLAUDE.md, .claude/rules/api.md
+```
+
+It appears only in auto mode or bypassPermissions, never in `claude -p`, and only after a long task: [When a check runs](/brewcode/skills/freshness-setup/#when-a-check-runs). Each file comes at most once per session. For files you do not want changed by themselves the line only names them:
+
+```text
+🔵 Freshness: due, not touched: .claude/agents/orders.md
+```
+
+To switch it off in a project: `/brewcode:freshness-setup disable`.
+
 ## Node.js
 
-The start hook needs Node.js 14.13.1 or newer and [finds it itself](/mods/overview/#node-runtime); the `UPDATE` line needs Node.js 18. Without Node.js a message tells you so once a day, and the reminder after a compaction still works.
+The hooks at the start and at the end need Node.js 14.13.1 or newer and [find it themselves](/mods/overview/#node-runtime); the `UPDATE` line needs Node.js 18. Without Node.js a message tells you so once a day, and the reminder after a compaction still works.
 
 ## Turn them off
 

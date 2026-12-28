@@ -26,7 +26,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
    ```
 
 2. `/reload-plugins`.
-3. Try it: type `++` in a prompt, `Tab` inserts a name. Then set up your project: open it, press Shift+Tab until auto mode shows, type `/brewcode:setup-status apply`. It asks nothing, names time and price first, and commits nothing. By hand: [Full Setup](https://doc-claude.brewcode.app/full-setup/).
+3. Try it: type `++` in a prompt, `Tab` inserts a name. Then set up your project: open it, press Shift+Tab until auto mode shows, type `/brewcode:setup-status apply`. It asks nothing, names time and price first, and commits nothing. It also installs a check that later corrects outdated instruction files and documentation by itself and costs tokens ([freshness-setup](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/)); without it: `apply everything except freshness`. By hand: [Full Setup](https://doc-claude.brewcode.app/full-setup/).
 
 ## Update
 
@@ -41,7 +41,7 @@ Do it yourself with the steps below, or paste this into Claude Code: `Read https
      ```
 
 3. `/reload-plugins`.
-4. In each project that uses a brewcode setup, in auto mode: `/brewcode:setup-status apply`, then commit the result. An update does not touch files a setup has already written into a project; `apply` upgrades and repairs them without questions and keeps your edits (for the rules of the task board as saved copies). It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`. Only some of them? `apply only what is stale or broken`, or write a setup you never want into `.claude/setup-skip.txt`. By hand: `/brewcode:setup-status` shows a table with the command for each; run `broken` rows before `stale` ones, one per session.
+4. In each project that uses a brewcode setup, in auto mode: `/brewcode:setup-status apply`, then commit the result. An update does not touch files a setup has already written into a project; `apply` upgrades and repairs them without questions and keeps your edits (for the rules of the task board as saved copies). It needs brewcode, and it also installs the setups you do not have yet; it names time and price first. New since 8.6.0 is [freshness-setup](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/): after long tasks in auto mode Claude then corrects outdated instruction files and documentation without asking, about 0.15 US dollars per file. If you do not want that, write `freshness-setup` into `.claude/setup-skip.txt` before you run `apply`. To upgrade only one, run its own `upgrade`, for example `/brewtools:task-board-setup upgrade`. Only some of them? `apply only what is stale or broken`, or write a setup you never want into `.claude/setup-skip.txt`. By hand: `/brewcode:setup-status` shows a table with the command for each; run `broken` rows before `stale` ones, one per session.
 
 ## After an update
 

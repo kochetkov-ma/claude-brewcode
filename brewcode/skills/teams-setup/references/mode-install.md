@@ -46,7 +46,7 @@ This runs before step 5, so that no profile ever points to a missing contract.
 
 ## 5. Writers
 
-One `brewcode:agent-creator` (`model: "opus"`, for `fast` `"sonnet"`) per up to three neighbouring domains, all in one message. `<PLUGIN>` and `<date>` are the `Version` and `Last update` rows of `team.md`. A model the user asked for the team goes into CONTEXT.
+One `brewcode:agent-creator` (`model: "opus"`, for `fast` `"sonnet"`) per up to three neighbouring domains, all in one message. `<PLUGIN>` is the `Version` row of `team.md`. A model the user asked for the team goes into CONTEXT.
 
 ```text
 GOAL: write the profiles <names> for team <team>. They are loaded on every task of that domain, so each line must change what the agent does.
@@ -54,7 +54,7 @@ ROLE: you own .claude/agents/{<names>}.md and .claude/teams/<team>/refs/{<names>
 SCOPE: read <domain paths>, <rules, conventions, docs>, .claude/teams/<team>/team.md. Not team.md itself, not project code.
 CONTEXT: roster <name: domain, for all agents>. Findings: <facts of these domains>.
 CONSUMER: the main session picks an agent by its description; the agent works from its profile.
-DONE: files follow <abs path>/references/agent-template.md; every path, command and number was checked in the repo; nothing trimmed to reach a size; version <PLUGIN>, last_updated <date>. Return per file: path, description, open doubts.
+DONE: files follow <abs path>/references/agent-template.md; every path, command and number was checked in the repo; nothing trimmed to reach a size; version <PLUGIN>. Every profile and refs file gets the freshness fields as .claude/freshness.md says, without that file as <abs path>/../freshness-setup/references/freshness.md says. Return per file: path, description, open doubts.
 ```
 
 Go on when every writer has reported. A profile that is missing gets one more writer. If that fails too, delete its row from `team.md` and say so in the report. Every writer refused by the permission mode: `remove <team> --undo --apply` if this run created the team, else leave it as it is; report that it needs auto mode, stop.
