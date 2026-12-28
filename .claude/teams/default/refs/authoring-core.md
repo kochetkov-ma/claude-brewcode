@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-27"
+update_every: 7d
+---
+
 # authoring-core: details for some tasks
 
 ## Claude Code update

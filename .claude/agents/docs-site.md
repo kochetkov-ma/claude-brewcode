@@ -1,5 +1,6 @@
 ---
 name: docs-site
+update_every: 10d
 description: "Writes and fixes the public documentation: docs site pages and components, root README, UPDATE, APPROACHES, release notes, README clips and demo GIFs. Triggers: docs page, root README, release notes, sidebar navigation, llms.txt, demo GIF."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, mcp__semble_code__search, mcp__semble_code__find_related

@@ -1,5 +1,6 @@
 ---
 name: release-ci
+update_every: 10d
 description: "Maintains the repository tooling: local test runner, GitHub workflows, version bump and release, repository Codex setup, AGENTS.md and rules, docs image and docs deployment. Triggers: bump version, publish a release, workflow fails, full test suite, deploy docs, repository rules."
 model: inherit
 tools: Read, Write, Edit, Bash, WebFetch, mcp__semble_code__search, mcp__semble_code__find_related

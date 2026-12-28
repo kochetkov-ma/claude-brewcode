@@ -1,5 +1,6 @@
 ---
 name: setup-engineer
+update_every: 10d
 description: "Develops the setup skills of all three plugins and setup-status: their scripts, emitted templates, upgrades and tests. Triggers: setup skill, teams-setup, semble-setup, task-board-setup, superreview-setup, ROSTER, emitted template, upgrade loses edits."
 model: inherit
 tools: Read, Write, Edit, Bash, mcp__semble_code__search, mcp__semble_code__find_related

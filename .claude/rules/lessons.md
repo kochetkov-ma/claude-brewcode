@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-27"
+update_every: 7d
+---
+
 # Lessons
 
 - Authoring refs drifted 31 CC releases and CI pinned an older CC than the refs claimed -> on each refresh bump `CLAUDE_CODE_VERSION` (validate.yml only) with every `verified_on` (mods: only `mods-symbols.md`) `checked on` in `hooks-events.md` and `Ref ver` in `hook-creator.md`, then run `mods-ref-check.mjs`, `suite-creator-contract.mjs` and `suite-hook-refs.mjs` -> one version for docs and gates.
@@ -51,3 +56,6 @@
 - "Full authorization, do not ask" made Opus skip the confirmation of `ci-tests` and merge, 2 of 2: a sentence shared by all skills ("no question at all, finish the work") contradicted the gate -> remove the contradiction, repeat the rule where the act begins ("entry check"), and measure it with the owner's own long prompts -> short test prompts passed.
 - Cutting tests saved little time where shared setup was the cost, and the smaller suite stayed green although guards were gone -> profile and shared setup first, then compare names and coverage, then an agent that wrote none of it breaks the code and runs old against new -> a green run cannot show a missing test.
 - With the rule "few tests" later sessions also dropped a range check from the product code (0 of 4 kept it, 8 of 8 without the rule), all tests green -> the rule says that the code still refuses bad values, and new rules are measured on later sessions, code and tests -> a rule works beyond the place it was written for.
+- `freshness-setup` was green in 39 tests and two trial projects; run in clones of 37 real projects it broke the checks of 6 and took shipped skills, a Docker Hub text and CVs -> before the release run a setup that edits existing files in clones of all projects, each project's own checks before and after -> two pilots do not show what other tools read.
+- The Stop hook counted tool calls; Sonnet and Opus put several steps into one Bash call, so ten long live jobs ended without a check -> a commit counts like an agent, and a threshold is measured on real jobs of each model tier -> the same work is 40 calls for one model and 11 for another.
+- Haiku forgot what an instruction said to do after the agents had reported -> the last line of the agent's report names the next steps -> the latest text wins over a file read ten minutes ago.

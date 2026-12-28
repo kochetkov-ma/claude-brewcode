@@ -1,5 +1,7 @@
 ---
 name: memory-sync
+last_updated: "2026-12-22"
+update_every: 14d
 description: Check this repository's own instructions against the current code, remove repeats and stale facts, and shorten them. Only when the user asks for it.
 ---
 

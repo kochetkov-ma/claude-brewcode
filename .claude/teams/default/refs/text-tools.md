@@ -1,3 +1,8 @@
+---
+last_updated: "2026-12-23"
+update_every: 7d
+---
+
 # text-tools: details for some tasks
 
 ## The generator of the Codex copies stops
