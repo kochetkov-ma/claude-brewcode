@@ -1,14 +1,14 @@
 ---
 id: T-SETUP-SELF-UPDATE
 title: "freshness-setup: everything Claude reads in a project keeps itself true"
-status: progress
+status: closed
 priority: P2
 owner: claude
 epic:
 spec: short
 created: 2026-12-28
-closed:
-note:
+closed: 2026-12-28T22:26:50.347Z
+note: released in 8.6.0
 ---
 
 ## Context
@@ -16,7 +16,7 @@ Files that Claude reads in a project (agents, skills, rules, CLAUDE.md, conventi
 Phase now: design. Implementation starts with the owner's go.
 
 ## Acceptance
-- [ ] S1 The format is defined in one text, and everything of ours that writes such files refers to it
-- [ ] S2 `/brewcode:freshness-setup` installs, changes the mode, switches off and removes; dates, periods, protocols, limits and edits of the owner survive a second run and an upgrade
-- [ ] S3 An overdue file is corrected and dated after the task of a session, a fresh one stays untouched, nobody is asked; measured on Haiku and Sonnet for an agent, a rule and CLAUDE.md
-- [ ] S4 It is decided and written down how files that are the same in every project, and the plugin itself, stay current
+- [x] S1 The format is defined in one text, and everything of ours that writes such files refers to it
+- [x] S2 `/brewcode:freshness-setup` installs, changes the mode, switches off and removes; dates, periods, protocols, limits and edits of the owner survive a second run and an upgrade
+- [x] S3 An overdue file is corrected and dated after the task of a session, a fresh one stays untouched, nobody is asked; measured on Haiku and Sonnet for an agent, a rule and CLAUDE.md
+- [x] S4 It is decided and written down how files that are the same in every project, and the plugin itself, stay current
