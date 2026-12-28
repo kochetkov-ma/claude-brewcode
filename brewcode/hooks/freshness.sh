@@ -8,7 +8,7 @@ has_global() {
   global_md=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/CLAUDE.md
   link_hops=0
   while [ -L "$global_md" ] && [ "$link_hops" -lt 20 ]; do
-    link_target=$(/usr/bin/readlink "$global_md" 2>/dev/null) || return 1
+    link_target=$(/usr/bin/readlink "$global_md" 2>/dev/null || /bin/readlink "$global_md" 2>/dev/null) || return 1
     case "$link_target" in /*) global_md=$link_target ;; *) global_md=${global_md%/*}/$link_target ;; esac
     link_hops=$((link_hops + 1))
   done

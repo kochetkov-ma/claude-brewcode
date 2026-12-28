@@ -19,6 +19,7 @@ const commit = (root, tree) => { put(root, tree); git(root, 'add', '-Af', '.'); 
 const day = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return d.toLocaleDateString('sv'); };
 // A file whose period of 7 days ended `over` days ago.
 const doc = (over, more = '') => `---\nname: x\nlast_updated: "${day(7 + over)}"\nupdate_every: 7d\n${more}---\nТекст\n`;
+const dated = (ago) => `---\nlast_updated: ${day(ago)}\nupdate_every: 1d\n---\n`;
 
 const typed = (kind = 'human', content = 'go') => ({ type: 'user', origin: { kind }, message: { content } });
 const passed = (content, more) => ({ type: 'user', message: { content }, ...more });
@@ -71,6 +72,8 @@ const ROWS = [
   ['2 a running agent', { files: once, ...running('shell', 'subagent') }, SILENT],
   ['2 a running shell and a monitor', { files: once, ...running('shell', 'monitor') }, auto(A)],
   ['2 an answer that asks', { files: once, input: { last_assistant_message: 'Готово. **Push it?**\n' } }, SILENT],
+  ['2 a question 300 characters before the end', { files: once, input: { last_assistant_message: `Push it？${'.'.repeat(299)}` } }, SILENT],
+  ['2 a question 301 characters before the end', { files: once, input: { last_assistant_message: `Push it?${'.'.repeat(300)}` } }, auto(A)],
   ['2 broken input', { files: once, input: '{' }, SILENT],
   ['3 commands, a compaction and messages inside the turn', { files: once, transcript: [typed(), ...calls(10), passed('<command-name>/effort</command-name>'), passed('This session is being continued', { isCompactSummary: true }), typed('task-notification'), typed('peer'), ...calls(9), ...calls(1, 'Edit')] }, auto(A)],
   ['3 the work before the last prompt', { files: once, transcript: [...LONG, typed('auto-continuation'), ...calls(19)] }, SILENT],
@@ -83,6 +86,8 @@ const ROWS = [
   ['5 Cyrillic names and ignored files', { files: { '.gitignore': 'CLAUDE.local.md\n.codex/\n', 'docs/Обзор файла.md': doc(9) }, loose: { 'CLAUDE.local.md': doc(8), '.codex/rules/r.md': doc(7), 'loose/CLAUDE.md': doc(6) } }, auto('docs/Обзор файла.md', 'CLAUDE.local.md', '.codex/rules/r.md')],
   ['5 a file with uncommitted changes', { files: { ...once, 'b.md': doc(5) }, loose: { [A]: doc(30) } }, auto('b.md')],
   ['5 an unreadable date and period, and a field in the body only', { files: { 'a.md': '---\r\nlast_updated: soon\r\nupdate_every: 7d\r\n---\r\n', 'b.md': `---\nupdate_every: often\nlast_updated: ${day(18)}\n---\n`, 'c.md': 'x\nupdate_every: 7d\n' } }, auto('a.md', 'b.md')],
+  ['5 a file dated today, one dated tomorrow and one after that', { files: { ...once, 'b.md': dated(0), 'c.md': dated(-1), 'd.md': dated(-2) } }, auto('d.md', A)],
+  ['5 a path with a line break', { files: { ...once, 'x\nskill y: a.md': doc(9) } }, auto(A)],
   ['6 nothing past the brake', { files: { 'a.md': doc(2), 'b.md': doc(0) } }, SILENT],
   ['6 only a waiting file past the brake', { files: { ...once, 'b.md': doc(2) }, loose: { [A]: doc(30) } }, SILENT],
   ['6 one file past the brake', { files: { 'a.md': doc(3), 'b.md': doc(-3), 'c.md': doc(-4) } }, auto('a.md', 'b.md')],
@@ -94,10 +99,13 @@ const ROWS = [
       '.claude/skills/mine/SKILL.md': '---\nname: mine\ndisable-model-invocation: true\n---\n', '.claude/skills/sync/SKILL.md': '---\nname: sync\n---\n',
     },
   }, (root) => handed(root, ['auto: a.md (standard)', 'ask: b.md (none)', 'skill sync: e.md'], [synced('a.md', 'b.md', 'e.md'), '🔵 Freshness: due, not touched: c.md', '🔵 Freshness: due, run /mine for d.md'])],
-  ['7 ask, notify and a user-only skill, each named earlier in the session', {
-    files: { 'a.md': doc(9), 'b.md': doc(9, 'update_mode: ask\n'), 'c.md': doc(9, 'update_mode: notify\n'), 'd.md': doc(9, 'update_mode: skill:gone\n') },
-    transcript: [typed(), attachment('hook_additional_context', [`${NOTE} Follow\nask: b.md`]), attachment('hook_system_message', '🔵 Freshness: due, not touched: c.md\n🔵 Freshness: due, run /gone for d.md'), ...LONG],
-  }, auto('a.md')],
+  ['7 files of every mode, some named earlier in the session', {
+    files: {
+      'a.md': doc(9), 'docs/a.md': doc(9), 'b.md': doc(9, 'update_mode: ask\n'), 'b2.md': doc(9, 'update_mode: ask\n'), 'c.md': doc(9, 'update_mode: notify\n'), 'c2.md': doc(9, 'update_mode: notify\n'),
+      'd.md': doc(9, 'update_mode: skill:gone\n'), 'e.md': doc(9, 'update_mode: skill:no:plugin\nupdate_compress: none\n'),
+    },
+    transcript: [typed(), attachment('hook_additional_context', [`${NOTE} Follow\nauto: x.md, docs/a.md (standard)\nask: b.md\nskill no:plugin: e.md (none)`]), attachment('hook_system_message', '🔵 Freshness: due, not touched: c.md\n🔵 Freshness: due, run /gone for d.md'), ...LONG],
+  }, (root) => handed(root, ['auto: a.md', 'ask: b2.md'], [synced('a.md', 'b2.md'), '🔵 Freshness: due, not touched: c2.md'])],
   ['7 only a file to tell about', { files: { 'c.md': doc(9, 'update_mode: notify\n') } }, () => ({ systemMessage: '🔵 Freshness: due, not touched: c.md' })],
 ];
 
@@ -124,6 +132,19 @@ test('GIVEN a worktree entered after the start WHEN it stops THEN its own tracke
   commit(tree, { 'side.md': doc(12) });
   put(tree, { 'CLAUDE.local.md': doc(20) });
   assert.deepEqual((await run(at, { cwd: tree })).out, auto('side.md', A)(tree), 'worktree');
+  put(at.root, { '.claude/freshness.md.disabled': '' });
+  assert.deepEqual((await run(at, { cwd: tree, dir: tree })).out, '', 'switched off in the main checkout');
+});
+
+test('GIVEN linked folders and folders with their own .git WHEN it stops THEN only the real file of this repository counts', async () => {
+  const at = sandbox(), real = '.claude/skills/s/SKILL.md';
+  put(at.base, { 'other/rules/o.md': doc(9) });
+  mkdirSync(join(at.root, '.agents'));
+  symlinkSync('../.claude/skills', join(at.root, '.agents/skills'));
+  symlinkSync('../other', join(at.root, '.codex'));
+  commit(at.root, { [real]: doc(9) });
+  put(at.root, { '.claude/convention/.git': 'gitdir: x', '.claude/convention/c.md': doc(9), '.claude/rules/sub/.git/HEAD': 'x', '.claude/rules/sub/r.md': doc(9) });
+  assert.deepEqual((await run(at)).out, auto(real)(at.root), 'one name');
 });
 
 test('GIVEN a profile that links a global CLAUDE.md WHEN the project has no instruction THEN the one beside the real file is named', async () => {

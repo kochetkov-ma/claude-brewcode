@@ -44,10 +44,10 @@ export function readFields(text) {
     raw, skill, mode: skill ? `skill:${skill}` : ['auto', 'ask'].includes(raw) ? raw : 'notify',
   };
 }
-// Days past the period; unreadable date = Infinity.
+// Days past the period; a date that is unreadable or later than tomorrow = Infinity.
 export function overdue({ date, days }) {
   const age = Math.round((Date.parse(localDay(new Date())) - Date.parse((/^\d{4}-\d\d-\d\d/.exec(date) || [])[0])) / 864e5);
-  return Number.isNaN(age) ? Infinity : age - days;
+  return Number.isNaN(age) || age < -1 ? Infinity : age - days;
 }
 
 // '' = Claude can start the skill or command, else why only the user can; one of a plugin counts as there.
@@ -76,8 +76,9 @@ function checkout(dir) {
   return { top, common, prefix, linked: realpathSync(own) !== common };
 }
 
-function instruction(root) {
-  if (existsSync(join(root, '.claude/freshness.md.disabled'))) return undefined;
+// Switched off here or in the main checkout: `disable` there does not reach a linked worktree.
+function instruction(root, common) {
+  if ([root, dirname(common)].some((top) => existsSync(join(top, '.claude/freshness.md.disabled')))) return undefined;
   const memory = join(profile(), 'CLAUDE.md'), global = dirname(attempt(() => realpathSync(memory), memory));
   return [join(root, '.claude/freshness.md'), join(global, 'freshness.md')].find((path) => existsSync(path));
 }
@@ -128,11 +129,15 @@ function isLongTurn(transcript) {
 function saidBefore(transcript) {
   const texts = [];
   for (const line of linesBackwards(transcript)) if (line.includes('Freshness')) texts.push(ownText(parse(line)));
-  return texts.join('\n');
+  return `${texts.join('\n')}\n`;
 }
+// Whole paths as the lists below write them.
+const named = (said, path) => [': ', ', ', ' for '].some((before) => ['\n', ', ', ' (standard)', ' (none)'].some((behind) => said.includes(before + path + behind)));
 
+// Missing, a link (second name or outside the project) or a repository of its own.
+const foreign = (path) => attempt(() => lstatSync(path).isSymbolicLink() || existsSync(join(path, '.git')), true);
 function markdownBelow(folder) {
-  return attempt(() => readdirSync(folder, { withFileTypes: true }), []).flatMap((entry) => {
+  return foreign(folder) ? [] : attempt(() => readdirSync(folder, { withFileTypes: true }), []).flatMap((entry) => {
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : markdownBelow(join(folder, entry.name));
     return entry.isFile() && entry.name.endsWith('.md') ? [join(folder, entry.name)] : [];
   });
@@ -143,14 +148,17 @@ function candidates(root, prefix) {
   const base = join(root, prefix);
   const tracked = gitNames(1, base, 'grep', '--no-color', '--no-recurse-submodules', '--full-name', '-z', '-lE', '^update_every:', '--', '*.md');
   // macOS may store a name decomposed, Git names it composed.
-  const found = KNOWN_FOLDERS.flatMap((folder) => markdownBelow(join(base, folder))).map((path) => path.slice(join(root, '/').length))
+  const ours = (path) => !foreign(join(base, path.split('/')[0]));
+  const found = KNOWN_FOLDERS.filter(ours).flatMap((folder) => markdownBelow(join(base, folder))).map((path) => path.slice(join(root, '/').length))
     .map((path) => (process.platform === 'darwin' ? path.normalize('NFC') : path));
-  return [...new Set([...tracked, ...KNOWN_FILES.map((file) => prefix + file), ...found])];
+  // A control character in a name would write its own lines into the text for Claude.
+  return [...new Set([...tracked, ...KNOWN_FILES.filter(ours).map((file) => prefix + file), ...found])].filter((path) => !/[\p{Cc}\u2028\u2029]/u.test(path));
 }
 
 function dueSoon(root, path) {
   const file = join(root, path), fields = readFields(attempt(() => (lstatSync(file).isFile() ? readFileSync(file, 'utf8') : ''), '')), over = fields && overdue(fields);
-  return fields && over >= -BRAKE_DAYS ? [{ ...fields, path, over }] : [];
+  // Not on the day of its date, however short the period.
+  return fields && over >= -BRAKE_DAYS && over > -fields.days ? [{ ...fields, path, over }] : [];
 }
 
 // A tracked file waits until its changes are committed; an untracked one would be lost with a linked worktree.
@@ -168,25 +176,25 @@ const release = (files) => (files.some((file) => file.over >= BRAKE_DAYS) ? file
 const list = (files, withMark) => files.map((file) => file.path + (withMark && /^(standard|none)$/.test(file.compress) ? ` (${file.compress})` : '')).join(', ');
 
 function answer(input) {
-  const asks = /[?？][\s"'`*_)\]»”]*$/.test(input.last_assistant_message || '');
+  const asks = /[?？]/.test((input.last_assistant_message || '').slice(-300));
   const waits = (input.background_tasks || []).some(({ type, status }) => status === 'running' && ['subagent', 'workflow', 'teammate'].includes(type));
   if (input.agent_id || !['auto', 'bypassPermissions'].includes(input.permission_mode) || asks || waits) return undefined;
   const start = checkout(process.env.CLAUDE_PROJECT_DIR);
   if (!start) return undefined;
   const here = attempt(() => checkout(input.cwd), undefined);
   const { top: root, linked } = here && here.common === start.common ? here : start;
-  const guide = instruction(root);
+  const guide = instruction(root, start.common);
   if (!guide || !isLongTurn(input.transcript_path)) return undefined;
 
   const soon = candidates(root, start.prefix).flatMap((path) => dueSoon(root, path));
-  const files = withoutOpenChanges(root, soon, linked).sort(mostOverdueFirst)
+  const ready = withoutOpenChanges(root, soon, linked), said = ready.length ? saidBefore(input.transcript_path) : '';
+  // Once per session: a declined question, or a file whose date nobody can set, does not come back.
+  const files = ready.filter(({ path }) => !named(said, path)).sort(mostOverdueFirst)
     .map((file) => ({ ...file, group: !file.skill ? file.mode : skillGap(root, file.skill) ? 'tell' : 'skill' }));
   const of = (all, group) => all.filter((file) => file.group === group);
   const bySkill = (all) => [...new Set(all.map((file) => file.skill))].map((skill) => [skill, all.filter((file) => file.skill === skill)]);
-  // Once per session: a declined question and the lines that ask the user for something.
-  const said = files.some((file) => ['ask', 'notify', 'tell'].includes(file.group)) ? saidBefore(input.transcript_path) : '';
-  const sync = release(files.filter(({ group }) => group === 'auto' || group === 'skill' || (group === 'ask' && !/^ask: /m.test(said))));
-  const lines = release(files.filter(({ group }) => (group === 'notify' && !said.includes(NOT_TOUCHED)) || (group === 'tell' && !said.includes(RUN_SKILL))));
+  const sync = release(files.filter(({ group }) => ['auto', 'ask', 'skill'].includes(group)));
+  const lines = release(files.filter(({ group }) => ['notify', 'tell'].includes(group)));
 
   const systemMessage = [
     ...(sync.length ? [SYNCED + list(sync)] : []),
