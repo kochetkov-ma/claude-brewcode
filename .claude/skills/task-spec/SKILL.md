@@ -47,7 +47,7 @@ Read the code the task touches, choose the approach, go to 4.
 | agent | domains | specialty |
 |---|---|---|
 | `authoring-core` | CORE | creator agents, authoring references, validators and hooks of brewcode |
-| `setup-engineer` | SETUP | the seven setups and setup-status, their scripts, templates and upgrades |
+| `setup-engineer` | SETUP | the eight setups and setup-status, their scripts, templates and upgrades |
 | `text-tools` | TEXT | text skills, plugin-update, deploy-admin and the generated Codex copies |
 | `mod-engineer` | MOD | the three mods, the Codex adapter and the Node launchers |
 | `brewpage-publisher` | PAGE | the BrewPage publish skill, its copies and the MCP notes |
