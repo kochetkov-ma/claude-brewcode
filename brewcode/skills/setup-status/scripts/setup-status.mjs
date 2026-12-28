@@ -17,7 +17,7 @@ const md = (dir, ...names) => names.map((n) => `${dir}/${n}.md`);
 const MS = 'skills/memory-sync', SR = 'skills/superreview', BOARD = 'skills/task-board/SKILL.md', CONVENTION = 'rules/convention.md';
 
 // One object = one setup, in run order; project paths are relative to .claude/, assets to the skill folder. `files` must exist,
-// `park` = what `disable` renames, `copies` = byte copies, `keeps` = left by `uninstall`, `fix` = mode that repairs an install, `lost` = the mode for one lost file, `since` = the content_version from which a file is required, cited or not, `needs` = an agent shared with others, it stays after `uninstall`.
+// `park` = what `disable` renames, `copies` = byte copies, `keeps` = left by `uninstall`, `fix` = mode that repairs an install, `lost` = the mode for one lost file, `since` = the content_version from which a file is required, cited or not, `needs` = an agent shared with others, it stays after `uninstall`, `global` = one install in the profile serves every project.
 export const ROSTER = [
   { plugin: 'brewcode', skill: 'semble-setup', anchor: 'rules/semble-first.md', park: ['rules/semble-first.md'],
     copies: { 'rules/semble-first.md': 'assets/semble-first.md.template' },
@@ -43,6 +43,8 @@ export const ROSTER = [
     files: [`${MS}/references/project.md`], open: [`${MS}/references/project.md`, /^claude_line: ""$/m], // filled in by the last step of an install
     copies: { [`${MS}/SKILL.md`]: 'references/SKILL.md.template', [`${MS}/scripts/verify.sh`]: 'references/verify.sh',
       ...Object.fromEntries(['writer', 'checker', 'docs-guide', 'memory-guide', 'agent-audit', 'prompting-guide', 'hard-sync'].map((n) => [`${MS}/references/${n}.md`, `references/${n}.md`])) } },
+  // Its Stop hook ships with the plugin: without this file it is silent. The tables in it are the owner's, so no byte copy.
+  { plugin: 'brewcode', skill: 'freshness-setup', anchor: 'freshness.md', park: ['freshness.md'], fix: 'upgrade', global: true },
 ];
 
 // Setups that no longer ship: a line follows the table while a path or a handler of theirs is left.
@@ -70,6 +72,8 @@ const V = /^\d+\.\d+\.\d+$/;
 const cmp = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 
 export const isProfile = (dir, home, config) => Boolean((home && real(home) === real(dir)) || (config && real(config) === join(real(dir), '.claude')));
+// The instruction of a global freshness install: beside the real CLAUDE.md, because profiles may link to one file.
+export const globalText = (profile) => join(dirname(real(join(profile, 'CLAUDE.md'))), 'freshness.md');
 const isPlugin = (dir) => typeof dir === 'string' && existsSync(join(dir, '.claude-plugin/plugin.json'));
 const versionOf = (root) => root && (json(join(root, '.claude-plugin/plugin.json'))?.version ?? basename(root));
 
@@ -148,6 +152,9 @@ function inspect(s, ctx) {
     if (teams.length) return teams.map((t) => judge(`teams/${t}/team.md`, ` ${t}`));
   // Unstamped files are the project's own unless a registered hook runs them; semble's `upgrade` stamps any rule, so that one always counts.
   } else if (here(s.anchor) && (s.mcp || mine.length || all.some(ours) || (s.record && here(s.record)))) return [judge(s.anchor)];
+
+  // An empty parked file switches the global install off here; an own parked file was judged above.
+  if (s.global && existsSync(ctx.global)) return [parked(s.anchor) ? row('disabled', 'switched off here, the install in your profile works elsewhere', run('enable')) : row('missing', 'the install in your profile works here too', '', { kept: true })];
 
   const torn = keeps.find((p) => !here(p) && s.lost?.[p]); // the file written last
   const left = all.filter(here), stamped = left.filter((p) => ours(p) && !keeps.includes(p)).map(label);
@@ -283,7 +290,7 @@ export function report({ project, config, home = homedir(), self = SELF, filter 
     return [p, name && json(file).enabledPlugins[`${p}@${MARKET}`] === false && name];
   }));
   const skipped = Object.fromEntries(noted.split('\n').map((l) => /^[\s*-]*(?:\/?brew\w+:)?([a-z-]+-setup)(?![\w-])[\s:]*(.*)$/i.exec(l.trim())).filter(Boolean).map(([, name, why]) => [name.toLowerCase(), why || 'no reason given']));
-  const ctx = { project, roots, dark, skipped, ignored, handlers: handlers(settings), mcp: named('mcpServers', user, ...local, shared), tracked: named('mcpServers', shared),
+  const ctx = { project, global: globalText(profile), roots, dark, skipped, ignored, handlers: handlers(settings), mcp: named('mcpServers', user, ...local, shared), tracked: named('mcpServers', shared),
     servers: Object.assign({}, ...[user, ...local, shared].map((x) => x?.mcpServers)), approved: named('enabledMcpjsonServers', json(join(project, '.claude/settings.json'))),
     uvx: (env.PATH ?? '').split(delimiter).some((d) => { try { accessSync(join(d, 'uvx'), constants.X_OK); return true; } catch { return false; } }),
     rejected: named('disabledMcpjsonServers', ...settings), muted: named('disabledMcpServers', ...local),

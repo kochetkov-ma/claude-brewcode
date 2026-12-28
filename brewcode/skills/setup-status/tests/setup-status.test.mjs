@@ -99,6 +99,13 @@ const CASES = {
     'own documents': [(p) => { p.drop('rules/convention.md'); DOCS.forEach((d) => p.put(d, '# Ours\n')); }, 'missing | - | - | own files at the same paths: reference-patterns.md, testing-conventions.md, project-architecture.md | '],
     'anchor document gone': [(p) => p.drop(DOCS[0]), 'broken | - | - | incomplete, only testing-conventions.md, project-architecture.md, convention.md left | /brewcode:convention-setup install'],
   },
+  'freshness-setup': {
+    'fresh': [() => {}, OK],
+    'old': [(p) => p.old('freshness.md'), 'stale | 1.0.0 | NOW | behind: freshness.md 1.0.0 | /brewcode:freshness-setup upgrade'],
+    'parked': [(p) => p.park('freshness.md'), 'disabled | NOW | NOW |  | /brewcode:freshness-setup enable'],
+    'one install for all projects, profile linked': [(p) => { p.drop('freshness.md'); put(join(p.dir, '../shared/CLAUDE.md'), 'x'); put(join(p.dir, '../shared/freshness.md'), 'x'); mkdirSync(p.config, { recursive: true }); symlinkSync('../shared/CLAUDE.md', join(p.config, 'CLAUDE.md')); }, 'missing | - | - | the install in your profile works here too | '],
+    'one install for all projects, off here': [(p) => { p.drop('freshness.md'); p.put('freshness.md.disabled', ''); put(join(p.config, 'freshness.md'), 'x'); }, 'disabled | - | - | switched off here, the install in your profile works elsewhere | /brewcode:freshness-setup enable'],
+  },
   'teams-setup': {
     'fresh': [() => {}, OK],
     'old': [(p) => p.old('teams/core/team.md'), 'stale | 1.0.0 | NOW | behind: team.md 1.0.0 | /brewcode:teams-setup upgrade core'],

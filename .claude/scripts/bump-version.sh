@@ -118,6 +118,7 @@ strip_meta_for_diff() {
 EMITTED_SETS='brewcode/skills/convention-setup/SKILL.md|references/worker.md|
 brewcode/skills/convention-setup/SKILL.md|scripts/convention.sh|cat >"$RULE" <<EOF
 brewcode/skills/teams-setup/SKILL.md|assets/team.md.template|
+brewcode/skills/freshness-setup/SKILL.md|references/freshness.md|
 brewcode/skills/superreview-setup/SKILL.md|references/SKILL.md.template|
 brewcode/skills/superreview-setup/SKILL.md|references/agent-prompt.md|
 brewcode/skills/superreview-setup/SKILL.md|references/report-template.md|

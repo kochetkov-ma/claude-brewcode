@@ -13,7 +13,7 @@ Files that Claude reads keep themselves true. A file takes part when its frontma
 ## Findings
 Pilots with facts broken on purpose in clones of a real project; Haiku, Sonnet, some Opus.
 
-- F1 The frontmatter of `CLAUDE.md`, `AGENTS.md`, rules, skills and agents never reaches the model: fields cost no context.
+- F1 The frontmatter of `CLAUDE.md`, `AGENTS.md`, rules, skills, agents and output styles never reaches the model: fields cost no context. In `.claude/loop.md` and `REVIEW.md` it does, two short lines, without harm (3 of 3, 4 of 4 runs). Codex loads skills that have them.
 - F2 End of turn, one agent per file: 27 of 27 files corrected and dated, own commit in 9 of 9 runs. One agent for four files with the instruction file: 28 of 28, prohibitions and protected sections untouched in 7 of 7, 100 s and 0.50 USD with Sonnet.
 - F3 A loose text ("compare the facts") gave 2 of 8 corrections and 6 of 8 dates; the strict one ("every name, number, path and command, one by one") made the difference.
 - F4 An own protocol was obeyed in 17 of 18 runs, whatever its length.

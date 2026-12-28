@@ -81,7 +81,7 @@ const wrong = (what) => `NOTE .claude/agents/intent-guard.md names ${what}: if a
 
 // Lines of a plan on a project without any setup; a case changes, drops and adds lines.
 const AGAIN = 'RUN semble-setup install | again: search tools for the agents written in between';
-const ALL = ['semble-setup', 'convention-setup', 'teams-setup', 'task-board-setup', 'superreview-setup', 'again', 'memory-sync-setup', 'agent-deadline-setup'];
+const ALL = ['semble-setup', 'convention-setup', 'teams-setup', 'task-board-setup', 'superreview-setup', 'again', 'memory-sync-setup', 'freshness-setup', 'agent-deadline-setup'];
 const PRICE = { 'convention-setup': 'fast 2 min 0.2 USD, standard 3 min 0.7 USD, max 10 min 4.2 USD', 'teams-setup': 'fast 2 min 0.4 USD, standard 4 min 1 USD, max 8 min 2 USD' };
 const priced = (l) => `${l} | ${(l.split(' ')[2] === 'install' && PRICE[l.split(' ')[1]]) || '1 min 0.2 USD'}`;
 const steps = (change = {}, ...rest) => {
@@ -108,6 +108,7 @@ const CASES = {
   'settings nobody can read': [(p) => p.put('settings.json', '{'), stopped('ERROR TOP/.claude/settings.json: WHY')],
   'skip list nobody can read': [(p) => p.put('setup-skip.txt/x', ''), stopped('ERROR TOP/.claude/setup-skip.txt: EISDIR: illegal operation on a directory, read')],
   'profile folder': [(p) => { p.env.CLAUDE_CONFIG_DIR = join(p.dir, '.claude'); p.put('x', ''); }, stopped('TOP is your home or profile folder, not a project')],
+  'freshness installed for all projects': [(p) => put(join(p.env.CLAUDE_CONFIG_DIR, 'freshness.md'), 'x'), steps({ 'freshness-setup': '' }, 'SKIP freshness-setup | missing: the install in your profile works here too')],
   'time limit installed': [(p) => p.deadline('install', '--minutes', '20'), steps({ 'agent-deadline-setup': '', current: 'agent-deadline-setup' })],
   'time limit uninstalled': [(p) => { p.deadline('install', '--minutes', '20'); p.deadline('uninstall'); }, steps({ 'agent-deadline-setup': '' }, 'SKIP agent-deadline-setup install | missing: uninstalled, your agent-deadline.json is kept')],
   'time limit purged, never committed': [(p) => { p.deadline('install', '--minutes', '20'); p.deadline('purge'); }, steps({ 'agent-deadline-setup': '' }, 'SKIP agent-deadline-setup install | missing: left out on purpose: removed DAY')],
@@ -118,7 +119,7 @@ const CASES = {
   'search without uvx': [(p) => { semble(p); p.env.PATH = NO_UVX; }, steps({ 'semble-setup': '', again: '' }, 'SKIP semble-setup | broken: uvx is not in PATH, the search cannot start: install uv')],
   'search rule edited': [(p) => { semble(p); p.put('rules/semble-first.md', `${source('semble-setup', 'assets/semble-first.md.template')}mine\n`); }, steps({ 'semble-setup': '', again: '' }, "SKIP semble-setup | modified: edited here: semble-first.md; the owner's choice")],
   'removal noted, folder ignored by Git': [(p) => { put(join(p.dir, '.gitignore'), '.claude/\n'); p.put('setup-skip.txt', 'superreview-setup removed 2000-01-01\n'); },
-    ['NAME: 6 setups in 7 steps', ...[...['semble-setup', 'convention-setup', 'teams-setup'].map((s) => `RUN ${s} install | missing`), AGAIN, ...['task-board-setup', 'memory-sync-setup', 'agent-deadline-setup'].map((s) => `RUN ${s} install | missing`)].map(priced),
+    ['NAME: 7 setups in 8 steps', ...[...['semble-setup', 'convention-setup', 'teams-setup'].map((s) => `RUN ${s} install | missing`), AGAIN, ...['task-board-setup', 'memory-sync-setup', 'freshness-setup', 'agent-deadline-setup'].map((s) => `RUN ${s} install | missing`)].map(priced),
       'SKIP superreview-setup install | missing: left out on purpose: removed 2000-01-01', 'rc=0'].join('\n')],
   'conventions stopped before the check': [(p) => { documents(p); p.put('convention/.parts/x', ''); }, steps({ 'convention-setup': 'RUN convention-setup install | broken: a run stopped before its rows were verified' })],
   'conventions without their rule': [documents, steps({ 'convention-setup': '' }, 'SKIP convention-setup install | missing: uninstalled, your documents are kept; nothing loads the documents: no rules/convention.md, CLAUDE.md names none of the three')],
@@ -133,7 +134,7 @@ const CASES = {
   'guard agent of the review deleted in Git': [(p) => { review(p); p.put('agents/intent-guard.md', 'x'); p.put('setup-skip.txt', 'teams-setup never\n'); p.commit(); p.drop('agents'); }, steps({ 'teams-setup': '', 'superreview-setup': '', again: '' }, 'SKIP teams-setup install | missing: left out on purpose: never', 'SKIP superreview-setup upgrade | broken: agents/intent-guard.md is missing, deleted in Git')],
   'review never in Git, an older one had the guard agent': [(p) => { p.put('agents/intent-guard.md', 'x'); p.commit(); p.drop('agents'); p.commit(); review(p); }, steps({ 'superreview-setup': 'RUN superreview-setup upgrade | broken: agents/intent-guard.md is missing' })],
   'team half parked': [(p) => { team(p); p.put('agents/api.md', profile('api')); p.put('agents/web.md.disabled', profile('web')); }, steps({ 'teams-setup': '' }, 'SKIP teams-setup enable core | broken: only a part of the agents is .disabled: web; only the owner knows whether on or off is right')],
-  'board of an older release, no team': [(p) => board(p, '1.0.0'), ['NAME: 7 setups in 8 steps', ...['semble-setup install | missing', 'convention-setup install | missing', 'task-board-setup upgrade | stale: behind: .kit.json 1.0.0', 'teams-setup install | missing', 'superreview-setup install | missing'].map((l) => `RUN ${l}`), AGAIN, 'RUN memory-sync-setup install | missing', 'RUN agent-deadline-setup install | missing', 'rc=0'].map((l) => (l.startsWith('RUN') ? priced(l) : l)).join('\n')],
+  'board of an older release, no team': [(p) => board(p, '1.0.0'), ['NAME: 8 setups in 9 steps', ...['semble-setup install | missing', 'convention-setup install | missing', 'task-board-setup upgrade | stale: behind: .kit.json 1.0.0', 'teams-setup install | missing', 'superreview-setup install | missing'].map((l) => `RUN ${l}`), AGAIN, 'RUN memory-sync-setup install | missing', 'RUN freshness-setup install | missing', 'RUN agent-deadline-setup install | missing', 'rc=0'].map((l) => (l.startsWith('RUN') ? priced(l) : l)).join('\n')],
   'guard without a board, board to come': [(p) => guard(p, 'none'), steps({}, wrong('no task board'))],
   'guard without a board, board installed': [(p) => { board(p); guard(p, 'none'); }, steps({ 'task-board-setup': '', current: 'task-board-setup' }, wrong('no task board'))],
   'guard with folders of the old board': [(p) => { board(p); guard(p, '.claude/features/{todo,progress}/'); }, steps({ 'task-board-setup': '', current: 'task-board-setup' }, wrong('old folders of the task board'))],

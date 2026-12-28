@@ -41,7 +41,7 @@ The user has limited what may be changed: do nothing and write nothing.
 
 1. `ask`: one AskUserQuestion for all of these files. What is declined stays as it is.
 2. `auto` and what was agreed: start `general-purpose` agents, model `sonnet`, all in one message, at most 5 files each, files that refer to each other together: "Follow the section Check of <path of this file> for: <files>". Do not check the files yourself.
-3. `skill <name>`: start that skill once with "all, only <files>". Then set `last_updated` to today in each file it compared whole.
+3. `skill <name>`: start that skill once with "all, only <files>". A file that it compared whole but did not date: set `last_updated` to today.
 4. Files in which more than the date changed, without those marked `(none)`: start the skill `brewtools:text-optimize` once with "deep auto --allow-dirty <files>", `standard` for those marked `(standard)`; add what their protocol leaves alone. Not installed: delete only repeats and outdated history in them.
 5. You committed your own work in this task: commit these files the same way, in a commit of their own; never amend an earlier one. Else leave them uncommitted.
 6. End with one line: each corrected file with old -> new; if the agents found something unproven, a second one: `Unclear: <file>: <what>`. Nothing about files that were not handed over, no question, no proposal.
