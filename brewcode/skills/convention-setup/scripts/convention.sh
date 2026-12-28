@@ -335,7 +335,7 @@ build() {
   for _doc in $DOCS; do
     _f="$DIR/$_doc.md" _old=0
     set -- "$PARTS/$_doc".[0-9].md
-    if [ -e "$_f" ] && [ ! -f "$1" ]; then echo "KEPT $_doc: no part written"; continue; fi
+    if [ -e "$_f" ] && [ ! -f "$1" ]; then echo "KEPT $_doc: no part written"; restamp "$_f"; continue; fi
     if [ -e "$_f" ]; then
       _old=$(($(wc -c <"$_f")))
       stamped "$_f" "$_today" >"$T/doc"
@@ -482,9 +482,9 @@ above() {
 }
 
 # Prints $1 with version and content_version refreshed and missing keys added; a last_updated stays, it belongs to the
-# freshness check. $2 = day up to which the commits were read -> code_read.
+# freshness check. $2 = day up to which the commits were read -> code_read; without it a document that has none gets its last_updated.
 stamped() {
-  awk -v version="$_pv" -v content="$_cv" -v by="$GENERATED_BY" -v read="${2:-}" -v today="$(date +%F)" '
+  awk -v version="$_pv" -v content="$_cv" -v by="$GENERATED_BY" -v read="${2:-}" -v dir="$DIR/" -v today="$(date +%F)" '
     function put(k) { print k ": " (k == "doc_type" ? "llm" : "\"" val[k] "\""); done[k] = 1 }
     BEGIN {
       n = split("doc_type version content_version generated_by last_updated" (read == "" ? "" : " code_read"), key, " ")
@@ -492,13 +492,16 @@ stamped() {
       val["last_updated"] = today; if (read != "") val["code_read"] = read
     }
     NR == 1 { fm = $0 == "---"; print; next }
-    fm && $0 == "---" { for (i = 1; i <= n; i++) if (!(key[i] in done)) put(key[i]); fm = 0 }
+    fm && $0 == "---" { for (i = 1; i <= n; i++) if (!(key[i] in done)) put(key[i])
+      if (read == "" && old != "" && !has && index(FILENAME, dir) == 1) { val["code_read"] = old; put("code_read") }
+      fm = 0 }
     fm {
       k = $0; sub(/:.*/, "", k)
       if (k == "last_updated") {
         if (!match($0, /[0-9]+-[0-9]+-[0-9]+/)) { done[k] = 1; print; next } # unreadable = overdue for the freshness check
-        val[k] = substr($0, RSTART, RLENGTH)
+        old = val[k] = substr($0, RSTART, RLENGTH)
       }
+      if (k == "code_read") has = 1
       if (k in val) { put(k); next }
     }
     { print }' "$1"

@@ -216,6 +216,7 @@ test('row changes exactly one line of one document', (t) => {
 
 test('upgrade moves the stamps only, also of a rule edited here, completes an old frontmatter and reports dead rows', (t) => {
   // GIVEN documents of an old version, one without content_version, the rule, and a CLAUDE.md that names them too.
+  const READ = 'code_read: "2020-01-01"\n';
   const old = (body) => `---\ndoc_type: llm\nversion: "1.0.0"\ncontent_version: "1.0.0"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "2020-01-01"\n---\n${body}`;
   const docs = { [DOC('reference-patterns')]: old('# Mine\nversion: "body"\n| a | `gone.py` |\n'), [DOC('testing-conventions')]: old('# T\n').replace(/^content_version.*\n/m, '').replace('-setup', ''),
     [DOC('project-architecture')]: old('# A\n').replace('2020-01-01', '2019-06-30') };
@@ -227,28 +228,30 @@ test('upgrade moves the stamps only, also of a rule edited here, completes an ol
   const tail = `{"state":"installed","rule":".claude/rules/convention.md","docs":3,"owned_docs":3,"hand_written":false,"loader":"rule"}
 LOADER duplicate: CLAUDE.md already names the three documents, 'uninstall' removes the rule
 SINCE 2019-06-30
-DEAD reference-patterns:10 gone.py
+DEAD reference-patterns:11 gone.py
 CITED ok=0 dead=1 nosym=0 nocite=0\n`;
   const stamps = ['.claude/rules/convention.md', ...DOCS.map(DOC)].map((f) => `STAMP ${f}\n`).join('');
-  assert.deepEqual([first.status, first.stdout, second.status, second.stdout, read(root, DOC('reference-patterns')), read(root, DOC('testing-conventions')).split('\n').slice(0, 8).sort().join('\n')],
-    [0, kept + stamps + tail, 0, kept + tail, HEAD('Mine', '2020-01-01') + 'version: "body"\n| a | `gone.py` |\n', HEAD('T', '2020-01-01').split('\n').slice(0, 8).sort().join('\n')], `upgrade: ${first.stderr}`);
+  assert.deepEqual([first.status, first.stdout, second.status, second.stdout, read(root, DOC('reference-patterns')), read(root, DOC('testing-conventions')).split('\n').slice(0, 9).sort().join('\n')],
+    [0, kept + stamps + tail, 0, kept + tail, HEAD('Mine', '2020-01-01', READ) + 'version: "body"\n| a | `gone.py` |\n', HEAD('T', '2020-01-01', READ).split('\n').slice(0, 9).sort().join('\n')], `upgrade: ${first.stderr}`);
 });
 
-// lines of one document, the two others are of 2024-01-01 -> [its lines after `upgrade`, SINCE]
+// lines of one document, the two others are of 2024-01-01 -> [its lines after the mode, SINCE after a check has moved every last_updated]
 const DATES = {
-  'last_updated: "2019-06-30"\n': ['last_updated: "2019-06-30"\n', '2019-06-30'],
+  'last_updated: "2019-06-30"\n': ['last_updated: "2019-06-30"\ncode_read: "2019-06-30"\n', '2019-06-30'],
   [`last_updated: "2025-01-01"\ncode_read: "2019-06-30"\n${FIELDS}`]: [`last_updated: "2025-01-01"\ncode_read: "2019-06-30"\n${FIELDS}`, '2019-06-30'],
   'code_read: 2025-01-01\nlast_updated: 2019-06-30\n': ['code_read: 2025-01-01\nlast_updated: "2019-06-30"\n', '2024-01-01'],
   'last_updated: "soon"\n': ['last_updated: "soon"\n', '2024-01-01'],
 };
 
-test('upgrade names the day up to which the code was read and leaves the fields of the freshness check alone', (t) => {
-  for (const [lines, want] of Object.entries(DATES)) {
-    // GIVEN the row's lines in one document. WHEN upgrade runs. THEN SINCE is exact, and no date was made up.
+test('upgrade and a build without a part keep the day up to which the code was read, whatever a freshness check does to the date', (t) => {
+  for (const mode of ['upgrade', 'build']) for (const [lines, want] of Object.entries(DATES)) {
+    // GIVEN the row's lines in one document. WHEN the mode runs, a check moves all dates, and upgrade runs. THEN SINCE is exact, and no date was made up.
     const doc = (more) => HEAD('T', '2024-01-01').replace('last_updated: "2024-01-01"\n', more);
     const root = project(t, Object.fromEntries(DOCS.map((d, i) => [DOC(d), doc(i ? 'last_updated: "2024-01-01"\n' : lines)])));
-    const r = run(root, ['upgrade']);
-    assert.deepEqual([read(root, DOC(DOCS[0])), /^SINCE (.*)$/m.exec(r.stdout)?.[1]], [doc(want[0]), want[1]], `${lines}${r.stderr}`);
+    const first = run(root, [mode]), stamped = read(root, DOC(DOCS[0]));
+    write(root, Object.fromEntries(DOCS.map((d) => [DOC(d), read(root, DOC(d)).replace(/^last_updated.*$/m, 'last_updated: "2026-01-01"')])));
+    const since = /^SINCE (.*)$/m.exec(run(root, ['upgrade']).stdout)?.[1];
+    assert.deepEqual([first.status, stamped, since], [0, doc(want[0]), want[1]], `${mode}: ${lines}${first.stderr}`);
   }
 });
 
