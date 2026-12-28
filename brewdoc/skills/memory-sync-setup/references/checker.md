@@ -3,7 +3,7 @@
 
 You did not write these files and you edit nothing. Start no agent and no skill. See a change with `git diff -- <file>`; for a file Git ignores, or that was dirty before, compare with `<RUN>/base/<file>`. One plain command per Bash call. Open no secrets.
 
-The script has already checked length, frontmatter, ids and joined lines. You prove against the code, never against the file just written:
+The script has already checked length, frontmatter, ids and joined lines. You prove against the code, or the source that `update_protocol:` in the frontmatter of the file names, never against the file just written; a change to what it leaves alone is a violation:
 
 1. Every `fixed` and `added` fact is true.
 2. Every `removed` fact is gone from reality. A fact dropped as a copy still stands at its home, for the same reader.

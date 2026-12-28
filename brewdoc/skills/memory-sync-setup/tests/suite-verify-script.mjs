@@ -65,10 +65,12 @@ const TREE = {
   '.claude/loop.md': 'x\n', '.claude/e2e/rules.md': 'x\n', '.claude/e2e/scenarios/s.md': 'x\n', '.claude/settings.json': '{}\n', '.claude/workflows/w.js': 'x\n', '.claude/hooks/h.sh': 'x\n',
   '.claude/features/area/TRACKER.md': 'x\n', '.claude/features/area/TASK-1.md': 'x\n', '.claude/features/templates/task.md': 'x\n', '.claude/features/archive/KIT-1/TRACKER.md': 'x\n', '.claude/agent-memory/a/MEMORY.md': 'x\n',
   '.claude/brewpage-history.md': 'x\n', '.claude/own/a.md': 'x\n', '.claude/own/b.md': 'x\n', '.claude/reports/r.md': 'x\n', 'node_modules/p/CLAUDE.md': 'x\n',
+  'web/AGENTS.override.md': 'x\n', '.claude/freshness.md': 'x\n', '.codex/rules/r.md': 'x\n', '.codex/skills/build/SKILL.md': 'x\n', '.agents/rules/r.md': 'x\n',
   'shared/linked.md': 'x\n', '.codex/theirs.md': 'x\n', '.gitignore': 'copy/\n.claude/agent-memory-local/\n',
 };
 // kind ~ treatment ~ path ~ reason ~ owner
 const LISTED = tsv(`
+  rule ~ edit ~ .agents/rules/r.md ~ ~
   claude-md ~ edit ~ .claude/CLAUDE.md ~ ~
   agent-memory ~ edit ~ .claude/agent-memory/a/MEMORY.md ~ ~
   agent ~ edit ~ .claude/agents/a.md ~ ~ writer
@@ -77,6 +79,7 @@ const LISTED = tsv(`
   e2e ~ edit ~ .claude/e2e/rules.md ~ ~
   board ~ check ~ .claude/features/area/TRACKER.md ~ rules of the task board ~
   board ~ check ~ .claude/features/templates/task.md ~ rules of the task board ~
+  prompt ~ check ~ .claude/freshness.md ~ kit of brewcode:freshness-setup ~
   hook ~ check ~ .claude/hooks/h.sh ~ code, the text it sends is checked ~
   prompt ~ edit ~ .claude/loop.md ~ ~
   rule ~ edit ~ .claude/rules/deep/s.md ~ ~
@@ -89,6 +92,8 @@ const LISTED = tsv(`
   skill ~ check ~ .claude/skills/superreview/SKILL.md ~ kit of brewcode:superreview-setup ~
   team ~ edit ~ .claude/teams/t/team.md ~ ~
   workflow ~ check ~ .claude/workflows/w.js ~ code, its prompts are text ~
+  rule ~ edit ~ .codex/rules/r.md ~ ~
+  skill ~ edit ~ .codex/skills/build/SKILL.md ~ ~
   ci ~ check ~ .github/workflows/ai.yml ~ CI code ~
   mcp ~ check ~ .mcp.json ~ configuration ~
   agents-md ~ edit ~ AGENTS.md ~ ~
@@ -96,6 +101,7 @@ const LISTED = tsv(`
   claude-md ~ edit ~ CLAUDE.md ~ ~
   review ~ edit ~ REVIEW.md ~ ~
   claude-md ~ edit ~ build/CLAUDE.md ~ ~
+  agents-md ~ edit ~ web/AGENTS.override.md ~ ~
   rule ~ edit ~ модуль/.claude/rules/r.md ~ ~
   claude-md ~ edit ~ модуль/CLAUDE.md ~ ~
   import ~ edit ~ shared/linked.md ~ linked by .claude/rules/folder/linked.md ~
@@ -122,7 +128,7 @@ test('GIVEN one tree with every kind of text, copies, links, four import hops an
   [0, LISTED, []], async id => {
     const root = await repo(id, { ...TREE, ...own('context only', '| `.claude/output-styles/**` | out | - | nobody uses it |\n| `.claude/agents/?.md`, `kind=command` | edit | writer | |\n') }), tmp = join(BASE, `${id}/tmp`);
     edit(root, { 'copy/CLAUDE.md': 'x\n', '.claude/agent-memory-local/a/MEMORY.md': 'x\n', '../personal.md': 'x\n' }); mkdirSync(tmp);
-    for (const [to, at] of [['../../shared', 'folder'], ['../../shared/linked.md', 'one.md'], ['gone.md', 'dead.md'], ['../../.codex/theirs.md', 'other.md']]) symlinkSync(to, join(root, '.claude/rules', at));
+    for (const [to, at] of [['../../shared', 'folder'], ['../../shared/linked.md', 'one.md'], ['gone.md', 'dead.md'], ['../../.codex/theirs.md', 'other.md'], ['../../.codex/skills/build', '../../.agents/skills/build']]) { mkdirSync(join(root, '.agents/skills'), { recursive: true }); symlinkSync(to, join(root, '.claude/rules', at)); }
     return [...rc(await v(root, ['list'], '', { HOME: dirname(root), TMPDIR: tmp })), readdirSync(tmp)];
   });
 test('GIVEN documents of each class WHEN list docs THEN class and reason, no file of another tool, no deleted one', [0, tsv(`
@@ -160,7 +166,7 @@ async function play(root, steps) {
     if (typeof s === 'function') { await s(root); continue; }
     const [words, o = {}] = s, cwd = o.at ? join(dirname(root), o.at) : root;
     if (/^seen/.test(words)) first ??= (await v(cwd, ['start'])).run;
-    const r = await v(cwd, ['start', ...words.replace('seen', () => `seen=${first}`).split(' ').filter(Boolean)], o.terms);
+    const r = await v(cwd, ['start', ...words.replace('seen', () => `seen=${first}`).split(' ').filter(Boolean), ...(o.files ?? []).map(f => `file=${f}`)], o.terms);
     first = o.keep ? r.run : undefined;
     const end = r.code !== 0 || o.keep || o.mark === false ? [] : (await v(cwd, ['mark', r.run, ...(o.mark ?? [])])).lines;
     seen.push([r.code, ...r.lines.filter(l => l !== 'POLICY context'), ...end]);
@@ -212,6 +218,8 @@ for (const c of [
     want: [FIRST, [...unit([A, 'all'], [B, 'all']), marked(2)], [DONE], unit(...ALL4.map(([p]) => [p, 'all'])), unit(...ALL4.map(([p]) => [p, 'all']))] },
   { name: 'one kind read again after a commit that others name', steps: [[''], src, commit, ['seen all only=claude-md'], ['', look]],
     want: [FIRST, [stale, ...unit([C, 'all']), marked(1, 1)], [stale, CX, ...self([A, BY_X])]] },
+  { name: 'two files named in a project in sync', steps: [[''], ['all', { files: [B, C] }], ['', look], ['', { files: [X, 'docs/no.md'], mark: false }]],
+    want: [FIRST, [...unit([B, 'all'], [C, 'all']), marked(2)], [DONE], ['SKIP\tdocs/no.md\tno such file or no instruction text', ...self([X, NEVER])]] },
   { name: 'a changed CLAUDE.md that a rule mentions', steps: [put({ [B]: 'see CLAUDE.md\n' }), commit, [''], put({ [C]: 'new\n' }), ['', look]], want: [FIRST, self([C, 'changed'])] },
   { name: 'a commit that touched no fact', steps: [[''], put({ 'src/new.ts': '8\n', '.claude/skills/memory-sync/SKILL.md': 'new\n' }), commit, [''], ['', look]], want: [FIRST, [changed('src/new.ts'), marked(0)], [DONE]] },
 ]) test(`GIVEN ${c.name} WHEN start and mark THEN exactly the files that are due`, c.want.map(w => [0, ...w]), async id => play(await repo(id, PROJECT(c.policy)), c.steps));
@@ -230,6 +238,7 @@ for (const [words, policy, want] of [
   ['full', 'included', FULL_WAVES], ['docs', 'context only', FULL_WAVES], ['seen docs', 'context only', FULL_WAVES],
   ['all', 'included', [[...by('all', A, B), more(2, 3)], last(NEVER, CARD, C), [unread(2)]]],
   ['hard', 'context only', [[...by('all', A, B), more(1, 2)], last(NEVER, CARD, C), [DONE]]],
+  [`all file=./${A} file=${B} file=${C}`, 'context only', [[...by('all', A, B), more(1, 1).replace('without', 'with every file= and without')], last(NEVER, C), [others(1)]]],
 ]) test(`GIVEN more files than one wave holds and '${words}' (${policy}) WHEN start goes on after each mark as MORE says THEN every file once, then IN-SYNC`, want, async id => {
   const root = await repo(id, PROJECT(policy)), seen = [];
   if (words === '') { await v(root, ['mark', (await v(root, ['start', 'full'])).run]); edit(root, Object.fromEntries(D.map(p => [p, 'src\n']))); }
@@ -328,7 +337,7 @@ const CHECKS = [
   ['a deleted file', 'a\n', null, [0, ['GONE\tr=1.md']]],
   ['a file that grew', 'a\n', 'a\nb\n', [1, ['GROW\tr=1.md\t1->2']]],
   ['a frontmatter without its end', FM('a\n'), `---\nlast_updated: ${TODAY}\na\n`, fail('frontmatter open/close broken')],
-  ['an edit without today', FM('a\nb\n'), FM('a\n'), fail(`last_updated 2000-01-01 != ${TODAY}`)],
+  ['an edit that leaves the date', FM('a\nb\n'), FM('a\n'), [0, ['OK\tr=1.md\t5->4']]],
   ['a lost [DICT:] header', '[DICT: A=b]\nx\n', 'x\n', fail('[DICT:] header lost')],
   ['reordered ids', '| 1 | a |\n| 2 | b |\n', '| 2 | b |\n| 1 | a |\n', fail('id-order 2 before 1 (line 2)')],
   ['a renumbered row', '| 1 | a |\n| 2 | b |\n', '| 1 | b |\n', fail('renumbered 2 -> 1 (line 1)')],
@@ -419,6 +428,25 @@ test('GIVEN one edited file that HEAD holds, one that Git ignores and one edited
     const short = run.replace(BASE, '<BASE>'), r = await v(root, ['mark', run]), old = p => readFileSync(join(run, 'old', p), 'utf8');
     return [r.lines.map(l => l.replace(short, '<RUN>')), readdirSync(run), old('.claude/rules/r.md'), old('AGENTS.md')];
   });
+// The date = day on which the whole file was compared: `update_every` alone asks for it, else an edit does as before.
+const dated = (d, q = '"') => `last_updated: ${q}${d}${q}\n`, doc = (head, body = 'port 4000\n') => `---\n${head}---\n${body}`, OLD = '2000-01-01', EVERY = 'update_every: 7d\n';
+for (const [name, words, before, edited, after] of [
+  ['with update_every and nothing wrong', 'all', doc(dated(OLD) + EVERY), null, doc(dated(TODAY) + EVERY)],
+  ['with update_every, Windows line ends and no end of the last line', 'all', doc(dated(OLD, '') + EVERY, 'x').replaceAll('\n', '\r\n'), null, doc(dated(TODAY, '') + EVERY, 'x').replaceAll('\n', '\r\n')],
+  ['with update_every and no date', 'all', doc(`name: r\n${EVERY}`), null, doc(`name: r\n${dated(TODAY)}${EVERY}`)],
+  ['with a date only, read for one term and edited', 'named', doc(dated(OLD)), doc(dated(OLD), 'port 1\n'), doc(dated(OLD), 'port 1\n')],
+  ['with update_every that stays open', 'open', doc(dated(OLD) + EVERY), null, doc(dated(OLD) + EVERY)],
+  ['with a date only and nothing wrong', 'all', doc(dated(OLD)), null, doc(dated(OLD))],
+  ['with a date only and edited', 'all', doc(dated(OLD)), doc(dated(OLD), 'port 1\n'), doc(dated(TODAY), 'port 1\n')],
+  ['with update_every in its text only', 'all', `x\n---\n${EVERY}---\n`, null, `x\n---\n${EVERY}---\n`],
+]) test(`GIVEN a rule ${name} WHEN mark (${words}) THEN its date tells when it was compared whole, and it is in sync`, [after, words === 'open' ? [`  ${S}`] : [DONE]], async id => {
+  const root = await repo(id, { ...own(), 'CLAUDE.md': 'x\n', [S]: before });
+  if (words === 'named') await v(root, ['mark', (await v(root, ['start'])).run]);
+  const { run } = await v(root, ['start', words === 'open' ? 'all' : words], 'port 4000\n');
+  if (edited) edit(root, { [S]: edited });
+  await v(root, ['mark', run, ...(words === 'open' ? [S] : [])]);
+  return [readFileSync(join(root, S), 'utf8'), (await v(root, ['start'])).lines.filter(l => /^(IN-SYNC| )/.test(l)).map(l => l.split('\t')[0])];
+});
 test('GIVEN a submodule that stays changed WHEN start and mark, twice THEN its folder is named and the project gets in sync', [['NOTE changes inside api are not followed', DONE], ['NOTE changes inside api are not followed', DONE]], async id => {
   const lib = await repo(id, { 'f.txt': 'x\n' }, 'lib'), root = await repo(id, { ...own(), 'CLAUDE.md': 'the api of our library\n' }), seen = [];
   await git(root, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, 'api'); await commit(root);
