@@ -18,6 +18,8 @@ SECRET_RE='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox
 
 # Rules and skills of other tools; their readers do not load `.claude/`.
 OTHERS='(^|/)[.](codex|agents)/(rules|skills)/'
+# What those readers do load.
+THEIRS='(^|/)([.](codex|agents)/|AGENTS([.]override)?[.]md$)'
 
 LOAD='function load(f, a,   l) { while ((getline l < f) > 0) a[l] = 1 }'
 
@@ -634,15 +636,16 @@ do_final() {
     { f = $2; nr = 0; while ((got = (getline s < f)) > 0) { nr++; l = tolower(s); for (i = 1; i <= n; i++) if (has(l, low[i], 1)) print $1 "\t" v[i] "\t" f ":" nr "\t" s } if (got < 0) exit 3; close(f) }' "$run/surface.tsv" > "$run/copies.txt" || die "old-value search failed"
   cat "$run/copies.txt"; ! grep -q "^COPY$TAB" "$run/copies.txt" || rc=1
   # LOST: a fact of the old text that no instruction file holds now, for a document: that this document no longer holds.
-  awk -F'\t' '$1 != "doc" && $2 != "out" { print $3 }' "$run/list.tsv" | cat - "$run/new.txt" > "$run/pool.txt"
-  # A copy in `.codex/` or `.agents/` is no home for a fact of the others.
-  B="$run/base/" awk -F'\t' -v old="$run/old.txt" -v others="$OTHERS" "$FACTS"'
+  # An `AGENTS.md` that links to `CLAUDE.md` is out of the list, but its readers load that text.
+  awk -F'\t' -v theirs="$THEIRS" '$1 != "doc" && ($2 != "out" || ($4 == "link, its target counts" && $3 ~ theirs)) { print $3 }' "$run/list.tsv" | cat - "$run/new.txt" > "$run/pool.txt"
+  # A fact of `.codex/` or `.agents/` stays only in what their readers load, and a copy there is no home for a fact of the others.
+  B="$run/base/" awk -F'\t' -v old="$run/old.txt" -v others="$OTHERS" -v theirs="$THEIRS" "$FACTS"'
     BEGIN { while ((getline l < old) > 0) gone = gone "\n" l }
-    FILENAME == ARGV[1] { f = $0; np++; other[np] = f ~ others; while ((getline s < f) > 0) pool[np] = pool[np] "\n" s; close(f); next }
+    FILENAME == ARGV[1] { f = $0; np++; other[np] = f ~ others; their[np] = f ~ theirs; while ((getline s < f) > 0) pool[np] = pool[np] "\n" s; close(f); next }
     { p = $4; own = ""; while ((getline s < p) > 0) { own = own "\n" s; na += limits(s) } close(p)
       b = ENVIRON["B"] p; nr = nb = 0; split("", seen)
       while ((got = (getline s < b)) > 0) { nr++; if (s ~ /^last_updated:/) continue; nb += limits(s); facts(s)
-        for (i = 1; i <= nf; i++) { t = F[i]; if (t in seen) continue; seen[t] = 1; n++; ok = has(own, t) || has(gone, t); for (j = 1; !ok && $2 != "doc" && j <= np; j++) ok = (!other[j] || p ~ others) && has(pool[j], t); if (ok) continue; lost++; print "LOST\t" t "\t" p ":" nr } }
+        for (i = 1; i <= nf; i++) { t = F[i]; if (t in seen) continue; seen[t] = 1; n++; ok = has(own, t) || has(gone, t); for (j = 1; !ok && $2 != "doc" && j <= np; j++) ok = (p ~ others ? their[j] : !other[j]) && has(pool[j], t); if (ok) continue; lost++; print "LOST\t" t "\t" p ":" nr } }
       if (got < 0) { bad = 1; exit } close(b)
       if (na < nb) { lost++; print "LOST\tlimits (not, only, unless ...) " nb " -> " na "\t" p } na = 0 }
     END { if (bad) exit 3; printf "FINAL\tfacts=%d\tlost=%d\n", n, lost; exit lost > 0 }' "$run/pool.txt" "$run/units.tsv" || { x=$?; [ "$x" -eq 1 ] || die "lost-fact scan failed (rc $x)"; rc=1; }

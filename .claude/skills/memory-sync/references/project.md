@@ -3,7 +3,7 @@ claude_line: "AGENTS.md"
 doc_type: llm
 generated_by: "brewdoc:memory-sync-setup"
 last_updated: "2026-12-28"
-files_cksum: "writer.md:156573856 checker.md:640282168 docs-guide.md:2333789094 memory-guide.md:3110512106 agent-audit.md:3653230481 prompting-guide.md:1497128404 hard-sync.md:1296415813 verify.sh:146984981 SKILL.md:2418993506"
+files_cksum: "writer.md:156573856 checker.md:640282168 docs-guide.md:2333789094 memory-guide.md:3110512106 agent-audit.md:3653230481 prompting-guide.md:1497128404 hard-sync.md:1296415813 verify.sh:3170209246 SKILL.md:2418993506"
 ---
 # What /memory-sync knows about this project
 
