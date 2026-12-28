@@ -2,7 +2,7 @@
 // test-full.sh: which commands a full run starts, on a small repo and on this one; what its last line certifies.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,27 +81,31 @@ const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, env, 
     }, 'the PR quotes this line as its merge gate: a commit or an edit during the run must show in it');
 }
 
-// GIVEN a stub docker that prints a recorded Gitleaks log WHEN `security` runs THEN only a full read without leaks passes, whatever Gitleaks returns
+// GIVEN a stub docker that prints recorded logs WHEN `security` runs THEN only a full read without findings passes, whatever the tool returns
 {
     const repo = join(root, 'security');
     for (const dir of ['bin', '.claude/scripts']) mkdirSync(join(repo, dir), { recursive: true });
     cpSync(join(REPO, SCRIPT), join(repo, SCRIPT));
-    writeFileSync(join(repo, 'bin/docker'), '#!/bin/sh\ncase "$*" in *gitleaks*) cat gitleaks.log >&2; exit "$GITLEAKS_RC" ;; esac\n', { mode: 0o755 });
+    writeFileSync(join(repo, 'bin/docker'), '#!/bin/sh\ncase "$*" in *--entrypoint*) exit "$SEES_RC" ;; *gitleaks*) cat gitleaks.log >&2; exit "$GITLEAKS_RC" ;; *semgrep*) cat semgrep.log >&2 ;; esac\n', { mode: 0o755 });
     assert.equal(run(repo, 'git', 'init', '-q').rc, 0, 'git init');
     const line = (color, level, text) => `\x1b[90m2:42PM\x1b[0m \x1b[${color}m${level}\x1b[0m ${text}\n`;
     const info = text => line(32, 'INF', `\x1b[1m${text}\x1b[0m`);
     const gitError = line(31, 'ERR', '\x1b[1m[git] error: unable to open loose object e443552: Permission denied\x1b[0m') + line(31, 'ERR', '\x1b[36merror=\x1b[0m\x1b[31m\x1b[1m"stderr is not empty"\x1b[0m\x1b[0m');
     const [broken, none] = ['gitleaks or git reported an error, so the history was not read in full', 'gitleaks scanned no commits'];
+    const [scanned, empty] = ['Ran 121 rules on 693 files: 0 findings.\n', 'Ran 121 rules on 0 files: 0 findings.\n'];
     const cases = {
         healthy: [0, info('Unknown SCM platform. Use --platform to include links in findings.') + info('863 commits scanned.') + info('no leaks found'), [0, '']],
         'broken read': [0, gitError + info('1 commits scanned.') + info('no leaks found'), [1, broken]],
         'nothing read': [0, info('0 commits scanned.') + info('no leaks found'), [1, none]],
         'leak found': [2, info('863 commits scanned.') + line(33, 'WRN', '\x1b[1mleaks found: 1\x1b[0m'), [1, '']],
+        'no targets': [0, info('863 commits scanned.'), [1, 'semgrep scanned no files'], empty],
+        'unshared folder': [0, info('863 commits scanned.'), [1, `Docker cannot read ${realpathSync(repo)} or ${realpathSync(repo)}/.git: run from a checkout in a folder its VM shares (Colima: $HOME)`], scanned, 1],
     };
     const seen = {};
-    for (const [name, [rc, log]] of Object.entries(cases)) {
+    for (const [name, [rc, log, , semgrep = scanned, sees = 0]] of Object.entries(cases)) {
         writeFileSync(join(repo, 'gitleaks.log'), log);
-        const r = spawnSync('bash', [SCRIPT, 'security'], { cwd: repo, encoding: 'utf8', env: { ...env, PATH: `${repo}/bin:${env.PATH}`, GITLEAKS_RC: String(rc) } });
+        writeFileSync(join(repo, 'semgrep.log'), semgrep);
+        const r = spawnSync('bash', [SCRIPT, 'security'], { cwd: repo, encoding: 'utf8', env: { ...env, PATH: `${repo}/bin:${env.PATH}`, GITLEAKS_RC: String(rc), SEES_RC: String(sees) } });
         seen[name] = [r.status, r.stderr.trimEnd()];
     }
     assert.deepEqual(seen, Object.fromEntries(Object.entries(cases).map(([name, [, , want]]) => [name, want])), 'a scan that broke must never read as a clean one');

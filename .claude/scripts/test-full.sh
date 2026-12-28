@@ -51,16 +51,24 @@ case "$MODE" in
     exit 0 ;;
   security)
     command -v docker >/dev/null 2>&1 || { echo "need docker" >&2; exit 1; }
+    SEMGREP=semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    GITLEAKS=zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    # Worktree: .git points into the common dir, so mount it at its own path.
+    common=$(git rev-parse --git-common-dir) && common=$(cd "$common" && pwd -P) || exit 1
+    # A folder the Docker VM does not share mounts empty, with rc 0.
+    docker run --rm -v "$PWD:/repo:ro" -v "$common:$common:ro" --entrypoint ls "$GITLEAKS" /repo/.claude/scripts/test-full.sh "$common/HEAD" >/dev/null ||
+      { echo "Docker cannot read $PWD or $common: run from a checkout in a folder its VM shares (Colima: \$HOME)" >&2; exit 1; }
+    log=$(mktemp); trap 'rm -f -- "$log"' EXIT
     fail=0
     # Same image digests the removed Semgrep/Gitleaks workflows used; findings fail the run.
     docker run --rm -v "$PWD:/src:ro" \
-      semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 \
-      semgrep scan --config p/javascript --config p/secrets --metrics=off --error || fail=1
-    # Worktree: .git points into the common dir, so mount it at its own path; gitleaks exits 0 on a non-repo.
-    common=$(git rev-parse --git-common-dir) && common=$(cd "$common" && pwd -P) || exit 1
-    log=$(mktemp); trap 'rm -f -- "$log"' EXIT
+      "$SEMGREP" semgrep scan --config p/javascript --config p/secrets --metrics=off --error > "$log" 2>&1 || fail=1
+    cat "$log"
+    # Semgrep returns 0 with nothing to scan.
+    grep -qE 'Ran [1-9][0-9]* rules? on [1-9][0-9]* files?' "$log" || { echo "semgrep scanned no files" >&2; fail=1; }
+    # gitleaks exits 0 on a non-repo.
     docker run --rm -v "$PWD:/repo:ro" -v "$common:$common:ro" -w /repo \
-      zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+      "$GITLEAKS" \
       git --redact --exit-code=2 > "$log" 2>&1 || fail=1
     cat "$log"
     grep -qE '(^|[^0-9])[1-9][0-9]* commits scanned' "$log" || { echo "gitleaks scanned no commits" >&2; fail=1; }
