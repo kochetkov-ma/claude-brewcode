@@ -170,15 +170,15 @@ test('status names an install in a folder above, install names documents that gi
   }
 });
 
-const MARK = ['UNFINISHED: a run stopped before its rows were verified', 'VERIFY reference-patterns: lines 1-14'];
+const MARK = ['UNFINISHED: a run stopped before its rows were verified', 'VERIFY reference-patterns: lines 1-15'];
 // Modes after the first `build`; `part` = one worker wrote rows again. [modes, state, lines after the JSON of status]
 const STOPPED = {
   'a first run stopped after build': [[], 'partial', MARK],
   'install ends the run': [['install'], 'installed', []],
   'uninstall ends it too': [['uninstall'], 'partial', []],
-  'an update stopped after build: its own rows are named, not the older ones': [['install', 'part', 'build'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 16-22']],
-  'a second one behind it, the first verified': [['install', 'part', 'build', 'install', 'part', 'build'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 24-30']],
-  'upgrade does not hide it': [['install', 'part', 'build', 'upgrade'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 16-22']],
+  'an update stopped after build: its own rows are named, not the older ones': [['install', 'part', 'build'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 17-23']],
+  'a second one behind it, the first verified': [['install', 'part', 'build', 'install', 'part', 'build'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 25-31']],
+  'upgrade does not hide it': [['install', 'part', 'build', 'upgrade'], 'installed', [MARK[0], 'VERIFY reference-patterns: lines 17-23']],
   'an update stopped while workers write: no row to verify': [['install', 'part'], 'installed', [`${MARK[0]}; newest part 0 min old`]],
   'the newest part counts': [['install', 'old part', 'part'], 'installed', [`${MARK[0]}; newest part 0 min old`]],
   'a part of an earlier hour': [['install', 'old part'], 'installed', [`${MARK[0]}; newest part 90 min old`]],
@@ -276,7 +276,7 @@ const KILLED = {
   'upgrade, a document': ['upgrade', '.claude/convention/testing-conventions.md'],
   'upgrade, a former rule': ['upgrade', RULE],
   'uninstall, the skip list of the user': ['uninstall', '.claude/setup-skip.txt'],
-  'row': ['row reference-patterns 14', '.claude/convention/reference-patterns.md'],
+  'row': ['row reference-patterns 15', '.claude/convention/reference-patterns.md'],
 };
 
 test('a kill in the middle of a write leaves the old text whole, a full write keeps mode and symbolic link', (t) => {

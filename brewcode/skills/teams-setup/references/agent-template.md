@@ -3,13 +3,13 @@
 ```markdown
 ---
 name: <agent>
+last_updated: "<YYYY-MM-DD>"
 description: "<what it owns, in one line>. Triggers: <3-6 words a user would say>."
 model: inherit
 tools: Read, Write, Edit, Bash
 doc_type: llm
 version: "<PLUGIN>"
 generated_by: "brewcode:teams-setup"
-last_updated: "<YYYY-MM-DD>"
 ---
 
 ## Mission

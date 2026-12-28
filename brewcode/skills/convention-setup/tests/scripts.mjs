@@ -101,12 +101,14 @@ const CODE = {
   'src/web/service.py': 'x = 1\n', 'src/orders/repo.py': 'def load(): pass\n', 'package.json': '{\n  "scripts": {\n    "build": "x"\n  }\n}\n',
   '.gitignore': 'secret.env\ngen/\n', 'secret.env': 'A=1\n', 'src/app/[...slug]/page.tsx': 'export function Page() {}\n',
 };
-const HEAD = (doc, date = today) => {
+const HEAD = (doc, date, more = '') => {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   const version = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).version;
   const content = /content_version=([\d.]+)/.exec(readFileSync(join(root, 'skills/convention-setup/SKILL.md'), 'utf8'))[1];
-  return `---\ndoc_type: llm\nversion: "${version}"\ncontent_version: "${content}"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "${date}"\n---\n# ${doc}\n`;
+  return `---\ndoc_type: llm\nversion: "${version}"\ncontent_version: "${content}"\ngenerated_by: "brewcode:convention-setup"\nlast_updated: "${date}"\n${more}---\n# ${doc}\n`;
 };
+const BUILT = (doc) => HEAD(doc, today, `code_read: "${today}"\n`);
+const FIELDS = 'update_every: 7d\nupdate_mode: skill:memory-sync\nupdate_compress: none\nupdate_protocol: "Counts first: the code decides."\n';
 const TABLE = '| Work | Copy from | Trap |\n|---|---|---|\n';
 const DOCS = ['reference-patterns', 'testing-conventions', 'project-architecture'];
 const DOC = (name) => `.claude/convention/${name}.md`;
@@ -118,7 +120,7 @@ test('cite resolves paths and symbols and names every row that does not hold', (
     '`service.py`', '`src/gone.py`', '`old.py`', '`src/orders/repo.py::save`', '`*_test.py`, `std::vector`, `a.b`, `../x.py`', '`src/app/[...slug]/page.tsx::Page`',
     '`src/orders/repo.py::load`, `src/модуль.py`', '`gen/отчёт.json`',
     '`src/orders/repo.py::load`, `app/(shop)/[id]/page.tsx`, `routes/orders.$id.tsx`, `$ROOT/x.py`', '`src/orders/Repo.py::load`'];
-  const root = project(t, { ...CODE, 'src/old.py': '', [DOC('reference-patterns')]: `${HEAD('R')}\n${TABLE}${rows.map((r) => `| w | ${r} | t |\n`).join('')}\n\`\`\`\n\`no/file.py\`\n\`\`\`\n` }, '2026-01-01T00:00:00');
+  const root = project(t, { ...CODE, 'src/old.py': '', [DOC('reference-patterns')]: `${HEAD('R', today)}\n${TABLE}${rows.map((r) => `| w | ${r} | t |\n`).join('')}\n\`\`\`\n\`no/file.py\`\n\`\`\`\n` }, '2026-01-01T00:00:00');
   rmSync(join(root, 'src/old.py'));
   // WHEN cite reads it.
   const r = run(root, ['cite']);
@@ -134,7 +136,7 @@ test('a cited path inside a submodule does not hide the ignored ones behind it',
   // GIVEN a repository with a submodule `ext`, and a row for a lost file in it before a row for an ignored file.
   const lib = project(t, { 'a.py': '' }, '2026-01-01T00:00:00'), root = project(t, { 'app.py': 'x = 1\n', '.gitignore': 'gen/\n' }, '2026-01-01T00:00:00');
   assert.equal(spawnSync('git', ['-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, 'ext'], { cwd: root, env: GIT }).status, 0, 'submodule is there');
-  write(root, { [DOC('reference-patterns')]: `${HEAD('R')}${TABLE}| a | \`ext/gone.py\` | t |\n| b | \`gen/api.py\` | t |\n` });
+  write(root, { [DOC('reference-patterns')]: `${HEAD('R', today)}${TABLE}| a | \`ext/gone.py\` | t |\n| b | \`gen/api.py\` | t |\n` });
   // WHEN cite reads it. THEN only the file of the submodule is dead.
   assert.equal(run(root, ['cite']).stdout, 'DEAD reference-patterns:11 ext/gone.py\nOK reference-patterns:12 gen/api.py:1\nCITED ok=1 dead=1 nosym=0 nocite=0\n', 'rows of the document');
 });
@@ -157,21 +159,21 @@ test('build joins parts, appends to an existing document, and never takes over a
   const first = run(root, ['build', 'testing-conventions', 'project-architecture']);
   const built = read(root, DOC('reference-patterns'));
   // WHEN a later run adds one part, and another meets a hand-written document.
-  write(root, { [DOC('reference-patterns')]: built.replace(/^last_updated.*$/m, 'last_updated: "2020-01-01"').replace('`service.py`', '`src/web/service.py`'),
+  write(root, { [DOC('reference-patterns')]: built.replace(/^last_updated[^]*?\n---\n/m, `last_updated: "2020-01-01"\n${FIELDS}code_read: "2020-01-01"\n---\n`).replace('`service.py`', '`src/web/service.py`'),
     [PART('reference-patterns', 1)]: `## Web\n${TABLE}| y | \`src/web/service.py\` | - |\n` });
   const second = run(root, ['build']);
   const grown = read(root, DOC('reference-patterns'));
   write(root, { [DOC('testing-conventions')]: '# Mine\n', [PART('testing-conventions', 1)]: `## T\n${TABLE}| z | \`package.json\` | - |\n` });
   const refused = ['facts', 'build', 'purge'].map((mode) => run(root, [mode]));
-  // THEN sections merge, bad new rows fail the build, old text stays byte for byte, the hand-written file stops every command.
-  const body = `${HEAD('Reference patterns')}\n## Orders\n\n${TABLE}| service | \`src/orders/service.py::OrderService\` | - |\n| repo | \`src/orders/repo.py::load\` | - |\n\n## Web\n\n${TABLE}| x | \`service.py\` | - |\nno citation\n`;
-  const empty = (d) => `EMPTY ${d}: no part written\nPUT ${DOC(d)} ${`${HEAD(d.replace('-', ' '))}\nNo rows on ${today}.\n`.length} bytes\n`;
+  // THEN sections merge, bad new rows fail the build, old text, date and fields stay, only `code_read` moves, the hand-written file stops every command.
+  const body = `${BUILT('Reference patterns')}\n## Orders\n\n${TABLE}| service | \`src/orders/service.py::OrderService\` | - |\n| repo | \`src/orders/repo.py::load\` | - |\n\n## Web\n\n${TABLE}| x | \`service.py\` | - |\nno citation\n`;
+  const empty = (d) => `EMPTY ${d}: no part written\nPUT ${DOC(d)} ${`${BUILT(d.replace('-', ' '))}\nNo rows on ${today}.\n`.length} bytes\n`;
   assert.deepEqual({
     first: [first.status, first.stdout], built, second: second.status, grown, refused: refused.map((r) => [r.status, r.stdout, r.stderr]),
     kept: [DOC('testing-conventions'), DOC('reference-patterns')].map((f) => read(root, f)), parts: readdirSync(join(root, '.claude/convention/.parts')).sort(),
   }, {
-    first: [1, `PUT ${DOC('reference-patterns')} ${body.length} bytes\n${empty('testing-conventions')}${empty('project-architecture')}VERIFY reference-patterns: lines 1-${body.split('\n').length - 1}\nDEAD reference-patterns:21 service.py (2 files, write the full path)\nNOCITE reference-patterns:22\nCITED ok=2 dead=1 nosym=0 nocite=1\n`],
-    built: body, second: 0, grown: `${body.replace('`service.py`', '`src/web/service.py`')}\n## Added ${today}\n\n### Web\n\n${TABLE}| y | \`src/web/service.py\` | - |\n`,
+    first: [1, `PUT ${DOC('reference-patterns')} ${body.length} bytes\n${empty('testing-conventions')}${empty('project-architecture')}VERIFY reference-patterns: lines 1-${body.split('\n').length - 1}\nDEAD reference-patterns:22 service.py (2 files, write the full path)\nNOCITE reference-patterns:23\nCITED ok=2 dead=1 nosym=0 nocite=1\n`],
+    built: body, second: 0, grown: `${body.replace(BUILT('Reference patterns'), HEAD('Reference patterns', '2020-01-01', `${FIELDS}code_read: "${today}"\n`)).replace('`service.py`', '`src/web/service.py`')}\n## Added ${today}\n\n### Web\n\n${TABLE}| y | \`src/web/service.py\` | - |\n`,
     refused: Array(3).fill([1, '', `${DOC('testing-conventions')} is hand-written, nothing changed: rename it first\n`]), kept: ['# Mine\n', grown], parts: ['reference-patterns.3.md.put.77', 'testing-conventions.1.md', 'unverified'],
   }, `build: ${first.stderr}${second.stderr}`);
 });
@@ -230,6 +232,24 @@ CITED ok=0 dead=1 nosym=0 nocite=0\n`;
   const stamps = ['.claude/rules/convention.md', ...DOCS.map(DOC)].map((f) => `STAMP ${f}\n`).join('');
   assert.deepEqual([first.status, first.stdout, second.status, second.stdout, read(root, DOC('reference-patterns')), read(root, DOC('testing-conventions')).split('\n').slice(0, 8).sort().join('\n')],
     [0, kept + stamps + tail, 0, kept + tail, HEAD('Mine', '2020-01-01') + 'version: "body"\n| a | `gone.py` |\n', HEAD('T', '2020-01-01').split('\n').slice(0, 8).sort().join('\n')], `upgrade: ${first.stderr}`);
+});
+
+// lines of one document, the two others are of 2024-01-01 -> [its lines after `upgrade`, SINCE]
+const DATES = {
+  'last_updated: "2019-06-30"\n': ['last_updated: "2019-06-30"\n', '2019-06-30'],
+  [`last_updated: "2025-01-01"\ncode_read: "2019-06-30"\n${FIELDS}`]: [`last_updated: "2025-01-01"\ncode_read: "2019-06-30"\n${FIELDS}`, '2019-06-30'],
+  'code_read: 2025-01-01\nlast_updated: 2019-06-30\n': ['code_read: 2025-01-01\nlast_updated: "2019-06-30"\n', '2024-01-01'],
+  'last_updated: "soon"\n': ['last_updated: "soon"\n', '2024-01-01'],
+};
+
+test('upgrade names the day up to which the code was read and leaves the fields of the freshness check alone', (t) => {
+  for (const [lines, want] of Object.entries(DATES)) {
+    // GIVEN the row's lines in one document. WHEN upgrade runs. THEN SINCE is exact, and no date was made up.
+    const doc = (more) => HEAD('T', '2024-01-01').replace('last_updated: "2024-01-01"\n', more);
+    const root = project(t, Object.fromEntries(DOCS.map((d, i) => [DOC(d), doc(i ? 'last_updated: "2024-01-01"\n' : lines)])));
+    const r = run(root, ['upgrade']);
+    assert.deepEqual([read(root, DOC(DOCS[0])), /^SINCE (.*)$/m.exec(r.stdout)?.[1]], [doc(want[0]), want[1]], `${lines}${r.stderr}`);
+  }
 });
 
 // [seed files, symlinks {link: target}, dest (ROOT -> realpath of the project), stdin, expected]

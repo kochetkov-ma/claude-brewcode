@@ -56,7 +56,7 @@ Read `${CLAUDE_SKILL_DIR}/references/mode-install.md` and follow it.
 3. Run it with `--apply`; add `--drop-trace` only if the user chose to delete the journal. If cleaning was chosen, remove with Edit only the words about the trace journal. Never delete a line because it names the journal: some hold the agent's only pointer to `team.md`. Leave `.gitignore` alone while the journal stays.
 4. `verify <team>` and report.
 
-Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` (`model: "opus"`) the file, the wanted change and the rule "change nothing else", then show the diff.
+Agent profiles belong to the project. Change one only when the prompt names it: give `brewcode:agent-creator` (`model: "opus"`) the file, the wanted change and the rule "change nothing else, `last_updated` and `update_*` fields that are there stay", then show the diff.
 
 A new member, only on request: `owners <agent>` must say `FREE`; add its row to the agent table of `team.md` with Edit, then do steps 5 and 7 of `${CLAUDE_SKILL_DIR}/references/mode-install.md` for it. A row whose file is missing: `install` writes it if it was never written; if the owner deleted it ("An unfinished team" in that file), the user decides between a new profile and deleting the row.
 
