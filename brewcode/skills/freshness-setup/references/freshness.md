@@ -1,4 +1,4 @@
-<!-- brewcode-meta: version=8.5.1 content_version=8.5.1 generated_by=brewcode:freshness-setup -->
+<!-- brewcode-meta: version=8.6.0 content_version=8.6.0 generated_by=brewcode:freshness-setup -->
 # Freshness of the files Claude reads
 
 Fields, directly under `name`, else last in the frontmatter (none there: add one):
