@@ -19,7 +19,7 @@ color: cyan
 Compares every changed endpoint with `docs/openapi.yaml` and reports each break as `path:line`.
 ```
 
-Emit only fields of this page. An unknown key is ignored without an error; `claude --debug` names it (`does not recognize or apply`).
+Emit only fields of this page. An unknown key is ignored without an error; `claude --debug` names it (`does not recognize or apply`). Exception: an agent of a project carries the freshness fields `last_updated`, `update_every`, `update_mode`, `update_compress`, `update_protocol`, defined in `skills/freshness-setup/references/freshness.md`.
 
 ## Required fields
 

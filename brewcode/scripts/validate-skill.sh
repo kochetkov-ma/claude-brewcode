@@ -230,11 +230,11 @@ fi
 if [ "$KEYWORD_COLS" -eq 1 ]; then warn "mode table has keyword columns: the contract chooses by meaning, drop them"; fi
 
 # 11. Unknown top-level frontmatter key -> warning, never fail. Allow-list = the 20 native fields
-# (brewcode/references/frontmatter-fields.md) + house keys (`cli`/`version`, artifact-metadata stamps).
+# (brewcode/references/frontmatter-fields.md) + house keys (`cli`/`version`, stamps, freshness fields).
 ALLOWED_KEYS="name description when_to_use disable-model-invocation user-invocable arguments \
 argument-hint allowed-tools disallowed-tools model effort context background agent hooks paths \
 shell metadata license compatibility cli version content_version generated_by last_updated \
-doc_type surface_files refs_cksum"
+doc_type surface_files refs_cksum update_every update_mode update_compress update_protocol"
 FM_KEYS=$(echo "$FRONTMATTER" | grep -E '^[a-zA-Z_-]+:' | sed -E 's/^([a-zA-Z_-]+):.*/\1/' | sort -u || true)
 UNKNOWN_KEYS=""
 for k in $FM_KEYS; do
