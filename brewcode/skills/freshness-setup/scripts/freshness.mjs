@@ -100,6 +100,12 @@ const reset = (text, key, value) => {
   return file.bom + file.open + head.join('') + file.rest;
 };
 
+// The text without our fields; a block that would hold only `last_updated` goes, with the empty line below it.
+const strip = (text) => {
+  const next = OURS.slice(1).reduce((now, key) => reset(now, key, null), text), file = parse(Buffer.from(next));
+  return file.head.every((line) => !line.trim() || line.startsWith('last_updated:')) ? file.bom + file.rest.replace(/^---(\r?\n){0,2}/, '') : next;
+};
+
 // ── freshness.md: our text and the two tables of the owner ──
 const STAMP = /^<!-- brewcode-meta: .*generated_by=brewcode:freshness-setup.*-->$/;
 export function split(text) {
@@ -490,7 +496,7 @@ function run(mode, o) {
     steps.push({ line: `${line} ${f.path}`, quiet: line.startsWith('add'), act: () => putOver(at(f.path), old.bytes, next) || (Object.assign(f, old, { late: true }), false) });
     edits.push(e);
   };
-  for (const f of files.filter((x) => x.clash && !x.bad && never.some((t) => pattern(t).test(x.path)))) edit(f, OURS.slice(1).reduce((next, key) => reset(next, key, null), f.text), 'take the fields out of');
+  for (const f of files.filter((x) => x.clash && !x.bad && never.some((t) => pattern(t).test(x.path)))) edit(f, strip(f.text), 'take the fields out of');
   const wish = (f) => (o.how === 'recommended' ? (sync.has(f.path) ? 'skill:memory-sync' : 'auto') : how);
   for (const f of o.change ? files.filter((x) => x.state === 'has' && !x.bad && taken(x)) : []) {
     let next = f.text;
