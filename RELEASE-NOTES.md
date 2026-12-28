@@ -19,6 +19,7 @@ Before 6.8.0: [GitHub Releases](https://github.com/kochetkov-ma/claude-brewcode/
 **Migration:**
 
 - **`/memory-sync`:** run `/brewdoc:memory-sync-setup upgrade` in each project that has it. An older one takes no single files, so the freshness check cannot hand it any.
+- **`/brewcode:convention-setup`:** run `/brewcode:convention-setup upgrade` in each project that has its documents, before the first freshness check. Otherwise its next upgrade can skip commits it has not read.
 - **After a `git clone`** the freshness check runs only if `.claude/freshness.md` is in Git. If your Git ignores `.claude/`, add it with `git add -f .claude/freshness.md`.
 - **Before you commit what `freshness-setup` wrote,** run your project's own checks of its instruction files. Each file grows by up to five lines, `CLAUDE.md` by one more line of text, and a size limit or a link check can react to that.
 - **Scripts of yours that read `last_updated`:** a mere edit no longer has to change this date. In files with `update_every` it moves only when the whole file was compared with the code.
