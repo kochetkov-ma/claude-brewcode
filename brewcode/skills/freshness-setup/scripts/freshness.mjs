@@ -182,9 +182,12 @@ function isPage(top, path, file) {
 // Folders that a product ships: `plugins` hold a manifest, `skills` a SKILL.md outside the folders of the tools.
 function shippedFolders(paths) {
   const of = (rx) => new Set(paths.filter((path) => rx.test(path)).map((path) => path.replace(rx, '') || '.'));
-  return { plugins: of(/(^|\/)(\.(claude|codex)-plugin\/plugin\.json|gemini-extension\.json)$/), skills: of(/(^|\/)SKILL\.md$/) };
+  const plugins = of(/(^|\/)(\.(claude|codex)-plugin\/plugin\.json|gemini-extension\.json)$/);
+  // A manifest in the root: only the folders that a host loads. Files that it names are found like in every JSON file.
+  if (plugins.delete('.')) ['agents', 'commands', 'output-styles', 'skills'].forEach((folder) => plugins.add(folder));
+  return { plugins, skills: of(/(^|\/)SKILL\.md$/) };
 }
-// The project's own instructions beside a manifest at the root are not shipped.
+// The project's own instructions beside a SKILL.md in the root are not shipped.
 const isBelow = (folders, path) => path.split('/').some((_, i, parts) => folders.has(parts.slice(0, i).join('/') || '.') && (i > 0 || !kindOf(path)));
 const inTool = (path) => /(^|\/)\.(claude|codex|agents)\//.test(path);
 const isDocs = (path) => /(^|\/)(docs?|documentation)\//i.test(path);
@@ -196,7 +199,7 @@ const CLASSES = [
   [/\bscript generates\b/, 'installed by skills-lock.json, its next update overwrites them', (f, { locked }) => locked(/(?:^|\/)\.(?:claude|codex|agents)\/skills\/([^/]+)\//.exec(f.path)?.[1])],
   [/\bplugin ships\b/, 'shipped by a plugin', (f, { shipped }) => isBelow(shipped.plugins, f.path)],
   [/\bskills outside\b/, 'part of a skill that this project ships', (f, { shipped }) => !inTool(f.path) && isBelow(shipped.skills, f.path)],
-  [/\bREADME\b/, 'public texts, people see the frontmatter', (f) => /^readme([-_.]|$)/i.test(basename(f.path)) || (!kindOf(f.path) && /^(SECURITY|CONTRIBUTING|CONTRIBUTORS|GOVERNANCE|CODE_OF_CONDUCT|SUPPORT|MAINTAINERS|AUTHORS|PRIVACY)([-_.]|$)/.test(basename(f.path)))],
+  [/\bREADME\b/, 'public texts, people see the frontmatter', (f) => !kindOf(f.path) && (/^readme([-_.]|$)/i.test(basename(f.path)) || /^(SECURITY|CONTRIBUTING|CONTRIBUTORS|GOVERNANCE|CODE_OF_CONDUCT|SUPPORT|MAINTAINERS|AUTHORS|PRIVACY)([-_.]|$)/.test(basename(f.path)))],
   [/\bpublished pages\b/, 'published pages and posts, a build or people see their header', (f, { top }) => !kindOf(f.path) && (/(^|\/)(_?posts?|blogs?|articles?)\//i.test(f.path) || isPage(top, f.path, f))],
   [/\bchangelogs\b/, 'changelogs', (f) => !kindOf(f.path) && /^(changelog|changes|history)([-_.]|$)/i.test(basename(f.path))],
   [/\brelease notes\b/, 'release notes', (f) => !kindOf(f.path) && /^(releases?\.|release[-_. ]?notes)/i.test(basename(f.path))],
@@ -230,6 +233,8 @@ const walk = (top, path) => {
 };
 const isLink = (top, path) => path.split('/').some((_, i, parts) => lstatSync(join(top, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })?.isSymbolicLink());
 
+// Lines of a workflow that only watch for changes: an item of a path filter, the arguments of a Git comparison.
+const WATCHED = /^\s*- *["']?[\w./-]+\.md["']?\s*$|^.*(\bgit diff\b|\$\(changed ).*$/gm;
 // Files whose exact bytes or name something else relies on: path -> why. One search for all of them per question.
 function reliedOn(top, files, never) {
   const out = new Map(), row = (words) => never.some(([cell]) => words.test(cell));
@@ -241,7 +246,7 @@ function reliedOn(top, files, never) {
   if (row(/\bpublished pages\b/)) {
     const documents = new Set(files.filter((f) => !kindOf(f.path)).map((f) => f.path)), workflows = ['.github/workflows', '.gitlab-ci.yml', '.circleci'];
     for (const [holder, text] of holders([...new Set([...documents].map((path) => basename(path)))], ...workflows, '*.json', ':(exclude,glob)**/.claude/**', ':(exclude,glob)**/.codex/**', ':(exclude,glob)**/.agents/**')) {
-      const names = holder.endsWith('.json') ? [...text.matchAll(/"([^"\\\n]+\.md)"/gi)].map((m) => m[1]) : text.replace(/(^|\s)#.*$/gm, '').match(/[\w./-]+\.md\b/gi) ?? [];
+      const names = holder.endsWith('.json') ? [...text.matchAll(/"([^"\\\n]+\.md)"/gi)].map((m) => m[1]) : text.replace(/(^|\s)#.*$/gm, '').replace(WATCHED, '').match(/[\w./-]+\.md\b/gi) ?? [];
       for (const name of names) for (const path of [join(name), join(dirname(holder), name)]) if (documents.has(path)) out.set(path, `${holder} publishes or checks them`);
     }
   }
@@ -265,7 +270,7 @@ function survey(top, instruction, ask = [], extra = []) {
     const seen = readFields(f.text), has = Boolean(seen), no = neverOf(rows.never, f, facts);
     f.source = !no && !f.bad;
     if (has && !no) return Object.assign(f, { state: 'has', ...seen });
-    if (no) return Object.assign(f, { why: no, clash: has });
+    if (no) return Object.assign(f, { why: no, clash: seen });
     if (kind === 'part') return out('skill files other than SKILL.md and references/');
     if ((document ? /(^|\/)(tests?|__tests__|fixtures?|test-?data)\//i : /(^|\/)(fixtures?|test-?data)\//i).test(path)) return out('tests and fixtures');
     if (document && /(^|\/)(vendor|third[-_]party)\/|(^|\/)(licen[cs]e|copying|notice)\b/i.test(path)) return out('licenses and texts of others');
@@ -358,7 +363,7 @@ function report(top, files) {
   const why = groupBy(files.filter((f) => f.state === 'out'), (f) => f.why);
   if (why.size) lines.push('Left out:', ...[...why].map(([reason, list]) => `- ${few(list.map((f) => f.path))} (${reason})`));
   if (has.length) lines.push(`Overdue now: ${count(has.filter((f) => overdue(f) >= 0).length, 'file')}. A check comes at the end of a long task in auto mode when a file is 3 days over; files with uncommitted changes wait.`);
-  for (const f of files.filter((x) => x.clash)) lines.push(`OPEN ${f.path} has the fields, but stands under Never: the next check takes them out. Not wanted? Take the row out`);
+  for (const f of files.filter((x) => x.clash)) lines.push(`OPEN ${f.path} has the fields, but stands under Never: ${f.clash.mode === 'notify' || (f.clash.skill && skillGap(top, f.clash.skill)) ? `no check takes them out, because Claude is never told to check it (${f.clash.mode}). Take the fields or the row out` : 'the next check takes them out. Not wanted? Take the row out'}`);
   const by = (key, some) => [...groupBy(has.filter(some), key)].map(([value, list]) => [value, few(list.map((f) => f.path))]), fix = '--change --files <them> --how auto';
   for (const [skill, paths] of by((f) => f.skill, (f) => f.skill && skillGap(top, f.skill))) lines.push(`OPEN skill:${skill} ${skillGap(top, skill)}: Claude checks nothing, one line tells you what is due: ${paths}. ${fix}`);
   for (const [raw, paths] of by((f) => f.raw, (f) => f.raw && f.mode === 'notify' && f.raw !== 'notify')) lines.push(`OPEN update_mode "${raw}" is unknown and counts as notify: ${paths}. ${fix}`);
