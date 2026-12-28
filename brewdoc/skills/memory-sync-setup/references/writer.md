@@ -1,7 +1,7 @@
 <!-- brewcode-meta: version=8.5.1 content_version=8.1.0 generated_by=brewdoc:memory-sync-setup -->
 # For the writer of one unit
 
-You alone edit the files under FILES. Never edit code, configuration, other files or a file marked `check`. Never open secrets or write a secret value. Start no agent and no skill; the line about `/memory-sync` in `CLAUDE.md` is not for you and stays as it is.
+You alone edit the files under FILES. Never edit code, configuration, other files or a file marked `check`. Never open secrets or write a secret value. Start no agent and no skill; the lines about `/memory-sync` and `freshness.md` in `CLAUDE.md` are not for you and stay as they are.
 
 Read first: `project.md` beside this file (facts and house rules of this project), `memory-guide.md`; `agent-audit.md` for agents, skills and commands; `docs-guide.md` for `people` and `model` files; `hard-sync.md` when Hard is yes; `prompting-guide.md` once you change an instruction.
 

@@ -55,7 +55,7 @@ Below `V` = `bash "${CLAUDE_SKILL_DIR}/scripts/verify.sh"` and `RUN` = the print
 | `IN-SYNC` | `V mark RUN`, report "already in sync" with the `STALE-DOC` rows, end. If the row names other files that are due, say that only the limited part is in sync |
 | `SELF` | few files: step 2a. Its rows, and those of `UNIT`: path, lines, treatment, reason |
 | `UNIT <n> <owner>` | step 2b |
-| `MORE` | after `mark` run `V start` again with the words of this run, every `file=` too, but without `all`, `hard`, `seen=` and terms, until this row stays away; focus, limits and Hard: yes stay in the briefs, and a hard run treats `SELF` as one unit of 2b. A `named` run ends here: report the rest, the next `/memory-sync` takes it. An interrupted run goes on the same way |
+| `MORE` | until this row stays away: after `mark` run `V start` again, with only the `file=` words as printed, or, if it prints none, with the words of this run without `all`, `hard`, `seen=` and terms; focus, limits and Hard: yes stay in the briefs, and a hard run treats `SELF` as one unit of 2b. A `named` run ends here: report the rest, the next `/memory-sync` takes it. An interrupted run goes on the same way |
 | `ROOT=` | the shell stands outside the project folder: paths count from the printed one, name it in every brief |
 | `SKIP` | a file named with `file=` that is not taken, and why: say so |
 | `NOTE` | a submodule or a repository inside this one changed: its content is not followed, say so. Files of it that you edit are committed there |
