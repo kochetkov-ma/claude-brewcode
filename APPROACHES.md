@@ -70,7 +70,7 @@ Files: [`brewcode/skills/convention-setup/scripts/convention.sh`](brewcode/skill
 
 Files: [`brewdoc/skills/memory-sync-setup/references/`](brewdoc/skills/memory-sync-setup/references/)
 
-**A period instead of a promise.** Nobody looks at a rule file again as long as it seems to work, and a reminder at the start of a session distracts from the task. Each file here carries the day on which it was last compared with the code, and the days until the next time. A hook looks only when a long task has ended, and stays silent until a file is three days late, so that several are done in one go. Fresh agents then check every name, number, path and command: a loose "compare the facts" left most errors in and still set the date. What the code cannot disprove stays. The user limits it by file, by days or with a list of files that are never touched.
+**A period instead of a promise.** Nobody looks at a rule or a document again as long as it seems to work, and a reminder at the start of a session distracts from the task. Each file here carries the day on which it was last compared with the code, and the days until the next time. A hook looks only when a long task has ended, and stays silent until a file is three days late, so that several are done in one go. Fresh agents then check every name, number, path and command: a loose "compare the facts" left most errors in and still set the date. What the code cannot disprove stays. The user limits it by file, by days or with a list of files that are never touched.
 
 Files: [`brewcode/hooks/freshness.mjs`](brewcode/hooks/freshness.mjs), [`brewcode/skills/freshness-setup/references/freshness.md`](brewcode/skills/freshness-setup/references/freshness.md)
 

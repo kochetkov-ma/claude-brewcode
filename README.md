@@ -85,7 +85,7 @@ Several fit in one word: `++arm` is `++a ++r ++m`. Your own takes one line: `/pl
 | [`/brewcode:convention-setup`](https://doc-claude.brewcode.app/brewcode/skills/convention-setup/) | three short documents on how code is written here, every file reference checked |
 | [`/brewcode:teams-setup`](https://doc-claude.brewcode.app/brewcode/skills/teams-setup/) | project agents, one per domain, and one that compares the request with the result |
 | [`/brewcode:superreview-setup`](https://doc-claude.brewcode.app/brewcode/skills/superreview-setup/) | the project command `/superreview`: your checks, an intent check, domain experts on request |
-| [`/brewcode:freshness-setup`](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) * | instruction files that stay true: after a long task in auto mode Claude checks the overdue ones and corrects them without asking. Costs about 0.15 US dollars per file; `ask`, `notify` and `disable` limit it |
+| [`/brewcode:freshness-setup`](https://doc-claude.brewcode.app/brewcode/skills/freshness-setup/) * | instruction files and documentation that stay true: after a long task in auto mode Claude checks the overdue ones and corrects them without asking. Costs about 0.15 US dollars per file; `ask`, `notify` and `disable` limit it |
 | [`/brewcode:e2e`](https://doc-claude.brewcode.app/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve first |
 | [`/brewcode:ci-tests`](https://doc-claude.brewcode.app/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough: you choose. It shows a plan first and starts after your yes |
 | **[brewtools](brewtools/README.md)** | **text and daily work** |

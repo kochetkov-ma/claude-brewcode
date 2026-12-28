@@ -78,7 +78,8 @@ Everything is optional, in any order and any language, for example `/memory-sync
 |---|---|
 | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `REVIEW.md`, at any depth, and files they import with `@` | corrected and shortened |
 | in `.claude/`: rules, skills, commands, agents, output styles, conventions, team contracts, `++` placeholders, your e2e rules | corrected and shortened |
-| rules and skills in `.codex/` and `.agents/` | corrected and shortened |
+| rules and skills in `.codex/` and `.agents/` | corrected and shortened; what Git ignores there is left alone |
+| generated files, and skills installed through `skills-lock.json` | facts are checked and reported, nothing is edited |
 | Claude's memory | the store of an agent if Git holds it; your private memory only if you allowed it |
 | settings, hooks, workflows, `.mcp.json`, CI, the rules of the task board, files of the review, the code search, the freshness check and the time limit for subagents | facts are checked and reported, nothing is edited |
 | README, `docs/`, other Markdown | left alone, stale ones are named. If you include documentation, facts are corrected; tone, order and examples stay. Licenses, changelogs, archives and decision records are always left out |

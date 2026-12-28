@@ -7,7 +7,7 @@ import { Callout, Card, CardGrid, Steps, UpdateNotice } from '../../../../compon
 
 # freshness-setup
 
-The files Claude reads in your project get out of date while the code changes: `CLAUDE.md`, rules, agents, skills, conventions and the documents they link to. After this setup each of them carries a date and a period. When a long task ends and files are overdue, Claude compares them with the code, corrects what is wrong and sets the new date.
+The files Claude reads in your project get out of date while the code changes: `CLAUDE.md`, rules, agents, skills, conventions and the documentation in `docs/`. After this setup each of them carries a date and a period. When a long task ends and files are overdue, Claude compares them with the code, corrects what is wrong and sets the new date.
 
 <Callout type="warning" title="It changes files without asking, and it costs tokens">
   Count on about 0.15 US dollars per checked file with Sonnet, for up to 20 files after one task: [what it costs](#what-it-costs). To be asked first, or only told, choose [another mode](#how-a-file-is-checked); `/brewcode:freshness-setup disable` switches it off.
@@ -36,7 +36,7 @@ The report shows which files take part. This one is from a small sample project:
 | ./ | CLAUDE.md | auto | 10 |
 | docs/ | api.md | auto | 14 |
 
-Below it stand the files that were left out, each with the reason. **Commit the result:** a file with uncommitted changes is not checked. Later, at the end of a long task, you see a line like this:
+Below it stand the files that were left out, each with the reason. **Before you commit,** run the checks that your project has for these files, for example a size limit or a link check: each file grew by up to five lines, and `CLAUDE.md` got one more line of text. **Then commit:** a file with uncommitted changes is not checked. Later, at the end of a long task, you see a line like this:
 
 ```text
 🟢 Main task finished. 🔵 Freshness sync: CLAUDE.md, .claude/rules/api.md
@@ -44,7 +44,7 @@ Below it stand the files that were left out, each with the reason. **Commit the 
 
 Claude then goes on by itself and ends with one line that names each corrected file, the old value and the new one.
 
-Without `auto` the setup asks once: how the files are checked, and whether it is for the whole team, only for you, or for all your projects.
+Without `auto` the setup asks once: how the files are checked, and whether it is for the whole team, only for you, or for all your projects. Run it again when the project has grown: it takes the files that came since. If there are none, it only asks whether the mode stays.
 
 ## When a check runs
 
@@ -54,10 +54,10 @@ All of this has to be true:
 |---|---|
 | Claude may work without asking | auto mode or bypassPermissions. Never in the other modes, never in `claude -p` |
 | the task was long | since your last prompt at least 20 tool calls, a started agent or a call that commits counts as 7, and at least one edit, commit or agent among them |
-| the task is over | no agent is still at work, and Claude's answer does not end with a question |
+| the task is over | no agent is still at work, and there is no question at the end of Claude's answer |
 | a file is 3 days overdue | then Claude takes all files that are due now or within 3 days, the most overdue first, at most 20 |
 
-So a talk, a small fix or a day without Claude starts nothing. After one prompt of yours it runs at most once.
+So a talk, a small fix or a day without Claude starts nothing. After one prompt of yours it runs at most once, and each file comes at most once per session, whatever became of it.
 
 ## What a check does
 
@@ -74,11 +74,11 @@ Nothing is committed, unless Claude committed its own work in the same task. The
 The setup itself is one script and takes about a minute. The checks cost tokens again and again:
 
 - **One check:** one agent on Sonnet took 100 seconds and 0.50 US dollars for four files, at API prices. Starting it and shortening the corrected files come on top.
-- **A month:** 3 dollars in a small project to 69 in the largest, an upper estimate from 27 projects. It counted agents and `CLAUDE.md` with 14 days; today's 10 add a little.
+- **A month:** 3 dollars in a small project to 69 in the largest, an upper estimate from 27 projects. It is older than two decisions that add to it: agents and `CLAUDE.md` come after 10 days instead of 14, and documents in `docs/` that nothing links to take part.
 
 With a subscription a check counts against your limits instead. The date and the period themselves cost nothing in `CLAUDE.md`, `AGENTS.md`, rules, skills and agents: Claude Code does not show these lines to the model.
 
-To spend less: longer periods, fewer files, or `ask`.
+To spend less: [longer periods](#change-the-days), [fewer files](#leave-files-out), or `ask`.
 
 ## How a file is checked
 
@@ -87,11 +87,25 @@ Each file has one of these modes. Say it in your own words, for example `/brewco
 | Mode | What happens when the file is overdue |
 |---|---|
 | `auto` | Claude checks and corrects it |
-| `ask` | Claude asks you first, once per session for all such files |
+| `ask` | Claude asks you first, with one question for all such files. What you decline does not come back in this session |
 | `notify` | one line names it, once per session. Nothing is checked or changed |
 | `skill:<name>` | a skill of your project does it, for example `skill:memory-sync` |
 
 If your project has `/memory-sync`, the setup recommends a split: `/memory-sync` takes the files it knows, Claude checks the others. A `/memory-sync` from before 8.6 cannot take single files. Run `/brewdoc:memory-sync-setup upgrade` first.
+
+Two more lines you can write yourself into the frontmatter of a file. The setup never invents the first one:
+
+**`update_protocol`** tells the check what matters in this file: what goes out of date first, which source decides, and what to leave alone. Useful where the code alone does not decide. One line in double quotes, best 80 to 160 characters, at most 300:
+
+```yaml
+update_protocol: "First the endpoints against src/routes/, then the limits against config/limits.yml. Leave the section Decisions alone."
+```
+
+**`update_compress`** says how a corrected file is shortened. Without it Claude shortens as for a text that only models read. `standard` keeps it readable for people, and the setup writes that into documentation. `none` switches the shortening off:
+
+```yaml
+update_compress: none
+```
 
 ## Change the days
 
@@ -99,15 +113,15 @@ If your project has `/memory-sync`, the setup recommends a split: `/memory-sync`
 |---|---|
 | rules, convention documents, details of a team | 7 |
 | agents, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `REVIEW.md` | 10 |
-| skills, commands, output styles, linked documents | 14 |
+| skills, commands, output styles, documentation | 14 |
 
-For files that take part already, name them and the days:
+For files that take part already, name them and the days, from 5 to 14:
 
 ```text
-/brewcode:freshness-setup check the agents every 21 days
+/brewcode:freshness-setup check the agents every 14 days
 ```
 
-Or change `update_every` in the file itself:
+For any other number change `update_every` in the file itself:
 
 ```yaml
 last_updated: "2026-12-28"
@@ -124,7 +138,16 @@ The table in `.claude/freshness.md` holds the days for files that join later. Ch
 
 This adds a row to the table under `Never` in `.claude/freshness.md` and takes the period out of the files. A row that you write by hand works too: the next check takes the period out of the files it covers and leaves their text alone.
 
-Left out from the start: files that another setup or a script writes, files of a plugin, `README.md`, published pages, changelogs, release notes, reports and other records. Other documentation takes part only if you name it: `/brewcode:freshness-setup docs/api.md too`.
+**Which documents take part:** those in folders named `docs/`, `doc/` or `documentation/`, and those in the root of the project that an instruction file links to. If more than 100 documents have no link to them, these stay out. Name a file or a folder to add it: `/brewcode:freshness-setup design/seo.md too`.
+
+**Left out from the start,** and the report names each with its reason:
+
+- files that another setup or a script writes, and installed skills listed in `skills-lock.json`
+- plugins and skills that your project itself ships
+- `README`, `SECURITY`, `CONTRIBUTING` and the like, published pages and posts, changelogs, release notes
+- reports, letters, decisions and files with a date in their name
+- documents with a frontmatter of another tool, and files whose checksum stands in another file
+- templates, tests and licenses
 
 ## Modes of the setup
 
@@ -137,9 +160,9 @@ Without a mode you get `install`. Claude can also start the setup when you ask f
 | Mode | What it does |
 |---|---|
 | `status` | says which files take part, which do not and why, and what is overdue. Changes nothing |
-| `install` | gives the date and the period to files that have none; run it again when the project has grown |
+| `install` | gives the date and the period to files that have none; changes the mode or the days of files that have them |
 | `upgrade` | renews our text in `.claude/freshness.md`; your two tables and a text you edited stay |
-| `disable`, `enable` | switches all checks off and on again; everything stays in place |
+| `disable`, `enable` | switches all checks off and on again; everything stays in place. Off in the main checkout means off in all its worktrees |
 | `uninstall` | removes `.claude/freshness.md` and the line in `CLAUDE.md`. The dates and periods stay in the files and do nothing |
 
 `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto).
@@ -150,7 +173,7 @@ Without a mode you get `install`. Claude can also start the setup when you ask f
 
 | File | What |
 |---|---|
-| every file that takes part | `last_updated` and `update_every` in the frontmatter at its top |
+| every file that takes part | `last_updated` and `update_every` in the frontmatter at its top, in documentation also `update_compress`. With another mode than `auto` also `update_mode` |
 | `.claude/freshness.md` | the days, the table `Never` and how Claude does a check |
 | `CLAUDE.md`, else `AGENTS.md` | one line that makes Claude give new files a date and a period |
 
@@ -160,7 +183,7 @@ The script that looks for overdue files is a [hook of the plugin](/brewcode/hook
 
 - **After a `git clone`** the checks run only if `.claude/freshness.md` is in Git. If Git ignores it, the report says so and names the command.
 - **For your colleagues:** once the file is in Git, the checks also run for everybody who has brewcode and works in auto mode, and they use their tokens.
-- **For all your projects:** `/brewcode:freshness-setup for all my projects` puts the instruction and the line beside your own `~/.claude/CLAUDE.md`. Only files with a period are checked. `disable` in one project switches it off there.
+- **For all your projects:** `/brewcode:freshness-setup for all my projects` puts the instruction and the line beside your own `~/.claude/CLAUDE.md`. Only files with a period are checked: run `/brewcode:freshness-setup` once in each other project to give them one. `disable` in one project switches it off there.
 - The project has to be a Git repository, and the setup needs Node.js on your `PATH`.
 
 ## Related
