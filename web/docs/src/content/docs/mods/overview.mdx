@@ -49,7 +49,7 @@ Mods run on Claude Code's hooks module API, which is early access and can change
 
 ## Node runtime
 
-[Prompt placeholders](/mods/placeholders/), [Reminders](/mods/reminders/) and the brewcode plugin each start a small Node.js script. They need Node.js 14.13.1 or newer and find it themselves, even when `node` is not in Claude Code's `PATH`. They look, in this order, in `PATH`, nvm, Volta, fnm, Homebrew, `/usr/local` and `~/.local/bin`. [Plan-mode effort](/mods/plan-effort/) needs no Node.js.
+[Prompt placeholders](/mods/placeholders/), [Reminders](/mods/reminders/) and the brewcode plugin start small Node.js scripts. They need Node.js 14.13.1 or newer and find it themselves, even when `node` is not in Claude Code's `PATH`. They look, in this order, in `PATH`, nvm, Volta, fnm, Homebrew, `/usr/local` and `~/.local/bin`. [Plan-mode effort](/mods/plan-effort/) needs no Node.js.
 
 If none is found, nothing blocks your prompt. Once a day each plugin says:
 
@@ -61,7 +61,7 @@ brewmod-placeholders: hooks are off, no Node.js >=14.13.1 found. Install one, e.
 |---|---|---|
 | Prompt placeholders | Claude does not get the text of `++r` and the others, although the rows above the prompt still show it | `/placeholders` |
 | Reminders | Claude does not mention reminders that are due; old closed files are not deleted | The rows above the prompt, `/remind`, `**1` |
-| brewcode | [The session-start check](/brewcode/hooks/) and the skills `setup-status`, `semble-setup` and `teams-setup` | The other three skills, the agents, the reminder after a compaction |
+| brewcode | [The session-start check](/brewcode/hooks/), the check of overdue files and the skills `setup-status`, `semble-setup`, `teams-setup` and `freshness-setup` | The other four skills, the agents, the reminder after a compaction |
 
 Install Node.js and send the next prompt: the search runs again each time.
 

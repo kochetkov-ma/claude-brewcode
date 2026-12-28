@@ -43,6 +43,7 @@ The one job of the agent, what it must not touch, whether it may write, and a se
 | only the tools the role needs | a reviewer without `Write` and `Edit` cannot "fix" what it reviews |
 | `maxTurns` | stops an agent that runs in circles |
 | a return contract: verdict first, at most 30 lines, long material as a file | a report lands in your conversation and stays there |
+| `last_updated` and `update_every`, in an agent of a project | [freshness-setup](/brewcode/skills/freshness-setup/) uses them to check the agent; without it they do nothing |
 | for agents that write code: build for today's scale, follow the closest good example | keeps out abstractions nobody asked for |
 
 It does not repeat rules of your `CLAUDE.md`: a subagent reads that file itself.

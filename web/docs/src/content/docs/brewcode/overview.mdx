@@ -1,6 +1,6 @@
 ---
 title: "Brewcode Overview"
-description: "What the brewcode plugin adds to Claude Code: 7 skills, 5 agents and 2 hooks for code search, conventions, agent teams, review, tests and CI"
+description: "What the brewcode plugin adds to Claude Code: 8 skills, 5 agents and 3 hooks for code search, conventions, agent teams, review, tests and CI"
 order: 10
 ---
 
@@ -14,7 +14,7 @@ Brewcode prepares a repository for work with Claude Code. Its skills write files
 
 <InstallPrompt plugin="brewcode" mode="install" />
 
-`setup-status`, `semble-setup` and `teams-setup` need Node.js 20 or newer on your `PATH`. The start hook finds Node.js itself.
+`setup-status`, `semble-setup`, `teams-setup` and `freshness-setup` need Node.js 20 or newer on your `PATH`. The hooks find Node.js themselves.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ One command runs the setups of all brewcode plugins you have installed, in auto 
 /brewcode:setup-status apply
 ```
 
-With brewcode alone these are four; `apply` names the plugins that hold the other three. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper ([Time and price](/brewcode/skills/setup-status/#time-and-price), measured with all seven). Nothing is committed: you read the changes first.
+With brewcode alone these are five; `apply` names the plugins that hold the other three. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper ([Time and price](/brewcode/skills/setup-status/#time-and-price), measured with seven of the eight). Nothing is committed: you read the changes first. One of them, [freshness-setup](/brewcode/skills/freshness-setup/), makes Claude check and correct instruction files by itself later on, which costs tokens; [how to leave it out](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
 One at a time, in the right order: [Full Setup](/full-setup/#by-hand). None is required.
 
@@ -37,10 +37,11 @@ One at a time, in the right order: [Full Setup](/full-setup/#by-hand). None is r
 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents on how code is written here |
 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain |
 | [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the review command [`/superreview`](/brewcode/skills/review/) for this project |
+| [`/brewcode:freshness-setup`](/brewcode/skills/freshness-setup/) | after long tasks Claude checks the files it reads against the code and corrects them, without asking |
 | [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve |
 | [`/brewcode:ci-tests`](/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough, after you approve the plan |
 | [5 agents](/brewcode/agents/) | skill-creator, agent-creator, hook-creator, mod-creator, bash-expert |
-| [2 hooks](/brewcode/hooks/) | update and repair notices at the start of a session, a reminder after a compaction |
+| [3 hooks](/brewcode/hooks/) | update and repair notices at the start of a session, a reminder after a compaction, the check of overdue files if you set it up |
 
 How the skills read a prompt, and which modes they share: [Skills](/brewcode/skills/).
 
@@ -59,7 +60,9 @@ Most files that a setup writes carry a few lines that say where they come from. 
 | `content_version` | the last release that changed the text of this file; `setup-status` compares it with your plugin |
 | `version` | the plugin release that last wrote the file |
 | `generated_by` | the setup it belongs to, for example `brewcode:teams-setup` |
-| `last_updated` | the date of the last write; missing in files that are copied unchanged |
+| `last_updated` | the date of the last write; missing in files that are copied unchanged. In conventions, project agents and every file with `update_every`: the day on which the whole file was last compared with the code |
+| `update_every` and other `update_` fields | [how often the file is checked, and how](/brewcode/skills/freshness-setup/) |
+| `code_read` | conventions only: up to which day `convention-setup` has read your commits |
 | `doc_type` | Markdown only: `llm` marks a text written for the model |
 
 They stand in the frontmatter of Markdown files, or in one `brewcode-meta:` comment at the top of a file, in the table of a team's `team.md`, and as keys of `.claude/features/.kit.json` for a task board.

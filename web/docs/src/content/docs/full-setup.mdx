@@ -1,6 +1,6 @@
 ---
 title: "Full Setup"
-description: "Set a project up with one command, or run the seven setups by hand: the order, what each one gives you, what it writes and an example prompt."
+description: "Set a project up with one command, or run the eight setups by hand: the order, what each one gives you, what it writes and an example prompt."
 order: 4
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, Callout, UpdateNotice } from '../../components/mdx';
 
 # Full Setup
 
-A setup writes files into your project that you use afterwards, for example a review command. There are seven, and none is required.
+A setup writes files into your project that you use afterwards, for example a review command. There are eight, and none is required.
 
 ## All at once
 
@@ -21,6 +21,8 @@ In auto mode Claude Code works without asking for each step; Shift+Tab switches 
 It runs every setup that the project needs, in the right order, and asks nothing. About 13 minutes and 3 US dollars at API prices in a project of up to 300 files, 40 minutes and 19 dollars at 700; `fast` is cheaper: [Time and price](/brewcode/skills/setup-status/#time-and-price).
 
 Behind `apply` you can write `fast` or `max`, and what to leave out: `apply fast, everything except teams`. All about it: [setup-status](/brewcode/skills/setup-status/#set-up-everything-with-one-command).
+
+One of them goes on working by itself: after [freshness-setup](/brewcode/skills/freshness-setup/) Claude checks and corrects your instruction files after long tasks, without asking, and that costs tokens. Leave it out with `apply everything except freshness`.
 
 ## By hand
 
@@ -40,7 +42,8 @@ Later setups use what earlier ones wrote, so keep this order. Only an old task b
 | 4 | [task-board-setup](/brewtools/skills/task-board-setup/) | work takes many sessions and you want tasks in Git | `/brewtools:task-board-setup install` | 1 to 3 |
 | 5 | [superreview-setup](/brewcode/skills/superreview-setup/) | you review changes often | `/brewcode:superreview-setup install` | 1 to 3 |
 | 6 | [memory-sync-setup](/brewdoc/skills/memory-sync-setup/) | CLAUDE.md, rules, agents or documentation no longer match the code | `/brewdoc:memory-sync-setup install` | 1 to 3 |
-| 7 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | subagents run for too long | `/brewtools:agent-deadline-setup install 30 minutes` | 1 |
+| 7 | [freshness-setup](/brewcode/skills/freshness-setup/) | you want these files kept true without thinking of it, and accept what the checks cost | `/brewcode:freshness-setup` | 1 |
+| 8 | [agent-deadline-setup](/brewtools/skills/agent-deadline-setup/) | subagents run for too long | `/brewtools:agent-deadline-setup install 30 minutes` | 1 |
 
 `auto` in the prompt means: ask nothing. [What it decides and what never](/brewcode/skills/#no-questions-auto).
 
@@ -56,6 +59,7 @@ Everything is a file in your project. Commit it, and your team has the same setu
 | task-board-setup | `.claude/features/`, an agent, a rule and skills | `/task-board` and `/task-spec` |
 | superreview-setup | `.claude/skills/superreview/`, `.claude/agents/intent-guard.md` | [`/superreview`](/brewcode/skills/review/) |
 | memory-sync-setup | `.claude/skills/memory-sync/`, one line in `CLAUDE.md` | `/memory-sync`; Claude usually starts it itself after a large task |
+| freshness-setup | `.claude/freshness.md`, one line in `CLAUDE.md`, a date and a period at the top of the files Claude reads | nothing to type: Claude checks overdue files after a long task |
 | agent-deadline-setup | two hooks in `.claude/hooks/`, `.claude/agent-deadline.json`, `.claude/settings.json` | nothing to type: it applies to every subagent |
 
 If your Git ignores `.claude/` or `.mcp.json`, add the files with `git add -f`. The task board also needs these lines at the end of `.gitignore`, else Git misses every new task:
@@ -70,7 +74,7 @@ You installed the board before adding them? [What to change](/brewtools/skills/t
 
 ## Change, update, remove
 
-All seven understand the same words: `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`. Your own words work too, in any language: "pause the deadline for now". What each does: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
+All eight understand the same words: `status`, `install`, `upgrade`, `enable`, `disable`, `uninstall`. Your own words work too, in any language: "pause the deadline for now". What each does: [Modes of a setup](/brewcode/skills/#modes-of-a-setup).
 
 A plugin update does not touch these files. How to bring them up to date: [Update](/installation/#update).
 

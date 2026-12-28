@@ -66,7 +66,7 @@ The mode says who reads the file, not how hard to cut. Without one the skill loo
 | "since version X", old plans, the story behind a rejected option | every condition and exception, and the strength of each must, should and never |
 | advice that a model follows anyway | the reason of a prohibition; what was rejected, and why |
 | an example that only repeats its rule | who decided a rule, and when |
-| heavy wording | blocks marked `<!-- nocompress -->`, blocks that belong to another tool, and lines that a script or test in your repository looks for, such as the `/memory-sync` line |
+| heavy wording | blocks marked `<!-- nocompress -->`, blocks that belong to another tool, and lines that a script or test in your repository looks for, such as the lines of `/memory-sync` and `freshness-setup` |
 
 If two places contradict each other, both stay and the report names them. The report lists everything that was dropped, so you can object.
 
@@ -86,7 +86,7 @@ Nothing to gain: 1,997 bytes in total; under 4,000 an agent usually costs more t
 
 The same happens for a file that was already processed and has hardly changed. Say "again" to run it anyway. A file whose safe cuts come to less than 3% also stays as it is, unless you say `max`.
 
-A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back. `auto` is no agreement: the other files are done, and the report names this one.
+A file with uncommitted changes, or one that Git does not hold, is left alone until you agree: Git is one of the two ways back. `auto` is no agreement: the other files are done, and the report names this one. One exception: with [freshness-setup](/brewcode/skills/freshness-setup/) Claude runs this skill by itself on files it has just corrected.
 
 ## Undo
 

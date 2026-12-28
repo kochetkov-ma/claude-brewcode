@@ -56,6 +56,7 @@ export const navigation: NavSection[] = [
           { title: 'teams-setup', slug: 'brewcode/skills/teams-setup' },
           { title: 'superreview-setup', slug: 'brewcode/skills/superreview-setup' },
           { title: '/superreview', slug: 'brewcode/skills/review' },
+          { title: 'freshness-setup', slug: 'brewcode/skills/freshness-setup' },
           { title: 'e2e', slug: 'brewcode/skills/e2e' },
           { title: 'ci-tests', slug: 'brewcode/skills/ci-tests' },
         ],

@@ -1,6 +1,6 @@
 ---
 title: "Skills"
-description: "The 7 brewcode skills, how to write a prompt for them, and the modes every setup shares: status, install, upgrade, enable, disable, uninstall"
+description: "The 8 brewcode skills, how to write a prompt for them, and the modes every setup shares: status, install, upgrade, enable, disable, uninstall"
 order: 11
 ---
 
@@ -8,7 +8,7 @@ import { Card, CardGrid, ModPromo, UpdateNotice } from '../../../components/mdx'
 
 # Skills
 
-A skill is a slash command. You start it yourself: Claude never runs one of these seven on its own.
+A skill is a slash command. You start it yourself. Only `freshness-setup` may Claude also start when you ask for it in other words.
 
 | Skill | What you get | Take it when |
 |-------|--------------|-------|
@@ -17,10 +17,11 @@ A skill is a slash command. You start it yourself: Claude never runs one of thes
 | [`/brewcode:convention-setup`](/brewcode/skills/convention-setup/) | three documents on how code is written here | new code does not look like the rest of the project |
 | [`/brewcode:teams-setup`](/brewcode/skills/teams-setup/) | project agents, one per domain | the project has several domains, each with its own rules |
 | [`/brewcode:superreview-setup`](/brewcode/skills/superreview-setup/) | the review command [`/superreview`](/brewcode/skills/review/) for this project | you review changes often |
+| [`/brewcode:freshness-setup`](/brewcode/skills/freshness-setup/) | after long tasks Claude checks the files it reads against the code and corrects them, without asking | CLAUDE.md, rules or agents get out of date and nobody notices |
 | [`/brewcode:e2e`](/brewcode/skills/e2e/) | end-to-end tests from scenarios you approve | a user flow has no test that covers it as a whole |
 | [`/brewcode:ci-tests`](/brewcode/skills/ci-tests/) | faster CI, and tests that are faster, fewer or more thorough | CI or the test suite is slow, or important code has too few tests |
 
-The first two run on the model of your session, the others on Opus.
+The first two run on the model of your session, `freshness-setup` on Sonnet, the others on Opus.
 
 A name ending in `-setup` means: run it once, then use what it installed.
 
@@ -36,7 +37,7 @@ Write what you want after the command, in any language. A mode word may stand an
 ```
 
 - A mode you name wins. Without one the skill goes by the meaning of the text, so the second line is `disable`.
-- An empty prompt takes the default: `status` if the setup is installed, else `install`. `setup-status` starts with its report, `e2e` with `create`, `ci-tests` with the question what you want.
+- An empty prompt takes the default: `status` if the setup is installed, else `install`. `freshness-setup` always takes `install`, `setup-status` starts with its report, `e2e` with `create`, `ci-tests` with the question what you want.
 - If it is not clear whether you want something deleted, the skill asks.
 - The final report starts with the mode, why it was chosen, and what it was applied to.
 
@@ -67,7 +68,7 @@ Write what you want after the command, in any language. A mode word may stand an
 | `upgrade` | brings the files to your plugin version; your edits stay, for the rules of the task board as saved copies |
 | `enable`, `disable` | switches it on or off; nothing is deleted |
 | `uninstall` | removes it; each page says what stays |
-| `purge` | also removes what `uninstall` keeps. `semble-setup` has no `purge`; in `teams-setup` it is the same as `uninstall` |
+| `purge` | also removes what `uninstall` keeps. `semble-setup` and `freshness-setup` have no `purge`; in `teams-setup` it is the same as `uninstall` |
 
 `apply` leaves a setup you removed alone. [How that works](/brewcode/skills/setup-status/#what-it-leaves-alone).
 
@@ -80,7 +81,7 @@ A plugin update does not touch files in your projects. What to do after one: [Up
     The plugin in one page.
   </Card>
   <Card title="View on GitHub" icon="github" href="https://github.com/kochetkov-ma/claude-brewcode/tree/main/brewcode/skills">
-    Source of the seven skills.
+    Source of the eight skills.
   </Card>
   <Card title="Agents" icon="robot" href="/brewcode/agents/">
     Build your own skills, agents, hooks and mods.
